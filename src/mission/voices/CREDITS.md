@@ -1,0 +1,15 @@
+# STARFALL · English voices
+
+The game plays finished recordings offline. The three crew roles were synthesized locally without voice cloning. The adjutant’s dialogue, including his personal memories, is fictional.
+
+This personal edition features Sunil as the fleet adjutant with his permission. His existing private Fish Audio S3 Pro voice performs the briefings, logs, reports and alerts. A portrait based on his photos anchors the Muse Video 2 performances. The player uses the Fish recordings for the soundtrack. It contains no source photos, training clips, model credentials or synthesis client.
+
+| Character | Voice direction and source |
+| --- | --- |
+| Flight Lead Sera Vale | A close, clipped American delivery, created from a written description using [Qwen3-TTS VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign). |
+| Dockmaster Ivo Sen | A warm, weathered baritone using the Aiden preset in [Qwen3-TTS CustomVoice](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice). |
+| Captain Nera Voss | A measured English delivery using a blend of the Emma, Lily and Kore voices in [Kokoro-82M v1.0](https://huggingface.co/hexgrad/Kokoro-82M). |
+
+Qwen and Hexgrad released these models under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). Production used the MLX Community [VoiceDesign](https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit) and [CustomVoice](https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit) conversions with [MLX Audio](https://github.com/Neywa-Labs/mlx-audio), plus the [Kokoro ONNX export and voice pack](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0). Model weights, voice packs and inference libraries stay outside the player.
+
+The [Kokoro model card](https://huggingface.co/hexgrad/Kokoro-82M#creative-commons-attribution) credits [Koniwa tnc](https://github.com/koniwa/koniwa) ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)) and [SIWIS](https://datashare.ed.ac.uk/handle/10283/2353) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) as training sources.

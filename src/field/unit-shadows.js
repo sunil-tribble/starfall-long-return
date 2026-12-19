@@ -1,0 +1,228 @@
+import { facingGeometry } from './lod.js';
+
+// A hard edge, paint seam or wear mark splits a vertex in the color mesh.
+// The depth shader only needs its position and the inputs to its animation.
+// Weld those rows exactly, keeping every triangle, in its original order.
+function weld(geometry) {
+  const { position, gaitBone, _track, _drive, _iris } = geometry.attributes;
+  // Each rig has at most one local mechanism in addition to the common
+  // joint palette. An Oracle blade, for example, uses both at once.
+  const motion = _track ?? _drive ?? _iris;
+  const p = position.array;
+  const bits = new Uint32Array(p.buffer, p.byteOffset, p.length);
+  const indices = geometry.index.array;
+  const count = Math.min(position.count, indices.length);
+  const table = new Uint32Array(2 ** (33 - Math.clz32(count)));
+  const mask = table.length - 1;
+  const rows = new Uint32Array(count);
+  const Index = count <= 65535 ? Uint16Array : Uint32Array;
+  const remap = new Index(indices.length);
+  let size = 0;
+  for (let i = 0; i < indices.length; i++) {
+    const v = indices[i],
+      a = 3 * v;
+    // Fold the exponents into the low bits too. Flat panels often have
+    // repeated coordinates and perfectly aligned mantissas.
+    let key = Math.imul(bits[a], 0x9e3779b1) ^ Math.imul(bits[a + 1], 0x85ebca6b) ^ bits[a + 2];
+    key = (key ^ (key >>> 16)) & mask;
+    while (table[key]) {
+      const w = rows[table[key] - 1],
+        b = 3 * w;
+      if (
+        v === w ||
+        (bits[a] === bits[b] &&
+          bits[a + 1] === bits[b + 1] &&
+          bits[a + 2] === bits[b + 2] &&
+          (!gaitBone || gaitBone.array[v] === gaitBone.array[w]) &&
+          (!motion ||
+            (motion.array[a] === motion.array[b] &&
+              motion.array[a + 1] === motion.array[b + 1] &&
+              motion.array[a + 2] === motion.array[b + 2])))
+      )
+        break;
+      key = (key + 1) & mask;
+    }
+    if (!table[key]) {
+      rows[size] = v;
+      table[key] = ++size;
+    }
+    remap[i] = table[key] - 1;
+  }
+
+  return { remap, rows, size };
+}
+
+export function depthMesh(sources) {
+  const T = globalThis.THREE;
+  const depth = new T.BufferGeometry();
+  const tables = sources.map(weld);
+  const count = tables.reduce((sum, t) => sum + t.size, 0);
+  const Index = count <= 65535 ? Uint16Array : Uint32Array;
+  const index = new Index(tables.reduce((sum, t) => sum + t.remap.length, 0));
+  const attributes = sources[0].attributes;
+  const keys = ['position', 'gaitBone', '_track', '_drive', '_iris'].filter((name) => attributes[name]);
+  for (const name of keys) {
+    const attr = attributes[name];
+    const array = new attr.array.constructor(count * attr.itemSize);
+    depth.setAttribute(name, new T.BufferAttribute(array, attr.itemSize, attr.normalized));
+  }
+  let offset = 0,
+    vertex = 0;
+  for (let part = 0; part < sources.length; part++) {
+    const { remap, rows, size } = tables[part];
+    for (let i = 0; i < remap.length; i++) index[offset++] = vertex + remap[i];
+    for (const name of keys) {
+      const attr = sources[part].attributes[name];
+      const array = depth.attributes[name].array,
+        n = attr.itemSize;
+      for (let i = 0; i < size; i++)
+        for (let j = 0; j < n; j++) array[n * (vertex + i) + j] = attr.array[n * rows[i] + j];
+    }
+    vertex += size;
+  }
+  if (attributes.gait) depth.setAttribute('gait', attributes.gait);
+  depth.setIndex(new T.BufferAttribute(index, 1));
+  return depth;
+}
+
+// The sun's projected scale is constant over its frustum. Preserve the
+// existing contraction bound in shadow texels, even for asymmetric maps.
+export function shadowDensity({ camera, mapSize }) {
+  const p = camera.projectionMatrix.elements;
+  return 0.5 * Math.max(mapSize.x * Math.abs(p[0]), mapSize.y * Math.abs(p[5]));
+}
+
+function casterGroups(roster, bodies) {
+  const groups = [];
+  bodies.forEach((batches, slot) => {
+    // Adjacent surfaces with the same pose and shader share all instance
+    // transforms within this slot. Keep submission order for depth ties.
+    let group;
+    batches.forEach((batch, part) => {
+      if (!batch.castShadow) return;
+      const pose = roster[slot].parts[part].pose;
+      const key = batch.customDepthMaterial?.customProgramCacheKey();
+      if (!group || group.pose !== pose || group.key !== key) {
+        group = { pose, key, slot, indices: [], parts: [], levels: [] };
+        groups.push(group);
+      }
+      group.indices.push(part);
+      group.parts.push(batch);
+    });
+  });
+  return groups;
+}
+
+function cacheDepth(group, sources) {
+  const depth = depthMesh(sources);
+  group.levels.push({ sources, depth });
+  return depth;
+}
+
+// The color and shadow frusta can contain different subsets of a squad.
+// Write one stream per welded group. The hangar uses the original rows.
+function casterRows(first) {
+  const matrices = first.instanceMatrix.clone();
+  const gait = first.geometry.attributes.gait?.clone();
+  function upload(buffer, count) {
+    buffer.updateRange.count = count * buffer.itemSize;
+    buffer.needsUpdate = true;
+  }
+  return {
+    count: -1,
+    write(pose) {
+      const n = this.count++;
+      pose.toArray(matrices.array, 16 * n);
+      // The motion atlas already solved this pose for contact and exhaust.
+      // Read its row before a later visible unit reuses the color slot.
+      if (gait) gait.copyAt(n, first.geometry.attributes.gait, first.count);
+    },
+    apply(mesh) {
+      if (this.count < 0) {
+        if (gait) mesh.attributes.gait = first.geometry.attributes.gait;
+        return;
+      }
+      first.instanceMatrix = matrices;
+      first.count = this.count;
+      if (gait) mesh.attributes.gait = gait;
+      if (!this.count) return;
+      upload(matrices, this.count);
+      if (gait) upload(gait, this.count);
+    },
+  };
+}
+
+function casts(batch) {
+  return batch.castShadow && batch.geometry.index;
+}
+
+export function bindUnitShadows({ renderer, scene, roster, bodies }) {
+  const shadow = renderer.shadowMap;
+  const render = shadow.render;
+  const groups = casterGroups(roster, bodies);
+  for (const { parts } of groups) parts[0].caster = casterRows(parts[0]);
+  const saved = [];
+  const ray = new globalThis.THREE.Vector3();
+  let cold = true;
+  // Three r147 has no per-object shadow callback. Swap only for this
+  // scene's depth pass and restore before a reflection or second camera.
+  shadow.render = function (lights, target) {
+    if (target !== scene || !lights.length || !this.enabled || !(this.autoUpdate || this.needsUpdate))
+      return render.apply(this, arguments);
+    // r147 reverses the material side for PCF shadow maps. An orthographic
+    // sun therefore sees the opposite winding to the color camera.
+    const light = lights.length === 1 && lights[0].isDirectionalLight && lights[0];
+    const direction = light && this.type !== globalThis.THREE.VSMShadowMap &&
+      ray.subVectors(light.target.position, light.position);
+    try {
+      for (const group of groups) {
+        const { parts, levels } = group;
+        const first = parts[0];
+        // Wireframe inspection uses an unindexed, temporary corner mesh.
+        // Three r147's compile() omits custom depth programs. On the first
+        // pass it binds those programs even for a zero-instance batch, then
+        // skips the draw. No hidden instances enter the sunlight map.
+        const warm = cold && !first.visible && !first.count && first.customDepthMaterial;
+        if (!warm && first.caster.count <= 0 && !parts.every((p) => p.visible)) continue;
+        if (!parts.every(casts)) continue;
+        const tier = first.caster.sources;
+        const source = (part, i) => tier ? tier[group.indices[i]] : part.geometry;
+        const level = levels.find((l) => parts.every((part, i) => l.sources[i] === source(part, i)));
+        const depth = level?.depth ?? cacheDepth(group, parts.map(source));
+        saved.push(group, first.geometry, first.visible, first.instanceMatrix, first.count);
+        first.visible = true;
+        first.caster.apply(depth);
+        first.geometry = direction && first.caster.count > 0 && first.material.shadowSide === null
+          ? facingGeometry(first, depth, direction, true)
+          : depth;
+        for (let i = 1; i < parts.length; i++) parts[i].castShadow = false;
+      }
+      const result = render.apply(this, arguments);
+      cold = false;
+      return result;
+    } finally {
+      while (saved.length) {
+        const count = saved.pop();
+        const matrices = saved.pop();
+        const visible = saved.pop();
+        const source = saved.pop();
+        const { parts } = saved.pop();
+        parts[0].count = count;
+        parts[0].instanceMatrix = matrices;
+        parts[0].visible = visible;
+        parts[0].geometry = source;
+        for (let i = 1; i < parts.length; i++) parts[i].castShadow = true;
+      }
+    }
+  };
+
+  return (slot, tier) => {
+    for (const group of groups) {
+      if (group.slot !== slot) continue;
+      // Rigid and transparent parts can share sources across tiers.
+      const sources = group.indices.map((index) => tier[index]);
+      if (!group.levels.some((l) => sources.every((geo, i) => geo === l.sources[i])))
+        cacheDepth(group, sources);
+    }
+  };
+}

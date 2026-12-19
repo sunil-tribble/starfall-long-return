@@ -1,0 +1,79 @@
+/* Keep the portrait on the existing radio channel so it clears the minimap,
+   orders and objectives at every field layout. */
+.sector{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap;margin-bottom:12px}
+#contact{border:1px solid #91d9fd5c;border-radius:3px;gap:8px;color:var(--ice);background:#071724bc;padding:6px 10px;letter-spacing:.12em;font-size:10px;font-weight:700;text-transform:uppercase}
+#contact svg{width:16px;height:16px;stroke-width:2}
+#contact:hover,#contact:focus-visible{color:white;border-color:var(--ice);background:#0e344a}
+#comms[data-actor=sunil],#hud.staged #comms[data-actor=sunil]{width:min(388px,34vw);padding:0;border:0;background:none;box-shadow:none}
+#comms[data-actor=sunil]>:not(#adjutant){display:none}
+#adjutant{--tint:#79e5ff;--unit:clamp(84px,8vw,114px);display:grid;grid-template-columns:var(--unit) 1fr;align-items:center;gap:13px;position:relative;isolation:isolate;overflow:hidden;color:#eef9ff;text-align:left;
+  border:1px solid #8dd8ff51;border-left:2px solid var(--tint);border-radius:3px;
+  background:linear-gradient(110deg,#103149f9,#061221f3 65%,#0a1b2af2);box-shadow:0 12px 25px #0004}
+#adjutant.priority{--tint:#ff9b77;border-color:#fc986f96;background:linear-gradient(107deg,#482627fa,#1b121bf7)}
+#screen:has(#adjutant){width:min(764px,95vw)}
+#copy #adjutant{--unit:clamp(165px,min(39vw,34vh),322px);margin:10px 0 20px;gap:clamp(14px,2vw,28px)}
+#copy .signal{padding-right:clamp(14px,2vw,28px)}
+#copy .signal header strong{font-size:16px}
+#copy #adjutant .signal p{font-size:clamp(17px,1.6vw,23px);line-height:1.45;margin:17px 0 23px}
+#copy .receiver::after{background:none;box-shadow:inset -10px 0 26px #03122355}
+#copy #adjutant:has(video:is(:paused,:not([src]))) .signal footer i{animation-play-state:paused}
+.receiver{position:relative;aspect-ratio:1;width:100%;color:var(--tint);overflow:hidden;align-self:center;
+  background:radial-gradient(ellipse at center,#133b52cc,#07192cf5 58%,#020a14)}
+.receiver::after{position:absolute;inset:0;content:"";background:repeating-linear-gradient(transparent,transparent 3px,#02142240 3px,#02142240 4px);box-shadow:inset 0 0 14px #02091555;pointer-events:none}
+.receiver>svg,.receiver>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.receiver>svg{stroke:currentColor;stroke-width:1.35;filter:drop-shadow(0 0 5px #41d3ff80);padding:7%}
+.receiver .sweep{transform-origin:center;animation:compass 11s linear infinite}
+@keyframes compass{to{transform:rotate(360deg)}}
+.signal{min-width:0;padding:12px 11px 12px 0}
+.signal header,.signal footer{display:flex;align-items:center;gap:9px;line-height:1.1;text-transform:uppercase}
+.signal header{color:var(--tint);font-size:10px;letter-spacing:.14em}
+.signal header strong{font-size:13px;color:white;letter-spacing:.12em;font-weight:800}
+#adjutant .signal p{margin:6px 0 9px;color:#f1f6fa;font-weight:500;font-size:clamp(13px,1.04vw,16px);line-height:1.35;text-wrap:pretty}
+.signal footer{gap:3px;height:9px;color:var(--tint)}
+.signal footer small{letter-spacing:.16em;font-size:9px;gap:8px;flex:1}
+.signal footer small::after{content:"";height:1px;background:currentColor;flex:1;opacity:.23;margin-right:6px}
+.signal footer i{background:currentColor;width:2px;height:8px;animation:carrier .83s ease-in-out infinite alternate}
+.signal footer i:nth-child(3n){animation-delay:-.25s;height:12px}
+.signal footer i:nth-child(2n){animation-delay:-.57s}
+@keyframes carrier{from{transform:scaleY(.35)}to{transform:scaleY(1)}}
+@media(max-width:1000px),(max-height:550px){
+ #adjutant{--unit:72px;gap:8px}
+ .signal{padding:8px 8px 8px 0}
+ #adjutant .signal p{font-size:12px;margin:4px 0 6px}
+ .signal header{letter-spacing:.09em;font-size:9px}
+ .signal header strong{font-size:11px}
+ #comms[data-actor=sunil],#hud.staged #comms[data-actor=sunil]{width:min(340px,43vw)}
+}
+@media(max-width:640px){
+ .sector{gap:8px 12px;margin-bottom:8px}
+ .sector .eyeline{font-size:9px;letter-spacing:.13em;gap:6px}
+ .sector .eyeline i{width:17px}
+ #contact{padding:5px 7px;gap:5px;font-size:9px}
+ #copy #adjutant{--unit:34vw;gap:11px}
+ #copy .signal header strong{font-size:12px}
+ #copy #adjutant .signal p{font-size:14px;margin:9px 0 12px}
+ #copy .signal{padding-right:10px}
+ #comms[data-actor=sunil],#hud.staged #comms[data-actor=sunil]{width:min(92vw,340px);max-width:92vw}
+}
+@media(max-width:520px) and (min-height:620px){
+ #copy #adjutant{display:block}
+ #copy #adjutant .receiver{width:min(100%,35vh);margin:auto}
+ #copy .signal{padding:14px 18px 17px}
+ #copy #adjutant .signal p{font-size:16px}
+}
+@media(max-height:475px){
+ .sector{margin:0}.sector #contact{position:absolute;left:var(--left);top:6px}
+ #screen:has(#adjutant){padding:12px 20px}
+ #screen:has(#adjutant) h2{font-size:22px;margin:6px 0}
+ #copy #adjutant{--unit:32vh;margin:6px 0 10px}
+ #copy #adjutant .signal p{font-size:15px;margin:5px 0 10px}
+ #screen:has(#adjutant) #options{margin-top:10px}
+}
+@media(prefers-reduced-motion:reduce){.receiver .sweep,.signal footer i{animation:none}}
+#copy #adjutant.personal{--tint:var(--gold)}
+#copy #adjutant.personal .signal p{font-size:clamp(15px,1.3vw,18px);margin:12px 0 18px;line-height:1.48}
+@media(max-width:520px){
+ #screen:has(#adjutant) #options{gap:6px}
+ #screen:has(#adjutant) #options button{min-height:42px;padding:0 12px;font-size:13px}
+ #copy #adjutant.personal .signal p{font-size:14px}
+}

@@ -1,0 +1,387 @@
+// A batch shares one geometry across its instances in each projection.
+// Each tier limits movement to 0.65 projected pixels on the largest unit
+// in the batch. Keep the cache and the tier thresholds together.
+const tiers = [[38, 36], [64, 56], [88, 68], [106, 88], [160, 128]];
+
+// Overlap mesh preparation with district loading. Yield between rigs so
+// loading and input can advance. The first live camera cut must not trigger
+// a fresh edge-contraction pass for each newly visible side.
+export async function prepareDetails(selectors, prepareDepth) {
+  for (const [slot, select] of selectors.entries()) {
+    for (const [span] of tiers) prepareDepth(slot, select(span));
+    prepareDepth(slot, select(Infinity));
+    if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
+    else await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
+export function detailLevels(parts, span) {
+  const levels = new Map([[0, parts.map(({ geo }) => geo)]]);
+  return (pixels) => {
+    let resolution = 0;
+    for (const [limit, level] of tiers)
+      if (pixels <= limit) {
+        resolution = level;
+        break;
+      }
+    if (!levels.has(resolution))
+      levels.set(
+        resolution,
+        parts.map(({ geo, mat }) =>
+          mat.name === 'Glow' || mat.transparent ? geo : contract(geo, span, resolution),
+        ),
+      );
+    return levels.get(resolution);
+  };
+}
+
+function contract(geo, span, resolution) {
+  const { position, gaitBone, _drive, _iris, _pulsepath } = geo.attributes;
+  if (_pulsepath) return geo;
+  const p = position.array,
+    bones = gaitBone?.array,
+    index = geo.index.array;
+  // A single material can cover both the housing and a rotating instrument.
+  // Only its rigid housing can move without changing the authored pivot.
+  const motion = (_drive ?? _iris)?.array;
+  const channel = _drive ? 2 : 0;
+  if (motion) {
+    let active = 0;
+    for (let i = channel; i < motion.length; i += 3) if (motion[i]) active++;
+    if (!active || active === position.count) return geo;
+  }
+  const parent = new Int32Array(position.count);
+  const low = p.slice(),
+    high = p.slice();
+  const limit = (span / resolution) ** 2;
+  // Hard edges have multiple rows for a single point. Use an open-addressed
+  // table at most half full and compare exact corners within a joint.
+  const shift = Math.clz32(position.count) - 1;
+  const weld = new Int32Array(2 ** (32 - shift));
+  const mask = weld.length - 1;
+  const scale = 1023 / span;
+  for (let v = 0; v < parent.length; v++) {
+    const i = v * 3;
+    parent[v] = v;
+    if (motion?.[i + channel]) continue;
+    const hash =
+      Math.round(p[i] * scale) + 1024 * (Math.round(p[i + 1] * scale) + 1024 * Math.round(p[i + 2] * scale));
+    let key = Math.imul(hash, 0x9e3779b1) >>> shift;
+    while (weld[key]) {
+      const first = weld[key] - 1,
+        j = first * 3;
+      if (p[i] === p[j] && p[i + 1] === p[j + 1] && p[i + 2] === p[j + 2] && bones?.[v] === bones?.[first]) {
+        parent[v] = first;
+        break;
+      }
+      key = (key + 1) & mask;
+    }
+    weld[key] = parent[v] + 1;
+  }
+  // A bevel bordering a broad plate carries its highlight and silhouette.
+  // Use the triangle's squared cross product (four times area squared) to
+  // protect those corners without retaining every bolt and cooling fin.
+  const wide = new Uint8Array(position.count);
+  const broad = (limit * 4) ** 2;
+  // The coarsest tiers would erase nearly all panel bevels at the usual
+  // tolerance. Keep their movement below a quarter pixel in those tiers.
+  const plateLimit = limit * (resolution <= 56 ? 0.19 : 0.46);
+  for (let i = 0; i < index.length; i += 3) {
+    const u = index[i],
+      v = index[i + 1],
+      w = index[i + 2];
+    const a = 3 * u,
+      b = 3 * v,
+      c = 3 * w;
+    const x = p[a] - p[b],
+      y = p[a + 1] - p[b + 1],
+      z = p[a + 2] - p[b + 2];
+    const X = p[a] - p[c],
+      Y = p[a + 1] - p[c + 1],
+      Z = p[a + 2] - p[c + 2];
+    if ((y * Z - z * Y) ** 2 + (z * X - x * Z) ** 2 + (x * Y - y * X) ** 2 > broad) {
+      wide[parent[u]] = wide[parent[v]] = wide[parent[w]] = 1;
+    }
+  }
+  function root(v) {
+    while (v !== parent[v]) v = parent[v];
+    return v;
+  }
+  function join(u, v) {
+    const a = root(u),
+      b = root(v);
+    if (a === b || (bones && bones[a] !== bones[b])) return;
+    const i = a * 3,
+      j = b * 3;
+    const x = Math.min(low[i], low[j]),
+      y = Math.min(low[i + 1], low[j + 1]),
+      z = Math.min(low[i + 2], low[j + 2]);
+    const X = Math.max(high[i], high[j]),
+      Y = Math.max(high[i + 1], high[j + 1]),
+      Z = Math.max(high[i + 2], high[j + 2]);
+    // Bound the entire cluster, not just this edge, so a run of closely
+    // spaced tread or bevel vertices cannot collapse into a single point.
+    const cap = wide[a] || wide[b] ? plateLimit : limit;
+    if ((X - x) ** 2 + (Y - y) ** 2 + (Z - z) ** 2 > cap) return;
+    wide[a] |= wide[b];
+    parent[b] = a;
+    low[i] = x;
+    low[i + 1] = y;
+    low[i + 2] = z;
+    high[i] = X;
+    high[i + 1] = Y;
+    high[i + 2] = Z;
+  }
+  for (let i = 0; i < index.length; i += 3) {
+    const a = index[i],
+      b = index[i + 1],
+      c = index[i + 2];
+    if (motion && (motion[3 * a + channel] || motion[3 * b + channel] || motion[3 * c + channel])) continue;
+    join(a, b);
+    join(b, c);
+    join(c, a);
+  }
+  // Reuse the half-full weld table for both directions of the packing
+  // map. Draw surviving corners in the original order, numbering each on
+  // first use. Hard edges and wear splits still need separate color rows.
+  const remap = weld.subarray(0, position.count).fill(0);
+  const rows = weld.subarray(position.count);
+  const keep = new index.constructor(index.length);
+  let n = 0,
+    count = 0;
+  for (let i = 0; i < index.length; i += 3) {
+    const a = root(index[i]),
+      b = root(index[i + 1]),
+      c = root(index[i + 2]);
+    if (a === b || b === c || c === a) continue;
+    for (let j = i; j < i + 3; j++) {
+      const v = index[j];
+      if (!remap[v]) {
+        rows[count] = v;
+        remap[v] = ++count;
+      }
+      keep[n++] = remap[v] - 1;
+    }
+  }
+  if (!n || n === index.length) return geo;
+
+  const T = globalThis.THREE;
+  const mesh = new T.BufferGeometry();
+  const points = new T.BufferAttribute(new Float32Array(3 * count), 3);
+  for (let v = 0; v < count; v++) {
+    const i = 3 * root(rows[v]);
+    points.setXYZ(v, (low[i] + high[i]) / 2, (low[i + 1] + high[i + 1]) / 2, (low[i + 2] + high[i + 2]) / 2);
+  }
+  mesh.setAttribute('position', points);
+  for (const [name, attr] of Object.entries(geo.attributes)) {
+    if (name === 'position') continue;
+    // The instance streams remain live across tiers and both passes.
+    if (attr.isInstancedBufferAttribute) {
+      mesh.setAttribute(name, attr);
+      continue;
+    }
+    const array = new attr.array.constructor(count * attr.itemSize);
+    const packed = new T.BufferAttribute(array, attr.itemSize, attr.normalized);
+    for (let v = 0; v < count; v++) packed.copyAt(v, attr, rows[v]);
+    mesh.setAttribute(name, packed);
+  }
+  // WebGL reserves 0xffff for primitive restart with 16-bit indices.
+  const Index = count <= 65535 ? Uint16Array : Uint32Array;
+  mesh.setIndex(new T.BufferAttribute(new Index(keep.subarray(0, n)), 1));
+  return mesh;
+}
+
+// Three culls back faces after running the vertex shader. In a column,
+// many plates face away from every eye in the batch. Keep one ordered
+// index view per projection, sharing all static and animated vertex data.
+const facing = new WeakMap();
+// Keep short squads and small fittings on their shared immutable index.
+const columnSize = 8;
+const minFaces = 128;
+function prepareFacing(source) {
+  const T = globalThis.THREE;
+  const { position, _track, _drive, gaitBone } = source.attributes;
+  const motion = _track ?? _drive ?? gaitBone;
+  const channel = gaitBone ? 0 : 2;
+  const animated = (v) => motion.array[v * motion.itemSize + channel];
+  const index = source.index.array;
+  const normals = new Float32Array(index.length);
+  const p = position.array;
+  for (let i = 0; i < index.length; i += 3) {
+    const u = index[i], v = index[i + 1], w = index[i + 2];
+    // Zero normal retains moving corners and mixed seams. Foragers
+    // explicitly bind joint zero to the identity in both pose palettes.
+    if (motion && (animated(u) || animated(v) || animated(w))) continue;
+    // A cut can introduce an entire hull and its welded shadow at once.
+    // Read packed positions directly and match Vector3.normalize on zero-area faces.
+    const a = 3 * u, b = 3 * v, c = 3 * w;
+    const x = p[b] - p[a], y = p[b + 1] - p[a + 1], z = p[b + 2] - p[a + 2];
+    const X = p[c] - p[a], Y = p[c + 1] - p[a + 1], Z = p[c + 2] - p[a + 2];
+    const nx = y * Z - z * Y, ny = z * X - x * Z, nz = x * Y - y * X;
+    const scale = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+    normals[i] = nx * scale;
+    normals[i + 1] = ny * scale;
+    normals[i + 2] = nz * scale;
+  }
+  const view = new T.BufferGeometry();
+  view.attributes = source.attributes;
+  view.setIndex(new T.BufferAttribute(new index.constructor(index.length), 1).setUsage(T.DynamicDrawUsage));
+  if (!source.boundingSphere) source.computeBoundingSphere();
+  const sphere = source.boundingSphere;
+  const state = {
+    normals, view, radius: sphere.center.length() + sphere.radius,
+    direction: new T.Vector3(), bounds: new T.Box3(), previous: new T.Box3(),
+  };
+  facing.set(source, state);
+  return state;
+}
+
+export function facingGeometry(mesh, source, eye, directional = false) {
+  const { material, count } = mesh;
+  const { gaitBone, _drive, _iris } = source.attributes;
+  if (
+    !eye || !count || !source.index || source.index.count < 3 * minFaces ||
+    (count < 4 && !_drive) ||
+    (gaitBone && !material.userData.foragerRig) || _iris || material.side !== globalThis.THREE.FrontSide ||
+    material.wireframe || material.transparent
+  ) return source;
+  const state = facing.get(source) ?? prepareFacing(source);
+  const { bounds, previous, direction, view, normals } = state;
+  bounds.makeEmpty();
+  let nearest = Infinity;
+  // Field poses are rigid. Apply the transposed rotation directly to
+  // each ray without copying or inverting a matrix for every surface.
+  const m = mesh.instanceMatrix.array;
+  for (let i = 0; i < count * 16; i += 16) {
+    const x = directional ? eye.x : eye.x - m[i + 12];
+    const y = directional ? eye.y : eye.y - m[i + 13];
+    const z = directional ? eye.z : eye.z - m[i + 14];
+    direction.set(
+      x * m[i] + y * m[i + 1] + z * m[i + 2],
+      x * m[i + 4] + y * m[i + 5] + z * m[i + 6],
+      x * m[i + 8] + y * m[i + 9] + z * m[i + 10],
+    );
+    if (!directional) nearest = Math.min(nearest, direction.lengthSq());
+    bounds.expandByPoint(direction.normalize());
+  }
+  // The difference between n·eye and n·(eye - vertex), divided by
+  // eye distance, is at most radius / distance for a unit normal.
+  const { min, max } = bounds;
+  // Leave grazing faces to the rasterizer, including in the sun pass.
+  const margin = Math.ceil((16 * state.radius) / Math.sqrt(nearest)) / 16 + 0.04;
+  // Reuse a slightly padded envelope while every new angle fits.
+  // Tighten it when a cut or a departing outlier narrows the column.
+  if (
+    state.margin === margin && previous.containsBox(bounds) &&
+    previous.min.distanceToSquared(min) + previous.max.distanceToSquared(max) < 0.25
+  ) return view;
+  bounds.expandByScalar(0.035);
+  previous.copy(bounds);
+  state.margin = margin;
+  const index = source.index.array, out = view.index.array;
+  let n = 0;
+  for (let i = 0; i < index.length; i += 3) {
+    const x = normals[i], y = normals[i + 1], z = normals[i + 2];
+    const dot =
+      x * (x < 0 ? min.x : max.x) + y * (y < 0 ? min.y : max.y) + z * (z < 0 ? min.z : max.z);
+    if (dot < -margin) continue;
+    out[n++] = index[i];
+    out[n++] = index[i + 1];
+    out[n++] = index[i + 2];
+  }
+  view.drawRange.count = n;
+  if (n) {
+    view.index.updateRange.count = n;
+    view.index.needsUpdate = true;
+  }
+  return view;
+}
+
+// The main batch owns pose evaluation and the independent caster rows.
+// A long column can straddle several detail levels. Partition only color
+// rows after animation, keeping pose, wear, damage and suspension together.
+export function columnDetail(scene, bodies, condition, select) {
+  const T = globalThis.THREE;
+  const cache = new Map();
+  const spans = new Float32Array(condition.count);
+  function create(level) {
+    const state = condition.clone();
+    const meshes = level.map((source, i) => {
+      // Share static buffers, including the index, with the prepared tier.
+      // A shallow geometry view owns only the instance streams.
+      const geo = new T.BufferGeometry();
+      geo.index = source.index;
+      geo.attributes = { ...source.attributes, surfaceState: state };
+      if (geo.attributes.gait) geo.attributes.gait = geo.attributes.gait.clone();
+      const mesh = new T.InstancedMesh(geo, bodies[i].material, condition.count);
+      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      mesh.frustumCulled = false;
+      mesh.receiveShadow = bodies[i].receiveShadow;
+      mesh.count = 0;
+      scene.add(mesh);
+      return mesh;
+    });
+    const group = { state, meshes, sources: meshes.map((mesh) => mesh.geometry) };
+    cache.set(level, group);
+    return group;
+  }
+
+  function upload(buffer, count) {
+    buffer.updateRange.count = count * buffer.itemSize;
+    buffer.needsUpdate = true;
+  }
+  return {
+    spans,
+    reset() {
+      for (const { meshes } of cache.values())
+        for (const b of meshes) {
+          b.visible = false;
+          b.count = 0;
+        }
+    },
+    split(near, count, camera) {
+      // Splitting transparent panes would reorder their blending. Small
+      // groups stay together to amortize the per-material draw calls.
+      if (count < columnSize || bodies.some((b) => b.material.transparent)) {
+        for (let j = 0; j < bodies.length; j++) {
+          const b = bodies[j];
+          b.geometry = facingGeometry(b, near[j], camera?.position);
+        }
+        return count;
+      }
+      let kept = 0;
+      for (let i = 0; i < count; i++) {
+        const tier = select(spans[i]);
+        const group = tier === near ? null : cache.get(tier) ?? create(tier);
+        const target = group?.meshes ?? bodies;
+        const row = group ? target[0].count : kept++;
+        if (!group && row === i) continue;
+        (group?.state ?? condition).copyAt(row, condition, i);
+        for (let j = 0; j < bodies.length; j++) {
+          const to = target[j], from = bodies[j];
+          to.instanceMatrix.copyAt(row, from.instanceMatrix, i);
+          if (from.step) to.geometry.attributes.gait.copyAt(row, from.geometry.attributes.gait, i);
+          if (group) to.count++;
+        }
+      }
+      for (let j = 0; j < bodies.length; j++) {
+        const b = bodies[j];
+        b.count = kept;
+        b.geometry = facingGeometry(b, near[j], camera?.position);
+      }
+      for (const { meshes, state, sources } of cache.values()) {
+        const n = meshes[0].count;
+        if (!n) continue;
+        upload(state, n);
+        for (let j = 0; j < meshes.length; j++) {
+          const mesh = meshes[j];
+          mesh.geometry = facingGeometry(mesh, sources[j], camera?.position);
+          mesh.visible = true;
+          upload(mesh.instanceMatrix, n);
+          if (mesh.geometry.attributes.gait) upload(mesh.geometry.attributes.gait, n);
+        }
+      }
+      return kept;
+    },
+  };
+}
