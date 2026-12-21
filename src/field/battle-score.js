@@ -77,7 +77,7 @@ function direction({ play, bow, score }) {
     danger = false;
   return (now, s, reset) => {
     if (!s) return 0;
-    if (!home || reset) home = s.units.find((u) => u.core && !u.side);
+    if (!home || reset) home = s.units.find((u) => u.core && u.side === (s.player ?? 0));
     const critical = home && home.hp < home.max * 0.35;
     const escalated = critical && !danger && s.time - s.lastAlarm < 16;
     const hit = Math.max(s.lastAlarm, s.objective?.lastAlarm ?? -Infinity);
@@ -213,4 +213,22 @@ export function cadence({ play, bow, ui }, now, won) {
     bow(ui, now + i * 0.05, note, 0.12 - i * 0.023, 0.24 + i * 0.11, 2.32, seats[i]);
   for (const [i, note] of (won ? [28, 31, 36] : [27, 26, 24]).entries())
     play(ui, 'felt', now + 0.16 + 0.28 * i, 0.12 - i * 0.014, 0.22 * (i - 1), rate(note));
+}
+
+// Short motifs share the score's key. Keep the command channel readable
+// even when the affected relay or Citadel is beyond the listening radius.
+const signals = {
+  capture: [24, 31, 36],
+  loss: [31, 24, 20],
+  cut: [28, 27, 16],
+  alarm: [26, 26, 21, 26],
+};
+export function commandSignal({ play, ui }, now, event) {
+  const urgent = event === 'alarm' || event === 'cut';
+  if (urgent) play(ui, 'drum', now, 0.19, 0, 0.85);
+  for (const [i, note] of signals[event].entries()) {
+    const time = now + (event === 'alarm' ? 0.18 : 0.131) * i;
+    play(ui, urgent ? 'key' : 'glass', time, urgent ? 0.18 : 0.14, 0, rate(note));
+    play(ui, 'felt', time, 0.115, 0, rate(note - 12));
+  }
 }

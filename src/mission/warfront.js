@@ -422,6 +422,7 @@ async function start() {
       project,
       go,
       follow,
+      notify: (event) => sound?.notify(event),
       refreshUnits: () => feed.record(s),
       target: () => shot,
       paused: () => paused,

@@ -62,12 +62,19 @@ export const cycle = (x) => x - Math.floor(x);
 const sin = Math.sin,
   cos = Math.cos;
 
+export const strideSeed = (id) => cycle(id * 0.618033988749895);
+// Turns spend stride length too. Keep the unwrapped cycle for contact sounds
+// so a slow draw that crosses a foot plant can still hear it once.
+export function stridePosition(profile, travel, corner, seed) {
+  return (travel + corner * 0.177) / (profile?.stride ?? 1) + seed;
+}
+
 export function motionSample(unit, id, tick, pose, catalog) {
   const { kind, faction, span } = unit;
   const { speed, recoil, locomotion } = pose;
   // The hangar advances at 60 Hz and the campaign at 20 Hz.
   const time = tick / (catalog ? 60 : 20);
-  const seed = cycle(id * 0.618033988749895);
+  const seed = strideSeed(id);
   const drive = locomotion?.drive ?? speed;
   const travel = locomotion
     ? locomotion.travel / span
@@ -76,10 +83,7 @@ export function motionSample(unit, id, tick, pose, catalog) {
   const load = Math.tanh(locomotion?.load ?? 0);
   const work = locomotion?.work ?? 0;
   const profile = gait[faction][kind];
-  const stride = profile?.stride ?? 1;
-  // A pivot turn without displacement still requires a pair of steps.
-  const arc = (locomotion?.corner ?? 0) * 0.177;
-  const phase = cycle((travel + arc) / stride + seed);
+  const phase = cycle(stridePosition(profile, travel, locomotion?.corner ?? 0, seed));
   const run = ease(clamp01(2.3 * drive + 0.86 * Math.abs(steer)));
   const breath = time * (faction === 1 ? 4.1 : faction === 2 ? 2.37 : 2.13) + seed * tau;
   const a = {

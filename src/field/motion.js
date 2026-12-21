@@ -64,6 +64,21 @@ export function shotActors(frame) {
   return motionIndex(frame).shots;
 }
 
+// Assault, line and strike units fire kinetic rounds. Electrical emitters
+// make immediate contact, including when the arc budget is full.
+export function kinetic(shot) {
+  const kind = shot.from?.[1];
+  return kind === 3 || kind === 5 || kind === 7;
+}
+
+export const maxFlight = 1;
+export function flight(shot, range) {
+  // The simulation has already replaced a lethal target with a wreck.
+  // End that streak at the breach. Other rounds take up to one tick.
+  if (!shot.to || shot.fatal || !kinetic(shot)) return 0;
+  return Math.min(maxFlight, 0.28 + 0.13 * (range ?? Math.hypot(shot.tx - shot.x, shot.tz - shot.z)));
+}
+
 // Monotone cubic interpolation passes through each recorded tile. The harmonic
 // tangent goes to zero at stops and reversals, so a tank never overshoots.
 function tangent(a, b) {

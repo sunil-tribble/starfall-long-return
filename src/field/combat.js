@@ -2,7 +2,7 @@ import { airborne, altitude, frameSlot, modelSlot, slotKind, rigSpan } from '../
 import { sternWash } from './contact.js';
 import { wrecks, burn } from './salvage.js';
 import { height, shallows } from './terrain.js';
-import { motionIndex, poseWindow, unitMotion, shotActors, tracked } from './motion.js';
+import { flight, kinetic, maxFlight, motionIndex, poseWindow, unitMotion, shotActors, tracked } from './motion.js';
 import { particles, lightCount } from './particles.js';
 
 const T = globalThis.THREE;
@@ -11,20 +11,6 @@ const heavyShot = (shot) => {
   const kind = shot.from?.[1] ?? 8;
   return kind === 8 || kind === 9 || kind === 3;
 };
-// Assault, line and strike units fire kinetic rounds. Electrical emitters
-// make immediate contact, including when the arc budget is full.
-function kinetic(shot) {
-  const kind = shot.from?.[1];
-  return kind === 3 || kind === 5 || kind === 7;
-}
-
-const maxFlight = 1;
-function flight(shot, range) {
-  // The simulation has already replaced a lethal target with a wreck.
-  // End that streak at the breach. Other rounds take up to one tick.
-  if (!shot.to || shot.fatal || !kinetic(shot)) return 0;
-  return Math.min(maxFlight, 0.28 + 0.13 * (range ?? Math.hypot(shot.tx - shot.x, shot.tz - shot.z)));
-}
 
 // Tracers and sparks must meet on the same armor plate, including when
 // the field camera culls the model and only its recorded tile is available.

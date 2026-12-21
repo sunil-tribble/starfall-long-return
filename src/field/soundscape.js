@@ -1,10 +1,11 @@
 import { airborne, factionOf } from '../armada/catalog.js';
-import { shotActors } from './motion.js';
+import { effects, movement, palettes } from './foley.js';
+import { flight, shotActors } from './motion.js';
 import { seededNoise } from '../audio/combat-cues.js';
-import { battleScore, cadence } from './battle-score.js';
+import { battleScore, cadence, commandSignal } from './battle-score.js';
 
 const TAU = Math.PI * 2;
-const MIX_LEVEL = 0.45;
+const MIX_LEVEL = 0.54;
 const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const hz = (semitones) => 73.4162 * 2 ** (semitones / 12); // relative to D2
 
@@ -90,8 +91,7 @@ function instruments(ctx) {
     0.37,
     (t, low, mid, air, edge) =>
       (mid + air * 0.82 + edge * 0.43) * Math.exp(-t * 87) +
-      (0.19 * Math.sin(t * TAU * 1402) + 0.094 * Math.sin(t * TAU * 2176) + air * 0.24) *
-        Math.exp(-t * 17) +
+      (0.19 * Math.sin(t * TAU * 1402) + 0.094 * Math.sin(t * TAU * 2176) + air * 0.24) * Math.exp(-t * 17) +
       (low + mid) * Math.exp(-t * 34),
   );
   const shard = render(0.45, (t, low, mid, air) => {
@@ -128,8 +128,7 @@ function instruments(ctx) {
   const glass = render(1.9, (t, low, mid, air) => {
     const s = TAU * 293.665 * t;
     return (
-      (0.64 * Math.sin(s) + 0.29 * Math.sin(s * 2.003) + 0.12 * Math.sin(s * 3.98)) *
-        Math.exp(-t * 3.6) +
+      (0.64 * Math.sin(s) + 0.29 * Math.sin(s * 2.003) + 0.12 * Math.sin(s * 3.98)) * Math.exp(-t * 3.6) +
       (0.23 * Math.sin(s * 5.86) + 0.1 * Math.sin(s * 8.2)) * Math.exp(-t * 11) +
       (mid + air * 0.66) * Math.exp(-t * 98)
     );
@@ -199,16 +198,16 @@ function mixer(ctx) {
   }
   const master = gain(ctx.destination, MIX_LEVEL);
   const compressor = ctx.createDynamicsCompressor();
-  compressor.threshold.value = -18;
+  compressor.threshold.value = -15;
   compressor.knee.value = 12;
-  compressor.ratio.value = 5;
+  compressor.ratio.value = 4;
   compressor.attack.value = 0.004;
-  compressor.release.value = 0.22;
+  compressor.release.value = 0.16;
   compressor.connect(master);
   const world = gain(compressor, 0);
   const field = ctx.createBiquadFilter();
   field.type = 'lowpass';
-  field.frequency.value = 6450;
+  field.frequency.value = 11600;
   field.Q.value = -2;
   field.connect(world);
   const distant = ctx.createBiquadFilter();
@@ -243,7 +242,7 @@ function mixer(ctx) {
 
   function play(out, name, when, volume, x = 0, rate = 1, loop = false) {
     const src = ctx.createBufferSource();
-    src.buffer = sounds[name];
+    src.buffer = typeof name === 'string' ? sounds[name] : name;
     src.playbackRate.value = rate;
     const panner = pan(out, x);
     const level = gain(panner, volume);
@@ -251,6 +250,7 @@ function mixer(ctx) {
     src.loop = loop;
     src.start(when);
     if (loop) return { level: level.gain, x: panner.pan, rate: src.playbackRate };
+    return panner.pan;
   }
   const strings = ctx.createPeriodicWave(
     new Float32Array(13),
@@ -280,7 +280,7 @@ function mixer(ctx) {
     osc.stop(time + duration);
   }
 
-  return { master, ui: compressor, world, field, distant, score, pulse, play, bow };
+  return { master, ui: compressor, world, field, distant, score, pulse, play, bow, ...effects(ctx, play) };
 }
 
 // The camera's local right axis rotates with the spectator. Position units
@@ -363,14 +363,15 @@ function conductor(mix) {
 
 // Choose representative voices from the visible action, including ticks
 // crossed between draws. Budget by audio time, never by replay speed.
-function battle({ field, distant, play }) {
+function battle({ field, distant, play, fx }) {
   const bus = (p) => (p.level < 0.46 ? distant : field);
   let nextShot = 0,
     nextBlast = 0,
     nextSpawn = 0,
-    previous;
+    nextSiege = 0;
   const random = seededNoise(0xf14e, 2048);
   return ({ frame, replay, speed, mission }, first, listen, now) => {
+    const identity = (actor) => factionOf(mission, actor?.[2]);
     let blast,
       spawn,
       volley,
@@ -384,74 +385,80 @@ function battle({ field, distant, play }) {
         if (event[0] === 1) {
           const p = listen(event[2], event[3]);
           deaths += p.level;
-          if (p.level > (blast?.level ?? 0)) blast = p;
+          const actor = f.fallen?.get(event[1]);
+          const major = [4, 6, 8, 9, 13].includes(actor?.[1]);
+          const score = p.level * (major ? 1.42 : 1);
+          if (score > (blast?.score ?? 0)) blast = { p, actor, major, score };
         } else if (event[0] === 2 && t !== 1) {
           const p = listen(event[4], event[5]);
-          if (p.level > (spawn?.level ?? 0.3)) spawn = p;
+          if (p.level > (spawn?.p.level ?? 0.3)) spawn = { p, faction: factionOf(mission, event[3]) };
         }
       }
-      for (let i = 0; i < f.shots.length; i++) {
-        const [a, b, c, d] = f.shots[i];
-        const p = listen(a / 100, b / 100);
-        if (!p.level) continue;
-        shots += p.level;
-        const score = p.level * (1 + 0.54 * rand(a + b + c + d + t));
-        if (now >= nextShot && score > (volley?.score ?? 0)) {
-          volley = { f, i, c, d, score, p };
-        }
+      if (!f.shots.length) continue;
+      for (const shot of shotActors(f)) {
+        const p = listen(shot.x, shot.z);
+        const target = listen(shot.tx, shot.tz);
+        const level = Math.max(p.level, 0.78 * target.level);
+        if (!level) continue;
+        shots += level;
+        if (now < nextShot) continue;
+        const kind = shot.from?.[1];
+        const siege = (kind === 4 || kind === 9 || kind === 13) && now >= nextSiege;
+        const heavy = siege || [3, 4, 7, 8, 9, 10, 13].includes(kind);
+        const score = level * (1 + 0.39 * rand((shot.from?.[0] ?? 0) + t)) * (siege ? 1.5 : heavy ? 1.14 : 1);
+        if (score > (volley?.score ?? 0)) volley = { shot, p, target, kind, heavy, siege, score, t };
       }
     }
     if (spawn && now >= nextSpawn) {
-      play(field, 'drive', now, 0.2 * spawn.level, spawn.x, 1.14);
-      play(field, 'key', now + 0.16, 0.092 * spawn.level, spawn.x, 0.75);
+      const { p, faction } = spawn;
+      fx(field, palettes[faction].spawn, 'drive', now, 0.19 * p.level, p.x, 1 + 0.07 * rand(20));
+      play(field, 'key', now + 0.16, 0.065 * p.level, p.x, 0.75);
       nextSpawn = now + 1.64;
     }
     if (blast && now >= nextBlast) {
-      const { x, level } = blast;
-      play(bus(blast), 'boom', now, 0.52 * level, x, 0.89 + rand(5) * 0.22);
-      play(
-        bus(blast),
+      const { p, actor, major } = blast;
+      const palette = palettes[identity(actor)];
+      const pitch = (major ? 0.79 : 1.24) + rand(5) * 0.13;
+      fx(bus(p), palette.death, 'boom', now, (major ? 0.64 : 0.315) * p.level, p.x, pitch);
+      // Let a fragment land just outside the central concussion.
+      fx(
+        bus(p),
+        palette.hit,
         'strike',
-        now + 0.075 + 0.025 * rand(22),
-        0.18 * level,
-        x * 0.6 + rand(6) * 0.37,
-        1.2 + rand(7) * 0.35,
+        now + 0.16 + 0.08 * rand(22),
+        (major ? 0.14 : 0.086) * p.level,
+        p.x * 0.6 + rand(6) * 0.37,
+        1.07 + rand(7) * 0.35,
       );
-      nextBlast = now + 0.23 + 0.068 * rand(8);
+      nextBlast = now + (major ? 0.48 : 0.27) + 0.06 * rand(8);
     }
     if (volley) {
-      const { f, i, c, d, p } = volley;
-      const target = listen(c / 100, d / 100);
-      const unit = shotActors(f)[i].from;
-      const kind = unit?.[1], faction = factionOf(mission, unit?.[2]);
-      const heavy = [3, 4, 7, 8, 9, 10, 13].includes(kind);
-      const pitch = kind === 9 || kind === 13 ? 0.7 : kind === 2 ? 1.2 : 1;
-      const rate = pitch + rand(10) * 0.2 + (faction === 2 ? 0.14 : faction === 1 ? -0.05 : 0.05);
-      const power = 0.32 + 0.095 * rand(12);
-      const signature = faction === 0 ? 'recoil' : 'arc';
-      let voice = heavy ? signature : 'light';
-      if (heavy && (previous === voice || (previous !== 'heavy' && rand(13) > 0.46))) voice = 'heavy';
-      previous = voice;
-      play(bus(p), voice, now, power * p.level, p.x, rate);
-      play(
-        bus(target),
-        rand(3) > 0.14 ? 'strike' : 'shard',
-        now + 0.043 + 0.027 * rand(15),
-        (0.18 + 0.05 * rand(14)) * target.level,
-        target.x,
-        0.92 + rand(4) * 0.33,
-      );
-      if (shots > 3) {
-        play(
-          bus(p),
-          'light',
-          now + 0.061 + 0.025 * rand(2),
-          0.19 * p.level,
-          p.x * 0.54 + rand(1) * 0.46,
-          1.15 + rand(2) * 0.27,
+      const { shot, p, target, kind, heavy, siege, t } = volley;
+      const faction = identity(shot.from);
+      const palette = palettes[faction];
+      const pitch = kind === 9 || kind === 13 ? 0.75 : kind === 2 ? 1.18 : kind === 8 ? 0.86 : 1;
+      const rate = pitch + rand(10) * 0.115;
+      const power = (siege ? 0.55 : heavy ? 0.4 : 0.3) + 0.043 * rand(12);
+      const voice = siege ? palette.siege : heavy ? palette.heavy : palette.light;
+      const synth = siege ? 'heavy' : !heavy ? 'light' : faction === 0 ? 'recoil' : 'arc';
+      if (p.level) fx(bus(p), voice, synth, now, power * p.level, p.x, rate);
+      // The flash belongs to the weapon, the impact to the victim. Share the
+      // exact tracer clock, subtracting any ticks already crossed this draw.
+      if (target.level && !shot.fatal) {
+        const delay = Math.max(0, flight(shot) - (frame.t - t)) / (60 * speed);
+        const victim = palettes[identity(shot.to)];
+        fx(
+          bus(target),
+          victim.hit,
+          rand(3) > 0.14 ? 'strike' : 'shard',
+          now + delay + 0.013,
+          (0.124 + 0.023 * rand(14)) * target.level,
+          target.x,
+          0.94 + rand(4) * 0.25,
         );
       }
-      nextShot = now + (heavy ? 0.143 : 0.097) + rand(9) * 0.039 + 0.006 * Math.log2(speed);
+      if (siege) nextSiege = now + 0.77;
+      nextShot = now + (siege ? 0.224 : heavy ? 0.171 : 0.122) + rand(9) * 0.031 + 0.006 * Math.log2(speed);
     }
     return clamp(0.28 * Math.sqrt(shots) + 0.41 * Math.sqrt(deaths));
   };
@@ -463,11 +470,12 @@ export function createSoundscape() {
   try {
     ctx = new Audio({ latencyHint: 'interactive' });
   } catch {
-    return { update() {}, dispose() {} };
+    return { update() {}, dispose() {}, notify() {} };
   }
   const mix = mixer(ctx);
   const conduct = conductor(mix),
-    encounter = battle(mix);
+    encounter = battle(mix),
+    move = movement(mix);
   let disposed = false,
     active = false,
     lastTick,
@@ -526,8 +534,7 @@ export function createSoundscape() {
     // A mission cannot seek forward. At 4× a slow draw crosses many
     // simulation ticks and must still hear the wave that just launched.
     const jump =
-      lastTick !== undefined &&
-      (t < lastTick || (!state.mission && t - lastTick > Math.ceil(6 * speed) + 2));
+      lastTick !== undefined && (t < lastTick || (!state.mission && t - lastTick > Math.ceil(6 * speed) + 2));
     if (lastTick !== undefined) {
       if (running !== active) cue(running ? 1 : 0.65);
       else if (hangar !== lastView || selected !== lastUnit) cue(1.18, true);
@@ -540,7 +547,7 @@ export function createSoundscape() {
     // Radio and the adjutant use their own clocks. Lower the whole field
     // quickly on speech, then let it breathe back between transmissions.
     if (active !== running || lastSpeech !== speech || jump) {
-      const level = !running ? 0 : speech ? 0.53 : 1;
+      const level = !running ? 0 : speech ? 0.38 : 1;
       const fade = !running ? 0.022 : speech || !active ? 0.037 : 0.38;
       mix.world.gain.setTargetAtTime(level, now, fade);
       nextMix = now;
@@ -553,6 +560,7 @@ export function createSoundscape() {
         const first = jump || lastTick === undefined || !active || lastView !== null ? t : lastTick + 1;
         const event = encounter(state, first, listen, now);
         tension = Math.max(tension, event);
+        move(state, listen, now, tension, jump || !active || lastView !== null);
       }
       if (now >= nextMix) {
         const zone = view ? { base: 0.68, engines: 0.87, x: 0, drive: 0.26 } : activity(frame, listen);
@@ -569,6 +577,11 @@ export function createSoundscape() {
     lastDual = dual;
     lastSpeech = speech;
   }
+  function notify(event) {
+    if (disposed || !active || page?.hidden) return;
+    commandSignal(mix, ctx.currentTime, event);
+  }
+
   function dispose(result) {
     if (disposed) return;
     disposed = true;
@@ -583,5 +596,5 @@ export function createSoundscape() {
     mix.master.gain.setTargetAtTime(0, now + (resolve ? 2.1 : 0), resolve ? 0.065 : 0.009);
     setTimeout(() => ctx.close().catch(() => {}), resolve ? 2500 : 73);
   }
-  return { update, dispose };
+  return { update, notify, dispose, ready: mix.ready };
 }

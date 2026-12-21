@@ -33,7 +33,7 @@ const rect = (p, q) => [Math.min(p.x, q.x), Math.min(p.z, q.z), Math.abs(p.x - q
 const coord = ({ sx, sy }) => ({ x: sx, z: sy });
 const tau = 2 * Math.PI;
 
-export function commandUI({ s, field, display, project, go, follow, refreshUnits, target, paused }) {
+export function commandUI({ s, field, display, project, go, follow, refreshUnits, target, paused, notify }) {
   const touch = matchMedia('(pointer: coarse)').matches;
   const side = s.player,
     core = s.armies[side].core,
@@ -374,21 +374,31 @@ export function commandUI({ s, field, display, project, go, follow, refreshUnits
       const { error } = sitePlan(s, side, kind, p);
       preview = { ...p, kind, valid: !error, error };
     } else preview = null;
+    let signal;
     if (history < s.history.length) {
       for (const change of s.history.slice(history)) {
-        if (change.to === side || change.from === side)
+        if (change.to === side || change.from === side) {
+          signal = change.to === side ? 'capture' : 'loss';
           toast(s.relays.find((r) => r.id === change.id).name + ' · ' + names[change.to] + ' took control');
+        }
       }
       history = s.history.length;
     }
     const held = s.relays.filter((r) => r.side === side);
     for (const r of held)
-      if (links.has(r.id) && r.link === null) toast('Supply cut · ' + r.name + ' offline');
+      if (links.has(r.id) && r.link === null) {
+        signal = 'cut';
+        toast('Supply cut · ' + r.name + ' offline');
+      }
     links = new Set(held.filter((r) => r.link !== null).map((r) => r.id));
     if (core.hp < hp && s.time - alarm > 15) {
       alarm = s.time;
+      signal = 'alarm';
       toast('Citadel under attack · H to return', 4500);
     }
+    // One broken link can take several relays down. Sound only the
+    // highest-priority alert accompanying the final visible message.
+    if (signal) notify(signal);
     hp = core.hp;
   }
 
