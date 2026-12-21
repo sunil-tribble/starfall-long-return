@@ -3,7 +3,8 @@ import { Field } from '../field/scene.js';
 import { height } from '../field/terrain.js';
 import { createSoundscape } from '../field/soundscape.js';
 import { LiveFeed } from './live-feed.js';
-import { DT, dist } from './state.js';
+import { DT } from './state.js';
+import { front } from './fronts.js';
 import { stepConfluence, citadels } from './confluence.js';
 
 import { $, names, colors, choose, pauseMenu, ending } from './skirmish-menu.js';
@@ -29,7 +30,7 @@ let camera = 'auto',
   acc = 0;
 const wide = { x: 32, z: 32, d: 46, pitch: 1.04 };
 let shot = wide,
-  nextShot = 12,
+  nextShot,
   x = 32,
   z = 32;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -50,41 +51,27 @@ function resize() {
     wide.z = 30 + wide.d * Math.max(0, dock - 0.2) * 0.35;
   }
 }
+let recent = [],
+  shotIndex = 0,
+  lastCut = -Infinity;
 function directCamera() {
-  // Prefer disputed relays with two armies close enough to fight.
-  if (camera !== 'auto') return;
-  const cut = s.relays.some((r) => r.side >= 0 && r.link === null);
-  if (cut) {
-    shot = wide;
-    nextShot = s.time + 3;
-    return;
-  }
-  if (s.time < nextShot) return;
-  if (Math.floor((s.time - 9) / 14) % 3 === 2 || s.time >= 165) {
-    shot = wide;
+  if (camera !== 'auto' || s.time < nextShot) return;
+  // Return to the network for a supply cut, then let the viewer hear the
+  // armies close up again even when the isolated relay stays contested.
+  const cut = s.relays.some((r) => r.side >= 0 && r.link === null) && s.time - lastCut > 23;
+  if (cut) lastCut = s.time;
+  const subject = !cut && shotIndex % 5 !== 4 && s.time < 175 && front(s, feed, recent);
+  if (subject) {
+    recent = [subject.id, recent[0]];
+    const close = shotIndex % 2 === 0;
+    const d = close ? 10.2 : 15.6;
+    shot = { ...subject, d, pitch: close ? 0.56 : 0.77, lift: close ? 0.61 : 0.38 };
+    nextShot = s.time + (close ? 6 : 7);
   } else {
-    let best = -1,
-      subject;
-    for (const r of s.relays) {
-      const forces = [0, 0, 0];
-      for (const u of s.units) if (dist(r, u) < 6.5) forces[u.side]++;
-      const [first, second, third] = forces.sort((a, b) => b - a);
-      const interest =
-        second * 2 +
-        third * 3 +
-        first * 0.25 +
-        r.progress * 15 +
-        (r.id === -1 ? 4 : 0) +
-        (r.id === shot.id ? -10 : 0);
-      if (interest > best) {
-        best = interest;
-        subject = r;
-      }
-    }
-    const close = Math.floor((s.time - 9) / 14) % 3 === 1;
-    shot = { ...subject, d: close ? 16 : 27, pitch: close ? 0.68 : 0.91 };
+    shot = wide;
+    nextShot = s.time + 5;
   }
-  nextShot = s.time + 14;
+  shotIndex++;
 }
 function setCamera(mode, target = wide) {
   if (mode !== 'follow') ui?.detach();
@@ -266,7 +253,7 @@ function frame(now) {
   const tick = feed.time(s.result ? 1 : acc / DT);
   ui?.update(dt);
   directCamera();
-  const ease = 1 - Math.exp(-dt * (camera === 'auto' ? speed * 0.48 : 6));
+  const ease = 1 - Math.exp(-dt * (camera === 'auto' ? speed * 0.98 : 6));
   x += (shot.x - x) * ease;
   z += (shot.z - z) * ease;
   field.distance += (shot.d - field.distance) * ease;
@@ -278,6 +265,7 @@ function frame(now) {
   sound?.update({
     mission: s,
     frame: feed.get(Math.floor(tick)),
+    tick,
     replay: feed,
     speaking: false,
     playing: !paused && !s.result,
@@ -434,7 +422,7 @@ async function start() {
     field.distance = shot.d;
   } else {
     setCamera('auto');
-    nextShot = 9;
+    nextShot = 3.65;
   }
   $('boot').hidden = true;
   window.warfront = {

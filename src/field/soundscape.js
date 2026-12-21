@@ -5,7 +5,7 @@ import { seededNoise } from '../audio/combat-cues.js';
 import { battleScore, cadence, commandSignal } from './battle-score.js';
 
 const TAU = Math.PI * 2;
-const MIX_LEVEL = 0.54;
+const MIX_LEVEL = 0.79;
 const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const hz = (semitones) => 73.4162 * 2 ** (semitones / 12); // relative to D2
 
@@ -207,12 +207,12 @@ function mixer(ctx) {
   const world = gain(compressor, 0);
   const field = ctx.createBiquadFilter();
   field.type = 'lowpass';
-  field.frequency.value = 11600;
+  field.frequency.value = 14200;
   field.Q.value = -2;
   field.connect(world);
   const distant = ctx.createBiquadFilter();
   distant.type = 'lowpass';
-  distant.frequency.value = 1870;
+  distant.frequency.value = 3850;
   distant.Q.value = -3;
   distant.connect(field);
   const score = gain(world, 1);
@@ -235,8 +235,8 @@ function mixer(ctx) {
   }
   verb.buffer = impulse;
   verb.connect(world);
-  field.connect(gain(verb, 0.36));
-  distant.connect(gain(verb, 0.37));
+  field.connect(gain(verb, 0.19));
+  distant.connect(gain(verb, 0.21));
   score.connect(gain(verb, 0.78));
   pulse.connect(gain(verb, 0.34));
 
@@ -289,7 +289,7 @@ function listener({ center, distance, yaw = -0.55, dual, secondCenter }) {
   const right = Math.cos(yaw),
     back = -Math.sin(yaw);
   const radius = Math.max(2.6, distance * 0.49);
-  const zoom = clamp(1.37 - distance * 0.021, 0.48, 1.25);
+  const zoom = clamp(1.42 - distance * 0.025, 0.39, 1.25);
   return (x, z) => {
     let dx = x - center[0],
       dz = z - center[1],
@@ -363,18 +363,19 @@ function conductor(mix) {
 
 // Choose representative voices from the visible action, including ticks
 // crossed between draws. Budget by audio time, never by replay speed.
-function battle({ field, distant, play, fx }) {
+function battle({ field, distant, play, fx, report }) {
   const bus = (p) => (p.level < 0.46 ? distant : field);
-  let nextShot = 0,
-    nextBlast = 0,
-    nextSpawn = 0,
-    nextSiege = 0;
+  // Simultaneous volleys compete within each faction, never across armies.
+  // One foreground weapon per faction can carry a moving stereo detail.
+  const groups = palettes.map(() => ({ shot: 0, siege: 0, detail: 0 }));
+  let nextBlast = 0,
+    nextSpawn = 0;
   const random = seededNoise(0xf14e, 2048);
-  return ({ frame, replay, speed, mission }, first, listen, now) => {
+  return ({ frame, replay, speed, mission, tick = frame.t }, first, listen, now) => {
     const identity = (actor) => factionOf(mission, actor?.[2]);
     let blast,
       spawn,
-      volley,
+      volleys = [],
       shots = 0,
       deaths = 0;
     const rand = (offset) => random[(frame.t * 53 + offset) & 2047];
@@ -399,14 +400,18 @@ function battle({ field, distant, play, fx }) {
         const p = listen(shot.x, shot.z);
         const target = listen(shot.tx, shot.tz);
         const level = Math.max(p.level, 0.78 * target.level);
-        if (!level) continue;
+        if (level < 0.035) continue;
         shots += level;
-        if (now < nextShot) continue;
+        const faction = identity(shot.from);
+        const group = groups[faction];
+        if (now < group.shot) continue;
         const kind = shot.from?.[1];
-        const siege = (kind === 4 || kind === 9 || kind === 13) && now >= nextSiege;
+        const siege = (kind === 4 || kind === 9 || kind === 13) && now >= group.siege;
         const heavy = siege || [3, 4, 7, 8, 9, 10, 13].includes(kind);
-        const score = level * (1 + 0.39 * rand((shot.from?.[0] ?? 0) + t)) * (siege ? 1.5 : heavy ? 1.14 : 1);
-        if (score > (volley?.score ?? 0)) volley = { shot, p, target, kind, heavy, siege, score, t };
+        const score = level * (1 + 0.24 * rand((shot.from?.[0] ?? 0) + t)) * (siege ? 1.6 : heavy ? 1.17 : 1);
+        if (score > (volleys[faction]?.score ?? 0)) {
+          volleys[faction] = { shot, p, target, kind, heavy, siege, score, t };
+        }
       }
     }
     if (spawn && now >= nextSpawn) {
@@ -419,7 +424,7 @@ function battle({ field, distant, play, fx }) {
       const { p, actor, major } = blast;
       const palette = palettes[identity(actor)];
       const pitch = (major ? 0.79 : 1.24) + rand(5) * 0.13;
-      fx(bus(p), palette.death, 'boom', now, (major ? 0.64 : 0.315) * p.level, p.x, pitch);
+      fx(bus(p), palette.death, 'boom', now, (major ? 0.435 : 0.19) * p.level, p.x, pitch);
       // Let a fragment land just outside the central concussion.
       fx(
         bus(p),
@@ -430,35 +435,60 @@ function battle({ field, distant, play, fx }) {
         p.x * 0.6 + rand(6) * 0.37,
         1.07 + rand(7) * 0.35,
       );
-      nextBlast = now + (major ? 0.48 : 0.27) + 0.06 * rand(8);
+      nextBlast = now + (major ? 0.55 : 0.325) + 0.06 * rand(8);
     }
-    if (volley) {
+    const overlap = volleys.filter(Boolean).length;
+    for (const [faction, volley] of volleys.entries()) {
+      if (!volley) continue;
       const { shot, p, target, kind, heavy, siege, t } = volley;
-      const faction = identity(shot.from);
-      const palette = palettes[faction];
+      const group = groups[faction],
+        palette = palettes[faction];
+      const seed = 29 * (shot.from?.[0] ?? 0);
       const pitch = kind === 9 || kind === 13 ? 0.75 : kind === 2 ? 1.18 : kind === 8 ? 0.86 : 1;
-      const rate = pitch + rand(10) * 0.115;
-      const power = (siege ? 0.55 : heavy ? 0.4 : 0.3) + 0.043 * rand(12);
+      const rate = pitch + rand(seed + 10) * 0.115;
+      const power =
+        ((siege ? 0.554 : heavy ? 0.342 : 0.275) + 0.04 * rand(seed + 12)) / Math.sqrt(0.55 + overlap * 0.45);
       const voice = siege ? palette.siege : heavy ? palette.heavy : palette.light;
       const synth = siege ? 'heavy' : !heavy ? 'light' : faction === 0 ? 'recoil' : 'arc';
-      if (p.level) fx(bus(p), voice, synth, now, power * p.level, p.x, rate);
-      // The flash belongs to the weapon, the impact to the victim. Share the
-      // exact tracer clock, subtracting any ticks already crossed this draw.
+      // One clock for the visible round and its strike. Draws between fixed
+      // ticks have already traversed part of the path.
+      const delay = Math.max(0, flight(shot) - (tick - t)) / (60 * speed);
+      if (p.level) {
+        const detail = p.level > 0.24 && now >= group.detail && report(faction, kind);
+        const level = power * p.level * Math.min(1.12, 0.54 + 0.57 * p.level);
+        fx(bus(p), voice, synth, now, level * (detail ? 0.61 : 0.91), p.x, rate);
+        if (detail) {
+          const pan = play(
+            field,
+            detail,
+            now,
+            level * (faction === 2 ? 1.27 : 1.12),
+            p.x,
+            1 + 0.092 * rand(seed + 11),
+          );
+          pan.setValueAtTime(p.x, now);
+          pan.linearRampToValueAtTime(
+            p.x + (target.x - p.x) * (faction === 0 ? 0.24 : 0.76),
+            now + Math.max(delay, 0.07),
+          );
+          group.detail = now + Math.max(0.379, detail.duration * 0.66);
+        }
+      }
       if (target.level && !shot.fatal) {
-        const delay = Math.max(0, flight(shot) - (frame.t - t)) / (60 * speed);
         const victim = palettes[identity(shot.to)];
         fx(
           bus(target),
           victim.hit,
           rand(3) > 0.14 ? 'strike' : 'shard',
-          now + delay + 0.013,
-          (0.124 + 0.023 * rand(14)) * target.level,
+          now + delay,
+          (0.1 + 0.024 * rand(seed + 14)) * target.level,
           target.x,
-          0.94 + rand(4) * 0.25,
+          0.94 + rand(seed + 4) * 0.25,
         );
       }
-      if (siege) nextSiege = now + 0.77;
-      nextShot = now + (siege ? 0.224 : heavy ? 0.171 : 0.122) + rand(9) * 0.031 + 0.006 * Math.log2(speed);
+      if (siege) group.siege = now + 1.04;
+      group.shot =
+        now + (siege ? 0.41 : heavy ? 0.297 : 0.206) + rand(seed + 9) * 0.031 + 0.006 * Math.log2(speed);
     }
     return clamp(0.28 * Math.sqrt(shots) + 0.41 * Math.sqrt(deaths));
   };

@@ -1,5 +1,6 @@
 import { airborne, design, factionOf } from '../armada/catalog.js';
 import { gait, stridePosition, strideSeed } from '../armada/locomotion.js';
+import { file, weapons } from './foley/weapons.js';
 import { cues, source } from './foley/cues.js';
 
 export const palettes = [
@@ -37,43 +38,57 @@ export const palettes = [
 
 // Decode only on audio opt-in. Copy once at the actual output rate, so slow
 // playback can't bleed into a neighboring cue. No AudioNodes in this cache.
-let loading;
-async function decode(ctx) {
-  const response = await fetch(new URL(source, import.meta.url));
+const loading = new Map();
+async function decode(ctx, url) {
+  const response = await fetch(new URL(url, import.meta.url));
   if (!response.ok) throw Error('Sound bank HTTP ' + response.status);
   const audio = await ctx.decodeAudioData(await response.arrayBuffer());
-  const data = audio.getChannelData(0);
   const rate = audio.sampleRate;
-  const bank = {};
-  for (const [name, slices] of Object.entries(cues)) {
-    bank[name] = slices.map(([offset, duration]) => {
-      const from = Math.round(offset * rate);
-      const length = Math.round(duration * rate);
+  function clip([offset, duration]) {
+    const from = Math.round(offset * rate);
+    const length = Math.round(duration * rate);
+    const sample = ctx.createBuffer(audio.numberOfChannels, length, rate);
+    for (let ch = 0; ch < audio.numberOfChannels; ch++) {
+      const data = audio.getChannelData(ch);
       if (from + length > data.length) throw Error('Incomplete sound bank');
-      const sample = ctx.createBuffer(1, length, rate);
-      sample.getChannelData(0).set(data.subarray(from, from + length));
-      return sample;
-    });
+      sample.getChannelData(ch).set(data.subarray(from, from + length));
+    }
+    return sample;
   }
-  return bank;
+  const map = (group, fn) =>
+    Object.fromEntries(Object.entries(group).map(([key, value]) => [key, fn(value)]));
+  if (url === file) return weapons.map((group) => map(group, clip));
+  return map(cues, (takes) => takes.map(clip));
+}
+
+function load(ctx, url) {
+  if (!loading.has(url)) {
+    loading.set(
+      url,
+      decode(ctx, url).catch((error) => {
+        loading.delete(url);
+        console.warn('Sound bank unavailable', url, error);
+      }),
+    );
+  }
+  return loading.get(url);
 }
 
 export function effects(ctx, play) {
-  let bank;
+  let bank, details;
   const counts = {};
+  // Each layer can start independently. Slow downloads never delay a shot
+  // or replay a missed sound after the camera has moved.
   const ready =
     ctx.decodeAudioData &&
-    (loading ??= decode(ctx)).then(
-      (samples) => {
-        bank = samples;
-        return true;
-      },
-      (error) => {
-        loading = undefined;
-        console.warn('Using synthesized combat audio', error);
-        return false;
-      },
-    );
+    Promise.all([
+      load(ctx, source).then((samples) => (bank = samples)),
+      load(ctx, file).then((samples) => (details = samples)),
+    ]).then(([base, weapons]) => !!(base && weapons));
+
+  function report(side, kind) {
+    return details?.[side]?.[kind];
+  }
   function fx(out, cue, synth, when, level, pan, pitch) {
     const takes = bank?.[cue];
     if (!takes) return play(out, synth, when, level, pan, pitch);
@@ -81,7 +96,7 @@ export function effects(ctx, play) {
     counts[cue] = (i + 1) % takes.length;
     return play(out, takes[i], when, level, pan, pitch);
   }
-  return { ready, fx };
+  return { ready, fx, report };
 }
 
 // Choose one foreground gait and one flyby. Never allocate a looping voice
