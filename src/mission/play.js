@@ -77,7 +77,16 @@ function backdrop() {
 }
 if (mission === 1) {
   siege.poster = 'src/mission/ember-rift.jpg';
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) siege.src = 'src/mission/ember-rift.mp4';
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) siege.src = 'src/mission/ember-rift.mp4?v=539286c998c6';
+  const menuAudio = $('menuAudio');
+  menuAudio.hidden = !siege.src;
+  menuAudio.onclick = () => {
+    siege.muted = !siege.muted;
+    siege.volume = .55;
+    menuAudio.setAttribute('aria-pressed', String(!siege.muted));
+    menuAudio.querySelector('use').setAttribute('href', siege.muted ? '#mute' : '#audio');
+    backdrop();
+  };
   prologue.src = 'src/mission/last-light.mp4?v=5a26f87ecfd5';
   backdrop();
 }
@@ -226,7 +235,7 @@ async function boot() {
     loadHarbor(pair[0]),
   ]);
   let fallback, income;
-  let dress, filmPlan, drawFilm, closing, currentLine, report, credit, dispatchQueue, radioAt;
+  let dress, filmPlan, drawFilm, filmClock, closing, currentLine, report, credit, dispatchQueue, radioAt;
   const choir = answeringCall();
   let silent = false;
   let prompted = false;
@@ -812,7 +821,8 @@ async function boot() {
     prologue.pause();
     drawFilm?.dispose();
     drawFilm = null;
-    radio.clear(0.24);
+    filmClock = null;
+    radio.clear(0.06);
     if (closing) return endScreen();
     // A video preview leaves the battlefield untouched. In-engine screenings
     // take ownership of the scene and still need a fresh chapter on return.
@@ -932,7 +942,6 @@ async function boot() {
   };
   function liveFilm() {
     if (!status.ready) return;
-    radio.loadFilm(filmPlan);
     drawFilm = createCinema({
       crewAssets,
       field,
@@ -951,7 +960,7 @@ async function boot() {
         if (field.world.low) optics.apply(field.renderer);
       },
     });
-    radio.play(filmPlan.music, filmPlan.length);
+    filmClock = radio.film(filmPlan, s);
     last = performance.now();
   }
   $('skip').onclick = command;
@@ -1001,7 +1010,10 @@ async function boot() {
     // Drive speech and captions from one clock, including during buffering.
     const recordedFilm = !prologue.hidden;
     if (recordedFilm) elapsed = prologue.currentTime;
-    else if (elapsed >= filmPlan.length) return command();
+    else {
+      elapsed = filmClock?.() ?? elapsed;
+      if (elapsed >= filmPlan.length) return command();
+    }
     const cue = filmPlan.shots.findLast((c) => elapsed >= c.start);
     const local = elapsed - cue.start;
     const remaining = filmPlan.length - elapsed;
@@ -1012,7 +1024,6 @@ async function boot() {
       currentLine = cue.key;
       subtitle($('caption'), cue.key);
       $('caption').hidden = false;
-      if (!recordedFilm) radio.play(cue.key);
     }
     if (!recordedFilm) drawFilm(cue.shot, local, cue.length);
   }

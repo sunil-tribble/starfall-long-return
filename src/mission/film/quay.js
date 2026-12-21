@@ -1,3 +1,4 @@
+import { cadence } from './beats.js';
 import {
   parts,
   group,
@@ -332,7 +333,7 @@ export function bell(stage) {
     0.023,
   );
   const pendulum = c.build(root);
-  root.ring = (t) => (pendulum.rotation.z = 0.23 * sin(t * 4.4 - 0.68));
+  root.ring = (t) => (pendulum.rotation.z = 0.23 * sin(t * cadence.bell - cadence.clapper));
   return root;
 }
 

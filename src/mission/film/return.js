@@ -1,3 +1,4 @@
+import { cadence } from './beats.js';
 import { smooth } from './workshop.js';
 import { gauntlet, mina, fishingRod } from './crew.js';
 import { page, drops, whistle } from './keepsakes.js';
@@ -155,7 +156,7 @@ export function homecoming(stage, set, shot, choice) {
       pier(0, 0.211, 0, 0.76);
       put('cleat', cleat, 0.201, 0.214, -0.421, 1, 0.098);
       for (let i = 0; i < 3; i++) {
-        const fall = shot === 'm23c' ? 1 : smooth(0.048 * i, 0.523 + 0.112 * i, q);
+        const fall = shot === 'm23c' ? 1 : smooth(0.048 * i, cadence.pass(i), q);
         put(
           'pass' + i,
           () => page('pass'),
@@ -223,7 +224,7 @@ export function homecoming(stage, set, shot, choice) {
     case 'e24b':
       harbor('morning', -0.47);
       if (choice === 'dismantle') {
-        put('bell', bell, 0, 2.01, 0.012, 0.793, 0.17, 0, 0.143 * sin(4.4 * t)).ring(t);
+        put('bell', bell, 0, 2.01, 0.012, 0.793, 0.17, 0, 0.143 * sin(cadence.bell * t)).ring(t);
         put('lights', pierLights);
         pier(0, 0.136, 2.946, 0.771);
         travel(
@@ -269,7 +270,7 @@ export function homecoming(stage, set, shot, choice) {
       const sen = crew('sen', -0.867, 0.225, 0.692, -3.07, -0.47 + 0.498 * q, 0.289, 0.51);
       set.boat(0.114, -1.694, -0.238 + 0.294 * q, 0.539);
       const y =
-        set.seaLevel(0.381, -1.853) - 0.146 * smooth(0.196, 0.289, q) + 0.148 * smooth(0.299, 0.379, q);
+        set.seaLevel(0.381, -1.853) - 0.146 * smooth(0.196, cadence.bite, q) + 0.148 * smooth(0.299, 0.379, q);
       const bite = put('float', float, 0.381, y, -1.853, 0.731, 0.261, 0.104, 0.176 * cos(t * 2.91));
       const still = put(
         'second',

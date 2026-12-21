@@ -1,3 +1,4 @@
+import { cadence } from './beats.js';
 import { smooth, lerp } from './workshop.js';
 import { drops, whistle, paperBoat } from './keepsakes.js';
 import { coffee } from './quay.js';
@@ -110,7 +111,7 @@ export function glass(stage, set, shot) {
         [5.82, 1.424, -19, 2.34],
       ];
       tune.forEach(([x, y, z, r], i) => {
-        const delay = t - (1.48 + i * 0.761);
+        const delay = t - cadence.moon(i);
         const glow = smooth(-0.136, 0.128, delay) * (1 - smooth(0.128, 1.26, delay));
         put('world' + i, moon, x, y, z, r, 0.11 * sin(i), -0.18 + i * 0.07, 0.193 - 0.09 * i).signal(
           glow + 0.065,

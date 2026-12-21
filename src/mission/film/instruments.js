@@ -1,3 +1,4 @@
+import { cadence } from './beats.js';
 import {
   parts,
   mount,
@@ -62,7 +63,7 @@ export function punch(stage) {
   die.block(iron, 0.158, 0.092, -0.144, 0.356, 0.096, 0.182, 0.011);
   die.block(red, 0.158, 0.031, -0.144, 0.328, 0.043, 0.157, 0.005);
   const head = die.build(root);
-  root.punch = (t) => (head.position.y = 0.112 - 0.106 * Math.pow(Math.max(0, cos(t * 4.4)), 4));
+  root.punch = (t) => (head.position.y = 0.112 - 0.106 * Math.pow(Math.max(0, cos(t * cadence.stamp)), 4));
   return root;
 }
 
@@ -260,7 +261,7 @@ export function wireRun(stage) {
   }
   b.build(root);
   root.pulse = (t) =>
-    pulses.forEach(([path, m], i) => path.getPointAt((t * 0.437 + i * 0.187) % 1, m.position));
+    pulses.forEach(([path, m], i) => path.getPointAt((t * cadence.cable + i * cadence.stagger) % 1, m.position));
   return root;
 }
 

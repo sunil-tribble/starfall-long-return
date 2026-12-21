@@ -1,3 +1,4 @@
+import { effectsURL, scheduleFilm } from './film/sound.js';
 import { design, factionOf } from '../armada/catalog.js';
 import { cast, lines } from './script.js';
 import { VOICE_SECONDS } from './voices/index.js';
@@ -62,7 +63,7 @@ export function createRadio() {
     if (!cache.has(id))
       cache.set(
         id,
-        fetch(url(id))
+        fetch(id === effectsURL ? effectsURL : url(id))
           .then((res) => {
             if (!res.ok) throw new Error('Missing audio ' + id);
             return res.arrayBuffer();
@@ -79,36 +80,31 @@ export function createRadio() {
     const playing = channels.get(bus);
     if (!playing) return;
     channels.delete(bus);
-    if (!playing.source) return;
-    const { gain, source } = playing;
+    if (!playing.stop) return;
+    const { gain } = playing;
     const now = ctx.currentTime;
     if (fade) {
       gain.gain.cancelScheduledValues(now);
       gain.gain.setTargetAtTime(0, now, fade / 4);
     }
-    source.stop(now + fade);
+    playing.stop(now + fade);
   }
   function clear(fade = 0, keepWhistle = false) {
     for (const bus of [...channels.keys()]) if (!keepWhistle || bus !== 'whistle') stop(bus, fade);
   }
-  async function play(id, duration = 0) {
+  async function play(id) {
     if (!enabled) return;
-    const bus = duration ? 'music' : ['dawn', 'noon', 'dusk'].includes(id) ? 'whistle' : 'speech';
+    const bus = ['dawn', 'noon', 'dusk'].includes(id) ? 'whistle' : 'speech';
     stop(bus, 0.06);
     const take = {};
     channels.set(bus, take);
     const data = await load(id);
     if (channels.get(bus) !== take) return;
     if (!data) return channels.delete(bus);
-    const source = (take.source = ctx.createBufferSource());
+    const source = ctx.createBufferSource();
+    take.stop = (when) => source.stop(when);
     source.buffer = data;
     const gain = (take.gain = ctx.createGain());
-    if (duration) {
-      const now = ctx.currentTime;
-      const seconds = Math.min(data.duration, duration);
-      gain.gain.setValueAtTime(1, now + Math.max(0, seconds - 1.45));
-      gain.gain.linearRampToValueAtTime(0, now + seconds);
-    }
     source.connect(gain).connect(ctx.destination);
     source.onended = () => {
       if (channels.get(bus) === take) channels.delete(bus);
@@ -133,11 +129,31 @@ export function createRadio() {
     get enabled() {
       return enabled;
     },
-    loadFilm({ music, shots }) {
-      if (enabled) {
-        load(music);
-        for (const cue of shots) load(cue.key);
-      }
+    film(plan, state) {
+      if (!enabled) return null;
+      clear(0.06);
+      const take = {};
+      channels.set('film', take);
+      const ids = [plan.music, effectsURL, ...plan.shots.map((c) => c.key)];
+      let start,
+        shown = 0;
+      Promise.all(ids.map(load)).then((data) => {
+        // Skip during a fetch must invalidate every pending sound, including
+        // the scheduled voices of shots the user hasn't reached yet.
+        if (channels.get('film') !== take) return;
+        const buffers = new Map(ids.map((id, i) => [id, data[i]]));
+        start = ctx.currentTime + 0.065;
+        Object.assign(take, scheduleFilm(ctx, plan, state, buffers, start));
+      });
+      return () => {
+        if (!enabled || channels.get('film') !== take) return null;
+        if (start === undefined) return 0;
+        // The audio device plays a few buffers behind the rendering thread.
+        const time = ctx.getOutputTimestamp?.().contextTime ?? ctx.currentTime;
+        // A device switch can temporarily reset the output timestamp.
+        shown = Math.max(shown, time - start);
+        return shown;
+      };
     },
     visibility(hidden) {
       if (ctx && enabled) (hidden ? ctx.suspend() : ctx.resume()).catch(() => {});

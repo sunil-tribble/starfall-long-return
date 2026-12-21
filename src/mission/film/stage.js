@@ -1,3 +1,4 @@
+import { pose } from './beats.js';
 import { lens } from './lens.js';
 import { coating, mount, lerp, smooth, seeded } from './workshop.js';
 
@@ -277,7 +278,7 @@ export function studio(api) {
     keel.w = 0;
     stage.t = t;
     stage.p = p;
-    stage.q = lerp(p, smooth(0, 1, p), 0.52);
+    stage.q = pose(p);
     sky.visible = true;
     scene.fog = null;
     camera.fov = 36;

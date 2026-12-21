@@ -1,3 +1,4 @@
+import { exchange, mounts } from './film/salvo.js';
 import { odyssey, locations } from './film/odyssey.js';
 import { orbit, escort } from '../field/orbit.js';
 import { createFerry } from './ferries.js';
@@ -356,7 +357,9 @@ function flight(field, dock, optics, preview, crewAssets) {
       wing.fly(t);
       for (const jet of jets) jet.material.opacity = 0.89 + 0.089 * sin(t * 15);
     }
-    return { outer, fly };
+    // The other flybys never fire and need no hull scan.
+    let sockets;
+    return { outer, fly, get sockets() { return (sockets ??= mounts(rig, root, side)); } };
   }
   function ferry(i) {
     const red = i % 2;
@@ -379,7 +382,7 @@ function flight(field, dock, optics, preview, crewAssets) {
     plume.clock.value = t + i;
     return body;
   }
-  let gate, belt, rope, series;
+  let gate, belt, rope, series, battle;
   function portal(t, open, scale, x = 0, y = 0, z = 0) {
     if (!gate) {
       gate = station(dock.probe);
@@ -407,6 +410,7 @@ function flight(field, dock, optics, preview, crewAssets) {
     amber = [0.95, 0.37, 0.128];
   function render(shot, t, p, s) {
     const together = s.choice === 'merge';
+    if (battle) battle.root.visible = false;
     if (gate) gate.hub.visible = false;
     if (belt) belt.visible = false;
     if (rope) rope.visible = false;
@@ -486,6 +490,8 @@ function flight(field, dock, optics, preview, crewAssets) {
         portal(t + 5, 0, 3.14, 0, 0, -14);
         ship(0, t, -2.1 + 0.37 * p, 0.22, -1.72 * a, 3.31, 2.86, 0, -0.03);
         ship(1, t, 2.18 - 0.46 * p, -0.14, -2.53 + 1.23 * a, 3.66, -0.36, 0.044, 0.15);
+        battle ??= exchange(scene, lamp);
+        battle.draw(t, stations, s.factions, camera);
         break;
       case 'after':
         expose(t, [-0.18, -0.75, 0.64], 0.691, [0.34, 0.023, 1], blue, ocean);

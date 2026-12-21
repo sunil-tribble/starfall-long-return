@@ -1,3 +1,4 @@
+import { cadence } from './beats.js';
 import {
   parts,
   mount,
@@ -165,7 +166,7 @@ function strider(stage, parent, x, side, alt) {
   // The feet stay in the same world position on the downstroke. Swing
   // the knee away from the hull while solving the triangle from both ends.
   return (t) => {
-    const p = (t * 0.24 + alt) % 1;
+    const p = (t * cadence.walk + alt) % 1;
     const rise = p < 0.62 ? 0 : sin(((p - 0.62) / 0.38) * PI);
     const stride = p < 0.62 ? 0.71 - (1.42 * p) / 0.62 : -0.71 + 1.42 * smooth(0.62, 1, p);
     foot.position.set(x + stride, 0.128 + 0.856 * rise, (2.61 + 0.113 * rise) * side);
@@ -397,7 +398,7 @@ export function lifeboat(stage, number = 6) {
   const sign = label(root, '0' + number, 0.343, -0.159, 0.428, 0.697, 0.336, '#fff6d5', 98);
   sign.rotation.set(-0.203, 0.039, number === 6 ? -0.224 : 0);
   const beacon = stage.lamp(root, 0.061, 0.67, 0.041, true, 0.647);
-  root.blink = (t) => (beacon.material.opacity = 0.12 + 0.81 * Math.pow(Math.max(0, cos(8.36 * t)), 6));
+  root.blink = (t) => (beacon.material.opacity = 0.12 + 0.81 * Math.pow(Math.max(0, cos(cadence.beacon * t)), 6));
   return root;
 }
 

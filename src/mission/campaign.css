@@ -329,3 +329,8 @@ button.haul-row:disabled{opacity:.4;cursor:default}
   #matchup button { padding-block: 4px }
   #matchup { margin-bottom: 9px }
 }
+
+#menuAudio{margin-left:3px;padding:6px;border:1px solid #96c8e84d;border-radius:50%;background:#03101e80}
+#menuAudio svg{width:17px;height:17px;color:#b4cde1;display:block}
+#menuAudio:hover,#menuAudio[aria-pressed=true]{border-color:var(--ice)}
+#menuAudio[aria-pressed=true] svg{color:var(--ice)}

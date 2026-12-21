@@ -1,3 +1,4 @@
+import { cadence } from './beats.js';
 import { smooth } from './workshop.js';
 import { gauntlet, suit } from './crew.js';
 import { boots, minnow, drops, loaf, weddingBand, whistle } from './keepsakes.js';
@@ -89,7 +90,7 @@ export function salt(stage, set, shot) {
       light(0xc5edff, 2.64, 1.15, 0.62, 0.21, 0.88);
       put('seal', porthole);
       crew('dock', -0.119, -1.635, -0.41, 0.27, 0.2 + 0.14 * q, 0.09, 0.35);
-      const tap = Math.pow(Math.max(0, cos((q - 0.34) * 6 * PI)), 8) * smooth(0.15, 0.27, q);
+      const tap = Math.pow(Math.max(0, cos((q - cadence.tap) * 6 * PI)), 8) * smooth(0.15, 0.27, q);
       const lift = smooth(0, 0.3, q);
       const fingers = put(
         'hand',
@@ -137,7 +138,7 @@ export function salt(stage, set, shot) {
       desk('dusk');
       crew('voss', 0.36, -0.9, -1.69, -0.08, -0.29, 0.41, 0.76, 0.05);
       const close = shot === 'm10c';
-      const tilt = (1 - smooth(0.051, 0.662, q)) * (1.154 + 0.054 * sin(t * 7)) + 0.014 * cos(8 * t);
+      const tilt = (1 - smooth(0.051, cadence.tumble, q)) * (1.154 + 0.054 * sin(t * 7)) + 0.014 * cos(8 * t);
       const x = close ? -0.37 + 0.439 * smooth(0, 0.745, q) : -0.713 + 0.343 * q;
       const a = close ? tilt : 1.15 + 0.05 * sin(t * 3);
       const yaw = close ? 1.47 + 8.607 * q : 0.93 + 0.54 * q;
@@ -248,8 +249,8 @@ export function salt(stage, set, shot) {
     case 'e12a': {
       desk('dusk');
       letter('filter', -0.061, -0.159, 0.689, 0.117);
-      const fall = smooth(0, 0.29, q);
-      const bounce = 0.102 * Math.abs(sin(18 * (q - 0.29))) * Math.exp(-8 * Math.max(0, q - 0.29)) * fall;
+      const fall = smooth(0, cadence.badge, q);
+      const bounce = 0.102 * Math.abs(sin(18 * (q - cadence.badge))) * Math.exp(-8 * Math.max(0, q - 0.29)) * fall;
       put(
         'badge',
         badge,

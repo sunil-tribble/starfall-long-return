@@ -1,0 +1,464 @@
+import { cadence, salvos, screenTime } from './beats.js';
+import { clips, harbor } from './harbor.js';
+
+export const effectsURL = new URL(harbor, import.meta.url);
+const tau = Math.PI * 2;
+const engine = ['turbine', 'muscle', 'harmonic'];
+const weapon = ['shell', 'burst', 'lance', 'blast'];
+const armor = ['scrape', 'peel', 'crack', 'implode'];
+const power = ['drill', 'sap', 'fold'];
+
+// Ambiences crossfade instead of looping a seam. A camera crossing a hull
+// pans the take, while impacts remain fixed to the point of contact.
+const interiors = new Set(
+  'm9a m9b m10b m10c m11a m11b m11d m12a m12c m12d e12a m13b m13c m15b m16a m17b m18a m18b m18c e18b m20b m21a m22c m22d m24a m24b'.split(
+    ' ',
+  ),
+);
+const piers = new Set(
+  'm7a m7b m8a m8b m10a m19a m19b m19c m20a m21c m21d m22a m23a m23b m23c m24c e24a e24b e24c e24d'.split(
+    ' ',
+  ),
+);
+const orbits = new Set(
+  'orbit ice-orbit storm-orbit rust-orbit ash-orbit dawn-orbit fleet after passage homebound coda e12b e12c e12d m13a m14a m14b m14c m15a m15c m16b m16c m17a m17c e18a e18c e18d'.split(
+    ' ',
+  ),
+);
+
+export function shotSounds({ shot, length }, pair, choice) {
+  const cues = [];
+  const q = (point) => screenTime(point, length);
+  function add(name, at, db, pan = 0, rate = 1, duration = Infinity, rise = 0.001) {
+    const [offset, span] = clips[name];
+    const seconds = Math.min(duration, span / rate, length - at + 0.15);
+    if (at < 0 || at >= length || seconds < 0.015) return;
+    cues.push({ name, at, db, pan, rate, offset, seconds, rise });
+  }
+  function bed(name, db, rate = 0.82, pan = 0) {
+    const span = clips[name][1] / rate;
+    for (let i = 0; i * (span - 0.42) < length; i++) {
+      const start = i * (span - 0.42);
+      add(name, start, db, pan, rate * (i % 2 ? 0.94 : 1), span, i ? 0.4 : 0.19);
+    }
+  }
+  function cycle(period, fn, offset = 0) {
+    for (let i = 0; offset + i * period < length; i++) fn(offset + i * period, i);
+  }
+  function sweep(at, dir = 1, db = -14) {
+    add('skiff', at, db, [-0.76 * dir, 0.74 * dir], 0.84, 2.55, 0.17);
+  }
+  const home = pair[0],
+    other = pair[1];
+  if (interiors.has(shot)) bed('interior', -19, 0.91);
+  else if (piers.has(shot)) bed('tide', -15, 0.88);
+  else if (orbits.has(shot)) bed('ring', -18, 0.69);
+  else {
+    // The last cut looks down at the actual playable map. The industrial
+    // loop belongs to the machinery in the shot, independent of team color.
+    const enemy = ['jammer', 'jammer-east', 'shield', 'citadel'].includes(shot);
+    const side = enemy ? other : home;
+    bed('gale', -20, 0.79);
+    add(engine[side], 0.03, -14, [-0.32, 0.29], 0.78, length, 0.35);
+    add(power[side], length * 0.49, -16, 0.23, 0.77);
+  }
+  switch (shot) {
+    case 'orbit':
+    case 'ice-orbit':
+    case 'ash-orbit': {
+      const who = shot === 'ash-orbit' ? other : home;
+      bed(engine[who], -13, 0.78);
+      if (shot === 'ice-orbit') add('ice', 2.1, -15, [-0.47, 0.39], 0.67);
+      else add(power[who], q(0.47), -13, 0.37, 0.76);
+      break;
+    }
+    case 'ferries':
+    case 'convoy':
+    case 'crossing':
+    case 'exit':
+      sweep(0.29, shot === 'exit' ? -1 : 1, -17);
+      add('rope', q(0.39), -19, -0.3);
+      break;
+    case 'relay-north':
+    case 'relay-east':
+      cycle(
+        2.14,
+        (at, i) => add('echo', at, -19, shot === 'relay-east' ? 0.47 : -0.39, [1, 1.19, 0.88][i % 3]),
+        0.2,
+      );
+      break;
+    case 'rust-orbit':
+    case 'storm-orbit':
+      bed('turbine', -15, 0.82);
+      if (shot === 'storm-orbit') bed('gale', -20, 0.76);
+      add('hull', q(0.56), -16, 0.28, 0.94);
+      break;
+    case 'mine':
+    case 'workers':
+    case 'expansion':
+      add('winch', 0.19, -21, -0.37, 0.82);
+      add('steam', q(0.59), -19, 0.4, 0.8);
+      break;
+    case 'jammer':
+    case 'jammer-east':
+      cycle(1 / 0.76, (at) => {
+        add('ripple', at, -14, 0, 1.41);
+        add('contact', at, -18, 0.36, 0.8);
+      });
+      break;
+    case 'dawn-orbit':
+      bed('turbine', -14, 0.69);
+      add('foldgate', 0.23, -12, [-0.24, 0.25], 0.68);
+      add('ripple', q(0.67), -15, -0.15, 0.78);
+      add('winch', length - 1.4, -16, 0.38, 0.72);
+      break;
+    case 'fleet': {
+      const actors = [...pair, 3],
+        pan = [-0.57, 0.46, 0.02];
+      for (const side of [0, 1]) bed(engine[pair[side]], -14.5, 0.82, pan[side]);
+      for (const { from, to, mount, start, hit, power } of salvos) {
+        const a = actors[from],
+          b = actors[to],
+          heavy = power > 1;
+        const db = -6.8 + 12 * Math.log10(power),
+          rate = heavy ? 0.68 : 0.9 + 0.08 * mount;
+        const x = pan[from],
+          y = pan[to];
+        if (heavy) {
+          add(['steam', 'throat', 'charge'][a], start - 0.85, -9, x, 1.12, 0.86, 0.06);
+          add('undertow', start, -5.5, x, 0.79);
+        }
+        if (a === 1) add('throat', start - 0.19, db - 5, x, 1.74, 0.24);
+        if (a === 0) add('lock', start - 0.14, db - 4, x, 1.23, 0.18);
+        if (a === 2) add('glassTone', start - 0.19, db - 10, x, 1.1 + 0.16 * mount, 0.46, 0.18);
+        add(weapon[a], start, db, x, rate, heavy ? 1.63 : 0.84);
+        add(['rush', 'sap', 'fold', 'pressure'][a], start, db - 3, [x, y], rate, hit - start + 0.17);
+        if (a === 2) {
+          add('ripple', start, db, [x, y], rate * 1.2, 1.24);
+          add('prism', start, db + 0.9, [x, y], rate, 1.51);
+          add('prism', start + 0.137, db - 8, [y, -x], rate * 0.91, 1.26);
+        }
+        add(armor[b], hit, db - 0.8, y, 0.82 + 0.06 * mount, 1.28);
+        if (b !== 3) add(['hull', 'burst', 'harmonic'][b], hit, db - 1.6, y, 0.93, 1.28);
+        add('undertow', hit, db - 3, y, rate + 0.23, 0.93);
+      }
+      break;
+    }
+    case 'shield':
+    case 'citadel':
+      cycle(tau / 3, (at) => add('ripple', at, -11, -0.14, 1.12));
+      if (shot === 'shield') add('harmonic', 0.02, -9.5, 0.12, 0.8);
+      break;
+    case 'vanguard':
+    case 'army':
+    case 'scouts':
+      add(power[home], 0.41, -16, -0.28, 0.84);
+      if (shot === 'vanguard') {
+        add(engine[home], q(0.6), -10, [-0.62, 0.32], 0.87);
+        add(['lock', 'sap', 'ripple'][home], q(0.39), -11, [-0.32, 0.22], 0.9);
+      }
+      break;
+    case 'after':
+      add('charge', 0.09, -10, 0, 0.96);
+      add('foldgate', 0.04 * length, -7, 0, 0.72);
+      add('undertow', 0.41 * length, -9);
+      sweep(length * 0.53);
+      break;
+    case 'passage':
+      if (choice === 'merge') add('rope', 0.08, -13, 0.09, 0.7);
+      add('ripple', (length * 8) / 17, -9, 0, 0.65);
+      sweep(length * 0.36, -1, -12);
+      break;
+    case 'homebound':
+    case 'coda':
+      bed('turbine', -16, 0.71);
+      sweep(q(0.17), -1, -16);
+      add('jet', q(0.49), -16, [0.2, -0.54], 0.69);
+      break;
+    case 'm7a':
+      sweep(q(0.24));
+      add('timber', 0.3, -20, 0.41);
+      break;
+    case 'm7b':
+      add('vellum', q(0.08), -18, -0.2, 0.7);
+      add('bubble', q(0.67), -12, 0.26);
+      break;
+    case 'm8a':
+    case 'm8b':
+      bed('shower', -17);
+      bed('gale', -18);
+      if (shot === 'm8a') add('bath', 0.17, -16, [-0.16, 0.28]);
+      else add('foldgate', q(0.22), -11, 0, 0.81);
+      break;
+    case 'm9a':
+    case 'm9b':
+      cycle(tau / cadence.stamp, (at, i) =>
+        add('puncture', at, shot === 'm9a' ? -12 : -18, 0.2, 1 - 0.02 * i),
+      );
+      if (shot === 'm9a') add('vellum', 0.1, -11, [-0.12, 0.22], 0.66);
+      break;
+    case 'm9c':
+      bed('bath', -14);
+      add('cloth', 0.04, -15, 0.2);
+      for (let i = 0; i < 3; i++) add('knuckle', q(cadence.tap + i / 3), -6, 0.13, 1 - 0.094 * i);
+      break;
+    case 'm10a':
+      add('rope', 0.17, -13, -0.4);
+      add('cloth', q(0.33), -15);
+      break;
+    case 'm10b':
+    case 'm10c': {
+      const span = shot === 'm10c' ? q(cadence.tumble) : length;
+      add('coin', 0, -14, [-0.39, 0.19], clips.coin[1] / span, span);
+      if (shot === 'm10c') add('knuckle', span, -13, 0.21, 1.88);
+      break;
+    }
+    case 'm11a':
+      add('nib', 0.13, -9, [-0.27, 0.28], 0.61);
+      break;
+    case 'm11b':
+      for (let i = 0; i < 3; i++)
+        cycle(
+          1 / cadence.cable,
+          (at) => {
+            add('spark', at, -18, 0.66, 1.1 + 0.14 * i, 0.17);
+            add('ping', at, -19, 0.64, 0.73 + 0.125 * i);
+          },
+          (1 - i * cadence.stagger) / cadence.cable,
+        );
+      break;
+    case 'm11d':
+      cycle(1 / 1.6, (at, i) => add('relay', at, -16, 0.12, 1 + (i % 4) * 0.08, 0.14));
+      break;
+    case 'm12a':
+    case 'm12d':
+    case 'm14b':
+    case 'm14c':
+      bed('reel', -15, 0.93);
+      add('contact', 0.108, -17, 0.23);
+      if (shot.startsWith('m14')) add('hull', q(0.28), -15, -0.57, 0.79);
+      break;
+    case 'm12c':
+    case 'm13b':
+    case 'm13c':
+    case 'm16a':
+    case 'm18a':
+    case 'm18b':
+    case 'm18c':
+    case 'm24a':
+      add('vellum', q(0.08), -15, -0.08, 0.67);
+      if (shot === 'm18c') add('cloth', q(0.49), -17, 0.27);
+      break;
+    case 'e12a':
+      for (let i = 0; i < 4; i++)
+        add('knuckle', q(cadence.badge + (i * Math.PI) / 18), -7 - 5 * i, 0.2, 1.21 + 0.04 * i);
+      add('coin', q(cadence.badge), -14, 0.23, 1.51, 0.47);
+      break;
+    case 'e12b':
+    case 'm17a':
+      sweep(q(0.13), 1, -12);
+      add('ring', 0.19, -17, -0.13, 0.78);
+      break;
+    case 'e12c':
+    case 'e12d':
+    case 'm13a':
+      add('hull', 0.22, -13, [-0.36, 0.31], 0.52);
+      add(shot === 'm13a' ? 'helmet' : 'bath', q(0.22), -14, 0.07, 0.72);
+      break;
+    case 'm14a':
+      add('peel', 0.21, -11, 0.18, 0.49);
+      add('hull', 0.39, -11, [0.4, -0.39], 0.56);
+      add('ice', q(0.62), -15, -0.61);
+      break;
+    case 'm15a':
+      add('bath', q(0.32), -19, 0.38, 0.81);
+      break;
+    case 'm15b':
+    case 'm17b':
+    case 'm20b':
+      add('contact', 0.08, -17, 0.23);
+      add('relay', q(0.64), -16, 0.07);
+      break;
+    case 'm15c':
+      for (let i = 0; i < 3; i++) add('glassTone', cadence.moon(i), -13, (i - 1) * 0.6, [1, 0.84, 0.668][i]);
+      break;
+    case 'm16b':
+    case 'm17c':
+      add('helmet', 0.02, -16, -0.13, 0.91);
+      add('cloth', q(0.48), -14, 0.21);
+      break;
+    case 'm16c':
+      add('charge', 0.06, -14);
+      add('jet', q(0.57), -9, [-0.13, 0.27], 1);
+      break;
+    case 'e18a':
+      add('foldgate', 0.01, -12, -0.36, 0.72);
+      for (let i = 0; i < 4; i++) add('fold', q(0.11 + 0.21 * i), -14, 0.24 - i * 0.16, 0.84 + i * 0.19, 1.7);
+      break;
+    case 'e18b':
+      for (let i = 1; i < 20; i++) add('ping', q(i / 20), -22, 0, 0.6 + i * 0.032, 0.072);
+      break;
+    case 'e18c':
+      add('rush', q(0.037), -8, [-0.47, 0.47]);
+      add('undertow', q(0.693), -12);
+      break;
+    case 'e18d':
+      bed('foldgate', -10, 0.76);
+      for (let i = 0; i < 2; i++) add(engine[pair[i]], 0.03, -10, i ? 0.54 : -0.54, 0.72);
+      break;
+    case 'm19a':
+    case 'm19b':
+    case 'm19c':
+      bed('gale', -17);
+      if (shot !== 'm19c') sweep(0.13, shot === 'm19a' ? 1 : -1, -13);
+      break;
+    case 'm20a':
+      bed('winch', -17, 0.78);
+      cycle(0.5 / cadence.walk, (at, i) => {
+        const p = i % 2 ? 0.42 : -0.27;
+        add('boot', at, -9, p, 0.67);
+        add('splash', at, -10, p, 0.76);
+        add('undertow', at, -10, p, 1.33);
+        add('steam', at + 0.25, -15, p, 0.81);
+      });
+      break;
+    case 'm21a':
+      cycle(0.4 / 0.7, (at, i) => add('sonar', at, i % 5 ? -24 : -13, -0.37, 0.76, 0.89));
+      break;
+    case 'm21c':
+    case 'm21d':
+      bed('shower', -18);
+      bed('winch', -15, 0.81);
+      cycle(tau / cadence.beacon, (at) => add('ping', at, -15, 0.12, 0.73));
+      break;
+    case 'm22a':
+      for (let j = 0; j < 5; j++) {
+        const period = tau / cadence.beacon;
+        cycle(
+          period,
+          (at) => add('ping', at, j === 2 ? -19 : -26, (j - 2) * 0.36, 0.5 + 0.13 * j, 0.122),
+          Math.ceil(j / period) * period - j,
+        );
+      }
+      break;
+    case 'm22c':
+    case 'm22d':
+      add('cloth', q(0.27), -16, shot === 'm22c' ? 0.37 : -0.41);
+      break;
+    case 'm23a':
+      add('gale', 0, -17, 0.43);
+      sweep(0.55, -1, -17);
+      break;
+    case 'm23b':
+      for (let j = 0; j < 3; j++) {
+        add('vellum', q(0.048 * j), -17, -0.41 + j * 0.37, 1.34 - 0.1 * j);
+        add('knuckle', q(cadence.pass(j)), -17, -0.41 + j * 0.37, 1.7 - j * 0.12);
+      }
+      break;
+    case 'm23c':
+      sweep(0.21, 1, -18);
+      add('rope', q(0.45), -19, 0.27);
+      break;
+    case 'm24b':
+      add('relay', 0.22, -14, 0.12);
+      add('foldgate', q(0.19), -17, -0.4);
+      break;
+    case 'm24c':
+      bed('foldgate', -12);
+      add('bath', q(0.24), -15, -0.1);
+      break;
+    case 'e24a':
+      add('timber', 0.24, -17, -0.47);
+      add('bubble', q(0.67), -18, 0.24);
+      break;
+    case 'e24b':
+      if (choice === 'dismantle')
+        cycle(
+          Math.PI / cadence.bell,
+          (at, i) => add('brass', at, -13 - i * 1.4, 0.1, 0.82, 2.47),
+          (Math.PI / 2 + cadence.clapper) / cadence.bell,
+        );
+      else {
+        add('foldgate', 0, -15, 0.32, 0.91);
+        sweep(q(0.3), 1, -10);
+      }
+      break;
+    case 'e24c':
+      add('relay', 0.18, -18, -0.14);
+      add('gale', q(0.2), -22);
+      break;
+    case 'e24d':
+      add('bubble', q(cadence.bite), -9, 0.32, 0.91);
+      add('rope', q(0.36), -18, 0.18);
+      break;
+  }
+  return cues;
+}
+
+// Build the graph once per screening. All tracks use one sample clock, even
+// when a shot needs a new shader or the player backgrounds the tab.
+export function scheduleFilm(ctx, plan, state, buffers, at, output = ctx.destination) {
+  const master = ctx.createGain(),
+    ceiling = ctx.createWaveShaper(),
+    nodes = [];
+  // Round just the coincident peaks of a broadside and dialogue.
+  ceiling.curve = Float32Array.from({ length: 2049 }, (_, i) => {
+    const x = i / 1024 - 1,
+      a = Math.abs(x);
+    return a <= 0.74 ? x : Math.sign(x) * (0.74 + 0.21 * Math.tanh((a - 0.74) / 0.21));
+  });
+  ceiling.connect(master).connect(output);
+  const end = at + plan.length;
+  function track(id, start, db, offset = 0, seconds = Infinity, rate = 1, pan = 0, rise = 0, tail = 0.01) {
+    const data = buffers.get(id);
+    if (!data) return;
+    const span = Math.min(seconds, (data.duration - offset) / rate, end - start);
+    if (span <= 0) return;
+    const source = ctx.createBufferSource(),
+      gain = ctx.createGain();
+    source.buffer = data;
+    source.playbackRate.value = rate;
+    const level = 10 ** (db / 20);
+    const stop = start + span;
+    gain.gain.setValueAtTime(rise ? 0 : level, start);
+    if (rise) gain.gain.linearRampToValueAtTime(level, start + Math.min(span * 0.4, rise));
+    gain.gain.setValueAtTime(level, stop - Math.min(span * 0.45, tail));
+    gain.gain.linearRampToValueAtTime(0, stop);
+    source.connect(gain);
+    if (pan) {
+      const stereo = ctx.createStereoPanner();
+      if (Array.isArray(pan)) {
+        stereo.pan.setValueAtTime(pan[0], start);
+        stereo.pan.linearRampToValueAtTime(pan[1], start + span * 0.77);
+      } else stereo.pan.value = pan;
+      gain.connect(stereo).connect(ceiling);
+    } else gain.connect(ceiling);
+    source.start(start, offset);
+    source.stop(stop);
+    nodes.push(source);
+  }
+  track(plan.music, at, -1.8, 0, plan.length, 1, 0, 0, 1.45);
+  for (const cue of plan.shots) {
+    const base = at + cue.start;
+    track(cue.key, base + cue.lead, -0.8);
+    for (const fx of shotSounds(cue, state.factions, state.choice)) {
+      track(
+        effectsURL,
+        base + fx.at,
+        fx.db,
+        fx.offset,
+        fx.seconds,
+        fx.rate,
+        fx.pan,
+        fx.rise,
+        fx.rise > 0.05 ? 0.41 : 0.085,
+      );
+    }
+  }
+  return {
+    gain: master,
+    stop(when) {
+      for (const src of nodes) src.stop(when);
+    },
+  };
+}
