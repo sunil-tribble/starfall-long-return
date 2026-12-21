@@ -1,21 +1,19 @@
-import { bindUnitShadows, shadowDensity } from './unit-shadows.js';
+import { bindUnitShadows, bindMobileShadow, shadowDensity } from './unit-shadows.js';
 import { contact } from './contact.js';
-import { runningGear } from './support.js';
+import { mountTools } from './mounts.js';
+import { airborne, altitude, fieldKinds, frameSlot, slotKind, rigSpan } from '../armada/catalog.js';
+import { motionSample } from '../armada/locomotion.js';
+import { bindPoseDepth } from '../armada/pose-palette.js';
+import { fieldRig, moveVertex } from '../armada/models.js';
 import { createWorld } from './verdant/world.js';
-import { bindTracks, trackTravel } from './tracks.js';
-import { bindCitadel, citadelPhase, citadelSources, emitCitadel } from './citadel.js';
-import { bindForager, workLights } from './forager-motion.js';
-import { bindWalker } from './walker-motion.js';
-import { bindPulse, bindIris } from './energy.js';
+import { siteRotation, siteVertex, emitCitadel } from './citadel.js';
 import { BattleEffects } from './combat.js';
-import { poseWindow, unitMotion, tracked, plateHeat, gradeTransfer } from './motion.js';
-import { columnDetail, detailLevels, prepareDetails } from './lod.js';
-import { plate, skyProbe } from './armor.js';
+import { wreckDetail } from './salvage.js';
+import { poseWindow, unitMotion, plateHeat } from './motion.js';
+import { columnDetail, prepareDetails } from './lod.js';
+import { skyProbe } from './armor.js';
 import { height, landscape, clearPitch } from './terrain.js';
 const T = globalThis.THREE;
-const { model, lengths } = globalThis.StarfallRoster;
-const teams = [0x209cff, 0xff4325];
-const tint = teams.map((hex) => new T.Color(hex).convertSRGBToLinear());
 const up = new T.Vector3(0, 1, 0);
 const across = new T.Vector3(1, 0, 0);
 const temp = new T.Object3D();
@@ -34,94 +32,17 @@ function pivot(out, base, point, axis, angle, stroke = 0) {
 }
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-export async function loadRoster() {
-  const loader = new T.GLTFLoader();
-  const detail = new T.TextureLoader().loadAsync('./tools/materials/alloy.jpg');
-  const files = new Map();
-  for (let k = 0; k < lengths.length; k++)
-    for (let side = 0; side < 2; side++) {
-      const file = model(k, side);
-      if (!files.has(file)) files.set(file, loader.loadAsync('./tools/field/' + file));
-    }
-  const panels = await detail;
-  panels.anisotropy = 8;
-  panels.wrapS = panels.wrapT = T.RepeatWrapping;
-  const roster = [];
-  for (let k = 0; k < lengths.length; k++)
-    for (let side = 0; side < 2; side++) {
-      const file = model(k, side);
-      const root = (await files.get(file)).scene;
-      const box = new T.Box3().setFromObject(root);
-      const dims = box.getSize(new T.Vector3()),
-        center = box.getCenter(new T.Vector3());
-      const scale = lengths[k] / Math.max(dims.x, dims.y, dims.z);
-      const origin = new T.Vector3(center.x, box.min.y, center.z);
-      const local = (pos) => pos.sub(origin).multiplyScalar(scale);
-      const anchor = (name) => {
-        const node = root.getObjectByName(name);
-        if (node) return local(node.getWorldPosition(new T.Vector3()));
-      };
-      const rotors = [];
-      if (k === 9) {
-        rotors.push({
-          name: 'Crown',
-          point: anchor('CrownAnchor'),
-          axis: new T.Vector3(0, 0, 1),
-          rate: 0.011,
-          matrix: new T.Matrix4(),
-        });
-        for (const name of ['FanL', 'FanR']) {
-          const point = anchor(name),
-            axis = anchor(name + 'Tip')
-              .sub(point)
-              .normalize();
-          rotors.push({
-            name,
-            point,
-            axis,
-            rate: name === 'FanL' ? 0.079 : -0.079,
-            matrix: new T.Matrix4(),
-          });
-        }
-      }
-      const parts = [];
-      root.traverse((o) => {
-        if (!o.isMesh || (o.userData.faction !== undefined && o.userData.faction !== side)) return;
-        // Keep the multi-part vehicles in bind space before batching them.
-        const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
-        geo.translate(-center.x, -box.min.y, -center.z);
-        geo.scale(scale, scale, scale);
-        const mat = o.material.clone();
-        mat.side = T.FrontSide;
-        const segment = o.name.includes('Muzzle_') ? 2 : o.name.includes('Pivot_') ? 1 : 0;
-        const rotor = rotors.find((r) => o.name.startsWith(r.name + '_'));
-        const pose = rotor?.matrix ?? (segment === 2 ? muzzle : segment === 1 ? turret : hull);
-        parts.push({ geo, mat: plate(mat, panels, tint[side], k, geo), segment, pose });
-      });
-      // Convert all authored attachment points by the same transform as the body.
-      const hover = file === 'raider.glb';
-      const jets = k === 9 || hover ? [anchor('JetL'), anchor('JetR')] : null;
-      const focus = anchor('FocusAnchor');
-      const emitters =
-        file === 'bastion.glb'
-          ? [-0.624, 0.624].map((x) => local(new T.Vector3(x, 2.805, 5.11)))
-          : focus
-            ? [focus]
-            : null;
-      const power = k === 6 ? citadelSources(side, anchor) : null;
-      roster.push({
-        parts,
-        high: dims.y * scale,
-        axis: anchor('YawAnchor'),
-        elevation: anchor('ElevationAnchor'),
-        jets,
-        emitters,
-        hover,
-        power,
-        rotors,
-      });
-    }
-  return roster;
+export async function loadRoster(progress, factions = [0, 1]) {
+  const count = fieldKinds.length * factions.length;
+  const poses = [hull, turret, muzzle];
+  let loaded = 0;
+  return Promise.all(Array.from({ length: count }, async (_, slot) => {
+    const side = slot >= 2 * fieldKinds.length ? 2 : slot % 2;
+    const rig = await fieldRig(fieldKinds[slotKind(slot)], factions[side], side, poses);
+    if (!rig.unit.site) mountTools(rig);
+    progress?.(++loaded, count);
+    return rig;
+  }));
 }
 
 function batch(scene, geometry, mat, cap, shadow = false) {
@@ -189,6 +110,8 @@ export class Field {
     this.yaw = -0.55;
     this.distance = 18;
     this.screen = new Map();
+    this.tools = [];
+    this.tips = [];
     this.resize();
   }
   resize() {
@@ -200,10 +123,13 @@ export class Field {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
-  async init(size, trails) {
+  async init(size, trails, progress) {
     const scene = this.scene;
     this.size = size;
-    const [key, roster] = await Promise.all([landscape(scene, this.renderer, size, trails), loadRoster()]);
+    const [key, roster] = await Promise.all([
+      landscape(scene, this.renderer, size, trails),
+      loadRoster(progress, trails?.factions),
+    ]);
     this.key = key;
     this.roster = roster;
     const env = skyProbe(this.renderer);
@@ -215,8 +141,7 @@ export class Field {
           mat.envMapIntensity = 1.22;
         }
       }
-    this.powerPhase = { value: 0 };
-    this.pulseTime = { value: 0 };
+    this.clocks = new Set();
     // A slot's parts are emitted in the same order. Share one condition
     // buffer across all its surfaces, including moving upper assemblies.
     this.condition = roster.map(() =>
@@ -226,22 +151,30 @@ export class Field {
       parts.map(({ geo, mat }) => {
         geo.setAttribute('surfaceState', this.condition[slot]);
         const body = batch(scene, geo, mat, this.condition[slot].count, mat.name !== 'Glazing');
-        const kind = Math.floor(slot / 2);
-        if (geo.hasAttribute('_track')) bindTracks(body, kind, lengths[kind]);
-        else if (kind === 0) bindForager(body);
-        else if (geo.hasAttribute('_gaitbone')) bindWalker(body, kind);
-        if (kind === 6) bindCitadel(body, this.powerPhase);
-        if (geo.hasAttribute('_pulsepath')) bindPulse(body, this.pulseTime, tint[slot % 2]);
-        if (geo.hasAttribute('_iris')) bindIris(body, this.pulseTime, lengths[kind]);
+        if (mat.userData.clock) {
+          this.clocks.add(mat.userData.clock);
+          if (body.castShadow) {
+            const { span, site } = roster[slot].unit;
+            bindMobileShadow(body, span, site ? siteRotation + siteVertex : moveVertex);
+            if (!site) bindPoseDepth(body, roster[slot].animation.atlas);
+          }
+        }
         return body;
       }),
     );
-    this.detail = roster.map(({ parts }, slot) => detailLevels(parts, lengths[Math.floor(slot / 2)]));
+    this.detail = roster.map((rig, slot) => {
+      // Both authored tiers share one condition stream, including mirror matches.
+      const state = this.condition[slot];
+      for (const pixels of [0, Infinity])
+        for (const geo of rig.select(pixels)) geo.setAttribute('surfaceState', state);
+      return rig.select;
+    });
     this.projected = new Float32Array(roster.length);
     this.columns = this.bodies.map((bodies, i) =>
       columnDetail(scene, bodies, this.condition[i], this.detail[i]),
     );
     this.fx = new BattleEffects(scene, this.roster, key.shadow);
+    this.projectWrecks = wreckDetail(this.fx.solids);
     this.selection = bearingRing();
     scene.add(this.selection);
     this.batches = this.bodies.flat();
@@ -279,8 +212,7 @@ export class Field {
   draw(replay, tick, selected, catalog, reflect) {
     tick = catalog?.tick ?? tick;
     const frame = catalog || replay.get(Math.floor(tick));
-    this.powerPhase.value = citadelPhase(tick);
-    this.pulseTime.value = ((tick % 132) / 132) * 1.56 - 0.15;
+    for (const clock of this.clocks) clock.value = tick;
     const { camera, screen, projected } = this;
     const { surfaceHeight: ground, fordHeight } = this.scene.userData;
     // A split view draws twice with the same batches. Recompute from each
@@ -289,6 +221,7 @@ export class Field {
     const focal = this.renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
     projected.fill(tactical ? 0 : Infinity);
     for (const column of this.columns) column.reset();
+    for (const rig of this.roster) rig.animation?.atlas.reset();
     for (const b of this.batches) {
       b.count = 0;
       if (b.caster) b.caster.count = catalog ? -1 : 0;
@@ -296,14 +229,27 @@ export class Field {
     this.fx.begin(catalog, ground, catalog ? 0 : this.world.weather.rain);
     this.selection.visible = false;
     screen.clear();
+    let worker = 0, firing = 0;
     if (!catalog) this.world.visibility.project();
     const samples = catalog ? null : poseWindow(replay, tick);
     for (const u of frame.units) {
       const [id, kind, side, px, pz, hp, max] = u;
-      const slot = kind * 2 + side,
-        span = lengths[kind];
+      const slot = frameSlot(u);
       const rig = this.roster[slot];
-      const { parts, high, axis, elevation, jets, emitters, hover } = rig;
+      const span = rigSpan(rig, kind);
+      const { parts, axis, elevation, jets, emitters, hover } = rig;
+      const growth = u[9] ?? 1;
+      const high = rig.high * growth;
+      const pose = catalog
+        ? {
+            x: px / 100,
+            z: pz / 100,
+            yaw: catalog.yaw ?? 0.78,
+            bearing: catalog.yaw ?? 0.78,
+            speed: catalog.blend ?? 0,
+            recoil: 0,
+          }
+        : unitMotion(u, samples, !!axis, rig.armada);
       const {
         x: pathX,
         z: pathZ,
@@ -317,45 +263,20 @@ export class Field {
         compression = 0,
         speed,
         recoil,
-      } = catalog
-        ? {
-            x: px / 100,
-            z: pz / 100,
-            yaw: catalog.yaw ?? 0.78,
-            bearing: catalog.yaw ?? 0.78,
-            speed: catalog.blend,
-            recoil: 0,
-          }
-        : unitMotion(u, samples, !!axis);
+      } = pose;
+      const action = rig.animation && motionSample(rig.unit, id, tick, pose, catalog);
       const x = pathX + span * shiftX,
         z = pathZ + span * shiftZ;
-      const ship = kind === 9,
-        onTracks = tracked(kind),
-        fixed = kind === 6 || kind === 10;
-      const suit = kind === 5 || kind === 7;
-      const support = suit || onTracks ? fordHeight : ground;
-      const y = catalog?.ground ?? support(x, z);
-      const climb = onTracks && speed && !catalog ? speed * gradeTransfer(samples, id, support, y, span) : 0;
-      const supports = onTracks && !catalog
-        ? runningGear(support, x, z, yaw, span, {
-            kind, id, samples, speed, drive: suspension + climb, bank: turnBank,
-            washField: this.scene.userData.washField,
-          })
-        : null;
-      const ride = supports?.y ?? y;
-      const clearance = suit ? 0.003 : onTracks ? 0.006 : 0.022;
+      const air = airborne(kind);
+      const fixed = kind === 6 || kind === 10;
+      const floating = air || hover;
+      const support = floating || fixed ? ground : fordHeight;
+      const ride = catalog?.ground ?? support(x, z);
+      const clearance = floating || fixed ? 0.022 : 0.004;
       const phase = tick * 0.31 + id * 2.399;
-      const lift = ship ? 0.94 : 0;
-      const bob =
-        ship || hover
-          ? (catalog ? 0.014 : ship ? 0.028 : 0.018) * span * Math.sin(tick * (catalog ? 0.031 : 0.084) + id)
-          : 0;
-      const base =
-        ride +
-        (catalog?.lift ?? clearance + lift) +
-        (hover ? 0.113 * span : 0) +
-        bob -
-        (supports ? Math.min(clearance, span * compression) : span * compression);
+      const bob = floating ? action.heave * span : 0;
+      const lift = air ? altitude(kind) : hover ? 0.113 * span : 0;
+      const base = ride + (catalog?.lift ?? clearance + lift) + bob - span * compression;
       delta.set(x, base, z).project(camera);
       // A portrait can fill the screen with a helmet while the feet are
       // far outside it. Only battle batches cull by ground position.
@@ -374,25 +295,24 @@ export class Field {
       const visible = { u, x, z, sx, sy, hp, max, span, high, base };
       screen.set(id, visible);
 
-      const pitch =
-        catalog || ship ? 0 : clamp(supports?.pitch ?? ground(x, z - 0.5) - ground(x, z + 0.5), -0.45, 0.45);
-      const roll =
-        catalog || ship ? 0 : clamp(supports?.roll ?? ground(x + 0.5, z) - ground(x - 0.5, z), -0.45, 0.45);
-      slope.setFromEuler(lean.set(pitch, 0, roll, 'ZXY'));
-      const bank =
-        ship || hover ? turnBank + 0.052 * Math.sin(phase * 0.3) : onTracks ? turnBank : 0;
-      const drive = ship || hover ? 0.044 * speed : 0;
-      // Tracked suspension already includes recoil in the firing direction.
-      const kick = onTracks ? 0 : -0.044 * recoil;
-      if (catalog || fixed) temp.rotation.set(0, yaw, 0);
-      else temp.rotation.set(drive + suspension + climb + kick, yaw, bank, 'YXZ');
-      if (!catalog && !ship && !fixed) temp.quaternion.premultiply(slope);
+      if (catalog || floating || fixed) slope.identity();
+      else {
+        const pitch = clamp(support(x, z - 0.5) - support(x, z + 0.5), -0.45, 0.45);
+        const roll = clamp(support(x + 0.5, z) - support(x - 0.5, z), -0.45, 0.45);
+        slope.setFromEuler(lean.set(pitch, 0, roll, 'ZXY'));
+      }
+      if (fixed) temp.rotation.set(0, yaw, 0);
+      else {
+        temp.rotation.set(action.pitch, yaw + action.yaw, action.roll, 'YXZ');
+        temp.quaternion.premultiply(slope);
+      }
       temp.position.set(x, base, z);
-      temp.scale.setScalar(1);
+      temp.scale.set(1, growth, 1);
       temp.updateMatrix();
       hull.copy(temp.matrix);
+      const actor = rig.animation?.evaluate(action, hull, catalog ? null : support, samples, id, yaw, x, z, hover);
       if (axis && elevation) {
-        const arc = kind === 10 ? 0.31 : kind === 4 ? 0.23 : 0.16;
+        const arc = 0.31;
         const sweep = catalog ? arc * Math.sin(tick * 0.013) : 0;
         const incline = catalog ? 0.038 * (1 - Math.cos(tick * 0.021)) : rise;
         if (fixed && (suspension || turnBank)) {
@@ -405,17 +325,15 @@ export class Field {
         } else pivot(turret, hull, axis, up, bearing - yaw + sweep);
         pivot(muzzle, turret, elevation, across, -0.035 * recoil - incline, 0.044 * span * recoil);
       }
-      if (ship)
-        for (const r of rig.rotors)
-          pivot(r.matrix, hull, r.point, r.axis, r.rate * (tick + (catalog ? 0 : id * 11)));
-      if (emitters && samples?.rows[9].aim.has(id)) {
+      if (emitters && samples && (samples.rows[9].aim.has(id) || samples.rows[8]?.aim.has(id))) {
         const socket = emitters[(id + frame.t) % emitters.length];
-        visible.tip = socket.clone().applyMatrix4(axis && elevation ? muzzle : hull);
+        const tip = (this.tips[firing++] ??= new T.Vector3());
+        if (rig.animation) rig.animation.attach(tip, socket);
+        else tip.copy(socket);
+        visible.tip = tip.applyMatrix4(axis && elevation ? muzzle : hull);
       }
-      // Rigid hulls fit inside a span-wide cube even as the top assembly
-      // turns. Leave extra room for recoil and suspension, and retain the
-      // full reach of articulated collectors, wings and running poses.
-      const reach = kind === 3 || kind === 8 ? span * 1.02 : span * 1.45;
+      // Include wing tips, walking poses and off-camera shadow casters.
+      const reach = span * (fixed ? 1.45 : 1.02);
       const submit = catalog ? 1 : this.world.visibility.unit(x, base + high * 0.5, z, reach);
       // A nearby off-camera caster must not promote an entire formation
       // in the color pass. The sun has its own orthographic footprint.
@@ -423,18 +341,15 @@ export class Field {
       const batches = this.bodies[slot];
       const n = batches[0].count;
       if (n >= this.condition[slot].count) continue;
-      const travel =
-        kind === 3 || kind === 8
-          ? trackTravel(u, samples, pathX, pathZ, yaw, catalog?.travelTick)
-          : catalog?.travelTick;
-      for (let i = 0; i < batches.length; i++) {
-        const b = batches[i];
-        if (submit || !onTracks) b.step?.(id, tick, speed, 1, travel, samples, yaw, x, z, support, hull);
-        if (submit & 2) b.caster?.write(parts[i].pose);
-        if (submit & 1) b.setMatrixAt(b.count++, parts[i].pose);
+      if (kind === 0 && !catalog && this.afterPose) {
+        // Worker sockets are reused in submission order. The mining pass
+        // consumes these world positions before another camera can move them.
+        const tools = (this.tools[worker++] ??= [new T.Vector3(), new T.Vector3()]);
+        rig.animation.attach(tools[0], rig.tools[0]).applyMatrix4(hull);
+        rig.animation.attach(tools[1], rig.tools[1]).applyMatrix4(hull);
+        visible.hands = tools;
       }
-      if (kind === 0 && !catalog && this.afterPose) visible.hands = workLights(id, tick, speed, hull);
-      if (rig.power) emitCitadel(this.fx.stream, hull, span, rig.power, this.powerPhase.value);
+      if (rig.power && growth === 1) emitCitadel(this.fx.stream, hull, span, rig.power, tick);
       if (jets) this.fx.engine(hull, span, jets, side, speed, phase, !!catalog);
       let film = 0;
       if (!catalog) {
@@ -447,20 +362,26 @@ export class Field {
           yaw,
           span,
           speed,
-          (span * focal) / Math.max(0.01, camera.position.distanceTo(temp.position)),
+          pixels,
+          rig,
         );
         const skirts = this.fx.trail(u, hull, speed, tick, span, high, samples);
         film = Math.max(soles, skirts);
       }
-      if (submit & 1) {
-        this.columns[slot].spans[n] = pixels;
+      if (submit & 1) this.columns[slot].spans[n] = pixels;
+      if (submit) {
         this.condition[slot].setXYZW(
           n,
-          catalog ? 0.5 : (Math.imul(id, 0x9e3779b1) >>> 0) / 4294967296,
+          actor ?? (catalog ? 0.5 : (Math.imul(id, 0x9e3779b1) >>> 0) / 4294967296),
           1 - clamp(hp / max, 0, 1),
-          !catalog && hp < max ? plateHeat(samples, id) : 0,
-          film,
+          rig.armada ? recoil : !catalog && hp < max ? plateHeat(samples, id) : 0,
+          rig.armada ? speed : film,
         );
+      }
+      for (let i = 0; i < batches.length; i++) {
+        const b = batches[i];
+        if (submit & 2) b.caster?.write(parts[i].pose);
+        if (submit & 1) b.setMatrixAt(b.count++, parts[i].pose);
       }
       if (selected === id) {
         this.selection.scale.setScalar(span * 1.23);
@@ -470,17 +391,18 @@ export class Field {
         this.selection.visible = true;
       }
     }
+    const density = tactical ? shadowDensity(this.key.shadow) : Infinity;
     if (!catalog) {
       this.afterPose?.(screen);
       this.fx.draw(replay, tick, this);
+      this.projectWrecks(camera, this.world.visibility, tactical ? focal : Infinity, density);
     }
     this.fx.finish();
-    const density = tactical ? shadowDensity(this.key.shadow) : Infinity;
     for (let i = 0; i < this.condition.length; i++) {
       let count = this.bodies[i][0].count;
       if (!count && !this.bodies[i].some((b) => b.caster?.count > 0)) continue;
       const geometry = catalog?.facets ?? this.detail[i](projected[i]);
-      const depth = tactical ? this.detail[i](lengths[i >> 1] * density) : geometry;
+      const depth = tactical ? this.detail[i](rigSpan(this.roster[i], slotKind(i)) * density) : geometry;
       for (let j = 0; j < geometry.length; j++) {
         const body = this.bodies[i][j];
         body.geometry = geometry[j];
@@ -496,11 +418,6 @@ export class Field {
       if (!b.visible) continue;
       b.instanceMatrix.updateRange.count = b.count * 16;
       b.instanceMatrix.needsUpdate = true;
-      if (b.step) {
-        const gait = b.geometry.attributes.gait;
-        gait.updateRange.count = b.count * 4;
-        gait.needsUpdate = true;
-      }
     }
     if (!catalog) this.scene.userData.terrainTraffic?.(screen, this.center, camera.position, tick);
     if (!catalog) return this.world.render(tick);

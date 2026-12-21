@@ -6,7 +6,7 @@ export function clock(tick) {
 
 export const policies = {
   aggro: ['Aggro', 'Sends frequent early attacks and builds an army before researching.'],
-  econ: ['Econ', 'Invests in workers and research before committing larger waves.'],
+  econ: ['Econ', 'Invests in engineers and research before committing larger waves.'],
   turtle: ['Turtle', 'Defends the base with turrets and waits for a stronger attack.'],
   standard: ['Standard', 'Balances production, research and attack timing.'],
 };

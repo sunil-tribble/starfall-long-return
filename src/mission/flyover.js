@@ -20,7 +20,7 @@ const tracks = [
 
 const starts = tracks.map((_, i) => tracks.slice(0, i).reduce((t, shot) => t + shot[1], 0));
 export function flyover(field, allowed, onChange, audio, canHear) {
-  const { camera, world } = field,
+  const { camera } = field,
     panel = $('airspace');
   let saved,
     index = 0,
@@ -51,9 +51,9 @@ export function flyover(field, allowed, onChange, audio, canHear) {
     season();
   }
   function season() {
-    const rain = forecast ?? (index === 2 || index === 4 || world.baseline.rain === 1);
-    world.weather.rain = rain ? 1 : 0;
-    world.weather.darkness = rain ? 1 : forecast === null && index === 7 ? 0.51 : 0;
+    const rain = forecast ?? (index === 2 || index === 4 || field.world.baseline.rain === 1);
+    field.world.weather.rain = rain ? 1 : 0;
+    field.world.weather.darkness = rain ? 1 : forecast === null && index === 7 ? 0.51 : 0;
     $('rainfall').textContent = rain ? 'Clear skies' : 'Bring rain';
     $('rainfall').setAttribute('aria-pressed', String(rain));
   }
@@ -103,7 +103,7 @@ export function flyover(field, allowed, onChange, audio, canHear) {
       saved = undefined;
     } else camera.fov = 38;
     camera.updateProjectionMatrix();
-    world.restore();
+    field.world.restore();
   }
   function followUnit(tick, dt) {
     const result = subject.frame(tick, dt, yaw, tilt, zoom);
@@ -123,7 +123,7 @@ export function flyover(field, allowed, onChange, audio, canHear) {
     const [, , start, end, look, finish, fov] = tracks[index];
     let eye, target;
     if (index === 7) {
-      const { position, forward, right } = world.layers.express.focus(t);
+      const { position, forward, right } = field.world.layers.express.focus(t);
       target = position.clone().addScaledVector(forward, -0.85);
       target.y += 0.53;
       eye = position
@@ -133,7 +133,7 @@ export function flyover(field, allowed, onChange, audio, canHear) {
       eye.y += 0.92 + 2.2 * p;
     } else if (index === 3 || index === 4) {
       const orchard = index === 3;
-      target = world.layers.life.focus(t, orchard);
+      target = field.world.layers.life.focus(t, orchard);
       target.y += orchard ? 0.57 : 0.47;
       const angle = orchard ? -0.44 + 1.23 * p : -0.64 + 1.51 * p;
       const span = (orchard ? 4.62 - 1.36 * p : 3.9 - 1.52 * p) * (camera.aspect < 1 ? 1.36 : 1);
@@ -170,7 +170,7 @@ export function flyover(field, allowed, onChange, audio, canHear) {
     camera.lookAt(target);
     camera.rotateZ((!start ? 0.036 : 0.009) * Math.sin(0.29 * t));
     camera.updateMatrixWorld();
-    world.frame('tour', t);
+    field.world.frame('tour', t);
     $('reading').style.transform = 'scaleX(' + p + ')';
   }
   $('explore').onclick = () => enter();
@@ -183,7 +183,7 @@ export function flyover(field, allowed, onChange, audio, canHear) {
   };
   $('flightAudio').onclick = () => soundOn(!sound);
   $('rainfall').onclick = () => {
-    forecast = !world.weather.rain;
+    forecast = !field.world.weather.rain;
     season();
   };
   $('hideFlight').onclick = () => panel.classList.toggle('clean');

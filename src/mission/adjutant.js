@@ -1,4 +1,5 @@
-import { briefings, signoffs, journals } from './adjutant-script.js';
+import { design, factionOf } from '../armada/catalog.js';
+import { arrival, briefings, signoffs, journals } from './adjutant-script.js';
 import { alerts, monitor } from './adjutant-alerts.js';
 
 const indexed = (group, fields) =>
@@ -10,6 +11,25 @@ export const transmissions = {
   ...indexed('log', journals),
   ...alerts,
 };
+
+const adjutants = [
+  { id: 'sunil', name: 'Sunil', folder: '', poster: 'sunil.jpg' },
+  { id: 'serein', name: 'Vesh', folder: 'serein/', poster: 'poster.jpg' },
+  { id: 'oruun', name: 'Ilyr', folder: 'oruun/', poster: 'poster.jpg' },
+];
+
+export const adjutantFor = state => adjutants[factionOf(state)];
+
+export function transmission(key, state) {
+  const actor = adjutantFor(state);
+  const dir = new URL('command-link/' + actor.folder, import.meta.url);
+  return {
+    actor,
+    src: new URL(key + '.mp4', dir).href,
+    poster: new URL(actor.poster, dir).href,
+    text: key === 'mission1' && actor !== adjutants[0] ? arrival : transmissions[key],
+  };
+}
 
 // Keep this clock outside the 20 Hz simulation. A 4× battle should never speed
 // up speech, and a warning that was missed during a conversation goes stale.
@@ -36,12 +56,26 @@ export function director(state, resume) {
   };
 }
 
+// The recordings use the harbor crews' old callsigns. Resolve labels at
+// playback, since restoring a checkpoint can change the current fleet.
+export function channelLabel({ key, urgent }, state) {
+  if (urgent) return 'Priority';
+  const unit = (kind) => design(kind, factionOf(state)).name;
+  if (['stalled', 'idle', 'mission11', 'mission14', 'mission16', 'mission22'].includes(key))
+    return 'Engineer · ' + unit(0);
+  if (key === 'tier2') return unit(2) + ' + ' + unit(4);
+  if (key === 'tier3') return unit(8) + ' + ' + unit(9);
+  if (key.startsWith('mission')) return 'Briefing';
+  if (key.startsWith('act')) return 'Debrief';
+  return key.startsWith('log') ? 'Personal log' : 'Tactical';
+}
+
 // One speaker and one media element shared by the briefing, tactical channel
 // and debrief. The transmitted audio and video always share the same clock.
-export function commandLink(panel, channel) {
+export function commandLink(panel, channel, current) {
   const video = panel.querySelector('video');
   const text = panel.querySelector('p');
-  const poster = new URL('command-link/sunil.jpg', import.meta.url).href;
+  const name = panel.querySelector('strong');
   const label = panel.querySelector('small');
   const clock = () => performance.now() / 1000;
   let until = 0, playing = false, suspended = 0;
@@ -69,24 +103,26 @@ export function commandLink(panel, channel) {
   }
   function show({ key, urgent }, host = channel) {
     stop();
+    const state = current();
+    const cue = transmission(key, state);
+    panel.dataset.actor = cue.actor.id;
+    panel.setAttribute('aria-label', 'Adjutant ' + cue.actor.name);
+    name.textContent = cue.actor.name;
     host.prepend(panel);
     if (host === channel) {
-      channel.dataset.actor = 'sunil';
+      channel.dataset.actor = cue.actor.id;
       host.hidden = false;
     }
     panel.hidden = false;
     panel.classList.toggle('priority', !!urgent);
     panel.classList.toggle('personal', key.startsWith('log'));
-    label.textContent = urgent ? 'Priority'
-      : key.startsWith('mission') ? 'Briefing'
-      : key.startsWith('act') ? 'Debrief'
-      : key.startsWith('log') ? 'Personal log' : 'Tactical';
-    text.textContent = transmissions[key];
+    label.textContent = channelLabel({ key, urgent }, state);
+    text.textContent = cue.text;
     until = clock() + Math.max(3.2, text.textContent.split(/\s+/).length / 2.75 + 1);
-    video.poster = poster;
+    video.poster = cue.poster;
     video.hidden = false;
     playing = true;
-    video.src = new URL('command-link/' + key + '.mp4', import.meta.url).href;
+    video.src = cue.src;
     play();
   }
   video.onended = () => { playing = false; };

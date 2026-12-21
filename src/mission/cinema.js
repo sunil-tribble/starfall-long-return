@@ -308,8 +308,7 @@ function flight(field, dock, optics, preview, crewAssets) {
   scene.add(mesh, key, rim, fill, new T.HemisphereLight(0xceecff, 0x84798d, 0.39));
   const map = lensGlow(),
     fleet = [],
-    stations = [],
-    borrowed = new Set();
+    stations = [];
   const shared = new Set(field.roster.flatMap((r) => r.parts.map((p) => p.mat)));
   function lamp(parent, x, y, z, red, width) {
     const sprite = new T.Sprite(
@@ -327,41 +326,33 @@ function flight(field, dock, optics, preview, crewAssets) {
     return sprite;
   }
   function carrier(side) {
-    const index = 18 + side,
-      rig = field.roster[index];
+    const rig = field.roster[13 * 2 + side];
     const outer = new T.Group(),
       root = new T.Group();
-    root.scale.setScalar(1 / StarfallRoster.lengths[9]);
+    root.scale.setScalar(1 / rig.unit.span);
     root.position.y = -rig.high * root.scale.y * 0.48;
     outer.add(root);
-    const rotors = rig.rotors.map(({ point }) => {
-      const g = new T.Group();
-      g.position.copy(point);
-      root.add(g);
-      return g;
-    });
-    rig.parts.forEach(({ geo, mat, pose }) => {
-      const part = new T.InstancedMesh(geo, mat, 1);
-      borrowed.add(part);
-      const k = rig.rotors.findIndex((r) => r.matrix === pose);
-      if (k >= 0) {
-        part.position.copy(rig.rotors[k].point).negate();
-        rotors[k].add(part);
-      } else root.add(part);
-    });
+    // A cinematic cut can follow combat. Borrow the ship's mesh buffers
+    // without inheriting damage, recoil or transforms from a living unit.
+    const state = new T.InstancedBufferAttribute(new Float32Array([0.5, 0, 0, 0.68]), 4);
+    for (const { geo, mat } of rig.parts) {
+      const view = new T.BufferGeometry();
+      view.setIndex(geo.index);
+      view.attributes = { ...geo.attributes, surfaceState: state };
+      root.add(new T.InstancedMesh(view, mat, 1));
+    }
+    const clock = rig.parts[0].mat.userData.clock;
     const wing = escort(field, side);
     wing.position.y = -0.174 + root.position.y;
     outer.add(wing);
-    const jets = rig.jets.map((p) => lamp(root, p.x, p.y, p.z - 0.043, side, 1.22));
+    const jets = rig.jets?.map((p) => lamp(root, p.x, p.y, p.z - 0.043, side, 1.22)) ?? [];
     scene.add(outer);
     function fly(t, x, y, z, size, yaw, pitch, roll) {
       outer.visible = true;
       outer.position.set(x, y, z);
       outer.rotation.set(pitch, yaw, roll, 'YXZ');
       outer.scale.setScalar(size);
-      rotors.forEach((g, i) =>
-        g.quaternion.setFromAxisAngle(rig.rotors[i].axis, t * 60 * rig.rotors[i].rate),
-      );
+      clock.value = t * 20;
       wing.fly(t);
       for (const jet of jets) jet.material.opacity = 0.89 + 0.089 * sin(t * 15);
     }
@@ -369,21 +360,22 @@ function flight(field, dock, optics, preview, crewAssets) {
   }
   function ferry(i) {
     const red = i % 2;
-    const { body, plume, identify } = createFerry(field, red ? 0xf73219 : 0x0487ff);
+    const { body, plume, identify, wakes, detail, span } = createFerry(field, red ? 0xf73219 : 0x0487ff);
     identify(Math.floor(i / 2));
     plume.vector.value = 1;
     plume.power.value = 0.88;
-    for (const side of [-1, 1]) lamp(body, side * 0.51, 0, -0.89, red, 0.95);
+    for (const { x, y, z } of wakes) lamp(body, x, y, z, red, 0.95);
     scene.add(body);
-    return { body, plume };
+    return { body, plume, detail, span };
   }
   const buoys = [];
   function boat(i, t, x, y, z, size, yaw = PI, pitch = 0, roll = 0) {
-    const { body, plume } = (fleet[i] ??= ferry(i));
+    const { body, plume, detail, span } = (fleet[i] ??= ferry(i));
     body.visible = true;
     body.position.set(x, y, z);
     body.rotation.set(pitch, yaw, roll, 'YXZ');
-    body.scale.setScalar(size / 2.18);
+    body.scale.setScalar(size / span);
+    detail(i < 2);
     plume.clock.value = t + i;
     return body;
   }
@@ -633,9 +625,15 @@ function flight(field, dock, optics, preview, crewAssets) {
     const own = new Set([map, mesh.material.uniforms.atlas.value]);
     scene.traverse((o) => {
       if (o.isInstancedMesh) own.add(o);
-      if ((!o.isMesh && !o.isPoints) || borrowed.has(o)) {
+      if (!o.isMesh && !o.isPoints) {
         if (o.isSprite) own.add(o.material);
         return;
+      }
+      if (shared.has(o.material)) {
+        // Neither the carrier nor the escort owns the field's index and
+        // vertex buffers. Release only their private surface-state stream.
+        o.geometry.index = null;
+        o.geometry.attributes = { surfaceState: o.geometry.attributes.surfaceState };
       }
       own.add(o.geometry);
       if (!shared.has(o.material)) {
@@ -843,7 +841,7 @@ function transmission(field, s) {
       : new T.SphereGeometry(1, 80, 40, 0, 2 * PI, 0, PI / 2);
   if (beacon) {
     const glow = new T.Mesh(geometry, material);
-    const pos = field.roster[12].power.core.clone().applyAxisAngle(new T.Vector3(0, 1, 0), (3 * PI) / 4);
+    const pos = field.roster[12].power.core;
     glow.position.set(HOME[0] + pos.x, height(...HOME) + pos.y + 7, HOME[1] + pos.z);
     root.add(glow);
   } else {

@@ -1,10 +1,11 @@
+import { design, factions } from '../armada/catalog.js';
 import { mapGround } from './terrain.js';
 import { clock, footprint, policies, probabilityAt, snapshot } from './telemetry.js';
 export { clock };
 export const $ = (id) => document.getElementById(id);
 export const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
-export const ink = ['#51c7ff', '#ff6b56'];
-export const names = ['Aureon', 'Vespra'];
+export const ink = ['#51c7ff', '#ff6b56', '#bf9bff'];
+export const names = factions.map((name) => name.split(' ')[0]);
 export function icon(id, glyph) {
   $(id)
     .querySelector('use')
@@ -39,7 +40,7 @@ function score(replay, story, move) {
     '.';
   const metrics = [
     ['Combat units', (s) => exact.format(s.army)],
-    ['Workers', (s) => exact.format(s.workers)],
+    ['Engineers', (s) => exact.format(s.workers)],
     ['Minerals', (s) => exact.format(s.minerals)],
     ['Gas', (s) => exact.format(s.gas)],
     ['Supply', (s) => s.supply + ' / ' + s.cap],
@@ -275,6 +276,23 @@ function drawCurve(story, total) {
   }
 }
 
+export function highlightText(m, tech) {
+  let line = m.commentary.lines[m.kind === 'fight' ? 1 : 0].text;
+  if (m.kind === 'tier3_unfurl') {
+    // The saved reel omits the spawn ID. Both sides can field several kinds
+    // on tick one, so join the recorded label and side to the tech ledger.
+    const arrival = tech.find(({ first_t, owner, name }) =>
+      first_t === m.t && line.includes((owner ? 'RED' : 'BLUE') + ' fields its first ' + name + '.'),
+    );
+    if (arrival) line = line.replace(arrival.name, design(arrival.kind, arrival.owner).name);
+  }
+  return line
+    .replace(/^\d+:\d+ — /, '')
+    .replace(/^[a-z]/, (c) => c.toUpperCase())
+    .replaceAll('BLUE', names[0])
+    .replaceAll('RED', names[1]);
+}
+
 function timeline(story, reel, verify, total, seek) {
   const cursor = $('cursor'),
     scrub = $('scrub'),
@@ -284,7 +302,7 @@ function timeline(story, reel, verify, total, seek) {
   const labels = {
     comeback_flip: 'Comeback',
     lead_flip: 'Lead change',
-    tier3_unfurl: 'Tier 3 arrival',
+    tier3_unfurl: 'First deployment',
     fight: 'Clash',
     march: 'Advance',
     swing: 'Momentum shift',
@@ -296,12 +314,7 @@ function timeline(story, reel, verify, total, seek) {
     const stamp = document.createElement('time');
     stamp.textContent = clock(m.t);
     const description = document.createElement('small');
-    const line = m.commentary.lines[m.kind === 'fight' ? 1 : 0].text;
-    description.textContent = line
-      .replace(/^\d+:\d+ — /, '')
-      .replace(/^[a-z]/, (c) => c.toUpperCase())
-      .replaceAll('BLUE', names[0])
-      .replaceAll('RED', names[1]);
+    description.textContent = highlightText(m, story.tech);
     btn.append(stamp, label, description);
     btn.onclick = () => seek(m.t);
     $('clips').append(btn);
@@ -346,31 +359,32 @@ function timeline(story, reel, verify, total, seek) {
   };
 }
 
-const roles = [
-  'Resource gathering',
-  'Ranged reconnaissance',
-  'Close assault',
-  'Ranged armor',
-  'Ranged support',
-  'Frontline infantry',
-  'Headquarters',
-  'Close assault',
-  'Heavy armor',
-  'Capital ship · Siege',
-  'Base defense',
-];
+function inspectionLink(node, unit, label) {
+  // Keep the link in place while the selected unit moves or takes damage.
+  if (node.dataset.design === unit.slug) return;
+  node.dataset.design = unit.slug;
+  if (unit.index < 0) {
+    node.textContent = label;
+    return;
+  }
+  const link = document.createElement('a');
+  link.href = './atelier.html?group=' + unit.group + '&i=' + unit.index;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  link.title = 'Inspect ' + unit.name + ' in 3D (new tab)';
+  link.textContent = label + ' ↗';
+  node.replaceChildren(link);
+}
 
 function hangar(story, frame, stats, kind, side) {
   $('hangar').style.setProperty('--accent', ink[side]);
   $('side').setAttribute('aria-label', names[side] + ' · Switch faction');
   $('side').innerHTML =
-    '<svg class="crest"><use href="#' +
-    (side ? 'crown' : 'wing') +
-    '"/></svg>' +
-    names[side] +
-    '<svg><use href="#swap"/></svg>';
-  set($('role'), roles[kind]);
+    `<svg class="crest"><use href="#fleet-${side}"/></svg>${names[side]}<svg><use href="#swap"/></svg>`;
+  const unit = design(kind, side);
+  inspectionLink($('role'), unit, unit.role);
   const first = story.tech.find((item) => item.owner === side && item.kind === kind)?.first_t;
+  if (first == null) return set($('deployment'), 'Not in this replay');
   const count = stats[side].counts[kind] || 0;
   set(
     $('deployment'),
@@ -387,10 +401,10 @@ export function panels(replay, story, reel, verify, seek, move) {
   const { winner, kills } = story.result;
   $('finish')
     .querySelector('use')
-    .setAttribute('href', winner === null ? '#mark' : winner ? '#crown' : '#wing');
+    .setAttribute('href', winner === null ? '#mark' : '#fleet-' + winner);
   $('finish').style.setProperty('--accent', winner === null ? 'var(--gold)' : ink[winner]);
   $('finalStats').textContent =
-    'Units lost   ·   Aureon ' + exact.format(kills[1]) + '   /   Vespra ' + exact.format(kills[0]);
+    `Units lost   ·   ${names[0]} ${exact.format(kills[1])}   /   ${names[1]} ${exact.format(kills[0])}`;
   $('rematch').onclick = () => $('create').click();
   document.addEventListener('keydown', (e) => {
     if ($('setup').open || $('interface').hidden) return;
@@ -415,7 +429,8 @@ export function panels(replay, story, reel, verify, seek, move) {
     if (unit && !dual) {
       const { u } = unit;
       $('unit').style.color = ink[u[2]];
-      $('unit').querySelector('b').textContent = WinProb.kindName(u[1]);
+      const model = design(u[1], u[2]);
+      inspectionLink($('unit').querySelector('b'), model, model.name);
       $('unit').querySelector('span').textContent =
         names[u[2]] + '  ·  ' + Math.ceil(u[5] / 10) + ' / ' + Math.ceil(u[6] / 10) + ' HP';
       $('unit').querySelector('i').style.width = (u[5] / u[6]) * 100 + '%';
@@ -433,17 +448,17 @@ export function panels(replay, story, reel, verify, seek, move) {
       const active = id === selected || id === hover;
       if (!active && (hp / max > 0.28 || hp === 0 || field.distance > 26)) continue;
       hasOverlay = true;
-      const w = active ? 51 : 22;
+      const w = active ? 51 : Math.min(19, Math.max(12, Math.round(315 / field.distance)));
       const x = Math.floor(sx - w / 2),
         y = Math.floor(sy - (high * innerHeight * 0.72) / field.distance - 10);
-      h.fillStyle = '#040911e5';
-      h.fillRect(x - 1, y - 1, w + 2, 5);
+      h.fillStyle = active ? '#040911e5' : '#03091298';
+      h.fillRect(x - 1, y - 1, w + 2, active ? 5 : 4);
       h.fillStyle = ink[u[2]];
-      h.fillRect(x, y, (w * hp) / max, 3);
+      h.fillRect(x, y, active ? (w * hp) / max : Math.max(1, (w * hp) / max), active ? 3 : 2);
       if (active) {
         h.font = '600 11px sans-serif';
         h.textAlign = 'center';
-        const name = WinProb.kindName(u[1]) + (id === selected ? ` · ${id}` : '');
+        const name = design(u[1], u[2]).name + (id === selected ? ` · ${id}` : '');
         const width = h.measureText(name).width + 14;
         h.fillStyle = '#050c17da';
         h.fillRect(sx - width / 2, y - 24, width, 20);
@@ -484,10 +499,10 @@ export function matchSetup(pause, resume) {
     $('raids').disabled = !eligible;
     if (!eligible && $('raids').checked) $('standard').checked = true;
     const description = $('raids').checked
-      ? 'Aggro probes earlier and can split attacks across exposed workers. Experimental balance varies by seed and faction.'
+      ? 'Aggro probes earlier and can split attacks across exposed engineers. Experimental balance varies by seed and faction.'
       : $('vanguard').checked
-        ? 'Each side gains 4 Raiders, 4 Light Infantry and 2 Artillery immediately.'
-        : 'Each side starts with a command center and 4 workers.';
+        ? 'Each side gains 4 interceptors, 4 strike craft and 2 siege units at the start.'
+        : 'Each side starts with a Citadel and 4 engineers.';
     set($('openingDetails'), description + (!eligible ? ' Raids trial requires Aggro versus Econ.' : ''));
   };
   $('openings').onchange = describeOpening;

@@ -1,5 +1,22 @@
 import { facingGeometry } from './lod.js';
 
+// The body and its shadow execute the same articulation program. The
+// light and color cameras can see different units, so instance rows are
+// copied by casterRows before color batches split into detail tiers.
+export function bindMobileShadow(batch, span, moveVertex) {
+  const T = globalThis.THREE;
+  const depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking });
+  depth.customProgramCacheKey = () => 'depth-' + batch.material.customProgramCacheKey();
+  depth.onBeforeCompile = (shader) => {
+    shader.uniforms.unitSpan = { value: span };
+    shader.uniforms.clockTick = batch.material.userData.clock;
+    shader.vertexShader =
+      'uniform float clockTick, unitSpan; attribute vec4 joint, surfaceState;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + moveVertex);
+  };
+  batch.customDepthMaterial = depth;
+}
+
 // A hard edge, paint seam or wear mark splits a vertex in the color mesh.
 // The depth shader only needs its position and the inputs to its animation.
 // Weld those rows exactly, keeping every triangle, in its original order.
@@ -55,6 +72,15 @@ function weld(geometry) {
 export function depthMesh(sources) {
   const T = globalThis.THREE;
   const depth = new T.BufferGeometry();
+  const [source] = sources;
+  if (source.attributes.joint) {
+    // Mobile rigs have one opaque draw. Retain all joint pivots, including
+    // coincident seams on independently animated limbs, at no copy cost.
+    depth.setIndex(source.index);
+    const { position, joint, surfaceState } = source.attributes;
+    depth.attributes = { position, joint, surfaceState };
+    return depth;
+  }
   const tables = sources.map(weld);
   const count = tables.reduce((sum, t) => sum + t.size, 0);
   const Index = count <= 65535 ? Uint16Array : Uint32Array;
@@ -124,6 +150,7 @@ function cacheDepth(group, sources) {
 function casterRows(first) {
   const matrices = first.instanceMatrix.clone();
   const gait = first.geometry.attributes.gait?.clone();
+  const state = first.geometry.attributes.joint && first.geometry.attributes.surfaceState.clone();
   function upload(buffer, count) {
     buffer.updateRange.count = count * buffer.itemSize;
     buffer.needsUpdate = true;
@@ -131,23 +158,28 @@ function casterRows(first) {
   return {
     count: -1,
     write(pose) {
+      if (this.count >= matrices.count) return;
       const n = this.count++;
       pose.toArray(matrices.array, 16 * n);
       // The motion atlas already solved this pose for contact and exhaust.
       // Read its row before a later visible unit reuses the color slot.
       if (gait) gait.copyAt(n, first.geometry.attributes.gait, first.count);
+      if (state) state.copyAt(n, first.geometry.attributes.surfaceState, first.count);
     },
     apply(mesh) {
       if (this.count < 0) {
         if (gait) mesh.attributes.gait = first.geometry.attributes.gait;
+        if (state) mesh.attributes.surfaceState = first.geometry.attributes.surfaceState;
         return;
       }
       first.instanceMatrix = matrices;
       first.count = this.count;
       if (gait) mesh.attributes.gait = gait;
+      if (state) mesh.attributes.surfaceState = state;
       if (!this.count) return;
       upload(matrices, this.count);
       if (gait) upload(gait, this.count);
+      if (state) upload(state, this.count);
     },
   };
 }

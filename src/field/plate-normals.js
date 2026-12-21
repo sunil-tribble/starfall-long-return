@@ -1,7 +1,7 @@
 // The foundry splits corners at every change of face or wear. A shallow
 // stamped curve should reflect a continuous sky across those splits. Work
 // on the loaded normals once, leaving wear, indices and silhouettes intact.
-export function rollPanels({ position, normal, _gaitbone, _iris }) {
+export function rollPanels({ position, normal, _gaitbone, _iris }, adjacent) {
   const p = position.array;
   const bits = new Uint32Array(p.buffer, p.byteOffset, p.length);
   const n = normal.array;
@@ -30,6 +30,7 @@ export function rollPanels({ position, normal, _gaitbone, _iris }) {
       // Full continuity for gentle bends, a narrower roll on chamfers,
       // and retain the cut edge where a panel turns back on itself.
       if (cosine <= 0.32) continue;
+      if (adjacent && cosine >= .87) adjacent(v, u);
       const weight = Math.min(1, (cosine - 0.32) / 0.62) ** 3;
       for (let a = 0; a < 3; a++) {
         result[i + a] += weight * n[j + a];

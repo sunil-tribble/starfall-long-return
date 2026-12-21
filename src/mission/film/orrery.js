@@ -266,14 +266,16 @@ export function brokenFerry(stage) {
     hull = ghost(stage),
     chunks = [group(root), group(root), group(root)];
   const rnd = seeded(337);
-  for (const skin of hull.children.slice(0, 2)) {
+  for (const skin of hull.children.filter((o) => o.isMesh && !o.isInstancedMesh)) {
     const { position: p } = skin.geometry.attributes,
       indices = [[], [], []];
-    for (let i = 0; i < p.count; i += 3) {
-      const x = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3;
-      const z = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
+    const tris = skin.geometry.index.array;
+    for (let i = 0; i < tris.length; i += 3) {
+      const a = tris[i], b = tris[i+1], c = tris[i+2];
+      const x = (p.getX(a) + p.getX(b) + p.getX(c)) / 3;
+      const z = (p.getZ(a) + p.getZ(b) + p.getZ(c)) / 3;
       const k = x > 0.337 ? 2 : z > 0.041 ? (rnd() < 0.94 ? 0 : -1) : 1;
-      if (k >= 0) indices[k].push(i, i + 1, i + 2);
+      if (k >= 0) indices[k].push(a, b, c);
     }
     indices.forEach((ix, k) => {
       if (!ix.length) return;
@@ -284,7 +286,8 @@ export function brokenFerry(stage) {
       piece.castShadow = piece.receiveShadow = true;
     });
   }
-  for (let i = 0; i < 2; i++) {
+  // Exposed hoses and steel partitions belong only to the Combine hull.
+  if (stage.field.harbor.ferry(false).unit.faction === 0) for (let i = 0; i < 2; i++) {
     const b = parts(stage);
     const k = i ? 1 : -1;
     b.block(iron, 0, 0, 0.043, 0.431, 0.349, 0.066, 0.041);

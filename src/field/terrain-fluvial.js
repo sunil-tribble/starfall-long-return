@@ -1,8 +1,11 @@
+import { apronOwner } from './apron.js';
+import { airborne } from '../armada/catalog.js';
 import { parts } from './terrain-assembly.js';
 import { marshWind } from './terrain-botany.js';
 import { apronEdge } from './coast.js';
 import { curve } from './terrain-road.js';
 import { onQuay } from './verdant/quay.js';
+import { optic, pilotLight } from './verdant/harbor.js';
 
 const T = globalThis.THREE;
 const { sin, cos, PI, hypot, min, max } = Math;
@@ -387,7 +390,7 @@ function clearSight(scene, piers) {
     for (const { mesh, i, x, y, z, w, height = 1.81, radius = 0.51 } of piers) {
       let cover = 1;
       for (const unit of screen.values()) {
-        if (unit.u[1] === 9) continue;
+        if (airborne(unit.u[1])) continue;
         const dx = eye.x - unit.x,
           dz = eye.z - unit.z;
         const t = max(
@@ -409,13 +412,23 @@ function clearSight(scene, piers) {
 }
 
 export function estuary(
-  { scene, patches, maps, mark, clock, mission, keep, sites, grass, stone, lifts },
+  { scene, patches, maps, mark, clock, mission, keep, sites, grass, stone, lifts, berthAt },
   register,
 ) {
   const level = scene.userData.surfaceHeight;
   const shore = mission === 1 ? 0.057 : 0.11;
   const timber = ferryMaterial(maps[9], shore);
-  const docks = patches(scene, landing(), timber, 12);
+  // Survey once, then instance only the fittings used on this shoreline.
+  // Matching factions share a batch even when their berths face opposite ways.
+  const docks = new Map();
+  function landingAt(x, z) {
+    const faction = berthAt?.(x, z);
+    if (!docks.has(faction)) {
+      const model = faction == null ? landing() : pilotLight(faction);
+      docks.set(faction, patches(scene, model, timber, 12));
+    }
+    return docks.get(faction);
+  }
   const beams = patches(scene, driftwood(), timber, 12);
   const supplies = patches(scene, freight(), timber, 12);
   const leaf = new T.MeshStandardMaterial({
@@ -524,7 +537,7 @@ export function estuary(
               u = q;
               v = t;
             }
-            docks.add(u, level(u, v) - 0.031, v, w, w, w, yaw, 0, 0xffffff);
+            landingAt(u, v).add(u, level(u, v) - 0.031, v, w, w, w, yaw, 0, 0xffffff);
             for (const s of [-0.56, 0, 0.56]) mark(u + dz * s * w, v - dx * s * w, 0.96 * w, 0.67);
             occupied.push([u, v, w * 1.06]);
           }
@@ -547,8 +560,9 @@ export function estuary(
   // strands pieces of broken decking beside the palm beds.
   const lights = (scene.userData.harborLights = []);
   const pose = new T.Matrix4();
-  docks.finish((mesh) => {
+  for (const [faction, batch] of docks) batch.finish((mesh) => {
     mesh.name = 'Ferry landing';
+    const sourcePoint = faction == null ? lantern : optic;
     const m = mesh.instanceMatrix.array;
     for (let i = 0; i < mesh.count; i++) {
       const p = i * 16;
@@ -559,8 +573,8 @@ export function estuary(
       // The hood aims out over the berth. Keep the original cell's
       // opacity so a landing screened by traffic also loses its beam.
       mesh.getMatrixAt(i, pose);
-      const source = new T.Vector3(...lantern).applyMatrix4(pose);
-      const pool = new T.Vector3(0.96, 0, 1.92).applyMatrix4(pose);
+      const source = new T.Vector3(...sourcePoint).applyMatrix4(pose);
+      const pool = new T.Vector3(sourcePoint[0] + 0.3, 0, 1.92).applyMatrix4(pose);
       pool.y = shore;
       lights.push({ source, beam: pool.sub(source), cover: mesh.instanceColor, i });
       const dx = m[p + 8] / w,
@@ -690,6 +704,9 @@ export function estuary(
 }
 
 export function basinLandings({ scene, patches, maps, mark, route, water, nodes, grass, stone }, register) {
+  // Limit faction fittings to the two base aprons. Use the surveyed landing
+  // position, not its search seed, to leave the adjoining market independent.
+  const berthAt = (x, z) => apronOwner(scene.userData.aprons, x, z);
   const sites = [0, route.length].flatMap((s, i) =>
     [3.86, 9.14].map((d) => {
       const q = s + (i ? -d : d);
@@ -708,7 +725,7 @@ export function basinLandings({ scene, patches, maps, mark, route, water, nodes,
     );
   };
   estuary(
-    { scene, patches, maps, mark, clock: water.uniforms.waveTime, mission: 1, sites, keep, grass, stone },
+    { scene, patches, maps, mark, clock: water.uniforms.waveTime, mission: 1, sites, keep, grass, stone, berthAt },
     register,
   );
 }

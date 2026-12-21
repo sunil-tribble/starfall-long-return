@@ -1,3 +1,6 @@
+import { apronOwner } from './apron.js';
+import { relay } from './verdant/harbor.js';
+import { airborne } from '../armada/catalog.js';
 import { monuments, dredger, salvageModels } from './terrain-monuments.js';
 import { parts, turntable } from './terrain-assembly.js';
 const T = globalThis.THREE;
@@ -408,11 +411,16 @@ function recovery(field, mission, region, state) {
 
 export function landmarks(field, mission, region, state) {
   const [make, radius, tall, locations] = scenery[mission];
-  const [body, moving, animate] = make();
+  const landmark = make();
   const sites = locations.map(([x, z, a, k = 1]) => {
     const cover = { value: 1 },
       mat = material(field, cover, region.clock);
+    // The western working copy can sit inside a faction base. The primary
+    // landmark and all off-base copies keep their mission-specific silhouette.
+    const owner = apronOwner(field.scene.userData.aprons, x, z);
+    const [body, moving, animate] = owner == null ? landmark : relay(owner, radius, tall, mission);
     const obj = new T.Mesh(body, mat);
+    if (owner != null) obj.name = 'Perimeter relay';
     const y = region.height(x, z);
     obj.position.set(x, y, z);
     obj.rotation.y = a;
@@ -427,7 +435,7 @@ export function landmarks(field, mission, region, state) {
     });
     const r = radius * k;
     region.contact.mark(x, z, r * 1.79, 0.79);
-    return { x, z, y, r, h: tall * k, cover, pivots };
+    return { x, z, y, r, h: tall * k, cover, pivots, animate };
   });
   const cutter =
     mission === 21 && state?.objective?.body
@@ -442,7 +450,7 @@ export function landmarks(field, mission, region, state) {
     if (tide) {
       tide.count.value = 0;
       for (const { x, z, span, u } of screen.values()) {
-        if (u[1] === 6 || u[1] === 9 || u[1] === 10 || !tide.wet(x, z)) continue;
+        if (u[1] === 6 || airborne(u[1]) || u[1] === 10 || !tide.wet(x, z)) continue;
         tide.wakes[tide.count.value++].set(x, z, span);
         if (tide.count.value === tide.wakes.length) break;
       }
@@ -467,6 +475,6 @@ export function landmarks(field, mission, region, state) {
   return (time, film) => {
     cinematic = film;
     for (const site of sites)
-      for (let i = 0; i < site.pivots.length; i++) animate(site.pivots[i], time + site.x, i);
+      for (let i = 0; i < site.pivots.length; i++) site.animate(site.pivots[i], time + site.x, i);
   };
 }

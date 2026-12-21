@@ -1,6 +1,7 @@
+import { design, airborne, rigSpan, spans } from '../armada/catalog.js';
 import { dolly, lens } from './lens.js';
 import { countHull } from './inspection.js';
-import { fleet } from './fleet.js';
+import { lineup as fleet } from './fleet.js';
 import { poseWindow, unitMotion } from './motion.js';
 import { Optics } from './optics.js';
 import { Hangar } from './hangar.js';
@@ -294,7 +295,7 @@ async function boot() {
   // Pixels at the center plane of the model map to world-space distance.
   const viewScale = (distance) => (2 * distance * Math.tan((field.camera.fov * Math.PI) / 360)) / innerHeight;
   function shift(x, y) {
-    const radius = StarfallRoster.lengths[view.kind] * 0.46;
+    const radius = view.span * 0.46;
     view.offsetX = clamp(view.offsetX + x, -radius, radius);
     view.offsetY = clamp(view.offsetY + y, -radius, radius);
   }
@@ -308,7 +309,7 @@ async function boot() {
     e.preventDefault();
     stopTour();
     if (view) view.push = null;
-    const span = view ? StarfallRoster.lengths[view.kind] : 0;
+    const span = view?.span ?? 0;
     const before = field.distance;
     field.distance = clamp(
       field.distance * Math.exp(e.deltaY * 0.0016),
@@ -426,9 +427,9 @@ async function boot() {
     const detail = lens(kind, side, aspect, true);
     // Alternate reveals with push-ins. A small orbit continues through
     // the eased ends, so we never freeze a cut on a static photograph.
-    const reverse = [2, 4, 6, 7, 8, 10].includes(index);
+    const reverse = index % 2 === 1;
     const u = reverse ? 1 - t : t;
-    const flying = kind === 2 || kind === 9;
+    const flying = airborne(kind);
     const sign = detail.yaw < 0 ? -1 : 1;
     wide.yaw = sign * (flying ? 2.43 : 1.08);
     if (flying) wide.pitch = 0.39;
@@ -439,10 +440,10 @@ async function boot() {
     applyView(shot);
   }
   function fit(kind) {
-    return StarfallRoster.lengths[kind] * lens(kind, view.side, innerWidth / innerHeight, false).distance;
+    return view.span * lens(kind, view.side, innerWidth / innerHeight, false).distance;
   }
   function applyView(shot) {
-    const span = StarfallRoster.lengths[view.kind];
+    const { span } = view;
     field.pitch = shot.pitch;
     field.yaw = shot.yaw;
     field.distance = shot.distance * span;
@@ -455,7 +456,7 @@ async function boot() {
     view.push = null;
     const end = lens(view.kind, view.side, innerWidth / innerHeight, close);
     if (!glide || matchMedia('(prefers-reduced-motion: reduce)').matches) return applyView(end);
-    const span = StarfallRoster.lengths[view.kind];
+    const { span } = view;
     // Take the short arc after a manual orbit, even after multiple turns.
     const arc = field.yaw - end.yaw;
     const start = {
@@ -485,7 +486,7 @@ async function boot() {
     freeze(false);
   };
   $('freeze').onclick = () => freeze(!view.paused);
-  const designs = StarfallRoster.lengths.map((_, kind) => fleet.find(([id]) => id === kind));
+  const designs = spans.map((_, kind) => fleet.find(([id]) => id === kind));
   function showcase(kind, side, close = false, motion = false) {
     if (!view) {
       dock ??= new Hangar(field);
@@ -499,14 +500,21 @@ async function boot() {
     }
     view.kind = kind;
     view.side = side;
+    const rig = field.roster[2 * kind + side];
+    view.span = rigSpan(rig, kind);
     view.wire = $('wire').getAttribute('aria-pressed') === 'true';
-    $('tris').textContent = countHull(field.roster[2 * kind + side].parts).toLocaleString('en-US') + ' tris';
+    $('tris').textContent = countHull(rig.parts).toLocaleString('en-US') + ' tris';
     const p = replay.size / 2;
     view.units = [[1, kind, side, p * 100, p * 100, 1, 1, 0]];
     view.offsetX = view.offsetY = 0;
     view.t = 0;
     view.tick = 0;
-    $('type').textContent = designs[kind][2];
+    $('type').textContent = design(kind,side).name;
+    [...$('types').children].forEach((button,i) => {
+      const item=design(i,side);
+      button.textContent=item.name;
+      button.title=item.role;
+    });
     $('side').textContent = names[side] + '  ⇄';
     $('side').style.color = ink[side];
     [...$('types').children].forEach((b, i) => b.setAttribute('aria-pressed', i === kind));
@@ -744,7 +752,7 @@ async function boot() {
     advanceTour(0);
   } else if (query.has('unit'))
     showcase(
-      clamp(Math.round(Number(query.get('unit'))) || 0, 0, 10),
+      clamp(Math.round(Number(query.get('unit'))) || 0, 0, designs.length-1),
       query.get('side') === '1' ? 1 : 0,
       query.get('close') === '1',
       query.get('move') === '1',

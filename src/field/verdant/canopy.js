@@ -1,3 +1,4 @@
+import { loadModel } from '../cargo.js';
 // The Verdant Foundry botanical layer is built around a native Blender kit.
 // It is deliberately separate from terrain foliage so campaign maps gain a
 // recognisable, lush biophilic city without changing simulation collision.
@@ -218,7 +219,7 @@ function emberMotes(group, size, height) {
  */
 export async function canopy(ctx) {
   const { scene, size = 64, height = () => 0.2, layout = {}, mission = 1 } = ctx;
-  const loaded = await new T.GLTFLoader().loadAsync(assetURL);
+  const loaded = await loadModel(assetURL);
   const source = loaded.scene;
   const wind = configureMaterials(source, ctx.env ?? ctx.field?.env);
   const models = {

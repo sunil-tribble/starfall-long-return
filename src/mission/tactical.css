@@ -1,0 +1,406 @@
+/* Battle instruments share one palette. Leave the radio, films and menus independent. */
+#hud {
+  --ice: #86e6ff;
+  --mint: #92efbe;
+  --gold: #ffd192;
+  --edge: #9ac5d854;
+  --panel: linear-gradient(112deg, #132737fa, #081623f7 55%, #091723fa);
+  --label: #b2cad9;
+  --tile: clamp(78px, 6.4vw, 100px);
+  --row: clamp(70px, 8.5vh, 85px);
+  --summary: clamp(164px, 13.25vw, 204px);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(#040b1673, transparent 18%, transparent 75%, #0309128c);
+}
+#hud :is(#bar > *, #radar, #groups, #wave, #console, #notice, #tip) {
+  border-radius: 5px;
+  background: var(--panel);
+  box-shadow: inset 0 1px #fff1, 0 4px 16px #010e1952;
+}
+#hud kbd {
+  border: 1px solid #a8c8de45;
+  border-radius: 3px;
+  padding: 2px 4px;
+  font: 600 10px/1 -apple-system, sans-serif;
+  color: #c7dbe9;
+  background: #0914217a;
+}
+#hud :is(#stock, #objective:not(:disabled)):hover {
+  border-color: var(--ice);
+  color: white;
+}
+#hud #clock {
+  white-space: nowrap;
+  font: 620 23px/1 -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.02em;
+  padding-left: 14px;
+  border-left: 1px solid #d8ecff36;
+}
+#hud #stock {
+  clip-path: none;
+  height: 55px;
+  margin: 0;
+  padding: 0 12px 0 2px;
+}
+#stock > div { gap: 8px; padding: 0 15px; min-width: 0 }
+#stock > div.logo { border-right: none }
+#stock small, #info small, #radar small { font-size: 10px; line-height: 1.4; letter-spacing: .11em; color: var(--label) }
+#stock b {
+  font: 640 18px/1.2 -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.02em;
+}
+#stock i {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #c5d7e2;
+  font: 600 12px/1 -apple-system, sans-serif;
+  margin: 12px 0 0 1px;
+}
+#stock i svg { width: 13px; height: 13px }
+#stock .ore b { color: var(--ice) }
+#stock .vent b { color: var(--mint) }
+#stock.full .cap :is(b, svg) { color: var(--warn) }
+#bar nav button { width: 40px; height: 39px; color: #d5e6f2 }
+#bar nav button:hover, #groups button:hover { color: white; background-color: #c3e2f81f }
+#hud #wave { font-weight: 500; letter-spacing: .01em }
+#hud #radar small { padding: 2px 4px 7px; color: #e3eff9 }
+#radar small span { white-space: nowrap; margin-left: 6px; color: #9cb6c9; font-weight: 500; letter-spacing: .06em }
+#groups button { gap: 6px; color: #dceaf3; padding: 0 11px }
+#groups button.selected:not(.danger) {
+  background: #1c465a;
+  box-shadow: inset 0 -2px var(--ice);
+  color: white;
+}
+#groups button.selected svg { color: var(--ice) }
+#groups kbd { order: 1; margin-left: 3px }
+#groups b { font-weight: 650 }
+
+/* The summary stays put when the production line starts or clears. */
+#hud #console {
+  display: grid;
+  grid-template-columns: var(--summary) auto;
+  grid-template-rows: 1fr auto;
+  gap: 0 12px;
+  padding: 10px;
+  border-top: 1px solid #9cc5da99;
+}
+#info { width: auto; padding: 4px; font-size: 13px; color: #b8cedc }
+#info small { color: var(--ice); font-size: 10px }
+#info strong { font-size: 21px; font-weight: 620; letter-spacing: -.025em }
+#info .progress { border-radius: 1px; overflow: hidden; height: 3px; background: #a7d6f632 }
+#production {
+  position: relative;
+  grid-column: 1;
+  padding: 0 4px 4px;
+  color: #cfdfeb;
+  font-size: 12px;
+}
+#queue > span { display: flex; align-items: center; min-height: 26px }
+#queue ol { display: flex; list-style: none; gap: 4px; padding: 0; margin: 5px 0 0 }
+#queue li {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 29px;
+  border-radius: 3px;
+  border: 1px solid #a3d0e938;
+  background: #06111d8c;
+  overflow: hidden;
+}
+#queue li:empty { background: repeating-linear-gradient(130deg, transparent 0 4px, #cdeaff0d 4px 5px) }
+#queue li:first-child:not(:empty) { border-color: var(--gold); position: relative }
+#queue li:first-child:not(:empty)::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: var(--gold);
+  width: var(--complete);
+}
+#queue img { width: 100%; height: 100%; object-fit: cover }
+#queue svg { color: var(--gold); width: 17px; height: 17px }
+#production button {
+  position: absolute;
+  right: 2px;
+  top: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gold);
+  gap: 3px;
+  height: 26px;
+  padding: 0 3px;
+  border-radius: 3px;
+}
+#production button:hover { background: #ffc27e26; color: white }
+#production button svg { width: 13px; height: 13px }
+#commands {
+  grid-area: 1 / 2 / 3 / 3;
+  grid-template-columns: repeat(3, var(--tile));
+  gap: 5px;
+}
+#commands.produce { grid-template-columns: repeat(5, var(--tile)) }
+#commands.workers { grid-template-columns: repeat(4, var(--tile)) }
+#commands.army:has(:nth-child(4):last-child) { grid-template-columns: repeat(2, calc(1.25 * var(--tile))) }
+#commands button {
+  height: var(--row);
+  line-height: 1.2;
+  font-weight: 600;
+  font-size: 13px;
+  text-shadow: none;
+  border: 1px solid #8aacc94d;
+  background: linear-gradient(#233d51, #122738);
+  transition: border-color .12s, box-shadow .12s;
+}
+#commands button:not(.purchase):not([data-resource]) { justify-content: center; gap: 6px; padding: 0 }
+#commands button > svg { width: 22px; height: 22px; color: var(--ice) }
+#commands kbd { position: absolute; top: 5px; right: 5px }
+#commands button.purchase {
+  background: linear-gradient(#1d3549, #091725);
+  padding-bottom: 6px;
+  gap: 2px;
+}
+#commands img {
+  height: calc(100% - 21px);
+  mask-image: linear-gradient(black 43%, #0009 70%, transparent);
+  object-position: 50% 46%;
+}
+#commands button.locked { color: #b8c9d7; background: #101f2d }
+#commands button.locked img { opacity: .38; filter: grayscale(.86) }
+#commands button.locked small { color: #b8c9d7; gap: 4px; font-weight: 500 }
+#commands button[data-action=research] { background: linear-gradient(#3a3632, #201f23); border-color: #d4b88980 }
+#commands [data-action=research] > svg { color: var(--gold); margin-bottom: 3px }
+#commands small { font-size: 11px; line-height: 1.1; letter-spacing: 0; gap: 7px; font-weight: 600 }
+#commands small > :is(em, span) { display: inline-flex; align-items: center; gap: 2px }
+#commands small svg { width: 11px; height: 11px; color: inherit; stroke-width: 2 }
+#commands button.low-ore small span, #commands button.low-gas small em { color: var(--warn) }
+#commands button:is(:hover, .armed, [aria-pressed=true]) {
+  border-color: var(--gold);
+  box-shadow: inset 0 0 15px #ffc77a29;
+  color: var(--gold);
+}
+#commands button:active { box-shadow: inset 0 0 18px #ffc77a63 }
+#commands button:is(.armed, [aria-pressed=true]) { background: #463929 }
+#tip { color: #c4dae9; line-height: 1.45; width: 280px }
+#tip strong { display: block; font-size: 15px; color: white; margin-bottom: 3px }
+#shortfall:not(:empty) { color: var(--warn); font-weight: 600; margin-top: 5px }
+
+@media (max-width: 1230px) {
+  #stock > div { padding: 0 10px; gap: 5px }
+  #stock kbd { display: none }
+  #hud #stock { padding: 0 3px }
+}
+@media (max-width: 1100px) {
+  #hud #radar small { font-size: 9px }
+  #stock i, #groups kbd { display: none }
+  #hud #clock { font-size: 20px; padding-left: 8px }
+  #hud #stock { height: 48px }
+  #stock b { font-size: 16px }
+  #stock small { font-size: 9px }
+  #hud { --row: 64px; --tile: 72px }
+  #commands button { font-size: 12px }
+  #commands kbd { top: 3px; right: 3px }
+  #hud #console { padding: 7px; column-gap: 8px }
+  #info strong { font-size: 18px }
+  #bar nav button { height: 35px }
+  #commands small { font-size: 10px; gap: 4px }
+}
+@media (max-width: 940px), (max-height: 540px) {
+  #hud { --tile: 65px; --row: 51px; --summary: 128px }
+  #hud #stock { height: 40px }
+  #stock > div { padding: 0 6px; gap: 4px }
+  #stock svg { width: 14px }
+  #stock small, #info small { font-size: 8px }
+  #stock b { font-size: 14px }
+  #bar nav button, #bar #rate { height: 32px; width: 30px; min-width: 30px }
+  #hud #clock { font-size: 17px; padding-left: 5px; margin-left: 2px }
+  #hud #console { padding: 5px; column-gap: 5px }
+  #commands { gap: 3px }
+  #commands button, #commands:not(.produce) button { height: var(--row); font-size: 11px }
+  #commands button.purchase { padding-bottom: 2px; gap: 0 }
+  #commands button:not(.purchase):not([data-resource]) { gap: 2px }
+  #commands button > svg { width: 17px; height: 17px }
+  #commands [data-action=research] > svg { margin-bottom: 0 }
+  #commands img { height: calc(100% - 12px) }
+  #commands kbd, #commands small svg, #stock i, #groups kbd, #stock kbd { display: none }
+  #commands small { font-size: 10px; gap: 5px }
+  #info { font-size: 11px; padding: 2px }
+  #info strong { font-size: 15px }
+  #info .progress { margin: 3px 0 }
+  #production { font-size: 10px; padding: 0 2px }
+  #production button { font-size: 10px; padding: 0 1px; height: 23px }
+  #production button svg { display: none }
+  #queue > span { min-height: 23px }
+  #queue ol { gap: 3px; margin: 1px 0 0 }
+  #queue li { height: 21px }
+  #groups button { padding: 0 6px; gap: 4px }
+}
+@media (max-width: 740px) {
+  #stock > div { padding: 0 5px }
+  #stock > div > svg { display: none }
+  #stock b { font-size: 13px }
+}
+@media (max-width: 690px) {
+  #hud { --tile: clamp(56px, 11vw, 71px); --row: 47px }
+  #hud #console { grid-template-columns: 1fr; grid-template-rows: auto; gap: 3px; align-items: center }
+  #info { display: flex; flex-wrap: wrap; padding: 0 2px; gap: 5px }
+  #info .progress { flex: 1; min-width: 23px }
+  #info strong { font-size: 14px }
+  #commands { grid-area: auto }
+  #commands:not(.produce) { grid-template-columns: repeat(3, 1fr) }
+  #commands.workers:not(.produce) { grid-template-columns: repeat(4, 1fr) }
+  #commands.army:has(:nth-child(4):last-child) { grid-template-columns: repeat(2, 1fr) }
+  #commands:not(.produce) button { min-width: 0 }
+  #production, #queue { display: flex; align-items: center; gap: 6px }
+  #queue { flex: 1 }
+  #queue ol { flex: 1; max-width: 145px; margin: 0 }
+  #production button { position: static; font-size: 11px; padding: 0 4px }
+  #production button svg { display: inline }
+  #groups button { padding: 0 4px }
+  #commands.workers [data-resource] span { gap: 2px }
+}
+@media (max-width: 560px) {
+  #hud #bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px }
+  #hud #objective, #hud.staged #objective { width: 100%; max-width: none; min-width: 0; justify-content: space-between }
+  #hud #stock { grid-area: 2 / 1 / 3 / 3; height: 35px }
+  #stock > div > svg { display: block }
+  #commands.produce { grid-template-columns: repeat(5, minmax(0, 1fr)) }
+  #commands button, #commands:not(.produce) button { font-size: clamp(10px, 2.8vw, 12px) }
+  #groups, #radar { bottom: 176px }
+  #groups button { height: 32px }
+  #groups { max-width: none }
+}
+@media (max-width: 365px) {
+  #bar nav button, #bar #rate { width: 26px; min-width: 26px }
+  #hud #objective { font-size: 10px; padding: 3px; gap: 2px }
+  #hud #objective small { font-size: 8px }
+  #hud #clock { font-size: 15px; margin: 0 }
+  #hud.staged #objective { gap: 3px }
+  #stock > div > svg { display: none }
+  #groups button { height: 25px }
+}
+@media (max-height: 540px) and (min-width: 561px) {
+  #hud { --row: 43px }
+  #commands button.purchase { padding-bottom: 1px }
+  #commands button.purchase img { height: 76% }
+  #commands small { font-size: 9px }
+}
+@media (pointer: coarse) {
+  #hud kbd { display: none }
+}
+
+/* Production follows the roster sheets. Ground and air each occupy a row.
+   Keep research beside those rows so the cards stay put between tiers. */
+#commands.produce { grid-template-columns: repeat(6, var(--tile)) }
+#commands.produce [data-action=research] {
+  grid-column: 7;
+  grid-row: 1 / 3;
+  width: var(--tile);
+  height: 100%;
+  justify-content: center;
+  gap: 6px;
+  padding: 0;
+  color: var(--gold);
+}
+#commands.produce [data-action=research]::before {
+  content: 'RESEARCH';
+  font-size: 9px;
+  letter-spacing: .09em;
+}
+#commands.produce .purchase > span { font-size: clamp(11px,.91vw,13px); letter-spacing: -.025em }
+#commands:is(.produce,.workers) .purchase > img { height: calc(100% - 16px); object-fit: contain; background: #39363c; mask-image: linear-gradient(black 54%, #0009 74%, transparent) }
+#commands.produce .purchase.locked img { opacity: .62; filter: grayscale(.6) }
+#commands.army.wide { grid-template-columns: repeat(4,var(--tile)) }
+#commands.army.full { grid-template-columns: repeat(5,var(--tile)) }
+#commands :is([data-action=load],[data-action=unload],[data-action=deploy]) { background: linear-gradient(#204149,#103033) }
+#commands :is([data-action=load],[data-action=unload],[data-action=deploy]) > svg { color: var(--mint) }
+#groups button[data-select=idle] { color: var(--gold) }
+#groups button[data-select=transports] { color: var(--mint) }
+#info small { font-size: 9px; letter-spacing: .065em }
+#info .portrait { width: 100%; object-fit: contain; background: #39363c; height: 80px; display: block; margin-bottom: 6px; border-radius: 2px }
+#info .passengers { display: flex; gap: 3px; margin-top: 4px }
+#info .passengers img { width: 22%; height: 25px; object-fit: cover; border-radius: 2px; border: 1px solid #7dd5e97a }
+#queue > span { padding-right: 60px; font-size: 11px; line-height: 1.1 }
+#production:has(button[hidden]) #queue > span { padding-right: 0 }
+#production button { font-size: 10px }
+#tip img { display: block; width: 100%; height: min(19vh,178px); object-fit: contain; background: #39363c; border-radius: 3px; margin-bottom: 8px }
+#tip { pointer-events: none }
+@media(max-width:1100px){
+  #commands.produce .purchase > span { font-size: 10px }
+  #commands.produce .purchase small { gap: 3px }
+  #commands.produce .purchase small svg { width: 9px }
+  #info .portrait { height: 60px }
+  #groups button { padding-inline: 7px }
+}
+@media(max-width:940px),(max-height:540px) {
+  #commands:is(.produce,.workers) .purchase > img { height: calc(100% - 9px) }
+  #commands.produce .purchase > span { font-size: 10px; line-height: 1.04 }
+  #commands.produce [data-action=research]::before { font-size: 8px; letter-spacing: 0 }
+  #info .portrait { height: 43px }
+  #info small { font-size: 8px }
+  #queue > span { font-size: 10px; padding-right: 43px }
+  #production button { font-size: 9px }
+  #hud { --tile: clamp(56px,7.05vw,65px) }
+  #groups button { padding-inline: 5px }
+  #groups:not(:has([data-select=transports][hidden])) svg { display: none }
+}
+@media(min-width:691px) and (max-width:840px) {
+  #hud { --tile: calc((100vw - var(--map) - 207px)/7) }
+}
+@media(max-width:690px) {
+  #hud #console { max-width: calc(100% - var(--map) - 40px) }
+  #hud #commands.produce { grid-template-columns: repeat(6, minmax(0,1fr)) }
+  #commands.produce [data-action=research] {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    width: 100%;
+    height: 26px;
+    flex-direction: row;
+    gap: 8px;
+  }
+  #commands.produce [data-action=research] > svg { display: none }
+  #commands.produce .purchase > span { font-size: clamp(9px,2.48vw,11px) }
+  #commands:is(.produce,.workers) .purchase > img { height: 75% }
+  #commands.produce button { min-width: 0 }
+  #commands.army.wide { grid-template-columns: repeat(4, minmax(0,1fr)) }
+  #commands.army.full { grid-template-columns: repeat(5, minmax(0,1fr)) }
+  #info .portrait { width: 38px; height: 24px; margin: 0 }
+  #info .passengers { display: inline-flex; margin: 0 0 0 4px; vertical-align: middle }
+  #info .passengers img { width: 24px; height: 20px }
+  #queue > span { padding-right: 0 }
+  #production button { font-size: 10px }
+}
+@media(max-width:560px) {
+  #hud #console { max-width: none }
+  #hud:has(#commands.produce [data-action=research]) :is(#groups,#radar) { bottom: 205px }
+  #groups { flex-wrap: wrap }
+  #groups button { padding-inline: 3px }
+  #groups button[data-select=idle]:not([hidden]) ~ button:not([hidden]) { order: -1 }
+}
+@media(max-height:540px) {
+  #info .portrait { display: none }
+}
+@media(min-width:691px) and (max-height:540px) {
+  #groups { bottom: 145px }
+}
+@media(min-width:691px) and (max-width:740px) {
+  #commands.produce .purchase > span { font-size: 9px }
+}
+@media(max-width:365px) {
+  #hud #commands.produce { grid-template-columns: repeat(4,minmax(0,1fr)) }
+  #commands.produce .purchase { height: 40px }
+  #hud:has(#commands.produce) :is(#groups,#radar) { bottom: 221px }
+  #hud:has(#commands.produce [data-action=research]) :is(#groups,#radar) { bottom: 249px }
+}
+@media(max-width:365px) and (max-height:650px) {
+  /* Four production columns push the minimap beside the radio. */
+  #hud:has(#commands.produce) #comms { width: calc(100% - var(--map) - 32px) }
+  #hud:has(#commands.produce) #comms #adjutant { --unit: 48px; gap: 6px }
+  #hud:has(#commands.produce) #comms #adjutant .signal p { font-size: 11px; margin-block: 2px }
+}
+#commands.army:has(:nth-child(5):last-child) [data-action=hold] { grid-column: span 2 }

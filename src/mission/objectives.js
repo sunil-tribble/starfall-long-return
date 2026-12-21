@@ -50,7 +50,7 @@ export function initObjectives(s) {
     case 4:
       s.objective = { checkpoint: 0, depart: 60, survivors: 3, lastAlarm: -60 };
       for (let i = 1; i <= 3; i++) {
-        const transport = spawn(s, 8, 0, 17 + (i - 2) * 1.5, 49);
+        const transport = spawn(s, 12, 0, 17 + (i - 2) * 1.5, 49);
         transport.convoy = i;
         transport.max = transport.hp = 580;
       }

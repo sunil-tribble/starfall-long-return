@@ -1,3 +1,4 @@
+import { airborne } from '../armada/catalog.js';
 import { walkerBeltSpeed } from './walker-motion.js';
 import { inspectHull } from './inspection.js';
 import { escort, orbit } from './orbit.js';
@@ -70,11 +71,11 @@ export class Hangar {
     const field = this.field;
     const p = replay.size / 2,
       high = field.roster[view.kind * 2 + view.side].high;
-    const span = StarfallRoster.lengths[view.kind];
+    const { span } = view;
     this.root.position.set(p, 0, p);
     this.root.scale.setScalar(span);
     const slot = view.kind * 2 + view.side;
-    const flying = view.kind === 2 || view.kind === 9;
+    const flying = airborne(view.kind);
     if (flying && !this.sky) {
       this.sky = orbit();
       this.root.add(this.sky);

@@ -1,3 +1,4 @@
+import { loadModel } from '../cargo.js';
 // Verdant Arcology life. These are authored Blender assets, animated at runtime
 // so the city keeps moving without adding simulation state or gameplay actors.
 const T = globalThis.THREE;
@@ -354,9 +355,8 @@ function moth(root, time, index, camera) {
 }
 
 async function models() {
-  const loader = new T.GLTFLoader();
   const source = (name) =>
-    loader.loadAsync(new URL(`../../../tools/verdant/life/${name}.glb`, import.meta.url).href);
+    loadModel(new URL(`../../../tools/verdant/life/${name}.glb`, import.meta.url).href);
   const [caretaker, mossstag, heron, moth] = await Promise.all(
     ['caretaker', 'mossstag', 'heron', 'moth'].map(source),
   );

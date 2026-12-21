@@ -1,3 +1,5 @@
+import { rigSpan } from '../armada/catalog.js';
+
 const T = globalThis.THREE;
 
 // Pack adjacent slices into RG so one filtered sample gives a 3D noise cell.
@@ -252,7 +254,7 @@ function exhaust(count, side) {
   return { mesh, samples };
 }
 
-// Share the tactical Raider buffers without inheriting battle damage or
+// Share the tactical interceptor buffers without inheriting battle damage or
 // including the formation in the inspected hull's triangle count.
 export function escort(field, side) {
   const slot = 4 + side;
@@ -266,8 +268,10 @@ export function escort(field, side) {
   ];
   const state = new T.InstancedBufferAttribute(new Float32Array(stations.length * 4), 4);
   const ship = new T.Object3D();
-  ship.scale.setScalar(0.096 / StarfallRoster.lengths[2]);
-  stations.forEach((_, i) => state.setXYZW(i, 0.5, 0, 0, 0));
+  const rig = field.roster[slot];
+  ship.scale.setScalar(0.096 / rigSpan(rig, 2));
+  const clock = rig.parts[0].mat.userData.clock;
+  stations.forEach((_, i) => state.setXYZW(i, i / stations.length, 0, 0, rig.armada ? 0.76 : 0));
   // Every hull material uses the same formation, so upload one set of poses.
   const poses = new T.InstancedBufferAttribute(new Float32Array(stations.length * 16), 16);
   poses.setUsage(T.DynamicDrawUsage);
@@ -279,18 +283,19 @@ export function escort(field, side) {
     ships.instanceMatrix = poses;
     wing.add(ships);
   });
-  const jets = field.roster[slot].jets;
-  const wake = exhaust(stations.length * jets.length, side);
-  wing.add(wake.mesh);
+  const jets = rig.jets;
+  const wake = jets?.length ? exhaust(stations.length * jets.length, side) : null;
+  if (wake) wing.add(wake.mesh);
   const tip = new T.Vector3();
 
   // Sample absolute time, including the short history behind each nozzle.
   // Seeking or skipping a frame cannot stretch a trail across the formation.
   wing.fly = (seconds) => {
+    if (clock) clock.value = seconds * 20;
     for (let i = 0; i < stations.length; i++) {
       const [x, y, z] = stations[i];
       const hand = Math.sign(x);
-      for (let k = 0; k < wake.samples.length; k++) {
+      for (let k = 0; k < (wake?.samples.length ?? 1); k++) {
         const t = seconds - 0.29 * k;
         const turn = t * 0.77 + i * 1.63;
         const climb = t * 0.91 + i * 1.06;
@@ -307,6 +312,7 @@ export function escort(field, side) {
         );
         ship.updateMatrix();
         if (!k) ship.matrix.toArray(poses.array, i * 16);
+        if (!wake) continue;
         for (let j = 0; j < jets.length; j++) {
           tip.copy(jets[j]).applyMatrix4(ship.matrix);
           wake.samples[k].setXYZ(i * jets.length + j, tip.x, tip.y, tip.z);
@@ -314,6 +320,7 @@ export function escort(field, side) {
       }
     }
     poses.needsUpdate = true;
+    if (!wake) return;
     for (const sample of wake.samples) sample.needsUpdate = true;
     wake.mesh.material.uniforms.clock.value = seconds;
   };

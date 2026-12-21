@@ -1,3 +1,4 @@
+import { loadModel } from '../cargo.js';
 import { randomSequence } from './layout.js';
 
 const T = globalThis.THREE;
@@ -59,7 +60,7 @@ const fragmentShader = `
   }`;
 
 export async function district({ scene, field, size, weather, mission, low }) {
-  const model = await new T.GLTFLoader().loadAsync(new URL('./district.glb', import.meta.url).href);
+  const model = await loadModel(new URL('./district.glb', import.meta.url).href);
   const shapes = Array.from({ length: 9 }, (_, i) => model.scene.getObjectByName('Spire_' + i).geometry);
   const random = randomSequence(671513 + mission);
   const material = new T.ShaderMaterial({

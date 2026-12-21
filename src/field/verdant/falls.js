@@ -1,3 +1,4 @@
+import { loadModel } from '../cargo.js';
 // Verdant Cataract: a deliberately scenic, non-tactical water system. The
 // source kit is authored in Blender; moving water stays in a few GPU draws.
 const T = globalThis.THREE;
@@ -324,9 +325,8 @@ function cloneCrest(template, position, scale) {
 }
 
 async function loadCrest() {
-  const loader = new T.GLTFLoader();
   return (
-    await loader.loadAsync(new URL('../../../tools/verdant/falls/cataract_crest.glb', import.meta.url).href)
+    await loadModel(new URL('../../../tools/verdant/falls/cataract_crest.glb', import.meta.url).href)
   ).scene;
 }
 

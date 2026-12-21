@@ -1,7 +1,4 @@
-// Optional authored Blender crew catalogue. The existing procedural cast stays
-// immediate for the first frame of a film. Cinematic or map callers can warm
-// this asset during boot, then use the named rigs for hero closeups or ambient
-// citizens without a network dependency.
+import { loadModel } from '../../field/cargo.js';
 const T = globalThis.THREE;
 
 let pending;
@@ -37,7 +34,18 @@ function groundRoot(root) {
 }
 
 export async function loadCrewAssets({ probe } = {}) {
-  pending ??= new T.GLTFLoader().loadAsync('./src/mission/film/assets/starfall-crew.glb').then((gltf) => {
+  pending ??= Promise.all([
+    loadModel(new URL('./assets/starfall-crew.glb', import.meta.url).href),
+    loadModel(new URL('./assets/crew.glb', import.meta.url).href),
+  ]).then(([gltf, gear]) => {
+    // Bob's bind pose is in millimetres, measured from the hip joint.
+    // Split once at load. Each actor bakes these into its existing skin.
+    const armor = { arm: [], head: [], neck: [] };
+    for (const { name, geometry } of gear.scene.children) {
+      const [joint, paint] = name.split('_');
+      geometry.scale(0.001, 0.001, 0.001);
+      armor[joint].push({ geometry, paint });
+    }
     const groups = new Map();
     for (const name of ['Vale', 'Sen', 'Voss', 'Mina']) {
       const root = new T.Group();
@@ -48,7 +56,7 @@ export async function loadCrewAssets({ probe } = {}) {
       groundRoot(tune(root, probe));
       groups.set(name.toLowerCase(), root);
     }
-    return { groups, clips: gltf.animations };
+    return { groups, clips: gltf.animations, armor };
   });
   return pending;
 }

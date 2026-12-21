@@ -1,3 +1,8 @@
+import { createRelief } from './territory-relief.js';
+import { createTerritory } from './territory.js';
+import { territorySurface } from './territory-surface.js';
+import { apronSurface, baseAprons } from './apron.js';
+import { loadModel } from './cargo.js';
 import { queueStand } from './verdant/stands.js';
 import { onQuay, quay } from './verdant/quay.js';
 import { supportSurface } from './support.js';
@@ -148,10 +153,11 @@ async function terrainMaps(renderer) {
   return [...createGroundMaps(renderer), createShoreMap()];
 }
 
-function bedrock(maps, contact, tideFx) {
+function bedrock(maps, contact, tideFx, aprons, territory) {
   const mat = new T.MeshStandardMaterial({ map: maps[0], roughness: 0.86 });
   mat.userData.washField = washMap(mat);
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.aprons = { value: aprons };
     sh.uniforms.washField = { value: mat.userData.washField };
     sh.uniforms.shoreMap = { value: maps[10] };
     Object.assign(sh.uniforms, tideFx.uniforms);
@@ -173,6 +179,7 @@ function bedrock(maps, contact, tideFx) {
       );
     sh.fragmentShader =
       'varying vec4 weights; varying vec2 escarpment; uniform sampler2D strata; uniform float worldSpan,groundRain; uniform sampler2D occlusion,dune,grass,basalt;\n' +
+      apronSurface + territorySurface(sh, territory) +
       alluvium +
       causeway +
       littoral +
@@ -191,6 +198,10 @@ function bedrock(maps, contact, tideFx) {
           '#include <map_fragment>',
           `
         vec2 coord=vUv+.038*sin(vUv.yx*3.8)+.011*sin(vUv.yx*8.);
+        #ifdef HAS_DOMAIN
+          vec4 domain=texture2D(domainMap,(vUv*vec2(1.,-1.)/.142)*domainUV.x+domainUV.y);
+          coord+=refractBed(vUv*vec2(1.,-1.)/.142,domain);
+        #endif
         vec2 layers=mat2(.8,.6,-.6,.8)*coord+vec2(.6,.2);
         vec4 base=texture2D(map,coord*1.47);
         vec4 sand=texture2D(dune,coord*.92);
@@ -251,6 +262,11 @@ function bedrock(maps, contact, tideFx) {
           .49*(grit.y-.5)+.28*aggregate,basaltColor.g*1.63,footprint);
         float iron=path.z*(1.-wear.r)*dry*approach;
         totalEmissiveRadiance*=1.-.62*wear.r;
+        layApron(world,hard*dry,grit.y,footprint,ground,totalEmissiveRadiance,lip,iron);
+        #ifdef HAS_DOMAIN
+          settlement(world,domain,grit.y,footprint,sea,hard,ground,totalEmissiveRadiance,lip,iron);
+          sea*=1.-domainSeal;
+        #endif
         diffuseColor.rgb*=ground*mix(vec3(.01,.034,.067),vec3(1.),ao);
       `,
         )
@@ -262,6 +278,9 @@ function bedrock(maps, contact, tideFx) {
           `
         float roughnessFactor=mix(.82-.22*hard+.14*fines+.18*shale,.345,sea);
         roughnessFactor=clamp(roughnessFactor+.14*wear.r-.19*wear.g-.26*iron-.19*damp*dry-.16*aggregate,.28,.95);
+        #ifdef HAS_DOMAIN
+          roughnessFactor=mix(roughnessFactor,alloyRoughness,domainSeal);
+        #endif
         roughnessFactor=mix(roughnessFactor,.24,groundRain*(.14+.86*rainPuddle));
       `,
         )
@@ -303,7 +322,16 @@ function basin(scene, size, maps, contact, tideFx) {
     const y = floor.sample(x, z);
     return y - 0.052 * ramp(0, region ? 0.076 : 0.041, waterDepth(x, z, y));
   };
-  const material = region ? region.material(maps, contact) : bedrock(maps, contact, tideFx);
+  const { aprons, territory } = scene.userData;
+  const material = region ? region.material(maps, contact, aprons, territory) : bedrock(maps, contact, tideFx, aprons, territory);
+  if (territory) {
+    const relief = createRelief(scene, territory, size);
+    scene.userData.expand = relief.expand;
+    material.addEventListener('dispose', () => {
+      relief.dispose();
+      territory.uniforms.domainMap.value.dispose();
+    });
+  }
   // The suspension samples the same mineral field as the road shader.
   scene.userData.washField = material.userData.washField;
   const span = 24;
@@ -312,6 +340,11 @@ function basin(scene, size, maps, contact, tideFx) {
     [route.x + route.dx * route.length, route.z + route.dz * route.length],
   ];
   const shelfDepth = !region && shoalChart(ends, height);
+  // Survey the regional coast at the mesh pitch, including its offshore
+  // islands. The pumped basin changes water coverage over this fixed bed.
+  const offshore = region?.tide && shoalChart([[size / 2, size / 2]], height, {
+    pitch: 2, reach: 3, extent: size / 2 + 8, level: region.tide.waterline,
+  });
   const gridSize = 64;
   const heights = new Float32Array((gridSize + 3) ** 2);
   // Match patch resolution only where a coastline can enter the patch.
@@ -364,7 +397,10 @@ function basin(scene, size, maps, contact, tideFx) {
       // The shader projects both route axes from xz, leaving biome.w
       // available for the static bathymetry without another texture fetch.
       if (shelfDepth) mix[4 * i + 3] = shelfDepth(x, z);
-      uv.setXY(i, x * 0.142, -z * 0.142);
+      // Regional materials project all textures from bed.xz. Carry their
+      // contour in the unused UV instead of allocating another attribute.
+      if (offshore) uv.setXY(i, offshore(x, z), 0);
+      else uv.setXY(i, x * 0.142, -z * 0.142);
     }
     if (!region?.orbital) floor.add(ox, oz, span, grid, position.array);
     geo.setAttribute('biome', new T.BufferAttribute(mix, 4));
@@ -677,13 +713,19 @@ export async function landscape(scene, renderer, size, trails) {
   const [maps, marsh] = await Promise.all([
     terrainMaps(renderer),
     region?.coast && trails.mission !== 20
-      ? new T.GLTFLoader().loadAsync('./tools/verdant/life/strand.glb')
+      ? loadModel('./tools/verdant/life/strand.glb')
       : null,
   ]);
   if (marsh) region.bloom = marsh.scene.children[0];
   const contact = contactField(size);
-  const water = region ? null : tideMotion(route);
+  // Theater replays run at 60 Hz, campaign commands at 20 Hz. Match the
+  // wind and weather clock in verdant/world across both time bases.
+  const water = region ? null : tideMotion(route, trails.mission ? 20 : 60);
+  scene.userData.aprons = baseAprons(route, trails.factions);
+  if (trails.mission && trails.factions)
+    scene.userData.territory = createTerritory(size, trails.factions, trails.nodes, trails.bases?.[2]);
   scene.userData.surfaceMaps = maps;
+  scene.userData.markContact = contact.mark;
   basin(scene, size, maps, contact, water);
   if (region) scene.userData.region = { ...region, maps, contact, patches, crag, fronds };
   else scatter(scene, size, maps, trails, visited, contact.mark, water);

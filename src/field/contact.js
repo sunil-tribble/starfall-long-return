@@ -1,3 +1,4 @@
+import { airborne } from '../armada/catalog.js';
 import { infantryFeet, recentSteps } from './infantry-motion.js';
 import { shallows, waterDepth } from './terrain.js';
 import { tracked } from './motion.js';
@@ -115,34 +116,70 @@ function bowWave(stream, x, y, z, body, span, yaw, side, direction, speed, seed,
   }
 }
 
-export function contact(stream, sample, samples, unit, body, yaw, span, speed, pixels) {
+export function contact(stream, sample, samples, unit, body, yaw, span, speed, pixels, rig) {
   const [id, kind] = unit,
     e = body.elements;
   const x = e[12],
     z = e[14],
     y = sample(x, z);
-  const suit = kind === 5 || kind === 7,
-    tracks = tracked(kind);
+  const suit = !rig?.armada && (kind === 5 || kind === 7),
+    tracks = !rig?.armada && tracked(kind);
   const dx = -e[4],
     dz = -e[6];
   const shade = (x, y, z, w, h, opacity, slopeX, slopeZ, angle = yaw) =>
     stream.marks.write(x, y, z, w, h, 0x010205, opacity, 14, 0, 0, -angle, slopeX, slopeZ);
-  const air = kind === 2 || kind === 9;
+  const air = airborne(kind);
   const size = suit ? 0.84 : air ? 1.38 : kind === 6 ? 1.62 : 1.23;
   const opacity = air ? 0.33 : suit ? 0.32 : tracks ? 0.86 : 0.71;
   const wading = (suit || tracks) && shallows(x, z, y) ? 1 : 0;
   const footprint = span * size * (wading && tracks ? 1.21 : 1);
   shade(x, y + 0.017, z, footprint * 0.83, footprint, opacity, dx, dz);
-  if (pixels < 31) {
-    // At distance one turbulent rim wraps the whole sunken belt. Keep
-    // the waterline attached to the hull even between long replay steps.
-    if (tracks && wading && speed > 0.1)
-      stream.marks.write(
-        x, y + 0.014, z, span * 1.23, span * 1.64, 0xbbe9e6, 0.74 * speed, 10, id,
-        0.5 + 0.47 * Math.sin(id + (samples.rows[9].t + samples.alpha) * 0.83), -yaw,
-      );
-    return wading;
+  // Tide still breaks around a stopped vehicle. The top-down foam on
+  // the water shader covers only twelve units, so anchor a broken rim to
+  // every immersed belt. Hover wash follows the jets without wetting paint.
+  const jets = rig?.hover || (!rig?.armada && kind === 2);
+  if ((tracks && wading) || (jets && shallows(x, z, y))) {
+    const tide = Math.sin(id + (samples.rows[9].t + samples.alpha) * 0.29);
+    const wake = jets ? span * (0.19 + 0.15 * speed) : 0;
+    const width = (jets ? 1.71 : kind === 3 ? 1.04 : 1.28) + tide * 0.074;
+    const alpha = jets ? 0.66 : 0.44 + 0.36 * speed;
+    const load = Math.min(1, waterDepth(x, z, y) / 0.018);
+    stream.marks.write(
+      x - wake * e[8], y + 0.014, z - wake * e[10], span * width, span * (1.61 + 0.12 * tide),
+      0xbbe9e6, alpha * load, 10, id, 0.5 + 0.47 * tide, -yaw,
+    );
   }
+  if (rig?.armada) {
+    // A flier's shadow still touches the terrain. Only a grounded unit can
+    // churn the ford or kick dust into the air behind a stride.
+    if (air || rig.hover || pixels < 25 || speed < 0.1) return 0;
+    const wet = shallows(x, z, y);
+    // The same planted shoe drives skin, dust and water. Wheels and the
+    // projector skirt leave a continuous trail behind their rear supports.
+    const legs = rig.animation?.legs;
+    const rolling = !legs?.length;
+    if (wet) stream.marks.write(x, y + 0.014, z, span, span * 1.13, 0xbbe9e6, 0.68 * speed, 10, id, 0, -yaw);
+    for (let i = 0; i < (rolling ? 2 : legs.length); ++i) {
+      const foot = legs?.[i];
+      const age = foot?.age ?? 0.29;
+      if (age >= 1) continue;
+      const side = i ? 0.19 : -0.19;
+      const tx = foot?.contact.x ?? x + span * (e[0] * side - e[8] * 0.33);
+      const tz = foot?.contact.z ?? z + span * (e[2] * side - e[10] * 0.33);
+      const floor = sample(tx, tz);
+      if (wet) {
+        if (pixels > 48) splash(stream, tx, floor, tz, age * 0.29, id + i, span * 0.62, dx, dz);
+        continue;
+      }
+      const radius = span * (0.12 + age * 0.26);
+      stream.smoke.write(
+        tx, floor + 0.036 + age * 0.061, tz, radius, radius * 0.64,
+        0xb6a384, speed * (1 - age) * (rolling ? 0.13 : 0.24), 1, id + i, age,
+      );
+    }
+    return 0;
+  }
+  if (pixels < 31) return wading;
   if (tracks) {
     // The long belt and the split cassettes have different rail centres.
     // Sample the visible floor under each axle, independent of hull recoil.

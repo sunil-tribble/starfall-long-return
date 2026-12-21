@@ -19,7 +19,7 @@ import {
   signal,
   label,
 } from './workshop.js';
-import { finishCrew } from './crew-detail.js';
+import { armor, finishCrew } from './crew-detail.js';
 const T = globalThis.THREE;
 const { sin, cos, PI } = Math;
 
@@ -90,36 +90,8 @@ function helmet(stage, parent, color, light) {
   for (const k of hands) {
     b.tube(ink, k * 0.149, 0.104, -0.004, 0.074, 0.036, 0.074, [0, 0, PI / 2]);
     b.tube(silver, k * 0.17, 0.104, -0.004, 0.065, 0.016, 0.059, [0, 0, PI / 2]);
-    b.tube(color, k * 0.18, 0.104, -0.004, 0.05, 0.019, 0.05, [0, 0, PI / 2]);
-    b.block(iron, k * 0.173, 0.154, -0.031, 0.037, 0.089, 0.061, 0.009, [-0.41, 0, 0]);
-    b.block(cream, k * 0.175, 0.164, -0.019, 0.042, 0.043, 0.069, 0.009, [-0.41, 0, 0]);
-    b.block(light, k * 0.175, 0.177, 0.019, 0.027, 0.016, 0.014);
-    b.hose(
-      color,
-      [
-        [k * 0.13, 0.189, 0.061],
-        [k * 0.099, 0.245, 0.008],
-        [k * 0.085, 0.219, -0.09],
-        [k * 0.076, 0.118, -0.135],
-      ],
-      0.011,
-    );
   }
-  b.block(iron, 0, 0.226, 0.115, 0.143, 0.035, 0.069, 0.014, [-0.48, 0, 0]);
-  b.block(white, 0, 0.227, 0.149, 0.088, 0.01, 0.01);
-  b.block(iron, 0, 0.038, 0.162, 0.104, 0.051, 0.044, 0.015, [-0.2, 0, 0]);
-  for (let i = -2; i <= 2; i++) b.block(silver, i * 0.015, 0.04, 0.187, 0.005, 0.021, 0.005);
-  b.hose(
-    ink,
-    [
-      [-0.165, 0.089, 0],
-      [-0.143, 0.053, 0.112],
-      [-0.091, 0.063, 0.172],
-      [-0.067, 0.069, 0.196],
-    ],
-    0.006,
-  );
-  b.dome(steel, -0.068, 0.07, 0.193, 0.024, 0.014, 0.015);
+  armor(stage, b, 'head', color, light, head.position);
   // The opening wraps back towards the ears. The tinted coating reflects
   // the window as a curved strip which slides as the wearer turns.
   const visor = (w, h) => new T.SphereGeometry(1, 40, 22, PI * (0.5 - w), PI * w * 2, 0.57 + h, 1.87 - 2 * h);
@@ -168,14 +140,15 @@ function arm(stage, torso, side, color, cloth, light) {
     [0.056, 0.058, 0.065],
     [0.067, 0.01, 0.021],
   ]);
-  upper.dome(color, 0.011 * side, -0.014, 0, 0.101, 0.102, 0.109);
+  armor(stage, upper, 'arm', color, light, shoulder.position);
   upper.tube(cream, 0, -0.112, 0, 0.084, 0.029, 0.085);
-  upper.block(iron, 0.081 * side, -0.161, 0, 0.023, 0.104, 0.097, 0.009);
-  upper.block(color, 0.096 * side, -0.157, 0, 0.009, 0.082, 0.077, 0.002);
-  upper.block(light, 0.101 * side, -0.167, 0, 0.004, 0.006, 0.06);
+  upper.block(iron, 0.081, -0.161, 0, 0.023, 0.104, 0.097, 0.009);
+  upper.block(color, 0.096, -0.157, 0, 0.009, 0.082, 0.077, 0.002);
+  upper.block(light, 0.101, -0.167, 0, 0.004, 0.006, 0.06);
   upper.dome(ink, 0, -0.306, 0, 0.077, 0.074, 0.074);
   for (let j = 0; j < 3; j++) upper.tube(iron, 0, -0.243 - 0.021 * j, 0, 0.075, 0.009);
-  upper.build(shoulder);
+  // Reflect the rigid upper arm only. Its elbow and wrist have their own pivots.
+  upper.build(shoulder).scale.x = side;
   sleeve.loft(cloth, [
     [-0.256, 0.046, 0.053],
     [-0.217, 0.064, 0.063],
@@ -252,7 +225,6 @@ export function suit(stage, role) {
     36,
     0.14,
   );
-  b.tube(iron, 0, 0.55, 0, 0.153, 0.048);
   for (const side of hands) {
     b.block(iron, side * 0.136, 0.38, 0.097, 0.054, 0.312, 0.071, 0.011, [0, 0.36 * side, 0.16 * side]);
     b.block(cream, side * 0.145, 0.424, 0.12, 0.033, 0.089, 0.043, 0.008, [0, 0.34 * side, 0.16 * side]);
@@ -314,7 +286,7 @@ export function suit(stage, role) {
       hand.rotation.y = -k * (0.98 - 0.46 * r);
     });
   };
-  finishCrew(stage, root, trunk, role, color, light, head, arms);
+  finishCrew(stage, root, trunk, role, color, light, head);
   root.gripPoint = mount(arms[0].hand, new T.Object3D(), 0, 0.089, -0.026);
   root.act(0);
   return root;

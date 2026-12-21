@@ -1,6 +1,7 @@
 // Homecoming. Each operation owns its moving pieces and saves their routes,
 // hulls and interrupted field work alongside the commander's ordinary orders.
-import { DT, HOME, STATS, dist, find, note, spawn } from './state.js';
+import { design, factionOf } from '../armada/catalog.js';
+import { DT, HOME, STATS, dist, find, note, spawn, stats } from './state.js';
 import { buildSite } from './placement.js';
 import { haltWaves } from './waves.js';
 import { reachedGate, tacticsOrder } from './tactics.js';
@@ -130,7 +131,7 @@ export const missions = {
     place: 'The Old Roads',
     operation: 'Deep rescue',
     duration: 1500,
-    goal: 'Send Foragers to lift the lifeboats from the wrecks. Bring four of five boats home, then rescue the lighthouse keeper.',
+    goal: 'Send engineers to lift the lifeboats from the wrecks. Bring four of five boats home, then rescue the lighthouse keeper.',
     waves: [
       [59, { North: scout }],
       [126, { Causeway: patrol }],
@@ -295,7 +296,7 @@ function strike(s, sites, reward) {
 
 function clear(s, p) {
   // Ignore a ship's own shield when boarding. A passing column still stops
-  // work, and a Forager hauling to a nearby mine cannot lift a wreck by accident.
+  // work, and an engineer hauling to a nearby mine cannot lift a wreck by accident.
   let present = false;
   let hostile = false;
   for (const u of s.units) {
@@ -335,7 +336,7 @@ function go(u, [x, z], pace) {
 // or engage. Survivors park behind the Citadel, out of the harvesting lanes.
 function launch(s, p, hp) {
   const number = ++s.objective.launched;
-  const u = hull(s, 8, 0, p.x, p.z, hp);
+  const u = hull(s, 12, 0, p.x, p.z, hp);
   u.convoy = number;
   go(u, HOME, 0.41);
   p.boat = u.id;
@@ -354,7 +355,7 @@ function crossing(s, p) {
     go(u, [2 + u.convoy * 1.7, 62], 0.8);
     if (s.mission === 19) {
       column(s, [3, 3], 0, 12, 49);
-      note(s, p.label + ' safe. Two Kestrels joined at the harbor.');
+      note(s, p.label + ' safe. Two assault units joined at the harbor.');
     } else note(s, p.label + ' reached the harbor.');
   } else if (!u.order) go(u, HOME, 0.41);
 }
@@ -431,11 +432,14 @@ function board(s, p, u, seconds) {
   p.done = true;
   u.order = null;
   u.side = 0;
+  u.faction = factionOf(s);
   u.boardable = false;
   shield(u, null);
+  // Both shielded ships can enter service. The Yard stays airborne if it cannot dock.
+  u.hp = u.max = stats(u).hp;
   if (u.kind === 8) {
     column(s, [5, 5, 3], 0, p.x, p.z);
-    note(s, p.label + ' boarded. Two Guards and a Kestrel joined.');
+    note(s, p.label + ' boarded. Two soldiers and an assault unit joined.');
   }
   return true;
 }
@@ -572,10 +576,10 @@ function lifeboats(s, o) {
       return fail(
         s,
         'lifeboats',
-        'Two lifeboats went quiet. Clear the wreck and the route back before you send a Forager to start a lift.',
+        'Two lifeboats went quiet. Clear the wreck and the route back before you send an engineer to start a lift.',
       );
     if (o.stage === 1 && o.safe >= 2) next(s, 'Two boats home. Keep searching the wrecks.');
-    if (o.safe >= 4) next(s, 'A sixth signal! Send a Forager to the lighthouse.');
+    if (o.safe >= 4) next(s, 'A sixth signal! Send an engineer to the lighthouse.');
   } else {
     lift(s, o.keeper);
     if (o.keeper.lost)
@@ -640,7 +644,7 @@ function harbor(s, o) {
       next(s, 'Restore the public grid. Build three coastal Outposts.');
     } else {
       for (const p of o.nodes) shield(find(s, p.id), null);
-      next(s, 'Siphons severed. Break each hall and bring a Forager to its ring.');
+      next(s, 'Siphons severed. Break each hall and bring an engineer to its ring.');
     }
   } else if (o.stage === 2) {
     if (o.commons) {
@@ -661,7 +665,7 @@ function harbor(s, o) {
           if (find(s, p.id)) continue;
           delete p.id;
           p.worker = true;
-          note(s, p.label + ' down. Send a Forager to dismantle the engine.');
+          note(s, p.label + ' down. Send an engineer to dismantle the engine.');
         }
         if (clear(s, p) && work(p, 30)) {
           p.done = true;
@@ -680,6 +684,7 @@ function harbor(s, o) {
     const u = find(s, o.command.id);
     shield(u, null);
     u.side = 0;
+    u.faction = factionOf(s);
     u.core = u.boardable = false;
     o.command.done = true;
     haltWaves(s);
@@ -796,7 +801,7 @@ export function tick(s) {
 function siteMark(s, p) {
   if (p.boat && !p.done) return boatMark(s, p);
   if (p.build === 6) return { ...p, label: p.label + ' · Outpost' };
-  if (p.worker) return { ...p, label: p.label + (s.mission === 24 ? ' · Forager' : ' · Lift') };
+  if (p.worker) return { ...p, label: p.label + (s.mission === 24 ? ' · Engineer' : ' · Lift') };
   return p;
 }
 
@@ -892,12 +897,14 @@ export function guidance(s) {
           (n === 1 ? 'each moving ring for 35s' : 'the moving ring for 50s') +
           '. Clear defenders to resume boarding. Progress stays with the ship.'
         );
-      if (n === 3)
-        return find(s, o.yard.actor)
-          ? 'Select the captured Outpost. Train ' +
-              fleetSupply +
-              ' supply of combat units there, such as six Kestrels. Only finished craft count.'
-          : 'Build an Outpost in the Yard’s ring and finish training the flotilla there. Previous launches still count.';
+      if (n === 3) {
+        if (!find(s, o.yard.actor))
+          return 'Build an Outpost in the Yard’s ring and finish training the flotilla there. Previous launches still count.';
+        const remaining = fleetSupply - o.built;
+        const count = Math.ceil(remaining / STATS[3].supply);
+        const unit = design(3, factionOf(s)).name;
+        return `Select the marked Outpost. Train combat units worth ${remaining} more supply. Try ${count} × ${unit}. Only finished units count.`;
+      }
       return 'Send the new flotilla to the assembly slips at opposite ends of the parade. Destroy both red Outposts.';
     case 21:
       if (n === 1)
@@ -907,9 +914,9 @@ export function guidance(s) {
       return 'Focus the marked hull. Stop it before it reaches the seawall just north of your Citadel.';
     case 22:
       if (n < 3)
-        return 'Move one Forager into a wreck ring. Keep it clear of enemies for 30s. Each boat heads home on its own. You can lose one.';
+        return 'Move one engineer into a wreck ring. Keep it clear of enemies for 30s. Each boat heads home on its own. You can lose one.';
       if (n === 3)
-        return 'Lift the last boat with a Forager for 30s. Clear a route from the lighthouse to your Citadel.';
+        return 'Lift the last boat with an engineer for 30s. Clear a route from the lighthouse to your Citadel.';
       return 'Keep troops with the keeper’s boat. The keeper must reach your Citadel.';
     case 23:
       if (n === 1)
@@ -923,7 +930,7 @@ export function guidance(s) {
       if (n === 2)
         return o.commons
           ? 'Build an Outpost at each machine hall. All three must be online together for the people to take control.'
-          : 'Destroy each hall. Move a Forager into its ring for 30 uncontested seconds to dismantle the exposed machinery.';
+          : 'Destroy each hall. Move an engineer into its ring for 30 uncontested seconds to dismantle the exposed machinery.';
       return o.commons
         ? 'Bring troops into the heart for 45 uncontested seconds to give every harbor a share of the power.'
         : 'Bring down the gate Citadel. Keep your own beacon standing until the heart goes dark.';

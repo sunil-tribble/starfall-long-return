@@ -106,6 +106,8 @@ button[aria-pressed=true]{color:var(--gold);background:linear-gradient(115deg,#f
 @keyframes fade{0%{opacity:0}8%,55%{opacity:.92}100%{opacity:0}}
 #unit{left:var(--pad);bottom:calc(var(--pad) + var(--map) + 41px);padding:13px;width:var(--map)}
 #unit b{display:block;letter-spacing:.1em;font-size:12px}
+#unit b a,#role a{display:inline;margin:0;font:inherit;color:inherit;pointer-events:auto;text-decoration:none}
+#unit b a:hover,#role a:hover{text-decoration:underline;text-underline-offset:3px}
 #unit span{font-size:12px;color:#bfcede;display:block;margin:5px 0}
 #unit div{background:#232d39;height:3px}
 #unit i{display:block;background:currentColor;height:100%}

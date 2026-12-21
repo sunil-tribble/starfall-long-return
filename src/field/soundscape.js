@@ -1,4 +1,7 @@
+import { airborne, factionOf } from '../armada/catalog.js';
+import { shotActors } from './motion.js';
 import { seededNoise } from '../audio/combat-cues.js';
+import { battleScore, cadence } from './battle-score.js';
 
 const TAU = Math.PI * 2;
 const MIX_LEVEL = 0.45;
@@ -51,8 +54,7 @@ function instruments(ctx) {
       (mid + air * 0.46) * slap
     );
   });
-  // The two fleets share the heavy chassis. A bright descending arc and
-  // a deeper, rattling discharge give opposing volleys different signatures.
+  // Arc and recoil transients distinguish projecting weapons from guns.
   const arc = render(0.53, (t, low, mid, air) => {
     const pitch = TAU * (176 * t + 23 * (1 - Math.exp(-t * 42)));
     const coil = Math.sin(pitch + mid * 2.1) + 0.49 * Math.sin(pitch * 1.51 + air);
@@ -126,10 +128,32 @@ function instruments(ctx) {
   const glass = render(1.9, (t, low, mid, air) => {
     const s = TAU * 293.665 * t;
     return (
-      (0.64 * Math.sin(s) + 0.29 * Math.sin(s * 2.003) + 0.12 * Math.sin(s * 3.98)) * Math.exp(-t * 3.6) +
+      (0.64 * Math.sin(s) + 0.29 * Math.sin(s * 2.003) + 0.12 * Math.sin(s * 3.98)) *
+        Math.exp(-t * 3.6) +
       (0.23 * Math.sin(s * 5.86) + 0.1 * Math.sin(s * 8.2)) * Math.exp(-t * 11) +
       (mid + air * 0.66) * Math.exp(-t * 98)
     );
+  });
+  // A soft hammer, paired strings drifting apart and a short woody
+  // knock. All notes share the D4 recording, including the final cadence.
+  const felt = render(2.51, (t, low, mid) => {
+    const phase = TAU * 293.665 * t;
+    const touch = (mid * 0.28 + low) * Math.exp(-t * 86);
+    const pair = Math.sin(phase) + Math.sin(phase * 1.0023);
+    const body = Math.sin(phase * 2.001) + 0.43 * Math.sin(phase * 3.006);
+    const wire = Math.sin(phase * 4.019) + 0.37 * Math.sin(phase * 6.058);
+    return (
+      touch +
+      clamp(t * 162) *
+        (pair * 0.36 * Math.exp(-t * 2.28) +
+          body * 0.21 * Math.exp(-t * 4.13) +
+          wire * 0.094 * Math.exp(-t * 12))
+    );
+  });
+  const inhale = render(0.81, (t, low, mid, air) => {
+    const contour = Math.exp(-Math.abs(t - 0.602) * (t < 0.602 ? 6 : 27));
+    const resonator = Math.sin(TAU * (57 * t + 44 * t * t) + 0.67 * mid);
+    return (low * 1.7 + mid * 0.56 + air * 0.14 + resonator * 0.16) * contour;
   });
   const wind = render(3.47, (_, low, mid, air) => low + mid * 0.14 + air * 0.028);
   const turbine = render(2.4, (t, low, mid) => {
@@ -137,11 +161,30 @@ function instruments(ctx) {
     const stroke = 0.84 + 0.14 * Math.sin(TAU * 23.75 * t);
     return stroke * (low * 0.93 + mid * 0.24 + 0.12 * Math.sin(phase) + 0.064 * Math.sin(phase * 2.05));
   });
-  return { light, heavy, boom, strike, drive, drum, key, wind, turbine, arc, recoil, shard, glass };
+  return {
+    light,
+    heavy,
+    boom,
+    strike,
+    drive,
+    drum,
+    key,
+    wind,
+    turbine,
+    arc,
+    recoil,
+    shard,
+    glass,
+    felt,
+    inhale,
+  };
 }
 
+// AudioBuffers contain samples only. Reuse them across mute/unmute and
+// flyover transitions without retaining any of the old context's nodes.
+let bank;
 function mixer(ctx) {
-  const sounds = instruments(ctx);
+  const sounds = (bank ??= instruments(ctx));
   function gain(out, level) {
     const bus = ctx.createGain();
     bus.gain.value = level;
@@ -213,14 +256,24 @@ function mixer(ctx) {
     new Float32Array(13),
     new Float32Array([0, 1, 0.62, 0.39, 0.13, 0.24, 0.09, 0.08, 0.075, 0.04, 0.035, 0.025, 0.02]),
   );
+  const muted = ctx.createPeriodicWave(
+    new Float32Array(7),
+    new Float32Array([0, 1, 0.46, 0.22, 0.065, 0.071, 0.025]),
+  );
   function bow(out, time, pitch, strength, attack, duration, x) {
     const osc = ctx.createOscillator();
-    osc.setPeriodicWave(strings);
+    osc.setPeriodicWave(attack > 0.1 ? muted : strings);
     osc.frequency.value = hz(pitch);
+    // A slight scoop into sustained tones keeps the two desks from
+    // phasing identically each time the same chord returns.
+    if (attack > 0.1) {
+      osc.frequency.setValueAtTime(hz(pitch - 0.09), time);
+      osc.frequency.linearRampToValueAtTime(hz(pitch), time + attack);
+    }
     const amp = gain(pan(out, x), 0);
     amp.gain.setValueAtTime(0, time);
     amp.gain.linearRampToValueAtTime(strength, time + attack);
-    if (duration > 4) amp.gain.linearRampToValueAtTime(strength * 0.61, time + duration * 0.67);
+    if (duration > 1) amp.gain.linearRampToValueAtTime(strength * 0.61, time + duration * 0.62);
     amp.gain.exponentialRampToValueAtTime(0.00001, time + duration);
     osc.connect(amp);
     osc.start(time);
@@ -253,7 +306,10 @@ function listener({ center, distance, yaw = -0.55, dual, secondCenter }) {
     }
     const r2 = (dx * dx + dz * dz) / (radius * radius);
     const pan = clamp((dx * right + dz * back) / radius, -0.88, 0.88);
-    return { level: (zoom * clamp(1 - r2 / 7)) / (1 + r2 * 0.8), x: dual ? side * 0.48 + pan * 0.44 : pan };
+    return {
+      level: (zoom * clamp(1 - r2 / 7)) / (1 + r2 * 0.8),
+      x: dual ? side * 0.48 + pan * 0.44 : pan,
+    };
   };
 }
 
@@ -266,7 +322,7 @@ function activity(frame, listen) {
     const p = listen(px / 100, pz / 100);
     if (!p.level) continue;
     if (kind === 6 || kind === 0) base += p.level * (kind === 6 ? 1 : 0.12);
-    const power = p.level * (kind === 9 ? 1 : pose === 1 ? 0.24 : kind === 8 ? 0.08 : 0);
+    const power = p.level * (kind === 9 || kind === 13 ? 1 : airborne(kind) ? (pose === 1 ? 0.43 : 0.15) : 0);
     engines += power;
     x += power * p.x;
     if (pose === 1) drive += power;
@@ -274,31 +330,16 @@ function activity(frame, listen) {
   return { base: clamp(base), engines: clamp(engines), x: x / (engines + 0.001), drive: clamp(drive) };
 }
 
-// D minor, open fifths below a rising top line. Two free-running clocks
-// separate musical time from scrubbing, slow motion and 16x playback.
-const chords = [
-  [0, 7, 14, 15],
-  [-5, 7, 12, 19],
-  [-4, 3, 10, 17],
-  [-2, 5, 10, 14],
-  [0, 3, 10, 19],
-  [-4, 7, 12, 22],
-  [-7, 5, 12, 17],
-  [-5, 2, 10, 14],
-];
 function conductor(mix) {
-  const { score, pulse, field, play, bow } = mix;
+  const { field, play } = mix;
+  const arrange = battleScore(mix);
   const windL = play(field, 'wind', 0, 0.145, -0.82, 0.72, true);
   const windR = play(field, 'wind', 0, 0.145, 0.82, 0.89, true);
   const engine = play(field, 'turbine', 0, 0, 0, 0.31, true);
-  const step = 60 / 88 / 4;
-  let count = 0,
-    next,
-    movement = 0;
-  return (now, energy, zone) => {
+  let movement = 0.7;
+  return (now, energy, zone, state, reset) => {
     const { base, engines, x, drive } = zone;
-    pulse.gain.setTargetAtTime(energy, now, 0.22);
-    score.gain.setTargetAtTime(1 - 0.31 * energy, now, 0.37);
+    arrange(now, energy, state, reset);
     engine.x.setTargetAtTime(x, now, 0.35);
     engine.rate.setTargetAtTime(0.27 + 0.14 * drive, now, 0.42);
     engine.level.setTargetAtTime(0.18 * engines + 0.115 * base, now, 0.4);
@@ -306,80 +347,16 @@ function conductor(mix) {
     windR.level.setTargetAtTime(0.086 + 0.035 * Math.sin(now * 0.82 + 2), now, 0.38);
 
     // Quiet machinery shifts position independently of the meter.
-    if (now >= movement && (base > 0.05 || drive > 0.05)) {
+    if (!state.speaking && now >= movement && (base > 0.05 || drive > 0.05)) {
       const pan = clamp(x + Math.sin(movement * 5.7) * 0.52, -0.84, 0.84);
-      const volume = 0.123 * Math.max(base, drive) * (1 - energy * 0.64);
+      const volume = 0.066 * Math.max(base, drive) * (1 - energy * 0.64);
       if (Math.sin(now * 2.34) > 0.22) {
         play(field, 'drive', now, volume, pan, 0.73 + Math.cos(now * 9) * 0.17 + drive * 0.39);
       } else {
         play(field, 'strike', now, volume, pan, 0.49 + Math.cos(now) * 0.15);
         play(field, 'strike', now + 0.114, volume * 0.64, pan, 0.85);
       }
-      movement = now + 0.8 + base * 1.22 + 0.57 * Math.cos(now * 2.1);
-    }
-    // A stalled draw or pause must never retrigger a sustained chord over
-    // itself. Drop missed short beats and resume on the next live beat.
-    if (next === undefined || now - next > step * 32) {
-      next = now;
-      count = Math.ceil(count / 32) * 32;
-    } else if (next < now - 0.1) {
-      const missed = Math.ceil((now - next) / step);
-      next += missed * step;
-      count += missed;
-    }
-    while (next < now + 0.15) {
-      const i = count % 32;
-      const chord = chords[Math.floor(count / 32) % chords.length];
-      if (i === 0) {
-        chord.forEach((note, j) => {
-          const strength = [0.093, 0.063, 0.048, 0.033][j];
-          const x = [0.11, -0.47, 0.69, -0.72][j];
-          bow(score, next, note, strength, 0.58 + j * 0.34, 7.5, x);
-          bow(score, next, note + 0.055, strength * 0.68, 0.99 + j * 0.38, 8.1, -x);
-        });
-      }
-      if (i === 4 || i === 18 || i === 21) {
-        const note = i === 4 ? chord[3] : i === 18 ? chord[2] : chord[1] + 12;
-        bow(score, next, note + 12, 0.038, 0.073, 2.4, i === 4 ? 0.5 : -0.43);
-      }
-      // A brittle, sparse mallet response leaves the middle register clear
-      // for engine noise and volleys. Change the answer on alternate bars.
-      if (i === 8 || i === 13 || (i === 25 && count & 32)) {
-        const note = chord[i === 8 ? 1 : i === 13 ? 2 : 3];
-        play(
-          score,
-          'glass',
-          next,
-          (i === 8 ? 0.076 : 0.054) * (1 - energy * 0.42),
-          Math.sin(count * 0.47) * 0.65,
-          hz(note) / hz(12),
-        );
-      }
-      if (energy > 0.04) {
-        const accent = i === 0 || i === 10 || i === 16 || i === 28;
-        if (accent) play(pulse, 'drum', next, 0.22, 0, i === 0 ? 0.89 : 1.03);
-        if (accent || [3, 6, 12, 15, 19, 23, 26, 30].includes(i)) {
-          bow(
-            pulse,
-            next,
-            accent ? chord[0] : chord[1],
-            accent ? 0.2 : 0.137,
-            0.021,
-            0.7,
-            Math.sin(i) * 0.4,
-          );
-        }
-        if (i === 3 || i === 11 || i === 21) {
-          const line = [chord[2], chord[3], chord[1] + 12];
-          const degree = i === 3 ? 0 : i === 11 ? 1 : 2;
-          bow(pulse, next, line[degree], 0.084, 0.23, 2.73, degree === 0 ? -0.53 : 0.54);
-        }
-        if (i === 6 || i === 14 || i === 22 || i === 25) {
-          bow(pulse, next, chord[2], 0.085, 0.016, 0.86, Math.sin(i) * 0.61);
-        }
-      }
-      next += step;
-      count++;
+      movement = now + 1.4 + base * 1.7 + 0.57 * Math.cos(now * 2.1);
     }
   };
 }
@@ -393,7 +370,7 @@ function battle({ field, distant, play }) {
     nextSpawn = 0,
     previous;
   const random = seededNoise(0xf14e, 2048);
-  return ({ frame, replay, speed }, first, listen, now) => {
+  return ({ frame, replay, speed, mission }, first, listen, now) => {
     let blast,
       spawn,
       volley,
@@ -413,13 +390,14 @@ function battle({ field, distant, play }) {
           if (p.level > (spawn?.level ?? 0.3)) spawn = p;
         }
       }
-      for (const [a, b, c, d] of f.shots) {
+      for (let i = 0; i < f.shots.length; i++) {
+        const [a, b, c, d] = f.shots[i];
         const p = listen(a / 100, b / 100);
         if (!p.level) continue;
         shots += p.level;
         const score = p.level * (1 + 0.54 * rand(a + b + c + d + t));
         if (now >= nextShot && score > (volley?.score ?? 0)) {
-          volley = { f, a, b, c, d, score, p };
+          volley = { f, i, c, d, score, p };
         }
       }
     }
@@ -442,13 +420,15 @@ function battle({ field, distant, play }) {
       nextBlast = now + 0.23 + 0.068 * rand(8);
     }
     if (volley) {
-      const { f, a, b, c, d, p } = volley;
+      const { f, i, c, d, p } = volley;
       const target = listen(c / 100, d / 100);
-      const unit = f.units.find((u) => u[3] === a && u[4] === b);
-      const heavy = [3, 4, 8, 9, 10].includes(unit?.[1]);
-      const rate = (unit?.[1] === 9 ? 0.7 : 1) + rand(10) * 0.2 + (unit?.[2] ? -0.05 : 0.05);
+      const unit = shotActors(f)[i].from;
+      const kind = unit?.[1], faction = factionOf(mission, unit?.[2]);
+      const heavy = [3, 4, 7, 8, 9, 10, 13].includes(kind);
+      const pitch = kind === 9 || kind === 13 ? 0.7 : kind === 2 ? 1.2 : 1;
+      const rate = pitch + rand(10) * 0.2 + (faction === 2 ? 0.14 : faction === 1 ? -0.05 : 0.05);
       const power = 0.32 + 0.095 * rand(12);
-      const signature = unit?.[2] ? 'arc' : 'recoil';
+      const signature = faction === 0 ? 'recoil' : 'arc';
       let voice = heavy ? signature : 'light';
       if (heavy && (previous === voice || (previous !== 'heavy' && rand(13) > 0.46))) voice = 'heavy';
       previous = voice;
@@ -494,7 +474,8 @@ export function createSoundscape() {
     lastView,
     lastSpeed,
     lastUnit,
-    lastDual;
+    lastDual,
+    lastSpeech;
   let lastTime = 0,
     nextMix = 0,
     tension = 0,
@@ -540,8 +521,13 @@ export function createSoundscape() {
     const now = ctx.currentTime,
       t = frame.t;
     const running = Boolean(playing || view);
+    const speech = Boolean(state.speaking);
     const hangar = view ? view.kind * 2 + view.side : null;
-    const jump = lastTick !== undefined && (t < lastTick || t - lastTick > Math.ceil(6 * speed) + 2);
+    // A mission cannot seek forward. At 4× a slow draw crosses many
+    // simulation ticks and must still hear the wave that just launched.
+    const jump =
+      lastTick !== undefined &&
+      (t < lastTick || (!state.mission && t - lastTick > Math.ceil(6 * speed) + 2));
     if (lastTick !== undefined) {
       if (running !== active) cue(running ? 1 : 0.65);
       else if (hangar !== lastView || selected !== lastUnit) cue(1.18, true);
@@ -550,10 +536,17 @@ export function createSoundscape() {
     if (active !== running) {
       if (running) wake();
       else idle();
-      mix.world.gain.setTargetAtTime(running ? 1 : 0, now, running ? 0.037 : 0.022);
+    }
+    // Radio and the adjutant use their own clocks. Lower the whole field
+    // quickly on speech, then let it breathe back between transmissions.
+    if (active !== running || lastSpeech !== speech || jump) {
+      const level = !running ? 0 : speech ? 0.53 : 1;
+      const fade = !running ? 0.022 : speech || !active ? 0.037 : 0.38;
+      mix.world.gain.setTargetAtTime(level, now, fade);
       nextMix = now;
     }
     if (jump || view || !running) tension = 0;
+    else tension *= Math.exp(-(now - lastTime) / 2.7);
     if (running && (now >= nextMix || t !== lastTick)) {
       const listen = listener(state);
       if (!view && t !== lastTick) {
@@ -563,11 +556,10 @@ export function createSoundscape() {
       }
       if (now >= nextMix) {
         const zone = view ? { base: 0.68, engines: 0.87, x: 0, drive: 0.26 } : activity(frame, listen);
-        conduct(now, tension, zone);
+        conduct(now, tension, zone, state, jump || !active);
         nextMix = now + 0.056;
       }
     }
-    tension *= Math.exp(-(now - lastTime) / 2.7);
     active = running;
     lastTime = now;
     lastTick = t;
@@ -575,14 +567,21 @@ export function createSoundscape() {
     lastUnit = selected;
     lastSpeed = speed;
     lastDual = dual;
+    lastSpeech = speech;
   }
-  function dispose() {
+  function dispose(result) {
     if (disposed) return;
     disposed = true;
     clearTimeout(idleTimer);
     page?.removeEventListener('visibilitychange', visibility);
-    mix.master.gain.setTargetAtTime(0, ctx.currentTime, 0.009);
-    setTimeout(() => ctx.close().catch(() => {}), 73);
+    const now = ctx.currentTime;
+    const resolve = active && !page?.hidden && (result === 'victory' || result === 'defeat');
+    if (resolve) {
+      mix.world.gain.setTargetAtTime(0, now, 0.065);
+      cadence(mix, now, result === 'victory');
+    }
+    mix.master.gain.setTargetAtTime(0, now + (resolve ? 2.1 : 0), resolve ? 0.065 : 0.009);
+    setTimeout(() => ctx.close().catch(() => {}), resolve ? 2500 : 73);
   }
   return { update, dispose };
 }

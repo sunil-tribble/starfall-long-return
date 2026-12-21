@@ -1,13 +1,16 @@
-import { DT, HOME, find, spawn, note } from './state.js';
+import { frontierTick } from './frontier.js';
+import { DT, HOME, find, spawn, note, resolveFactions } from './state.js';
+import { flightOrder } from './flight.js';
 import { initEconomy, economyTick, economyOrder } from './economy.js';
 import { haltWaves, initWaves, waveTick } from './waves.js';
 import { tacticsOrder, tacticsTick } from './tactics.js';
 import { applyLegacy } from './story.js';
 import { durationFor, initObjectives, isControllable, objectiveTick } from './objectives.js';
 
-export function createGame(mission = 1, history = {}) {
+export function createGame(mission = 1, history = {}, factions = [0, 1]) {
   const s = {
     version: 1,
+    factions: resolveFactions(factions),
     mission,
     duration: durationFor(mission),
     history: { ...history },
@@ -58,8 +61,12 @@ export function createGame(mission = 1, history = {}) {
 export function order(s, ids, cmd) {
   if (s.result) return 'This operation has ended.';
   const own = [...new Set(ids)].filter((id) => isControllable(find(s, id)));
-  if (!own.length) return 'Select an Aureon unit first.';
+  if (!own.length) return 'Select a friendly unit first.';
   switch (cmd.type) {
+    case 'load':
+    case 'unload':
+    case 'deploy':
+      return flightOrder(s, own, cmd.type);
     case 'train':
     case 'cancel':
     case 'research':
@@ -88,6 +95,7 @@ export function step(s) {
   s.events = [];
   s.shots = [];
   economyTick(s);
+  frontierTick(s);
   waveTick(s);
   tacticsTick(s);
   for (const [, target] of s.shots) {
@@ -108,8 +116,12 @@ export function step(s) {
   s.units = s.units.filter((u) => {
     if (u.hp <= 0) {
       s.events.push([1, u.id, u.x, u.z]);
-      if (u.side) s.kills++;
-      else s.lost++;
+      const passengers = u.passengers?.length ?? 0;
+      if (u.side) s.kills += 1 + passengers;
+      else {
+        s.lost += 1 + passengers;
+        if (passengers) note(s, 'Transport lost with ' + passengers + ' aboard.');
+      }
       return false;
     }
     if (u.core) {

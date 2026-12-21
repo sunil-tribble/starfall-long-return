@@ -1,13 +1,29 @@
 import { chapters, decisions, outcome } from './story.js';
 import { lines } from './script.js';
 import { durationFor } from './objectives.js';
+import { resolveFactions } from './state.js';
+import { factions } from '../armada/catalog.js';
 
 export const archiveKey = 'starfall.sky.1';
+export const fleetKey = 'starfall.fleets.1';
 export const checkpointKey = (mission) =>
   mission === 1 ? 'starfall.last-light.1' : 'starfall.sky.save.' + mission;
 export const final = chapters.length - 1;
 export const number = (n) => String(n).padStart(2, '0');
 export const clock = (t) => number(Math.floor(t / 60)) + ':' + number(Math.floor(t % 60));
+
+export function deployment(query, prior) {
+  const pair = resolveFactions(prior);
+  return resolveFactions(['faction', 'opponent'].map((key, side) => {
+    const value = query.get(key);
+    const index = factions.findIndex((_, i) => String(i) === value);
+    return index === -1 ? pair[side] : index;
+  }));
+}
+
+export function missionURL(page, mission, pair) {
+  return page + '?mission=' + mission + '&faction=' + pair[0] + '&opponent=' + pair[1];
+}
 
 function validRoute(m, id) {
   return id === 'clear' || (m === 4 && id === 'all') || decisions[m]?.routes.some(([key]) => key === id);
@@ -32,7 +48,7 @@ export function archive(data) {
         (k) => Number.isSafeInteger(row[k]) && row[k] >= 0,
       )
     )
-      reports[m] = { ...row, ...transcript(row.radio) };
+      reports[m] = { ...row, factions: resolveFactions(row.factions), ...transcript(row.radio) };
   }
   const endings = {};
   for (let m = 6; m <= final; m += 6) {
@@ -75,6 +91,7 @@ export function transcript(items) {
 }
 export function debrief(s) {
   return {
+    factions: resolveFactions(s.factions),
     seconds: Math.floor(s.time),
     wave: s.wave,
     kills: s.kills,
@@ -107,8 +124,18 @@ export function checkpoint(data, mission) {
     return null;
   // The standalone first mission used the same save format without chapter fields.
   const { before, ...state } = data;
+  const pair = resolveFactions(state.factions);
+  // Original saves have role IDs and actual hull values, but no fleet IDs.
+  // Keep damage, campaign bonuses, cargo and pending production intact.
+  function restoreUnit(unit) {
+    const restored = { ...unit, faction: pair[unit.side] };
+    if (unit.kind === 12) restored.passengers = (unit.passengers ?? []).map(restoreUnit);
+    return restored;
+  }
   return {
     ...state,
+    factions: pair,
+    units: state.units.map(restoreUnit),
     ...transcript(state.radio),
     mission,
     history: data.history ?? {},
@@ -117,7 +144,7 @@ export function checkpoint(data, mission) {
   };
 }
 export function routeName(m, id) {
-  if (m === 4) return id === 'all' ? 'All three carriers' : 'Crossing made';
+  if (m === 4) return id === 'all' ? 'All three transports' : 'Crossing made';
   return decisions[m]?.routes.find((r) => r[0] === id)?.[1] ?? 'Complete';
 }
 
@@ -125,7 +152,8 @@ export function routeName(m, id) {
 // resuming a losing fight still has a way to change the approach.
 export function recovery(data, mission) {
   const before = checkpoint(data?.before, mission);
-  let anchor = before && before.tick < data.tick ? before : null;
+  const pair = resolveFactions(data?.factions);
+  let anchor = before && before.tick < data.tick && before.factions.every((f, i) => f === pair[i]) ? before : null;
   let pending = null;
   return {
     get earlier() {

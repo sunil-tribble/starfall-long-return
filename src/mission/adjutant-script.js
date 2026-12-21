@@ -1,5 +1,7 @@
+export const arrival = 'Six ferries, Commander. You keep the light on. I’ll count them home.';
+
 export const briefings = {
-  1: 'Sunil online. Six ferries, Commander. You keep the light on. I’ll count them home.',
+  1: 'Sunil online. ' + arrival,
   2: 'I hear that whistle in both ears. Only one’s original. Take both relays.',
   3: 'We’ll need full tanks to go back for them. Set up on the eastern salt flats.',
   4: 'I’ll write down the names. You’ve got a minute to clear the first bend.',

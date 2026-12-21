@@ -34,7 +34,7 @@ function crews(s) {
 export function transfer(s, resource) {
   // An idle surveyor might be holding a rescue ring. Only move active haulers.
   const ids = crews(s).map((u) => u.id);
-  if (!ids.length) return 'No active haulers. Use Workers to assign an idle Forager.';
+  if (!ids.length) return 'No active haulers. Use Engineers to assign an idle engineer.';
   return order(s, ids, { type: 'reassign', resource });
 }
 export function routes(s) {
@@ -66,7 +66,7 @@ export function manifest(s, window) {
         <span>${node.type === 'gas' ? 'Gas' : 'Ore'} ${i + 1} ↗</span>
         <span class="${node.remaining <= node.max / 5 ? 'low' : ''}"><i style="width:${(100 * node.remaining) / node.max}%"></i>${node.remaining}</span>
         <span>${assigned || '–'}</span>
-        <span>${tiles.toFixed(1)} tiles</span>
+        <span>${node.blocked ? 'Route cut' : tiles.toFixed(1) + ' tiles'}</span>
       </button>`,
       )
       .join('')}

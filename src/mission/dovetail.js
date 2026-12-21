@@ -1,5 +1,5 @@
 import { siphon } from './economy.js';
-import { DT, HOME, STATS, dist, find, note, spawn } from './state.js';
+import { DT, HOME, STATS, dist, find, note, spawn, stats } from './state.js';
 import { reachedGate, tacticsOrder } from './tactics.js';
 
 // Raids follow the delta's two outer roads, or land at specific objectives.
@@ -122,7 +122,7 @@ export const missions = {
     place: 'Sawgrass Reach',
     operation: 'Ration convoys',
     duration: 1200,
-    goal: 'Mine supplies and send troops to the loading yard. Escort a food carrier to each of the three settlements.',
+    goal: 'Mine supplies and send troops to the loading yard. Escort a grain hauler to each of the three settlements.',
     waves: [
       [60, { Causeway: scouts }],
       [148, { East: patrol }],
@@ -159,7 +159,7 @@ export const missions = {
     place: 'Lantern Grid',
     operation: 'Grid recovery',
     duration: 1200,
-    goal: 'Each live tap steals gas. Escort Foragers to trace the three taps, destroy the feeder and sever the siphon at the gate.',
+    goal: 'Each live tap steals gas. Escort engineers to trace the three taps, destroy the feeder and sever the siphon at the gate.',
     waves: [
       [61, { Causeway: scouts }],
       [150, { North: patrol }],
@@ -422,7 +422,7 @@ function rescue(s, o) {
   if (!o.shop.done) {
     if (!built(s, o.shop, 6)) return false;
     o.shop.done = true;
-    note(s, 'Repair kits ready. Park one Forager inside each rig ring.');
+    note(s, 'Repair kits ready. Park one engineer inside each rig ring.');
   }
   for (const site of o.sites) {
     if (site.done) continue;
@@ -431,10 +431,10 @@ function rescue(s, o) {
       if (!worker) {
         site.driver = null;
         site.ticks = site.progress = 0;
-        note(s, 'Rig disabled. Send another Forager for the crew.');
+        note(s, 'Rig disabled. Send another engineer for the crew.');
       } else if (inside(worker, depot)) {
         site.done = true;
-        worker.max = STATS[0].hp;
+        worker.max = stats(worker).hp;
         worker.hp = Math.min(worker.max, worker.hp);
         note(s, 'Repair crew home. ' + count(o.sites) + ' of 3 safe.');
       }
@@ -443,12 +443,12 @@ function rescue(s, o) {
     const worker = occupy(s, site, (u) => engineer(u) && !o.sites.some((v) => !v.done && v.driver === u.id));
     if (worker && advance(site)) {
       site.driver = worker.id;
-      // The crew boards the player's own Forager. Its borrowed armor protects
+      // The crew boards the player's own engineer. Its borrowed armor protects
       // the ride home, while the player retains control over route and escort.
       worker.max += 250;
       worker.hp += 250;
-      if (o.stage === 2) next(s, 'Crew aboard. Drive the marked Forager back to your Citadel.');
-      else note(s, 'Rig repaired. Bring this Forager home.');
+      if (o.stage === 2) next(s, 'Crew aboard. Drive the marked engineer back to your Citadel.');
+      else note(s, 'Rig repaired. Bring this engineer home.');
     }
   }
   return o.sites.every((site) => site.done);
@@ -463,7 +463,7 @@ function convoy(s, o) {
     u.convoy = o.stage;
     o.carrier = u.id;
     o.survivors = 1;
-    note(s, 'Food carrier leaving for ' + destination.label + '.');
+    note(s, 'Grain hauler leaving for ' + destination.label + '.');
   }
   const truck = find(s, o.carrier);
   if (!truck) {
@@ -471,16 +471,17 @@ function convoy(s, o) {
     o.survivors = 0;
     note(s, 'Load lost. Return troops to the yard to launch a replacement.');
   } else if (reachedGate(s, truck, destination)) {
-    // The empty chassis rejoins the army as a Bastion. Keep its id and hull
+    // The unloaded hauler rejoins its fleet as heavy armor. Keep its id and hull
     // fraction so the feed can still resolve incoming fire on the arrival tick.
     delete truck.convoy;
     truck.order = null;
-    truck.hp = Math.ceil((truck.hp * STATS[8].hp) / truck.max);
-    truck.max = STATS[8].hp;
+    const heavy = stats(truck);
+    truck.hp = Math.ceil((truck.hp * heavy.hp) / truck.max);
+    truck.max = heavy.hp;
     o.carrier = null;
     o.survivors = 0;
     if (o.stage === 3) return true;
-    next(s, 'Rations delivered. The empty Bastion joins your army.');
+    next(s, 'Rations delivered. ' + heavy.name + ' joins your army.');
   } else if (!truck.order) {
     truck.order = { type: 'move', x: destination.x, z: destination.z, pace: 0.245 };
   }
@@ -587,7 +588,7 @@ export function markers(s) {
       if (to.done) return [to];
       if (!truck) return [{ ...yard, progress: Math.min(1, s.delivered.minerals / loads[o.stage - 1]) }, to];
       return [
-        { ...point(truck.x, truck.z, 'Food carrier', 1.5), id: truck.id, convoy: truck.convoy, ally: true },
+        { ...point(truck.x, truck.z, 'Grain hauler', 1.5), id: truck.id, convoy: truck.convoy, ally: true },
         to,
       ];
     }
@@ -653,7 +654,7 @@ export function guidance(s) {
   switch (s.mission) {
     case 7:
       if (!o.sites.every((site) => site.base))
-        return 'Build an outpost in each district ring. Use the nearby mines and train more Foragers at both outposts.';
+        return 'Build an outpost in each district ring. Use the nearby mines and train more engineers at both outposts.';
       if (!o.sites.every((site) => site.spire))
         return 'Place a Spire inside each outpost ring. Keep both outposts and Spires operational. Replace any you lose.';
       if (!o.hall.done)
@@ -667,18 +668,19 @@ export function guidance(s) {
       return 'The spillway shield is down. Regroup and destroy its controller before the flood returns.';
     case 9:
       if (o.stage === 1)
-        return 'Destroy the three prison locks in any order. Keep Foragers ready at home for the rescue.';
+        return 'Destroy the three prison locks in any order. Keep engineers ready at home for the rescue.';
       if (!o.shop.done)
-        return 'Build an outpost in the workshop ring to make repair kits. One Forager can make all three trips, or send several at once.';
+        return 'Build an outpost in the workshop ring to make repair kits. One engineer can make all three trips, or send several at once.';
       if (o.stage === 2)
-        return 'Park one Forager inside each rig ring for 40 uncontested seconds. Use Workers, Pick one, then Move to the ring.';
-      return 'Move crew Foragers home to the Citadel. Park a Forager in each remaining rig ring for 40s. A lost ride can be replaced.';
+        return 'Park one engineer inside each rig ring for 40 uncontested seconds. Choose Engineers, then Pick one and Move.';
+      return 'Bring rescued crews to your Citadel. Park an engineer in each remaining rig ring for 40s. A lost ride can be replaced.';
     case 10:
       if (o.carrier)
         return (
-          'Move ahead of the carrier to clear the road to ' +
+          'Move ahead of the hauler to clear the road to ' +
           destinations[o.stage - 1].label +
-          '. Once unloaded, the Bastion joins your army and uses 5 supply.'
+          '. Once unloaded, the hauler joins your army as heavy armor and uses ' +
+          STATS[8].supply + ' supply.'
         );
       if (s.delivered.minerals < loads[o.stage - 1])
         return (
@@ -686,11 +688,11 @@ export function guidance(s) {
           destinations[o.stage - 1].label +
           '.'
         );
-      return 'Bring a combat unit into the loading yard to dispatch the carrier. Clear out enemies first. Lost carriers can be replaced.';
+      return 'Bring a combat unit into the loading yard to dispatch the hauler. Clear out enemies first. Lost haulers can be replaced.';
     case 11:
       if (o.stage === 1)
         return (
-          'Park a Forager at each tap for 40 uncontested seconds. Each steals 1 gas per 10s.' +
+          'Park an engineer at each tap for 40 uncontested seconds. Each steals 1 gas per 10s.' +
           (s.gasDue ? ' Next gas due to taps · ' + s.gasDue : ' Send troops in first.')
         );
       if (o.stage === 2)
@@ -700,7 +702,7 @@ export function guidance(s) {
       if (o.stage === 1)
         return 'Hold each witness ring with combat units for 45 uncontested seconds. Fortify Assembly Hall. Losing it ends the hearing.';
       if (o.stage === 2)
-        return 'Destroy the jammer to release the recording. Guard the Hall and pull exposed Foragers home before the counterattack.';
+        return 'Destroy the jammer to release the recording. Guard the Hall and pull exposed engineers home before the counterattack.';
       return 'Focus fire on one marked censor ship at a time. Keep Assembly Hall and your Citadel standing until both ships fall.';
   }
 }

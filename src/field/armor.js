@@ -11,9 +11,9 @@ export const rain = { value: 0 };
 // when the metal beneath the damaged coating is highly reflective.
 const finishes = {
   Graphite: [[0.034, 0.038, 0.044], 0.085, 0.663],
-  Armor: [[0.214, 0.198, 0.174], 0.84, 0.441],
-  Enamel: [[0.356, 0.35, 0.342], 0, 0.502],
-  Ivory: [[0.419, 0.37, 0.292], 0, 0.532],
+  Armor: [[0.197, 0.214, 0.236], 0.84, 0.397],
+  Enamel: [[0.627, 0.694, 0.744], 0, 0.387],
+  Ivory: [[0.73, 0.747, 0.74], 0, 0.406],
   Copper: [[0.627, 0.328, 0.138], 0.88, 0.394],
   Canopy: [[0.009, 0.029, 0.049], 0.35, 0.138],
   Glazing: [[0.009, 0.041, 0.053], 0.23, 0.132],
@@ -27,9 +27,21 @@ const cladding = {
 // The infantry foundry groups flexible sleeves, joint bellows and gloves
 // in Graphite. The load-bearing titanium is left exposed around each cuff.
 const suit = {
-  Graphite: [[0.114, 0.045, 0.036], 0, 0.934],
+  Graphite: [[0.028, 0.032, 0.046], 0, 0.934],
   Armor: [[0.157, 0.139, 0.115], 0.823, 0.615],
-  Enamel: [[0.368, 0.373, 0.389], 0, 0.566],
+  Enamel: [[0.658, 0.695, 0.76], 0, 0.483],
+};
+
+// Pearl bone, lacquer and dark tendon keep a common set of attachment
+// slots with human ceramic, titanium and flexible undersuit.
+const carapace = {
+  Armor: [[0.174, 0.114, 0.077], 0.745, 0.528],
+  Graphite: [[0.052, 0.019, 0.024], 0, 0.724],
+  Copper: [[0.497, 0.19, 0.078], 0.51, 0.322],
+  Ivory: [[0.61, 0.404, 0.241], 0, 0.42],
+  Enamel: [[0.567, 0.361, 0.216], 0, 0.447],
+  Canopy: [[0.068, 0.005, 0.012], 0.26, 0.111],
+  Glazing: [[0.102, 0.014, 0.024], 0.32, 0.12],
 };
 
 // Project each gaiter onto its own hinge axis before the pose or LOD
@@ -96,20 +108,20 @@ export function plate(m, detail, team, kind, geometry) {
   const glass = m.name === 'Canopy' || m.name === 'Glazing';
   const ceramic = m.name === 'Enamel' || m.name === 'Ivory';
   const blue = team.b > team.r;
-  if (m.name === 'Glow') {
+  if (m.name === 'Glow' || m.name === 'Plasma') {
     m.color.setRGB(0.09, 0.12, 0.15);
-    m.emissive.setRGB(...(blue ? [0.083, 0.593, 1] : [1, 0.21, 0.031]));
-    m.emissiveIntensity = 1.78;
+    m.emissive.setRGB(...(blue ? [0.012, 0.828, 1] : [1, 0.042, 0.102]));
+    m.emissiveIntensity = m.name === 'Plasma' ? 2.96 : 2.11;
     m.metalness = 0.21;
     m.roughness = 0.33;
     return m;
   }
   const infantry = !!m.userData.infantryRig;
   const building = kind === 6 || kind === 10;
-  const coatings = infantry ? suit : building ? cladding : finishes;
+  const coatings = !blue ? carapace : infantry ? suit : building ? cladding : finishes;
   const graphite = m.name === 'Graphite';
   const finish = painted
-    ? [blue ? [0.026, 0.064, 0.18] : [0.233, 0.035, 0.021], 0, 0.617]
+    ? [blue ? [0.057, 0.106, 0.375] : [0.359, 0.022, 0.022], 0, 0.538]
     : coatings[m.name] ?? finishes[m.name];
   if (!finish) return m;
   const glazed = painted || ceramic;
@@ -129,7 +141,9 @@ export function plate(m, detail, team, kind, geometry) {
     m.defines.USE_SHEEN = 1;
     tailor(geometry, m.userData.infantryRig, kind);
   }
-  const stamps = markings(kind, m.name, blue);
+  // Keep both factions on the same shader. A living shell has no
+  // stencils, so its loop exits with a zero count and no texture reads.
+  const stamps = markings(kind, m.name, blue) ?? (markings(kind, m.name, !blue) ? [] : null);
   const tracked = kind === 3 || kind === 8;
   const deck = tracked && (glazed || m.name === 'Armor');
   if (deck) m.defines.FLEET_DECK = 1;
@@ -151,11 +165,11 @@ export function plate(m, detail, team, kind, geometry) {
       sh.uniforms.coating = {
         value: new globalThis.THREE.Vector4(Number(ceramic), 0.42 * powder, 0.58 * powder, gaiter ? 1.36 : 0.79),
       };
-      sh.uniforms.clearcoat = { value: ceramic ? 0.194 : 0.113 };
-      sh.uniforms.clearcoatRoughness = { value: ceramic ? 0.418 : 0.492 };
+      sh.uniforms.clearcoat = { value: ceramic ? 0.263 : 0.153 };
+      sh.uniforms.clearcoatRoughness = { value: ceramic ? 0.329 : 0.408 };
     }
     if (textile) {
-      sh.uniforms.sheenColor = { value: new globalThis.THREE.Color(0.246, 0.155, 0.117) };
+      sh.uniforms.sheenColor = { value: new globalThis.THREE.Color(...(blue ? [0.246, 0.155, 0.117] : [0.27, 0.056, 0.041])) };
       sh.uniforms.sheenRoughness = { value: 0.813 };
     }
     if (deck) {
@@ -167,6 +181,9 @@ export function plate(m, detail, team, kind, geometry) {
     sh.uniforms.team = { value: team };
     sh.uniforms.span = { value: StarfallRoster.lengths[kind] };
     sh.uniforms.weatherRain = rain;
+    // Airframes pick up far less mineral dust than running gear. Keep strike
+    // damage in the independent, live wear channel on every chassis.
+    sh.uniforms.deposit = { value: kind === 9 ? 0.04 : kind === 2 ? 0.19 : building ? 0.42 : infantry ? 0.55 : 0.66 };
     sh.vertexShader =
       (textile ? 'attribute vec4 suitCut; varying vec4 tailoring;\n' : '') +
       (worn ? 'attribute float _edgewear; varying float exposure;\n' : '') +
@@ -189,7 +206,7 @@ export function plate(m, detail, team, kind, geometry) {
       varying vec3 face;
       uniform sampler2D plating;
       uniform vec3 team;
-      uniform float span, weatherRain;
+      uniform float span, weatherRain, deposit;
       const float skin=FINISH_KIND, weave=FABRIC_KIND;
       const float suitPlate=SUIT_PLATE, trackHeight=TRACK_LINE;
       #ifdef USE_CLEARCOAT
@@ -274,23 +291,34 @@ export function plate(m, detail, team, kind, geometry) {
               float side=mix(p.x+.82*p.z,turn*.216,sleeve);
               vec2 width=mix(vec2(pixelSpan),vec2(cutWidth.x,.0344*length(cutWidth.yz)/radius),sleeve);
               float crease=.61*sin(91.*along+2.*PI2*turn)+.39*cos(151.*along-PI2*turn);
-              float course=along*93.+.56*crease;
-              float wale=side*(24./.216);
-              vec2 resolved=1.-smoothstep(vec2(.21),vec2(.53),width*vec2(93.,111.));
-              // Alternate over and under the crossing yarn. The tighter
-              // piping at the outer seam stays visible between rows of stitches.
-              float loop=cos(PI2*course)*resolved.x;
-              float twill=cos(PI2*(wale+.5*course))*resolved.y;
-              float fold=cos(PI2*(along*29.+.208*crease))*proximity;
-              float seamDist=abs(radial.y+.38*radial.x-.0018*crease);
-              float tape=sleeve*(1.-smoothstep(.0031,.0056+width.y,seamDist))*proximity;
-              float cord=tape*(1.-smoothstep(.0005,.0022+.5*width.y,abs(seamDist-.0025)));
-              // Darken only the pinch of each fold. Sand-colored thread
-              // crosses the darker binding without tinting the whole sleeve.
-              ribHeight=fabric*(.41*loop+.45*twill+.93*fold+1.21*cord);
-              fiber=ribHeight+fabric*(1.3*mottling+.19*crease)*proximity;
-              diffuseColor.rgb*=max(.28,1.+.309*fiber-.44*tape-.28*pow2(min(0.,fold)));
-              diffuseColor.rgb+=vec3(.129,.085,.045)*cord*(.78+.61*loop);
+              if (team.r>team.b) {
+                // Tension fibers follow each limb. Rib spacing changes
+                // around the joint rather than following a textile grid.
+                float bands=sin(124.*along+1.71*crease);
+                float tendon=sin(216.*side+1.42*crease)*proximity;
+                ribHeight=fabric*(1.08*bands+.63*tendon);
+                fiber=ribHeight*.64;
+                diffuseColor.rgb*=1.+.24*ribHeight;
+                diffuseColor.rgb+=vec3(.043,.005,.009)*smoothstep(.55,1.,bands);
+              } else {
+                float course=along*93.+.56*crease;
+                float wale=side*(24./.216);
+                vec2 resolved=1.-smoothstep(vec2(.21),vec2(.53),width*vec2(93.,111.));
+                // Alternate over and under the crossing yarn. The tighter
+                // piping at the outer seam stays visible between rows of stitches.
+                float loop=cos(PI2*course)*resolved.x;
+                float twill=cos(PI2*(wale+.5*course))*resolved.y;
+                float fold=cos(PI2*(along*29.+.208*crease))*proximity;
+                float seamDist=abs(radial.y+.38*radial.x-.0018*crease);
+                float tape=sleeve*(1.-smoothstep(.0031,.0056+width.y,seamDist))*proximity;
+                float cord=tape*(1.-smoothstep(.0005,.0022+.5*width.y,abs(seamDist-.0025)));
+                // Darken only the pinch of each fold. Sand-colored thread
+                // crosses the darker binding without tinting the whole sleeve.
+                ribHeight=fabric*(.41*loop+.45*twill+.93*fold+1.21*cord);
+                fiber=ribHeight+fabric*(1.3*mottling+.19*crease)*proximity;
+                diffuseColor.rgb*=max(.28,1.+.309*fiber-.44*tape-.28*pow2(min(0.,fold)));
+                diffuseColor.rgb+=vec3(.129,.085,.045)*cord*(.78+.61*loop);
+              }
             }
           #elif !defined(USE_CLEARCOAT)
             if(weave>.5 && pixelSpan<.0038) {
@@ -341,7 +369,7 @@ export function plate(m, detail, team, kind, geometry) {
           // the long polished return around a panel is still visible.
           float burnish=edgeWear*(1.-bare)*(1.-knit)*mix(.42,1.,proximity);
           float chip=clamp(bare*(1.+loss*.59)+scratch*(.21+.57*edgeWear)+score*.247,0.,1.)*
-                     proximity*(1.-glass)*(1.-knit);
+                     proximity*(1.-glass)*(1.-knit)*mix(.35,1.,max(loss,deposit));
           float polish=max(glass,shellCoat);
           // Heat fades after the strike. The carbon stain and exposed rim
           // stay in bind space, even through a turn, seek or LOD switch.
@@ -415,6 +443,7 @@ export function plate(m, detail, team, kind, geometry) {
             dust=canopy*(.036*grit+.48*seam*(.32+.68*grit)+.15*score)*(1.-.57*weatherRain);
           }
           ${kind === 6 ? roof : ''}
+          dust*=deposit;
           // Skip drop synthesis entirely in dry weather. The film persists
           // at distance, but subpixel beads and their normals fade together.
           float wetness=0., bead=0., rainBead=0.;
@@ -483,6 +512,42 @@ export function plate(m, detail, team, kind, geometry) {
           diffuseColor.rgb*=1.-shellCoat*proximity*grit*(.134-.063*upperShell+.59*seam);
           diffuseColor.rgb*=mix(coating.w,1.,smoothstep(.01,.24,p.y));
           diffuseColor.rgb*=1.+burnish*mix(.18,-.045,shellCoat);
+          float etch=0.;
+          #ifdef USE_CLEARCOAT
+          // Bind-space detail moves with each rigid plate. Fade it before
+          // one pixel spans a seam, including on edge-on passing armor.
+          float closeDetail=1.-smoothstep(.0029,.008,pixelSpan);
+          if(closeDetail>0.){
+            vec2 uv=a.y>max(a.x,a.z) ? p.xz : (a.z>a.x ? p.xy : p.zy);
+            uv.x=abs(uv.x);
+            if(team.b>team.r) {
+              // Staggered inspection hatches with clipped corners, pin
+              // seats and paired witness marks cut into the satin layer.
+              vec2 cell=uv*vec2(5.3,7.8);
+              cell.x+=.43*floor(cell.y);
+              vec2 q=abs(fract(cell)-.5);
+              float gap=max(max(q.x-.496,q.y-.492),dot(q,vec2(.8,1.))-.811);
+              float aa=clamp(pixelSpan*3.5,.004,.046);
+              float seam=1.-smoothstep(.003,.006+aa,abs(gap));
+              float lip=1.-smoothstep(.002,.006+aa,abs(gap+.025));
+              float socket=1.-smoothstep(.01,.016+aa,length(q-vec2(.413,.391)));
+              float indexLine=(1.-smoothstep(.006,.012+aa,abs(q.y-.445)))*
+                              (1.-smoothstep(.03,.044,abs(q.x-.296)));
+              etch=closeDetail*(.31*lip-.46*seam-.69*socket-.48*indexLine);
+              diffuseColor.rgb*=max(.25,1.+etch);
+            }else{
+              // Curved growth bands and lengthwise mineral striations.
+              // Warm ridges turn to translucent red at the edge of a scute.
+              float rib=uv.y+.22*uv.x+.021*sin(uv.x*21.+p.z*6.)+.017*mottling;
+              float growth=fract(14.*rib);
+              float groove=1.-smoothstep(.006,.048+pixelSpan*11.,abs(growth-.17));
+              float edge=1.-smoothstep(.01,.15,abs(growth-.29));
+              float striae=sin(390.*uv.x+33.*rib+4.*mottling)*(1.-smoothstep(.001,.004,pixelSpan));
+              etch=closeDetail*(.14*edge-.44*groove+.07*striae);
+              diffuseColor.rgb*=max(vec3(.22),1.+etch*vec3(.71,1.,1.26));
+            }
+          }
+          #endif
           // A dark primer surrounds the exposed core of a chip. Carbon
           // laminates fray to a pale, matte fiber instead of bare metal.
           float carbon=step(.5,weave)-knit;
@@ -491,11 +556,11 @@ export function plate(m, detail, team, kind, geometry) {
           float primer=edgeWear*(1.-glass)*(1.-knit)*(.24+.61*grit)*(.94-.51*command);
           diffuseColor.rgb*=1.-primer*mix(.24,.81-.25*upperShell,polish);
           float core=smoothstep(.21,.69,chip);
-          vec3 substrate=mix(vec3(.462,.429,.387),vec3(.528,.367,.193),max(shellCoat,step(.5,skin)));
+          vec3 substrate=mix(vec3(.462,.429,.387),vec3(.508,.466,.381),max(shellCoat,step(.5,skin)));
           vec3 undercoat=mix(vec3(.041,.032,.025),substrate,core);
           diffuseColor.rgb*=1.+brush*metalness*1.14+scratch*.25;
           diffuseColor.rgb=mix(diffuseColor.rgb,mix(undercoat,vec3(.124,.126,.12),carbon),smoothstep(.035,.57,chip));
-          vec3 sediment=mix(vec3(.103,.065,.039),vec3(.193,.123,.067),grit);
+          vec3 sediment=mix(vec3(.1,.078,.059),vec3(.192,.147,.104),grit);
           diffuseColor.rgb=mix(diffuseColor.rgb,sediment,dust*mix(.68,.77,polish));
           diffuseColor.rgb*=1.-.68*millOil;
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.379,.354,.312),.63*rubbed);
@@ -521,6 +586,7 @@ export function plate(m, detail, team, kind, geometry) {
           float buff=clamp(3.85*(tex.g-.46)-1.7*mottling,-.64,.82)*proximity;
           roughnessFactor+=buff*mix(.178,.055,max(glass,knit))+.37*metalness*brush+.33*soot+.32*dust;
           roughnessFactor+=canopy*(.087+.11*score);
+          roughnessFactor-=.137*etch;
           roughnessFactor+=.104*(1.-cavity)-.094*burnish+chip*mix(-.146,.17,carbon)-.093*scratch;
           roughnessFactor=mix(roughnessFactor,.412,gouge);
           roughnessFactor=mix(roughnessFactor,.562,inkCoverage);
@@ -556,7 +622,7 @@ export function plate(m, detail, team, kind, geometry) {
             // Fold the torn lip into the alloy height before differentiating.
             // This keeps the dent and rolled edge on the same normal pass.
             float profile=(tex.b-.49)*k-.0014*proximity*gouge+.00068*ribHeight
-                         +.00073*brush*metalness-.00042*chip-.00017*scratch;
+                         +.00073*brush*metalness-.00042*chip-.00017*scratch+.00087*etch;
             // Differentiate before branching. Even when the local profile
             // vanishes, a neighbor's torn lip can still tilt the normal.
             vec2 relief=vec2(dFdx(profile),dFdy(profile));
@@ -695,6 +761,12 @@ export function plate(m, detail, team, kind, geometry) {
           '#include <output_fragment>',
           `
           float edge=pow3(grazing);
+          // Pale sky returns on the rolled rim. Chitin carries a plum
+          // specular edge while human glaze reflects a cooler sky.
+          #ifdef USE_CLEARCOAT
+          vec3 rim=team.b>team.r ? vec3(.108,.178,.31) : vec3(.21,.062,.109);
+          outgoingLight+=rim*pow2(grazing)*cavity*clean*(1.-command*.77);
+          #endif
           outgoingLight+=edge*clean*cavity*team*.141*command*(1.-.63*cover);
           #if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_CUBE_UV)
             if(glass>.5){

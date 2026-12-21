@@ -1,3 +1,4 @@
+import { design, factionOf } from '../armada/catalog.js';
 import { cast, lines } from './script.js';
 import { VOICE_SECONDS } from './voices/index.js';
 import { filmFor } from './story.js';
@@ -23,10 +24,30 @@ export function timeline(s, closing = false) {
   return { music, shots, length: elapsed };
 }
 
-export function subtitle(node, id) {
+// Captions stay verbatim. Put the current fleet's equivalent in the speaker
+// label, including when the commander replays a previous fleet's recording.
+const unitCues = {
+  guard: [5, 'Queue '],
+  deposits: [0, 'Engineer · '],
+  drill: [0, 'Engineer · '],
+  gas: [0, 'Engineer · '],
+  share: [5, '2 × '],
+  carriers: [12, 'Convoy · '],
+  record: [2, '2 × '],
+  auriga: [9, 'Tier 3 · '],
+  paired: [8, 'Heavy · '],
+};
+
+export function speaker(id, state) {
+  const name = cast[lines[id][0]];
+  const cue = unitCues[id];
+  return cue ? name + ' · ' + cue[1] + design(cue[0], factionOf(state)).name : name;
+}
+
+export function subtitle(node, id, state) {
   const [key, line] = lines[id];
   node.dataset.actor = key;
-  node.querySelector('b').textContent = cast[key];
+  node.querySelector('b').textContent = speaker(id, state);
   node.querySelector('p').textContent = line;
 }
 
@@ -77,7 +98,8 @@ export function createRadio() {
     const take = {};
     channels.set(bus, take);
     const data = await load(id);
-    if (!data || channels.get(bus) !== take) return;
+    if (channels.get(bus) !== take) return;
+    if (!data) return channels.delete(bus);
     const source = (take.source = ctx.createBufferSource());
     source.buffer = data;
     const gain = (take.gain = ctx.createGain());
@@ -105,6 +127,9 @@ export function createRadio() {
     set,
     play,
     clear,
+    get occupied() {
+      return channels.size > 0;
+    },
     get enabled() {
       return enabled;
     },

@@ -3,24 +3,25 @@ import { SIZE, STATS, dist } from './state.js';
 export const NODE_RADIUS = 1.15;
 export const structure = (kind) => kind === 6 || kind === 10;
 
-export function placement(s, kind, x, z) {
+export function placement(s, kind, x, z, side = 0) {
   if (!structure(kind)) return 'Choose an outpost or Spire.';
   const r = STATS[kind].radius;
   if (!Number.isFinite(x) || !Number.isFinite(z) || Math.min(x, z, SIZE - x, SIZE - z) < r)
     return 'Choose a site inside the map.';
   const site = { x, z };
   for (const node of s.nodes) {
-    if (dist(site, node) < r + NODE_RADIUS + 0.85) return 'Leave room for Foragers at deposits.';
+    if (dist(site, node) < r + NODE_RADIUS + 0.85) return 'Leave room for engineers at deposits.';
   }
   for (const u of s.units) {
     if (u.hp <= 0) continue;
     const clearance = r + STATS[u.kind].radius;
-    if (!u.side && !structure(u.kind)) {
-      if (u.order?.type === 'hold' && dist(site, u) < clearance) return 'Move the unit holding this site.';
+    if (u.side === side && !structure(u.kind)) {
+      if (!STATS[u.kind].air && u.order?.type === 'hold' && dist(site, u) < clearance)
+        return 'Move the unit holding this site.';
       continue;
     }
     if (dist(site, u) < clearance + 0.85)
-      return u.side ? 'Enemy presence at site.' : 'Too close to another structure.';
+      return u.side !== side ? 'Enemy presence at site.' : 'Too close to another structure.';
   }
   return null;
 }

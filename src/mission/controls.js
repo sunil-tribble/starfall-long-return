@@ -1,5 +1,6 @@
 import { height } from '../field/terrain.js';
 import { STATS, SIZE, HOME, dist, find, note } from './state.js';
+import { design, factionOf } from '../armada/catalog.js';
 import { order } from './game.js';
 import { workerOnMission } from './economy.js';
 import { buildSite, placement } from './placement.js';
@@ -7,7 +8,8 @@ import { isControllable } from './objectives.js';
 
 const clamp = (v, min = 0, max = SIZE) => Math.min(max, Math.max(min, v));
 export const mobile = (u) => isControllable(u) && !!STATS[u.kind].speed;
-export const soldier = (u) => mobile(u) && u.kind !== 0;
+export const soldier = (u) => mobile(u) && !!STATS[u.kind].damage;
+export const transport = (u) => isControllable(u) && u.kind === 12;
 
 // The field tags and Locate action share one target per convoy and one
 // destination. Only the full map shows extraction before the last leg.
@@ -22,7 +24,7 @@ export function fieldTargets(markers) {
 
 const hasWorker = (s, ui) => ui.ids.some((id) => find(s, id)?.kind === 0);
 
-// Fetch one spare Forager without pulling a courier away from a loaded
+// Fetch one spare engineer without pulling a courier away from a loaded
 // delivery or an unfinished pickup. Manual unit selection stays unrestricted.
 export function spareWorker(s, ui) {
   const free = ui.ids
@@ -119,6 +121,7 @@ export function commandZoom(field, distance) {
 }
 
 export function controls(field, s, ui, actions) {
+  const name = (kind) => design(kind, factionOf(s)).name;
   const world = field.renderer.domElement,
     map = document.getElementById('map');
   const keys = new Set();
@@ -217,6 +220,7 @@ export function controls(field, s, ui, actions) {
     preview();
   }
   function issue(cmd) {
+    const count = s.units.length;
     const err = order(s, ui.ids, cmd);
     if (err) {
       ui.invalidSite = cmd.type === 'build' ? placement(s, cmd.kind, cmd.x, cmd.z) : null;
@@ -228,17 +232,23 @@ export function controls(field, s, ui, actions) {
         s,
         cmd.target
           ? 'Construction resumed.'
-          : 'Forager en route to build ' + (cmd.kind === 6 ? 'an outpost.' : 'a Spire.'),
+          : name(0) + ' en route to build ' + (cmd.kind === 6 ? 'an outpost.' : 'a Spire.'),
       );
     if (cmd.x != null) ui.ping = { x: cmd.x, z: cmd.z, type: cmd.type, age: 0 };
-    if (cmd.type === 'train') note(s, STATS[cmd.kind].name + ' queued.');
-    if (cmd.type === 'reassign') note(s, 'One Forager assigned to ' + cmd.resource + '.');
+    if (cmd.type === 'train') note(s, name(cmd.kind) + ' queued.');
+    if (cmd.type === 'reassign') note(s, name(0) + ' assigned to ' + cmd.resource + '.');
+    if (cmd.type === 'load') select(ui.ids.filter((id) => transport(find(s, id))));
+    // Foundations, boarding and launches change the field before the next
+    // simulation step. During tactical pause that step can be minutes away.
+    if (s.units.length !== count) actions.refreshUnits();
     if (cmd.type === 'research') note(s, 'Tier ' + (s.tier + 1) + ' research queued.');
     if (cmd.type === 'cancel') note(s, 'Last order refunded.');
     cancel();
   }
-  function destination(pos, id) {
-    issue(destinationOrder(s, ui, pos, id));
+  function destination(pos, id, shift) {
+    const cmd = destinationOrder(s, ui, pos, id);
+    if (shift && (cmd.type === 'move' || cmd.type === 'assault')) cmd.append = true;
+    issue(cmd);
   }
   function tap(e, right, marker) {
     const x = e.clientX,
@@ -249,7 +259,7 @@ export function controls(field, s, ui, actions) {
         if (marker.ally && isControllable(find(s, marker.id))) select([marker.id]);
         return locate(marker);
       }
-      return destination(marker, marker.id);
+      return destination(marker, marker.id, e.shiftKey);
     }
     const id = hit(x, y);
     const unit = find(s, id);
@@ -259,7 +269,7 @@ export function controls(field, s, ui, actions) {
       right ||
       (ui.ids.length && (id < 0 || unit?.side || resumeSite) && e.pointerType === 'touch')
     )
-      return destination(screenPoint(x, y), id);
+      return destination(screenPoint(x, y), id, e.shiftKey);
     if (unit?.side || unit?.convoy || id < 0) {
       select([]);
       ui.focus = id;
@@ -335,7 +345,7 @@ export function controls(field, s, ui, actions) {
         if (u && mobile(u) && (sx - x) * (sx - x2) <= 0 && (sy - y) * (sy - y2) <= 0) units.push(u);
       }
       select(
-        (units.some(soldier) ? units.filter(soldier) : units).map((u) => u.id),
+        (units.some((u) => u.kind !== 0) ? units.filter((u) => u.kind !== 0) : units).map((u) => u.id),
         e.shiftKey,
       );
     } else if ((!moved || (ui.mode && e.pointerType === 'touch')) && button !== 1)
@@ -375,7 +385,7 @@ export function controls(field, s, ui, actions) {
     const radius = (7 * SIZE) / map.clientWidth;
     const issuing = e.button === 2 || !!ui.mode;
     const target = mapTarget(s, ui, p, radius, issuing);
-    if (issuing) return destination(target, target.id);
+    if (issuing) return destination(target, target.id, e.shiftKey);
     map.setPointerCapture(e.pointerId);
     if (target !== p) return locate(target);
     camera(p.x, p.z);
@@ -399,15 +409,21 @@ export function controls(field, s, ui, actions) {
     }
     if (type === 'single') {
       const worker = spareWorker(s, ui);
-      if (!worker) return note(s, 'No spare Foragers. Select a worker directly or train one at the base.');
+      if (!worker) return note(s, 'No spare engineers. Select one directly or train one at the base.');
       select([worker.id]);
-      note(s, 'One Forager selected.');
+      note(s, name(0) + ' selected.');
       return;
     }
     if (type === 'home') {
       ui.lastObjective = null;
       select(s.units.filter((u) => u.core && !u.side).map((u) => u.id));
       camera(HOME[0] + 1, HOME[1] + 0.5);
+      return;
+    }
+    if (type === 'transports') {
+      const ships = s.units.filter(transport);
+      if (!ships.length) return note(s, 'Train a transport at the Citadel in Tier 2.');
+      select(ships.map((ship) => ship.id));
       return;
     }
     const ids = s.units
@@ -420,7 +436,7 @@ export function controls(field, s, ui, actions) {
       )
       .map((u) => u.id);
     if (!ids.length) {
-      note(s, type === 'idle' ? 'All Foragers are busy.' : 'No units available.');
+      note(s, type === 'idle' ? 'No idle engineers.' : 'No units available.');
       return;
     }
     select(ids);
@@ -464,6 +480,10 @@ export function controls(field, s, ui, actions) {
       KeyH: () => group('home'),
       KeyO: objective,
       KeyF: () => group('army'),
+      KeyT: () => group('transports'),
+      KeyB: () => issue({ type: 'load' }),
+      KeyN: () => issue({ type: 'unload' }),
+      KeyG: () => issue({ type: 'deploy' }),
       KeyI: () => group('idle'),
       KeyQ: () => aim('assault'),
       KeyM: () => aim('move'),

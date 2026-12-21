@@ -1,6 +1,8 @@
+import { CONTESTED, NEUTRAL, effectText, groundEffect, territoryAt, territoryFor } from './territory.js';
 import { height, mapGround } from '../field/terrain.js';
 import { footprint } from '../field/telemetry.js';
-import { STATS, dist } from './state.js';
+import { design, modelKind, spans } from '../armada/catalog.js';
+import { STATS, CAPACITY, LOAD_RADIUS, REPAIR_RADIUS, SCREEN_RADIUS, stats, dist } from './state.js';
 import { CAPTURE_SECONDS } from './objectives.js';
 import { workerOnMission } from './economy.js';
 
@@ -93,7 +95,30 @@ function mapLayer(size) {
     g.lineTo(n, j + 0.5);
   }
   stroke(g, '#c2efff39');
-  return ground;
+  // Two samples per tile keep narrow mine routes legible on the minimap.
+  // Reuse the overlay until a building advances or a footprint disappears.
+  const front = document.createElement('canvas');
+  front.width = front.height = size * 2;
+  const paint = front.getContext('2d');
+  const mask = paint.createImageData(front.width, front.height);
+  const palette = [[95, 219, 255, 88], [254, 80, 80, 100], [255, 199, 85, 218]];
+  let version;
+  return (ctx, w, h, territory) => {
+    if (territory.version !== version) {
+      version = territory.version;
+      mask.data.fill(0);
+      for (let row = 0; row < front.height; row++) {
+        for (let col = 0; col < front.width; col++) {
+          const owner = territoryAt(territory, (col + 0.5) / 2, (row + 0.5) / 2);
+          if (owner !== NEUTRAL)
+            mask.data.set(palette[owner === CONTESTED ? 2 : owner], (row * front.width + col) * 4);
+        }
+      }
+      paint.putImageData(mask, 0, 0);
+    }
+    ctx.drawImage(ground, 0, 0, w, h);
+    ctx.drawImage(front, 0, 0, w, h);
+  };
 }
 
 function pulse(ctx, x, y, radius, opacity, color) {
@@ -151,11 +176,123 @@ function mapObjectives(ctx, markers, sx, sz, glyph, mission) {
   ctx.restore();
 }
 
-function map(ctx, ground, field, s, selected, ping, markers) {
+// Orders contain individual formation slots. Coalesce identical plans by
+// their rally points, including after JSON reload loses object identity.
+function planKey(first) {
+  let key = '';
+  for (let leg = first; leg; leg = leg.next) {
+    key += leg.type + ':' + leg.waypoint.x + ',' + leg.waypoint.z + '/';
+  }
+  return key;
+}
+
+export function squadRoutes(units, selected) {
+  const groups = new Map();
+  for (const u of units) {
+    if (!selected.has(u.id) || !u.order?.waypoint || u.hp <= 0) continue;
+    const key = planKey(u.order);
+    let group = groups.get(key);
+    if (!group) {
+      group = { x: 0, z: 0, count: 0, first: u.order };
+      groups.set(key, group);
+    }
+    group.count++;
+    group.x += (u.x - group.x) / group.count;
+    group.z += (u.z - group.z) / group.count;
+  }
+  // While a formation turns, the front rank already draws the next leg.
+  // Stop the rear rank's dashed preview where those routes join.
+  if (groups.size > 1) {
+    for (const group of groups.values()) {
+      for (let leg = group.first.next; leg; leg = leg.next) {
+        if (!groups.has(planKey(leg))) continue;
+        group.until = leg;
+        break;
+      }
+    }
+  }
+  return [...groups.values()];
+}
+
+function drawRoutes(ctx, routes, project, mini = false) {
+  if (!routes.length) return;
+  ctx.save();
+  ctx.lineJoin = ctx.lineCap = 'round';
+  const marks = [];
+  for (const squad of routes) {
+    let from = squad;
+    for (let leg = squad.first; leg && leg !== squad.until; leg = leg.next) {
+      const to = leg.waypoint;
+      const color = pingColor(leg.type);
+      const active = leg === squad.first;
+      // Follow the terrain through the zoom range. A leg can cross the
+      // viewport even when one end is behind the low command camera.
+      const length = dist(from, to);
+      const steps = mini ? 1 : Math.max(1, Math.ceil(length / 1.5));
+      let p, prev, arrow;
+      ctx.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        prev = p;
+        p = project(from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t);
+        if (!p) continue;
+        if (!prev) ctx.moveTo(p.x, p.y);
+        else {
+          ctx.lineTo(p.x, p.y);
+          if (!mini && i === Math.ceil(steps / 2) && p.scale * length > 74) {
+            arrow = {
+              x: (p.x + prev.x) / 2,
+              y: (p.y + prev.y) / 2,
+              angle: Math.atan2(p.y - prev.y, p.x - prev.x),
+            };
+          }
+        }
+      }
+      ctx.globalAlpha = active ? 0.92 : 0.8;
+      if (!active) ctx.setLineDash(mini ? [3, 3] : [6, 6]);
+      stroke(ctx, ink, mini ? 2.5 : 3.5);
+      stroke(ctx, color, mini ? 1.1 : 1.6);
+      ctx.setLineDash([]);
+      if (arrow) {
+        ctx.save();
+        ctx.translate(arrow.x, arrow.y);
+        ctx.rotate(arrow.angle);
+        ctx.beginPath();
+        ctx.moveTo(-4, -4);
+        ctx.lineTo(4, 0);
+        ctx.lineTo(-4, 4);
+        stroke(ctx, ink, 4);
+        stroke(ctx, color, 2);
+        ctx.restore();
+      }
+      if (p) marks.push({ p, color, end: !leg.next });
+      from = to;
+    }
+  }
+  ctx.globalAlpha = 1;
+  for (const { p, color, end } of marks) {
+    const r = mini ? 2.4 : end ? 8 : 5;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, tau);
+    ctx.fillStyle = ink;
+    ctx.fill();
+    stroke(ctx, ink, 3);
+    stroke(ctx, color, mini ? 1.2 : 1.7);
+    if (!mini && end) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3, 0, tau);
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function map(ctx, ground, field, s, selected, ping, markers, routes, territory) {
   const { width: w, height: h } = ctx.canvas.getBoundingClientRect();
   if (!w || !h) return;
   fit(ctx, w, h);
-  ctx.drawImage(ground, 0, 0, w, h);
+  ground(ctx, w, h, territory);
   const sx = w / field.size,
     sz = h / field.size;
   const glyph = clamp(Math.min(w, h) / 175, 0.72, 1.15);
@@ -171,14 +308,16 @@ function map(ctx, ground, field, s, selected, ping, markers) {
   stroke(ctx, '#050d15af', 3);
   stroke(ctx, '#f8fcffdf', 1.15);
 
+  drawRoutes(ctx, routes, (x, z) => ({ x: x * sx, y: z * sz }), true);
   for (const node of s.nodes) {
     if (node.remaining > 0) resource(ctx, node.x * sx, node.z * sz, node.type, 3.3 * glyph);
+    if (node.blocked) pulse(ctx, node.x * sx, node.z * sz, 6 * glyph, 1, coral);
   }
   for (const u of s.units) {
     if (u.kind === 6) continue;
     const x = u.x * sx,
       y = u.z * sz;
-    const r = (u.kind === 0 ? 1.35 : u.kind === 9 ? 3 : 2) * glyph;
+    const r = (u.kind === 0 ? 1.35 : u.kind === 9 || u.kind === 13 ? 3 : 2) * glyph;
     ctx.beginPath();
     if (u.side) {
       ctx.moveTo(x, y - r - 0.7);
@@ -478,12 +617,15 @@ export function sensors(field, overlayCanvas, mapCanvas) {
 
   return function draw(s, ui) {
     const selected = new Set(ui.ids);
-    map(radar, ground, field, s, selected, ui.ping, ui.markers);
+    const routes = squadRoutes(s.units, selected);
+    const territory = territoryFor(s);
+    map(radar, ground, field, s, selected, ui.ping, ui.markers, routes, territory);
     ui.guides = [];
     const anchors = new Map();
     const marked = new Set(ui.targets.map((m) => m.id));
     fit(ctx, innerWidth, innerHeight);
     ctx.clearRect(0, 0, innerWidth, innerHeight);
+    drawRoutes(ctx, routes, project);
     for (const m of ui.targets) {
       if (m.convoy) continue;
       if (!m.id) coverage(m, toneOf(m));
@@ -516,9 +658,11 @@ export function sensors(field, overlayCanvas, mapCanvas) {
       // A broken arc stays distinct from gold selection rings and cargo
       // icons. Fade out when the hull is large enough to show its paint.
       if (indicate) {
-        const size = p.scale * span;
+        // A longer weapon or wing should move the arc outward without
+        // hiding it sooner on a slender hull.
+        const size = p.scale * spans[kind];
         if (size < 52) {
-          const r = clamp(size * 0.57, 7, 19);
+          const r = clamp(size * 0.57, 7, 19) * (span / spans[kind]);
           ctx.globalAlpha = clamp((52 - size) / 19, 0, 1);
           ctx.beginPath();
           ctx.ellipse(p.x, p.y, r, r * p.squeeze, 0, kind === 0 ? 1.13 : 0.62, kind === 0 ? 2.01 : 2.52);
@@ -529,7 +673,20 @@ export function sensors(field, overlayCanvas, mapCanvas) {
         if (kind !== 0) continue;
       }
       if (u.convoy) ring(ctx, p, span * 0.72, color, true);
-      if (kind === 10 && active && !ui.preview && selected.size < 2) coverage(u, color);
+      if (active && !ui.preview && selected.size < 2) {
+        if (kind === 10) coverage(u, color);
+        const radius =
+          kind === 12
+            ? LOAD_RADIUS
+            : kind === 11
+              ? SCREEN_RADIUS
+              : kind === 1
+                ? stats(u).spot
+                : kind === 0 && (!order || order.type === 'hold')
+                  ? REPAIR_RADIUS
+                  : 0;
+        if (radius && !u.convoy) coverage({ x, z, kind, radius }, side ? coral : mint);
+      }
       if (active || hover)
         ring(ctx, p, span * 0.62, active && !side ? gold : color, active, high > span * 0.7);
       const width = Math.round(clamp(p.scale * span * 0.8, active || hover ? 30 : 17, kind === 6 ? 75 : 42));
@@ -539,27 +696,43 @@ export function sensors(field, overlayCanvas, mapCanvas) {
       const margin = Math.max((span - high) * 0.45, span * (kind === 10 ? 0.38 : 0.12));
       const top = Math.round((crown?.y ?? sy) - 9 - p.scale * p.squeeze * margin);
       if (marked.has(id)) anchors.set(id, { x: sx, y: top });
-      if (bar) meter(ctx, left, top, width, u.hp / u.max, color);
+      const effect = groundEffect(territory, u);
+      if (bar) {
+        meter(ctx, left, top, width, u.hp / u.max, color);
+        if (effect >= 0 || effect === CONTESTED) {
+          ctx.save();
+          ctx.translate(left - 7, top + 1.5);
+          if (effect === CONTESTED) ctx.rotate(Math.PI / 4);
+          ctx.fillStyle = ink;
+          ctx.fillRect(-4.5, -4.5, 9, 9);
+          ctx.fillStyle = effect === CONTESTED ? gold : mint;
+          ctx.fillRect(-3.5, -1, 7, 2);
+          ctx.fillRect(-1, -3.5, 2, 7);
+          ctx.restore();
+        }
+      }
       if (job) meter(ctx, left, top + 5, width, 1 - job.remaining / job.seconds, gold);
       if (building && !building.builder && !hover) label(ctx, sx, top - 4, 'Paused', '', gold);
       if (kind === 0 && !side) {
         if (u.cargo) resource(ctx, bar ? left - 7 : sx, top + 1, u.cargo.type, 3.8);
-        if (!order && !hover && !workerOnMission(u, ui.targets)) label(ctx, sx, top - 4, 'Idle', '', gold);
+        if (u.repairing && !hover) label(ctx, sx, top - 4, 'Repairing', '', mint);
+        else if (!order && !hover && !workerOnMission(u, ui.targets))
+          label(ctx, sx, top - 4, 'Idle', '', gold);
       }
       if (hover) {
-        const name = u.convoy
-          ? 'Transport ' + u.convoy
-          : kind === 6 && !u.core
-            ? 'Outpost'
-            : STATS[kind].name;
+        const name = u.convoy ? 'Transport ' + u.convoy : design(modelKind(u), u.faction).name;
         let detail = u.shielded ? 'Shield active' : Math.ceil(u.hp) + ' HP';
+        if (kind === 12 && !u.convoy) detail += ' · ' + u.passengers.length + '/' + CAPACITY + ' aboard';
+        if (u.carrierId) detail += ' · Wing';
         if (building) detail = building.builder ? Math.ceil(building.remaining) + 's' : 'Paused';
         if (kind === 0 && !side) {
-          if (u.cargo) detail = u.cargo.amount + ' ' + u.cargo.type;
+          if (u.repairing) detail = 'Repairing';
+          else if (u.cargo) detail = u.cargo.amount + ' ' + u.cargo.type;
           else if (order?.phase === 'extract') detail = 'Extracting';
           else if (order?.phase === 'build') detail = 'Building';
           else if (!order) detail = workerOnMission(u, ui.targets) ? 'On assignment' : 'Idle';
         }
+        if (effectText(effect)) detail += ' · ' + effectText(effect);
         tooltip = [sx, top - 4, name, detail, color];
       }
     }
@@ -603,10 +776,11 @@ export function sensors(field, overlayCanvas, mapCanvas) {
       }
       if (active) {
         ring(ctx, p, 1.18, tone(type), true, true);
-        const name = remaining > 0 ? remaining + ' ' + type : 'Depleted';
+        const name = node.blocked ? 'Supply cut' : remaining > 0 ? remaining + ' ' + type : 'Depleted';
         tooltip = [x, y, name, count + ' assigned', tone(type), type];
       } else if (!obscured(x, y, count ? 56 : 34)) {
-        label(ctx, x, y, String(remaining), count, tone(type), type);
+        if (node.blocked) label(ctx, x, y, 'Route cut', '', coral);
+        else label(ctx, x, y, String(remaining), count, tone(type), type);
       }
     }
     if (tooltip) label(ctx, ...tooltip);

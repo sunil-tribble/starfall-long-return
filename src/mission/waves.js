@@ -1,17 +1,20 @@
+import { factionOf } from '../armada/catalog.js';
 import { operation } from './operations.js';
 import { ENEMY, HOME, dist, find, note, spawn } from './state.js';
 import { convoyTarget } from './objectives.js';
 import { tacticsOrder } from './tactics.js';
 
-const strider = 1,
-  raider = 2,
-  kestrel = 3,
-  oracle = 4,
-  guard = 5,
-  runner = 7,
-  bastion = 8,
-  auriga = 9,
-  spire = 10;
+const scout = 1,
+  interceptor = 2,
+  assaultMech = 3,
+  artillery = 4,
+  line = 5,
+  bomber = 7,
+  heavy = 8,
+  battleship = 9,
+  spire = 10,
+  escort = 11,
+  carrier = 13;
 const lanes = {
   Causeway: { gate: [45, 19] },
   North: { gate: [42, 11], turn: [11, 23] },
@@ -20,53 +23,53 @@ const lanes = {
 
 // Each column departs the citadel together. Its slowest vehicle sets the pace.
 const lastLight = [
-  [60, { Causeway: [strider, runner, runner, guard, guard] }],
-  [160, { North: [raider, raider, guard, guard] }],
-  [260, { East: [kestrel, guard, guard, runner, runner] }],
-  [360, { Causeway: [kestrel, kestrel, guard, guard, guard] }],
+  [60, { Causeway: [scout, bomber, bomber, line, line] }],
+  [160, { North: [interceptor, interceptor, line, line] }],
+  [260, { East: [assaultMech, line, line, bomber, bomber] }],
+  [360, { Causeway: [assaultMech, assaultMech, line, line, line] }],
   [
     460,
     {
-      North: [raider, strider, runner],
-      East: [raider, guard, runner],
+      North: [interceptor, scout, bomber],
+      East: [interceptor, line, bomber],
     },
   ],
-  [560, { Causeway: [kestrel, kestrel, guard, guard, oracle] }],
+  [560, { Causeway: [assaultMech, assaultMech, line, line, artillery] }],
   [
     660,
     {
-      Causeway: [bastion, guard, guard, guard],
-      North: [raider, strider, runner],
+      Causeway: [heavy, line, line, line],
+      North: [interceptor, scout, bomber],
     },
   ],
   [
     760,
     {
-      North: [kestrel, raider, guard, guard],
-      East: [kestrel, raider, guard, guard],
+      North: [assaultMech, interceptor, line, line],
+      East: [assaultMech, interceptor, line, line],
     },
   ],
-  [860, { Causeway: [bastion, kestrel, kestrel, guard, guard, oracle, oracle] }],
+  [860, { Causeway: [heavy, assaultMech, assaultMech, line, line, artillery, artillery] }],
   [
     960,
     {
-      Causeway: [bastion, kestrel, guard, guard, oracle],
-      East: [raider, raider, guard, guard, strider],
+      Causeway: [heavy, assaultMech, line, line, artillery],
+      East: [interceptor, interceptor, line, line, scout],
     },
   ],
   [
     1050,
     {
-      North: [bastion, kestrel, guard, guard],
-      East: [bastion, kestrel, guard, guard],
+      North: [heavy, assaultMech, line, line],
+      East: [heavy, assaultMech, line, line],
     },
   ],
   [
     1130,
     {
-      Causeway: [bastion, kestrel, guard, guard, oracle, auriga],
-      North: [kestrel, raider, guard, guard],
-      East: [kestrel, raider, guard, guard],
+      Causeway: [heavy, assaultMech, line, line, artillery, battleship],
+      North: [assaultMech, interceptor, line, line],
+      East: [assaultMech, interceptor, line, line],
     },
   ],
 ];
@@ -78,58 +81,61 @@ const plans = [
   lastLight,
   // Dead Air
   [
-    [55, { Causeway: [strider, guard, runner, runner] }],
-    [122, { North: [raider, guard, guard, runner] }],
-    [197, { East: [kestrel, strider, guard, guard] }],
-    [274, { Causeway: [kestrel, guard, guard, oracle] }],
-    [350, { North: [kestrel, raider, guard], East: [raider, strider, guard] }],
-    [438, { East: [bastion, guard, guard, oracle, strider] }],
-    [530, { North: [kestrel, guard, guard, oracle], Causeway: [raider, raider, guard, guard] }],
+    [55, { Causeway: [scout, line, bomber, bomber] }],
+    [122, { North: [interceptor, line, line, bomber] }],
+    [197, { East: [assaultMech, scout, line, line] }],
+    [274, { Causeway: [assaultMech, line, line, artillery] }],
+    [350, { North: [assaultMech, interceptor, line], East: [interceptor, scout, line] }],
+    [438, { East: [heavy, line, line, artillery, scout] }],
+    [530, { North: [assaultMech, line, line, artillery], Causeway: [interceptor, interceptor, line, line] }],
   ],
   // The Long Haul
   [
-    [55, { East: [strider, runner, runner] }],
-    [120, { Causeway: [strider, guard, guard, runner] }],
-    [192, { East: [raider, guard, runner, runner] }],
-    [267, { North: [kestrel, guard, guard] }],
-    [339, { East: [kestrel, kestrel, guard, guard] }],
-    [423, { Causeway: [raider, guard, guard], East: [raider, raider, runner] }],
-    [497, { East: [bastion, kestrel, guard, guard, oracle] }],
-    [570, { North: [kestrel, guard, guard, oracle], East: [kestrel, raider, guard, guard] }],
-    [644, { Causeway: [bastion, guard, guard, oracle], East: [bastion, kestrel, guard, guard, oracle] }],
+    [55, { East: [scout, bomber, bomber] }],
+    [120, { Causeway: [scout, line, line, bomber] }],
+    [192, { East: [interceptor, line, bomber, bomber] }],
+    [267, { North: [assaultMech, line, line] }],
+    [339, { East: [assaultMech, assaultMech, line, line] }],
+    [423, { Causeway: [interceptor, line, line], East: [interceptor, interceptor, bomber] }],
+    [497, { East: [heavy, assaultMech, line, line, artillery] }],
+    [570, { North: [assaultMech, line, line, artillery], East: [assaultMech, interceptor, line, line] }],
+    [644, { Causeway: [heavy, line, line, artillery], East: [heavy, assaultMech, line, line, artillery] }],
   ],
   // Safe Passage
   [
-    [50, { Convoy: [strider, runner, runner] }],
-    [98, { Convoy: [guard, raider, guard, runner] }],
-    [148, { North: [guard, raider, guard], Convoy: [kestrel, guard, guard] }],
-    [201, { Convoy: [raider, guard, runner, runner] }],
-    [254, { Convoy: [kestrel, guard, guard, oracle] }],
-    [288, { Convoy: [raider, raider, strider, runner] }],
+    [50, { Convoy: [scout, bomber, bomber] }],
+    [98, { Convoy: [line, interceptor, line, bomber] }],
+    [148, { North: [line, interceptor, line], Convoy: [assaultMech, line, line] }],
+    [201, { Convoy: [interceptor, line, bomber, bomber] }],
+    [254, { Convoy: [assaultMech, line, line, artillery] }],
+    [288, { Convoy: [interceptor, interceptor, scout, bomber] }],
   ],
   // The Witness
   [
-    [62, { Causeway: [strider, guard, runner, runner] }],
-    [142, { North: [raider, guard, guard] }],
-    [220, { East: [kestrel, guard, guard, runner] }],
-    [300, { Causeway: [raider, raider, guard, guard] }],
-    [391, { North: [kestrel, guard, runner], East: [raider, strider, runner] }],
-    [462, { Causeway: [bastion, kestrel, guard, guard, oracle] }],
-    [539, { North: [raider, raider, guard, guard], East: [kestrel, kestrel, guard, guard] }],
-    [602, { Causeway: [bastion, guard, guard, oracle, auriga] }],
+    [62, { Causeway: [scout, line, bomber, bomber] }],
+    [142, { North: [interceptor, line, line] }],
+    [220, { East: [assaultMech, line, line, bomber] }],
+    [300, { Causeway: [interceptor, interceptor, line, line] }],
+    [391, { North: [assaultMech, line, bomber], East: [interceptor, scout, bomber] }],
+    [462, { Causeway: [heavy, assaultMech, line, line, artillery] }],
+    [539, { North: [interceptor, interceptor, line, line], East: [assaultMech, assaultMech, line, line] }],
+    [602, { Causeway: [heavy, line, line, artillery, battleship] }],
   ],
   // A Sky for Two
   [
-    [60, { Causeway: [strider, guard, guard, runner] }],
-    [150, { East: [raider, guard, guard, strider] }],
-    [235, { North: [kestrel, strider, guard, guard] }],
-    [328, { Causeway: [raider, kestrel, guard, guard] }],
-    [421, { North: [raider, strider, guard], East: [kestrel, guard, guard] }],
-    [510, { Causeway: [bastion, kestrel, guard, guard, oracle] }],
-    [590, { Causeway: [bastion, kestrel, guard, guard, oracle, auriga] }],
+    [60, { Causeway: [scout, line, line, bomber] }],
+    [150, { East: [interceptor, line, line, scout] }],
+    [235, { North: [assaultMech, scout, line, line] }],
+    [328, { Causeway: [interceptor, assaultMech, line, line] }],
+    [421, { North: [interceptor, scout, line], East: [assaultMech, line, line] }],
+    [510, { Causeway: [heavy, assaultMech, line, line, artillery] }],
+    [590, { Causeway: [heavy, assaultMech, line, line, artillery, battleship] }],
     [
       655,
-      { North: [bastion, kestrel, guard, guard, oracle], East: [bastion, kestrel, guard, guard, oracle] },
+      {
+        North: [heavy, assaultMech, line, line, artillery],
+        East: [heavy, assaultMech, line, line, artillery],
+      },
     ],
   ],
 ];
@@ -156,83 +162,83 @@ function schedule(s, index) {
   s.waveWarned = false;
 }
 
-// Each guard is placed once. Casualties and damage carry over between sorties.
+// Each defender is placed once. Casualties and damage carry over between sorties.
 const approach = [
   [spire, 47, 11],
   [spire, 48, 16],
   [spire, 53, 17],
 ];
-const watch = [...approach, [spire, 56, 8], [bastion, 50, 14], [kestrel, 49, 10], [kestrel, 54, 15]];
+const watch = [...approach, [spire, 56, 8], [heavy, 50, 14], [assaultMech, 49, 10], [assaultMech, 54, 15]];
 const guards = [
   null,
-  [...watch, [guard, 51, 8], [guard, 56, 13], [oracle, 51, 13], [oracle, 49, 12], [bastion, 52, 15]],
+  [...watch, [line, 51, 8], [line, 56, 13], [artillery, 51, 13], [line, 49, 12], [line, 52, 15]],
   [
     ...watch,
     [spire, 14, 24],
-    [kestrel, 12, 25],
-    [guard, 15.5, 26],
-    [guard, 13, 27],
-    [runner, 12, 23],
+    [assaultMech, 12, 25],
+    [line, 15.5, 26],
+    [line, 13, 27],
+    [bomber, 12, 23],
     [spire, 40, 49],
-    [kestrel, 38, 48],
-    [kestrel, 41.5, 51],
-    [guard, 37, 50],
-    [guard, 41, 47],
-    [oracle, 43, 48],
+    [assaultMech, 38, 48],
+    [assaultMech, 41.5, 51],
+    [line, 37, 50],
+    [line, 41, 47],
+    [artillery, 43, 48],
   ],
-  [...watch, [strider, 39, 47], [runner, 39, 49], [kestrel, 28, 31], [guard, 28, 33], [guard, 27, 33]],
+  [...watch, [scout, 39, 47], [bomber, 39, 49], [assaultMech, 28, 31], [line, 28, 33], [line, 27, 33]],
   [
     ...watch,
-    [strider, 20, 35],
-    [runner, 19, 34],
-    [guard, 22, 35],
-    [kestrel, 30, 30],
-    [raider, 32, 30],
-    [guard, 31, 32],
-    [kestrel, 43, 37],
-    [guard, 40, 36],
-    [strider, 44, 39],
-    [guard, 41, 37],
+    [scout, 20, 35],
+    [bomber, 19, 34],
+    [line, 22, 35],
+    [assaultMech, 30, 30],
+    [interceptor, 32, 30],
+    [line, 31, 32],
+    [assaultMech, 43, 37],
+    [line, 40, 36],
+    [scout, 44, 39],
+    [line, 41, 37],
     [spire, 54, 42],
-    [guard, 56, 45],
-    [guard, 50, 44],
-    [raider, 54, 47],
+    [line, 56, 45],
+    [line, 50, 44],
+    [interceptor, 54, 47],
   ],
   [
     ...watch,
-    [kestrel, 11, 23],
-    [strider, 15, 22],
-    [guard, 13, 24],
-    [guard, 16, 20],
-    [oracle, 13, 18],
-    [kestrel, 32, 33],
-    [kestrel, 35, 31],
-    [guard, 30, 31],
-    [guard, 34, 34],
-    [oracle, 35, 28],
-    [kestrel, 44, 49],
-    [raider, 45, 46],
-    [raider, 48, 50],
-    [guard, 43, 47],
-    [guard, 46, 51],
+    [assaultMech, 11, 23],
+    [scout, 15, 22],
+    [line, 13, 24],
+    [line, 16, 20],
+    [artillery, 13, 18],
+    [assaultMech, 32, 33],
+    [assaultMech, 35, 31],
+    [line, 30, 31],
+    [line, 34, 34],
+    [artillery, 35, 28],
+    [assaultMech, 44, 49],
+    [interceptor, 45, 46],
+    [interceptor, 48, 50],
+    [line, 43, 47],
+    [line, 46, 51],
   ],
   [
     ...approach,
-    [bastion, 50, 14],
-    [kestrel, 54, 15],
-    [oracle, 49, 12],
-    [guard, 51, 8],
-    [kestrel, 29, 19],
-    [kestrel, 26, 17],
-    [guard, 27, 20],
-    [guard, 32, 17],
-    [oracle, 28, 13],
-    [kestrel, 46, 34],
-    [raider, 47, 37],
-    [raider, 50, 36],
-    [guard, 46, 32],
-    [guard, 51, 35],
-    [oracle, 52, 33],
+    [heavy, 50, 14],
+    [assaultMech, 54, 15],
+    [artillery, 49, 12],
+    [line, 51, 8],
+    [assaultMech, 29, 19],
+    [assaultMech, 26, 17],
+    [line, 27, 20],
+    [line, 32, 17],
+    [artillery, 28, 13],
+    [assaultMech, 46, 34],
+    [interceptor, 47, 37],
+    [interceptor, 50, 36],
+    [line, 46, 32],
+    [line, 51, 35],
+    [artillery, 52, 33],
   ],
 ];
 
@@ -253,6 +259,23 @@ function assault(s, ids, [x, z]) {
   tacticsOrder(s, ids, { type: 'assault', x, z });
 }
 
+// The campaign owns timing, destinations and column size. Fleets equip the
+// same sortie differently without mutating shared scripts or future saves.
+function complement(s, kinds) {
+  const fleet = factionOf(s, 1);
+  const paired = (kind, i) => kinds.indexOf(kind) < i;
+  return kinds.map((kind, i) => {
+    // A single bomber screens the early scout patrol. Later air groups bring
+    // a frigate, while a carrier can stand in for a battleship in a strike.
+    if (kind === bomber && paired(kind, i)) return fleet === 0 ? line : scout;
+    if (kind === interceptor && paired(kind, i) && s.wave >= 4) return escort;
+    if (kind === battleship && (fleet === 1 || s.wave % 2)) return carrier;
+    if (kind === assaultMech && paired(kind, i) && fleet === 2) return artillery;
+    if (kind === scout && fleet === 0 && s.wave >= 3) return line;
+    return kind;
+  });
+}
+
 function launch(s, lane, kinds) {
   const convoy = lane === 'Convoy' && convoyTarget(s);
   const {
@@ -266,7 +289,7 @@ function launch(s, lane, kinds) {
   const dx = (tx - x) / length,
     dz = (tz - z) / length;
   const width = Math.ceil(Math.sqrt(kinds.length));
-  const ids = kinds.map((kind, i) => {
+  const ids = complement(s, kinds).map((kind, i) => {
     const across = ((i % width) - (width - 1) / 2) * 1.5;
     const back = Math.floor(i / width) * 1.5;
     return spawn(s, kind, 1, x + across * dz - back * dx, z - across * dx - back * dz).id;

@@ -4,11 +4,13 @@
 #contact{border:1px solid #91d9fd5c;border-radius:3px;gap:8px;color:var(--ice);background:#071724bc;padding:6px 10px;letter-spacing:.12em;font-size:10px;font-weight:700;text-transform:uppercase}
 #contact svg{width:16px;height:16px;stroke-width:2}
 #contact:hover,#contact:focus-visible{color:white;border-color:var(--ice);background:#0e344a}
-#comms[data-actor=sunil],#hud.staged #comms[data-actor=sunil]{width:min(388px,34vw);padding:0;border:0;background:none;box-shadow:none}
-#comms[data-actor=sunil]>:not(#adjutant){display:none}
+#comms:has(>#adjutant),#hud.staged #comms:has(>#adjutant){width:min(388px,34vw);padding:0;border:0;background:none;box-shadow:none}
+#comms:has(>#adjutant)>:not(#adjutant){display:none}
 #adjutant{--tint:#79e5ff;--unit:clamp(84px,8vw,114px);display:grid;grid-template-columns:var(--unit) 1fr;align-items:center;gap:13px;position:relative;isolation:isolate;overflow:hidden;color:#eef9ff;text-align:left;
   border:1px solid #8dd8ff51;border-left:2px solid var(--tint);border-radius:3px;
   background:linear-gradient(110deg,#103149f9,#061221f3 65%,#0a1b2af2);box-shadow:0 12px 25px #0004}
+#adjutant[data-actor=oruun]{--tint:#ffcf88;border-color:#cbb6ff70;border-left-color:var(--tint);background:linear-gradient(108deg,#30294afa,#141427f5 70%)}
+#adjutant[data-actor=serein]{--tint:#ffac80;border-color:#e48c625e;border-left-color:var(--tint);background:linear-gradient(108deg,#45211df9,#1b1116f7 70%)}
 #adjutant.priority{--tint:#ff9b77;border-color:#fc986f96;background:linear-gradient(107deg,#482627fa,#1b121bf7)}
 #screen:has(#adjutant){width:min(764px,95vw)}
 #copy #adjutant{--unit:clamp(165px,min(39vw,34vh),322px);margin:10px 0 20px;gap:clamp(14px,2vw,28px)}
@@ -29,7 +31,7 @@
 .signal header{color:var(--tint);font-size:10px;letter-spacing:.14em}
 .signal header strong{font-size:13px;color:white;letter-spacing:.12em;font-weight:800}
 #adjutant .signal p{margin:6px 0 9px;color:#f1f6fa;font-weight:500;font-size:clamp(13px,1.04vw,16px);line-height:1.35;text-wrap:pretty}
-.signal footer{gap:3px;height:9px;color:var(--tint)}
+.signal footer{gap:3px;min-height:9px;color:var(--tint)}
 .signal footer small{letter-spacing:.16em;font-size:9px;gap:8px;flex:1}
 .signal footer small::after{content:"";height:1px;background:currentColor;flex:1;opacity:.23;margin-right:6px}
 .signal footer i{background:currentColor;width:2px;height:8px;animation:carrier .83s ease-in-out infinite alternate}
@@ -38,11 +40,12 @@
 @keyframes carrier{from{transform:scaleY(.35)}to{transform:scaleY(1)}}
 @media(max-width:1000px),(max-height:550px){
  #adjutant{--unit:72px;gap:8px}
+ .signal footer small{letter-spacing:.08em;gap:4px;text-wrap:balance}
  .signal{padding:8px 8px 8px 0}
  #adjutant .signal p{font-size:12px;margin:4px 0 6px}
  .signal header{letter-spacing:.09em;font-size:9px}
  .signal header strong{font-size:11px}
- #comms[data-actor=sunil],#hud.staged #comms[data-actor=sunil]{width:min(340px,43vw)}
+ #comms:has(>#adjutant),#hud.staged #comms:has(>#adjutant){width:min(340px,43vw)}
 }
 @media(max-width:640px){
  .sector{gap:8px 12px;margin-bottom:8px}
@@ -53,7 +56,7 @@
  #copy .signal header strong{font-size:12px}
  #copy #adjutant .signal p{font-size:14px;margin:9px 0 12px}
  #copy .signal{padding-right:10px}
- #comms[data-actor=sunil],#hud.staged #comms[data-actor=sunil]{width:min(92vw,340px);max-width:92vw}
+ #comms:has(>#adjutant),#hud.staged #comms:has(>#adjutant){width:min(92vw,340px);max-width:92vw}
 }
 @media(max-width:520px) and (min-height:620px){
  #copy #adjutant{display:block}

@@ -1,3 +1,4 @@
+import { airborne, altitude, frameSlot, modelSlot, slotKind, rigSpan } from '../armada/catalog.js';
 import { sternWash } from './contact.js';
 import { wrecks, burn } from './salvage.js';
 import { height, shallows } from './terrain.js';
@@ -5,27 +6,86 @@ import { motionIndex, poseWindow, unitMotion, shotActors, tracked } from './moti
 import { particles, lightCount } from './particles.js';
 
 const T = globalThis.THREE;
-const { lengths } = globalThis.StarfallRoster;
 const limit = (x) => Math.max(0, Math.min(1, x));
 const heavyShot = (shot) => {
   const kind = shot.from?.[1] ?? 8;
   return kind === 8 || kind === 9 || kind === 3;
 };
+// Assault, line and strike units fire kinetic rounds. Electrical emitters
+// make immediate contact, including when the arc budget is full.
+function kinetic(shot) {
+  const kind = shot.from?.[1];
+  return kind === 3 || kind === 5 || kind === 7;
+}
+
+const maxFlight = 1;
+function flight(shot, range) {
+  // The simulation has already replaced a lethal target with a wreck.
+  // End that streak at the breach. Other rounds take up to one tick.
+  if (!shot.to || shot.fatal || !kinetic(shot)) return 0;
+  return Math.min(maxFlight, 0.28 + 0.13 * (range ?? Math.hypot(shot.tx - shot.x, shot.tz - shot.z)));
+}
+
+// Tracers and sparks must meet on the same armor plate, including when
+// the field camera culls the model and only its recorded tile is available.
+const faceOffset = (span) => 0.23 * span;
+// Reach the main body below a helmet, raised wing or dorsal fin.
+const plateHeight = (to, base, high) =>
+  base + (to?.[1] === 5 || airborne(to?.[1]) ? high * 0.68 : high * 0.9 + 0.025);
+function recordedHeight(to, target, ground) {
+  const kind = to?.[1];
+  const lift = altitude(kind) || (target?.hover ? rigSpan(target, kind) * 0.113 : 0);
+  return plateHeight(to, ground + lift, target?.high ?? 0.42);
+}
+
 // A long ballistic flight plus the first skid stays live even when
 // another recorded hit supersedes its old scorch in the same cell.
 const plateTicks = 12;
+const scarTicks = 96;
+const muzzleTicks = 1.67;
 const phaseNoise = (t) => Math.sin(t * 0.24) * 2;
 const vec = new T.Vector3(),
   end = new T.Vector3(),
   piece = new T.Object3D();
-const teamHeat = [0x47c7ff, 0xff5924],
-  teamCore = [0xd2f8ff, 0xffeda1];
-const corona = [0x0f97ff, 0xff3109];
+const teamHeat = [0x47c7ff, 0xff5924, 0xb775ff],
+  teamCore = [0xd2f8ff, 0xffeda1, 0xfce1ff];
+const corona = [0x0f97ff, 0xff3109, 0x9530ff];
 const coals = new T.Color(0xff2805);
 const hash = (k) => {
   const x = Math.sin(k * 126.34) * 35387.12;
   return x - Math.floor(x);
 };
+
+// The same three ticks of impacts compete for light in a small patch of
+// ground. Count on the recorded field, independent of the camera and seek
+// direction. Half-offset bins keep neighboring hits together across seams.
+const neighbors = [0, 1, 65536, 65537];
+const salvos = new WeakMap();
+function salvo(replay, frame, t) {
+  if (salvos.has(frame)) return salvos.get(frame);
+  const previous = replay.get(t - 1)?.shots,
+    older = replay.get(t - 2)?.shots;
+  let cells;
+  if (frame.shots.length + (previous?.length ?? 0) + (older?.length ?? 0) > 2) {
+    cells = new Map();
+    for (const shots of [frame.shots, previous, older]) {
+      if (!shots) continue;
+      for (const [, , x, z] of shots) {
+        const key = Math.floor(x / 200) * 65536 + Math.floor(z / 200);
+        for (const offset of neighbors) cells.set(key + offset, (cells.get(key + offset) ?? 0) + 1);
+      }
+    }
+  }
+  salvos.set(frame, cells);
+  return cells;
+}
+function overlap(cells, x, z) {
+  if (!cells) return 0;
+  const key = Math.floor(x / 2) * 65536 + Math.floor(z / 2);
+  let count = 0;
+  for (const offset of neighbors) count = Math.max(count, cells.get(key + offset) ?? 0);
+  return limit((count - 2) / 6);
+}
 
 function place(batch, x, y, z, rx, ry, rz, sx, sy, sz, heat = 0, paint = 0) {
   piece.position.set(x, y, z);
@@ -33,6 +93,15 @@ function place(batch, x, y, z, rx, ry, rz, sx, sy, sz, heat = 0, paint = 0) {
   piece.scale.set(sx, sy, sz);
   piece.updateMatrix();
   if (batch.count >= batch.instanceMatrix.count) return;
+  // Hull streams are based at the feet. Rotate the burning shell around
+  // its center of mass without translating or cloning any shared vertices.
+  const pivot = batch.userData.pivot;
+  if (pivot) {
+    const e = piece.matrix.elements;
+    e[12] -= pivot * e[4];
+    e[13] -= pivot * e[5];
+    e[14] -= pivot * e[6];
+  }
   batch.geometry.attributes.tear?.setXY(batch.count, heat, paint);
   batch.setMatrixAt(batch.count++, piece.matrix);
 }
@@ -87,10 +156,8 @@ export class BattleEffects {
     this.stream = particles(scene, shadow);
     Object.assign(this, wrecks(scene, roster));
     const { turbulence } = this.stream.hot.mesh.material.uniforms;
-    for (const hull of this.hulk) bindRupture(hull, lengths[8], turbulence);
-    for (const [kind, body] of Object.entries(this.remains)) bindRupture(body, lengths[kind], turbulence);
-    bindRupture(this.tank, lengths[3], turbulence);
-    bindRupture(this.cruiser, lengths[9], turbulence);
+    for (const [slot, body] of Object.entries(this.remains))
+      bindRupture(body, rigSpan(roster[slot], slotKind(slot)), turbulence);
     // Stable light count keeps Three from relinking every surface on a volley.
     this.lamps = Array.from({ length: lightCount }, () => {
       const lamp = new T.PointLight(0xff7124, 0, 2.7, 2);
@@ -182,11 +249,12 @@ export class BattleEffects {
     }
   }
   trail(unit, body, speed, tick, span, high, history) {
-    const [id, kind, , px, pz, hp, max] = unit;
+    const [id, kind, side, px, pz, hp, max] = unit;
+    const tracks = !this.roster[modelSlot(kind, side)].armada && tracked(kind);
     const { smoke, hot, marks } = this.stream;
     const height = marks.ground;
     let film = 0;
-    if (tracked(kind)) {
+    if (tracks) {
       // Walk forward through the shared replay window. Water drains from
       // the lugs over 24 ticks, then the last wet imprint dries over 48.
       const past = history.replay && (history.wash ??= []);
@@ -305,7 +373,7 @@ export class BattleEffects {
       // Prioritize fresh stern spray when the shared stream fills.
       if (wake) for (let i = wake.length - 1; i >= 0; i--) sternWash(this.stream, ...wake[i]);
     }
-    if (tracked(kind) && speed > 0.045) {
+    if (tracks && speed > 0.045) {
       const before = history.rows[8]?.live.get(id);
       const pastX = (before?.[3] ?? px) / 100,
         pastZ = (before?.[4] ?? pz) / 100;
@@ -385,8 +453,8 @@ export class BattleEffects {
       const py = ay + (by - ay) * u + lift;
       const pz = az + dz * u - (dx / length) * lateral;
       const surge = (0.5 + 0.5 * Math.cos(phase * 2.1 - u * 8.8)) ** 4;
-      const width = (0.178 + 0.061 * surge) * (0.81 + 0.19 * scale);
-      hot.line(x, y, z, px, py, pz, width, color, power * (0.79 + 0.28 * surge), 8);
+      const width = (0.14 + 0.049 * surge) * (0.81 + 0.19 * scale);
+      hot.line(x, y, z, px, py, pz, width, color, power * (0.82 + 0.24 * surge), 8);
       if (i === Math.round(steps * 0.27) || i === Math.round(steps * 0.67)) {
         const sign = u < 0.5 ? 1 : -1;
         let fx = px,
@@ -413,28 +481,28 @@ export class BattleEffects {
     // Allow the cooler corona to read through warm dust without
     // overexposing the narrow white filament.
     const spill = power * (side || shallows(mx, mz, hot.ground(mx, mz)) ? 1 : 1.42);
-    hot.project(mx, mz, 1.54, length + 1.2, color, 0.22 * spill, 7, 0, 0, Math.atan2(-dx, dz));
-    hot.write(mx, (ay + by) * 0.5 + 0.15, mz, 1.42, 1.42, color, 0.27 * spill);
+    hot.project(mx, mz, 1.54, length + 1.2, color, 0.155 * spill, 7, 0, 0, Math.atan2(-dx, dz));
+    hot.write(mx, (ay + by) * 0.5 + 0.15, mz, 1.16, 1.16, color, 0.17 * spill);
     hot.write(bx, by, bz, 0.63, 0.63, color, 0.67 * spill);
     this.light(mx, (ay + by) * 0.5 + 0.31, mz, 0.92 * spill, 1.86, color);
   }
-  volley(shot, t, age, screen, arc) {
+  volley(shot, t, age, screen, arc, crowd = 0) {
     const { x, z, tx, tz, from, to } = shot;
     const { hot } = this.stream;
     const sample = hot.ground;
     const side = from?.[2] ?? 0,
       k = from?.[1] ?? 8;
-    const unit = this.roster[k * 2 + side],
-      span = lengths[k];
-    const target = to ? this.roster[to[1] * 2 + to[2]] : null;
+    const unit = this.roster[modelSlot(k, side)],
+      span = rigSpan(unit, k);
+    const target = to ? this.roster[frameSlot(to)] : null;
     const dx = tx - x,
       dz = tz - z,
-      range = Math.hypot(dx, dz);
+      range = Math.max(0.01, Math.hypot(dx, dz));
     const id = from?.[0] ?? 0,
       seed = hash(id + t);
     const source = screen.get(id),
       contact = screen.get(to?.[0]);
-    const pitch = to?.[1] === 9 ? 0.16 : 0;
+    const pitch = airborne(to?.[1]) && !airborne(k) ? 0.08 : 0;
     const reach = Math.min(range * 0.46, span * (k === 9 ? 0.37 : k === 8 ? 0.455 : 0.32));
     const offset = span * (k === 8 ? 0.072 : k === 9 ? 0.16 : 0) * ((t + id) % 2 ? 1 : -1);
     const ax = source?.tip?.x ?? (source?.x ?? x) + (dx * reach + dz * offset) / range;
@@ -443,35 +511,96 @@ export class BattleEffects {
       source?.tip?.y ??
       Math.max(
         sample(ax, az) + 0.095,
-        (source?.base ?? sample(x, z) + (k === 9 ? 0.94 : 0) + 0.022) + unit.high * 0.68 + pitch,
+        (source?.base ?? sample(x, z) + (altitude(k) || (unit.hover ? 0.113 * span : 0)) + 0.022) + unit.high * 0.68 + pitch,
       );
-    const by = sample(tx, tz) + (to?.[1] === 9 ? 0.94 : 0) + (target?.high ?? 0.42) * 0.74 + 0.04;
     const hitX = contact?.x ?? tx,
-      hitZ = contact?.z ?? tz,
-      hitY = contact ? contact.base + contact.high * 0.74 : by;
-    const size = heavyShot(shot) ? 1 : 0.72;
-    const a = age + 0.2 * seed;
-    const f = limit(1 - a / 1.32);
+      hitZ = contact?.z ?? tz;
+    // Heavy units vent down the bore. Keep its short tongue attached
+    // to the socket even if only the low-cost pulse fits the arc budget.
+    const gun = k === 8 && !unit.armada;
+    const flash = limit(1 - age / (0.94 - crowd * 0.31)) ** 1.48;
+    if (gun && flash) {
+      const ux = hitX - ax,
+        uy = contact ? contact.base + contact.high * 0.74 - ay : 0,
+        uz = hitZ - az;
+      const reach = Math.min(0.49 / Math.hypot(ux, uy, uz), 0.57) * (0.73 + 0.27 * flash);
+      hot.line(
+        ax, ay, az, ax + ux * reach, ay + uy * reach, az + uz * reach,
+        0.29, teamHeat[side], flash * 1.36, 19,
+      );
+    }
     if (arc) {
-      const power = limit((1.67 - age) / 1.3) ** 1.34 * (0.93 + 0.07 * Math.cos(seed + age * 7));
+      const hitY = contact.base + contact.high * 0.74;
+      const power = limit((muzzleTicks - age) / 1.06) ** 1.18 * (0.93 + 0.07 * Math.cos(seed + age * 7));
       this.discharge(ax, ay, az, hitX, hitY, hitZ, side, hash(id * 73 + to[0]), t + age, power, range);
-      hot.write(ax, ay, az, 0.79, 0.79, corona[side], 1.03 * power);
-      hot.write(ax, ay, az, 0.29, 0.29, teamCore[side], 2.21 * power);
-    } else if (f) {
-      const s = Math.min(1, a + 0.38),
-        r = limit(s - 0.79 + Math.max(0, a - 0.62) * 1.1);
-      const ex = ax + (hitX - ax) * s,
-        ey = ay + (hitY - ay) * s,
-        ez = az + (hitZ - az) * s;
-      const bx = ax + (hitX - ax) * r,
-        cy = ay + (hitY - ay) * r,
-        bz = az + (hitZ - az) * r;
-      hot.line(bx, cy, bz, ex, ey, ez, 0.241 * size, teamHeat[side], f * 1.23);
-      hot.line(bx, cy, bz, ex, ey, ez, 0.077 * size, teamCore[side], f * 2.49);
-      hot.write(ax, ay, az, 0.87 * size, 0.87 * size, teamHeat[side], 1.22 * f);
-      if (k !== 9) hot.project(ax, az, 1.56, 1.56, teamHeat[side], 0.31 * f, 7);
-      hot.write(ax, ay, az, 0.39 * size, 0.39 * size, 0xffedbc, f * 2.36);
-      hot.write(ex, ey, ez, 0.41 * size, 0.41 * size, teamCore[side], f * 2.03);
+      hot.write(ax, ay, az, 0.67, 0.67, corona[side], (gun ? 0.48 : 0.84) * power);
+      if (!gun) hot.write(ax, ay, az, 0.24, 0.24, teamCore[side], 1.84 * power);
+      return;
+    }
+
+    // Set the tracer on the same near face as the strike. The head stops
+    // there while the tail catches up, even when the target is moving.
+    const delay = flight(shot, range);
+    const edge = target ? faceOffset(rigSpan(target, to[1])) / range : 0;
+    const hitY = contact
+      ? plateHeight(to, contact.base, target.high)
+      : recordedHeight(to, target, sample(tx, tz));
+    const ux = hitX - dx * edge - ax;
+    const uz = hitZ - dz * edge - az;
+    const uy = hitY - ay;
+    const head = delay ? limit(0.1 + (0.9 * age) / delay) : 1;
+    // Keep the vapor path anchored until contact. It then clears from
+    // the muzzle forward so each streak still points to its own target.
+    const tail = limit((age - delay - 0.08) / 0.57);
+    const ex = ax + ux * head,
+      ey = ay + uy * head,
+      ez = az + uz * head;
+    const bx = ax + ux * tail,
+      by = ay + uy * tail,
+      bz = az + uz * tail;
+    const size = heavyShot(shot) ? 1 : 0.67;
+    const power = limit(1 - (age - delay) / 0.65);
+    if (power) {
+      hot.line(bx, by, bz, ex, ey, ez, size * 0.143, corona[side], power * 0.74);
+      hot.line(bx, by, bz, ex, ey, ez, size * 0.044, teamHeat[side], power * 1.52);
+      if (age < delay) {
+        // One short exposure aligned to the bore, with a grazing reflection
+        // that travels with the shell across the wet apron.
+        const shutter = Math.min(head - tail, 0.14);
+        hot.line(
+          ex - ux * shutter, ey - uy * shutter, ez - uz * shutter,
+          ex, ey, ez, size * 0.078, teamCore[side], 1.96,
+        );
+        if (k === 3) {
+          const wet = shallows(ex, ez, sample(ex, ez));
+          hot.project(ex, ez, 1.12, 1.62, corona[side], wet ? 0.31 : 0.14, 7, 0, 0, Math.atan2(-dx, dz));
+        }
+      }
+    }
+
+    if (flash) {
+      hot.write(ax, ay, az, 0.64 * size, 0.64 * size, teamHeat[side], (gun ? 0.74 : 1.37) * flash);
+      if (!gun) hot.write(ax, ay, az, 0.31 * size, 0.31 * size, 0xffedbc, 2.24 * flash);
+      this.light(ax, ay + 0.09, az, size * size * 1.76 * flash, 1.46 * size, teamHeat[side]);
+    }
+    if (k !== 3 || unit.armada) return;
+    // Assault muzzle brake. The lateral jets split the flash, then
+    // expanding gas travels forward and out as the bore goes dark.
+    const u = age / muzzleTicks;
+    const spread = 1 - (1 - u) ** 3;
+    const vapor = limit(age * 4) * (1 - u) ** 1.6;
+    const along = 0.055 + 0.27 * spread;
+    for (let sign = -1; sign <= 1; sign += 2) {
+      const across = sign * (0.047 + 0.23 * spread);
+      const px = ax + (dx * along + dz * across) / range;
+      const pz = az + (dz * along - dx * across) / range;
+      const py = ay + 0.17 * u * u;
+      if (flash) hot.line(ax, ay, az, px, py, pz, 0.13, teamCore[side], 1.42 * flash);
+      const w = 0.12 + 0.52 * spread;
+      this.stream.smoke.write(
+        px, py, pz, w, w * 0.64, 0xa7babc, 0.48 * vapor,
+        1, 13 * seed + sign, u, sign * (0.14 + u), 0.39 * flash,
+      );
     }
   }
   // Secondary contact stays at the landing point while a plate skips on.
@@ -624,25 +753,25 @@ export class BattleEffects {
       }
     }
   }
-  strike(shot, t, age, screen, retain = false) {
+  strike(shot, t, age, screen, retain = false, crowd = 0) {
     const { tx, tz, from, to } = shot;
     const { hot, marks, smoke } = this.stream;
     const seed = hash(t * 73 + (from?.[0] ?? 0) * 19 + tx + tz * 37);
     const heavy = heavyShot(shot);
-    const size = heavy ? 1 : 0.72;
-    const target = to && this.roster[to[1] * 2 + to[2]];
+    const size = heavy ? 1 : 0.68;
+    const target = to && this.roster[frameSlot(to)];
     const sample = marks.ground;
     const ground = sample(tx, tz);
     const wet = shallows(tx, tz, ground);
     const high = target?.high ?? 0.42;
-    const airborne = to?.[1] === 9;
-    const fade = retain && !wet && !airborne ? limit((96 - age) / 43) : 0;
-    const plate = heavy && to && !airborne && !wet;
+    const air = airborne(to?.[1]);
+    const fade = retain && !wet && !air ? limit((scarTicks - age) / 43) : 0;
+    const plate = heavy && to && !air && !wet;
     if (age >= 5 && !fade && !(plate && age < plateTicks)) return;
-    const altitude = airborne ? 0.94 : target?.hover ? 0.09 : 0;
-    const y = ground + altitude + high * 0.86 + 0.04;
+    const y = recordedHeight(to, target, ground);
     const bearing = Math.atan2(shot.z - tz, shot.x - tx);
-    const edge = 0.23 * (to ? lengths[to[1]] : size);
+    const targetSpan = target ? rigSpan(target, to[1]) : size;
+    const edge = shot.vertical ? 0 : faceOffset(targetSpan);
     const dx = Math.cos(bearing) * edge,
       dz = Math.sin(bearing) * edge;
     // A glancing hit skims off one side in a tight fan. A square hit
@@ -650,7 +779,8 @@ export class BattleEffects {
     const glance = hash(seed * 97);
     const shear = (seed < 0.5 ? -1 : 1) * glance;
     const a = age + seed * 0.14;
-    const duration = 3.68 - 1.98 * glance;
+    const duration = (3.68 - 1.98 * glance) * (1 - 0.46 * crowd);
+    const exposure = 1 - 0.58 * crowd;
     if (fade) {
       // The footprint stays on the struck tile as a surviving hull moves on.
       const cx = tx + dx,
@@ -669,31 +799,35 @@ export class BattleEffects {
         bearing,
       );
       if (age < 12)
-        hot.project(cx, cz, w * 1.55, w * 1.19, 0xff6018, 0.35 * (1 - age / 12) ** 2, 7, 0, 0, bearing);
+        hot.project(cx, cz, w * 1.55, w * 1.19, 0xff6018, 0.35 * exposure * (1 - age / 12) ** 2, 7, 0, 0, bearing);
     }
-    // Only the electrical contact follows moving armor. A moving target
+    // Only the contact flare follows moving armor. A moving target
     // can outrun the debris and pressure wave from the original strike.
     if (a < duration) {
+      // The projectile drives debris, but the exposed plate limits the
+      // luminous area. A cannon strike must leave a suit's outline visible.
+      const flareSize = Math.min(size, targetSpan) * (1 - 0.27 * crowd);
       const body = screen.get(to?.[0]);
       const px = (body?.x ?? tx) + dx,
         pz = (body?.z ?? tz) + dz;
-      const py = body ? body.base + high * 0.9 + 0.025 : y;
+      const py = body ? plateHeight(to, body.base, high) : y;
       const u = a / duration;
-      const peak = 0.12 + 0.33 * seed;
-      const flash = limit(1 - Math.abs(a - peak) / (1.04 - 0.31 * glance)) ** 1.61;
-      const heat = (1 - u) ** 1.36;
+      // Offset the peak, never the hit or the launch of the first chip.
+      const peak = 0.12 + (0.33 + 0.34 * crowd) * seed;
+      const flash = limit(1 - Math.abs(a - peak) / (1.04 - 0.31 * glance - 0.39 * crowd)) ** 1.61;
+      const heat = (1 - u) ** 1.36 * exposure;
       const tint = wet ? 0xff9424 : glance > 0.62 ? 0xff891b : 0xff5b0c;
-      const glow = size * (1.34 + 1.52 * u) * this.spill;
-      hot.write(px, py, pz, glow, glow, tint, 0.65 * heat + 0.37 * flash);
-      const width = size * (0.47 + 0.49 * glance);
+      const glow = flareSize * (0.91 + 1.09 * u) * this.spill;
+      hot.write(px, py, pz, glow, glow, tint, 0.37 * heat + 0.28 * flash);
+      const width = flareSize * (0.38 + 0.44 * glance);
       const ox = width * Math.sin(bearing),
         oz = width * Math.cos(bearing);
       hot.write(
         px + ox * shear * u,
-        py + u * size * (0.63 - 0.5 * glance),
+        py + u * flareSize * (0.63 - 0.5 * glance),
         pz - oz * shear * u,
         width,
-        size * (1.47 - 0.93 * glance),
+        flareSize * (1.18 - 0.65 * glance),
         0xffd564,
         1.16 * heat + 0.68 * flash,
         2,
@@ -701,12 +835,12 @@ export class BattleEffects {
         u,
         shear,
       );
-      hot.write(px, py, pz, 0.56 * size, 0.56 * size, 0xffee93, 2.05 * flash + 0.49 * heat);
-      hot.line(px - ox, py, pz + oz, px + ox, py, pz - oz, 0.135 * size, 0xffd274, flash * glance * 1.78);
-      const energy = (heat + 0.86 * flash) * size;
-      this.light(px, py + 0.27, pz, 5.21 * energy, 3.85 * size, tint);
-      if (!airborne)
-        hot.project(px, pz, 3.29 * size, 2.76 * size, tint, (wet ? 0.16 : 0.23) * energy, 7, 0, 0, bearing);
+      hot.write(px, py, pz, 0.42 * flareSize, 0.42 * flareSize, 0xffee93, 1.91 * flash + 0.35 * heat);
+      hot.line(px - ox, py, pz + oz, px + ox, py, pz - oz, 0.135 * flareSize, 0xffd274, flash * glance * 1.78);
+      const energy = (heat + 0.74 * flash) * flareSize * flareSize;
+      this.light(px, py + 0.23, pz, 2.77 * energy, 2.81 * flareSize, tint);
+      if (!air)
+        hot.project(px, pz, 2.81 * flareSize, 2.23 * flareSize, tint, (wet ? 0.13 : 0.18) * energy, 7, 0, 0, bearing);
     }
     // The leading chip from a heavy hit is part of the hit unit's armor.
     // Even after another volley claims the scar, finish its first bounce.
@@ -730,12 +864,16 @@ export class BattleEffects {
     }
     // The long, fast sparks cool first. Heavier chips tumble down through
     // the spray and lift a small puff of dust at their own landing time.
-    const count = age >= 5 ? 1 : Math.round((heavy ? 34 : 21) * (0.56 + 0.44 * seed));
+    const count = age >= 5 ? 1 : Math.round((heavy ? 34 : 21) * (0.56 + 0.44 * seed) * exposure);
     for (let i = plate ? 1 : 0; i < count; i++) {
       const n = hash(seed * 991 + i),
         chip = i < (heavy ? 3 : 2);
       const life = chip ? 2.11 + n * 1.26 : 1.09 + n * 2.65;
-      const u = a / life;
+      // Sparks leave the peeling edge in sequence. Mechanical fragments
+      // keep their original launch clock and ground-contact timing.
+      const launch = chip || i % 4 === 0 ? 0 : 0.47 * hash(seed * 887 + i);
+      const u = (a - launch) / life;
+      if (u <= 0) continue;
       // Keep the first chip on its actual trajectory through landing. Older
       // impacts reconstruct this one piece without replaying the whole spray.
       const keep = i === 0 && fade;
@@ -783,10 +921,13 @@ export class BattleEffects {
           w,
         );
       }
-      const tail = Math.min(f, (spray ? 0.23 : 0.127) * (1 - f * 0.61));
-      const stride = (1.63 - 1.26 * f) * tail;
-      const rise = (lift * (1 - 2 * f) + 2 * f * (floor + 0.025 - y)) * tail;
-      const strength = (1 - f) ** 0.71 * (1.71 + 0.96 * n);
+      // Subtract the previous point on the same parabola. A linear
+      // extrapolation would put the tail above the crest as a chip falls.
+      const tail = Math.min(f, (spray ? 0.19 : 0.114) * (1 - f * 0.61));
+      const chord = 2 * f - tail;
+      const stride = (1.63 - 0.63 * chord) * tail;
+      const rise = (lift * (1 - chord) + chord * (floor + 0.025 - y)) * tail;
+      const strength = (1 - f) ** 0.71 * (1.51 + 0.86 * n) * (1 - 0.27 * crowd);
       hot.line(
         px - vx * stride,
         py - rise,
@@ -799,11 +940,11 @@ export class BattleEffects {
         strength,
         9,
       );
-      if (i % 2 === 0) hot.write(px, py, pz, 0.23 * size, 0.23 * size, 0xff7913, strength * 0.73);
+      if (chip) hot.write(px, py, pz, 0.21 * size, 0.21 * size, 0xff7913, strength * 0.58);
     }
     if (age >= 5) return;
     const dust = limit((a - 0.31) / (wet ? 4.69 : 2.83));
-    if (dust > 0 && dust < 1 && !airborne) {
+    if (dust > 0 && dust < 1 && !air) {
       const w = size * (0.71 + 2.56 * (1 - (1 - dust) ** 3));
       marks.project(
         tx,
@@ -820,7 +961,7 @@ export class BattleEffects {
     }
     const u = limit(a / 5);
     const w = size * (0.43 + 1.35 * Math.sqrt(u));
-    const soot = limit((a - 0.15) * 2.2) * (1 - u) ** 1.32;
+    const soot = limit((a - 0.15) * 2.2) * (1 - u) ** 1.32 * exposure;
     smoke.write(
       tx + dx + 0.53 * u,
       y + u * size * 0.86,
@@ -835,7 +976,7 @@ export class BattleEffects {
       bearing + u,
       0.72 * (1 - u) ** 3,
     );
-    if (!airborne)
+    if (!air)
       smoke.write(
         tx + dx,
         ground + 0.145 + 0.17 * u,
@@ -855,9 +996,15 @@ export class BattleEffects {
     const [, id, x, z] = event;
     const actor = motionIndex(replay.get(t - 1))?.live.get(id);
     const prior = motionIndex(replay.get(t - 2))?.live.get(id);
-    const pose = actor ? unitMotion(actor, poseWindow(replay, t - 1)) : null;
-    const kind = actor?.[1] ?? 8;
+    // A checkpoint can start on the loss itself. Keep the explosion but
+    // only draw a hull if the feed identifies its design and fleet.
+    const kind = actor?.[1];
+    const slot = actor && frameSlot(actor);
+    const rig = actor && this.roster[slot];
+    const pose = actor ? unitMotion(actor, poseWindow(replay, t - 1), !!rig.axis, rig.armada) : null;
     const lost = {
+      slot,
+      growth: actor?.[9] ?? 1,
       x,
       z,
       id,
@@ -865,7 +1012,7 @@ export class BattleEffects {
       side: actor?.[2] ?? 0,
       yaw: pose?.yaw ?? id,
       bearing: pose?.bearing ?? id,
-      span: lengths[kind],
+      span: rig ? rigSpan(rig, kind) : 1,
       fire: burn(id),
       vx: prior ? Math.tanh(x - prior[3] / 100) * 0.34 : 0,
       vz: prior ? Math.tanh(z - prior[4] / 100) * 0.34 : 0,
@@ -873,7 +1020,7 @@ export class BattleEffects {
     this.deaths.set(event, lost);
     return lost;
   }
-  blast(lost, age) {
+  blast(lost, age, crowd = 0) {
     const { id, kind, span, yaw, vx, vz, fire } = lost;
     const { hot, smoke, marks } = this.stream;
     const progress = 1 - Math.exp(-age * 0.48);
@@ -889,9 +1036,14 @@ export class BattleEffects {
     const settle = limit((age - 72) / 45);
     // Separate the initial white flash from the longer amber afterglow.
     // All playback speeds sample the same heat curve at each replay time.
-    const flash = (0.59 + 0.34 * hashId) * limit(1 - age / (0.78 + 1.59 * hashId)) ** 2;
+    const flash = limit(1 - Math.abs(age - 0.43 * hashId) / (0.75 + 0.32 * hashId)) ** 2;
+    const exposure = 1 - 0.42 * crowd;
     const heat = limit(1 - age / fire.life) ** 1.19;
-    const h = kind === 9 ? 0.97 * (1 - limit(age / 11) ** 2) : 0;
+    const slot = lost.slot ?? (kind === undefined ? -1 : modelSlot(kind, lost.side ?? 0));
+    const rig = this.roster[slot];
+    const lift = altitude(kind) || (rig?.hover ? span * 0.113 : 0);
+    const descent = lift ? limit(age / (11 * Math.sqrt(lift / altitude(9)))) : 1;
+    const h = lift * (1 - descent * descent);
     const slopeX = sample(x + 0.5, z) - sample(x - 0.5, z),
       slopeZ = sample(x, z + 0.5) - sample(x, z - 0.5);
     // While the hull falls, only the airborne light reaches the terrain.
@@ -900,7 +1052,8 @@ export class BattleEffects {
     // Local +Z is forward. Split vents blow out through opposite flanks,
     // while a single rupture opens along the length of the hull.
     const turning = (hash(id + 1) - 0.5) * 0.73;
-    const seam = (fire.split ? 0 : Math.PI / 2) - yaw - turning * (this.remains[kind] ? 3 : 1);
+    const spin = turning * (this.remains[slot] && rig.high > span * 0.63 ? 3 : 1);
+    const seam = (fire.split ? 0 : Math.PI / 2) - yaw - spin;
     const alongX = Math.cos(seam),
       alongZ = Math.sin(seam);
     const scarWidth = size * (2.14 + 0.61 * hashId + 0.71 * fire.spread);
@@ -922,86 +1075,22 @@ export class BattleEffects {
         slopeZ,
       );
     if (age > 117) return;
-    const variant = Math.floor(hashId * 3);
-    const body =
-      kind === 8 ? this.hulk[variant] : kind === 3 ? this.tank : kind === 9 ? this.cruiser : this.remains[kind];
+    const body = this.remains[slot];
     const bodySlot = body?.count;
     const shoulder = (hashId - 0.5) * span * 0.29;
     let hotX = x,
       hotY = y + 0.18 + h,
       hotZ = z;
-    if (kind === 8) {
-      const lift = (0.09 + 0.07 * hashId) * Math.sin(Math.PI * limit(age / 6));
-      place(
-        body,
-        x,
-        y + lift - 0.035 - settle * 0.52,
-        z,
-        0.073 + lift,
-        yaw + turning * progress,
-        hashId * 0.37 - 0.185,
-        1,
-        0.84 + hashId * 0.2,
-        1,
-      );
-      vec.copy(body.userData.breach).applyMatrix4(piece.matrix);
-      hotX = vec.x;
-      hotZ = vec.z;
-      hotY = vec.y + 0.032;
-      const j = limit(age / (6 + hashId * 3)),
-        flight = j * (1 - j) * (2.5 + hashId * 2.44);
-      const drift = variant === 0 ? 0.14 : 0.46 + hashId * 0.31;
-      const dx = Math.cos(id) * j * drift,
-        dz = Math.sin(id) * j * drift;
-      place(
-        this.crown,
-        x + dx,
-        y + flight + 0.04 - 0.19 * j - settle * 0.61,
-        z + dz,
-        (0.13 + hashId) * j,
-        yaw + (1.1 + turning * 6) * j,
-        hashId * 2.2 * j,
-        0.89,
-        0.89,
-        0.89,
-      );
-      const toss = limit(age / (5 + hashId * 4));
-      place(
-        this.panels,
-        x - dx * 0.88,
-        y + toss * (1 - toss) * 2.1 - 0.19 * toss - settle * 0.65,
-        z + dz * 0.8,
-        toss * (0.27 + turning),
-        yaw - 2.81 * toss,
-        toss * 0.38,
-        0.83,
-        0.81,
-        0.83,
-      );
-    } else if (kind === 9 || kind === 3) {
-      const j = limit(age / 12);
-      place(
-        body,
-        x,
-        y + h - 0.066 - 0.59 * settle,
-        z,
-        j * 0.19,
-        yaw + turning * progress,
-        j * 0.33,
-        1,
-        kind === 9 ? 0.7 : 0.8,
-        1,
-      );
-    } else if (kind === 6 || kind === 10) {
+    if (kind === 6 || kind === 10) {
       // A Spire folds at the base while its head carries on in the
       // direction it was facing. Larger foundations buckle in place.
-      const slot = kind * 2 + lost.side;
-      const high = this.roster[slot].high;
+      const growth = lost.growth ?? 1;
+      const high = rig.high * growth;
       const fall = limit(age / (kind === 6 ? 16 : 10)) ** 2;
       const pitch = 1.41 * fall;
       for (const mesh of this.structures[slot]) {
         if (mesh.userData.top) {
-          place(mesh, x, y + 0.13 * fall - settle, z, pitch, lost.bearing, 0.06 * fall, 1, 1, 1);
+          place(mesh, x, y + 0.13 * fall - settle, z, pitch, lost.bearing, 0.06 * fall, 1, growth, 1);
         } else {
           place(
             mesh,
@@ -1012,32 +1101,33 @@ export class BattleEffects {
             yaw,
             turning * fall,
             1,
-            1 - 0.76 * fall,
+            growth * (1 - 0.76 * fall),
             1,
           );
         }
       }
       hotY = y + high * (0.18 + 0.46 * (1 - fall));
     } else if (body) {
-      const j = limit(age / (2.3 + hashId * 2.4));
-      const high = this.roster[kind * 2].high;
-      const lift = (1 - j) * high * 0.47 + j * (1 - j) * span * 0.49 + span * 0.071;
-      const fall = kind === 2 ? 0.27 : hashId < 0.5 ? -1.37 : 1.63;
+      const j = lift ? descent : limit(age / (2.3 + hashId * 2.4));
+      const high = rig.high;
+      const upright = !lift && high > span * 0.63;
+      const fall = upright ? (hashId < 0.5 ? -1.37 : 1.63) : 0.14 + hashId * 0.22;
+      const rest = upright ? span * 0.115 : high * 0.26;
+      const center = high * 0.5 * (1 - j) + rest * j + j * (1 - j) * span * 0.39;
       place(
         body,
         x,
-        y + lift - 0.65 * settle,
+        y + h + center - span * 0.65 * settle,
         z,
         fall * j,
-        yaw + turning * j * 3,
+        yaw + spin * j,
         j * (hashId - 0.5),
-        0.92,
-        0.91,
+        1,
+        1 - 0.18 * j,
         1 - 0.19 * j,
       );
-      // Carry the heat source on the upper chassis as the suit falls.
-      // At rest a damaged shoulder sits either side of the body axis.
-      vec.set(shoulder, high * 0.17, -span * 0.06).applyMatrix4(piece.matrix);
+      // Follow the breached shoulder through the fall and touchdown.
+      vec.set(shoulder, high * 0.67, -span * 0.06).applyMatrix4(piece.matrix);
       hotX = vec.x;
       hotY = Math.max(y + 0.11, vec.y + 0.066);
       hotZ = vec.z;
@@ -1063,7 +1153,9 @@ export class BattleEffects {
         panel ? (lost.side ? 1 : -1) : 0,
       );
     }
-    const cinder = limit((fire.embers - age) / (fire.embers - fire.life)) ** 0.68 * (1 - fresh);
+    // The coals replace the flame as fuel burns away. Adding both at
+    // full strength used to keep even a quiet wreck at flash brightness.
+    const cinder = limit((fire.embers - age) / (fire.embers - fire.life)) ** 0.68 * (1 - heat);
     // When two seams open, the second jet lights later. Sample the same
     // curve for the hot cores, outgoing light and windblown sparks.
     const vent = fire.split ? limit(1 - Math.abs(f - 0.59) * 3.1) ** 2 : 0;
@@ -1071,17 +1163,15 @@ export class BattleEffects {
     const flare = limit(1 - Math.abs(age - ignition - 1.25) / 2.61) ** 2;
     const pulse = 0.88 + 0.13 * Math.sin(age * 0.71 + id) + 0.11 * Math.cos(age * 1.14 + id);
     if (body && body.count > bodySlot) {
-      const breach = body.userData.breach;
-      const suit = this.remains[kind];
       // Steel stays dull red after the final sparks are gone. Reserve
       // the sign for the cut direction even when the metal goes cold.
       const soak = 0.68 * limit((72 - age) / (72 - fire.life)) ** 1.48;
       const metal = (0.84 + 0.16 * pulse) * Math.max(soak, Math.min(1, heat + cinder));
       body.geometry.attributes.wound.setXYZW(
         bodySlot,
-        suit ? shoulder : breach.x,
-        suit ? this.roster[kind * 2].high * 0.17 : breach.y,
-        suit ? -span * 0.06 : breach.z,
+        shoulder,
+        rig.high * 0.67,
+        -span * 0.06,
         fire.split ? -1 - metal : 1 + metal,
       );
     }
@@ -1089,15 +1179,15 @@ export class BattleEffects {
       // Raise the emitter above the breach to catch the adjacent plates
       // and the ground under them. Embers remain a source as flames die.
       const intensity =
-        4.75 * heat + 2.54 * fresh + 3.3 * flash + 4.19 * cinder + 4.94 * vent + 4.11 * flare;
+        2.46 * heat + 2.03 * fresh + 3.91 * flash + 1.21 * cinder + 3.78 * vent + 2.61 * flare;
       this.light(
         hotX,
         hotY + size * (0.41 + 0.26 * heat * fire.height),
         hotZ,
-        intensity * pulse,
-        (3.44 + 1.38 * heat) * size,
+        intensity * pulse * exposure,
+        (2.38 + 0.79 * heat + 0.83 * fresh) * size,
         fire.spill,
-        (1 - heat) ** 2,
+        1 - 0.81 * heat,
       );
     }
     if (heat) {
@@ -1109,7 +1199,7 @@ export class BattleEffects {
         glow,
         glow,
         fire.spill,
-        (0.29 * heat + 0.17 * fresh + 0.15 * flash) * pulse,
+        (0.18 * heat + 0.14 * fresh + 0.19 * flash) * pulse * exposure,
       );
       if (grounded)
         hot.write(
@@ -1119,7 +1209,7 @@ export class BattleEffects {
           (3.22 + fresh) * size,
           (3.22 + fresh) * size,
           fire.spill,
-          (0.39 * heat + 0.13 * fresh + 0.13 * flash) * pulse,
+          (0.19 * heat + 0.12 * fresh + 0.12 * flash) * pulse * exposure,
           7,
           id,
           0,
@@ -1142,7 +1232,7 @@ export class BattleEffects {
         const strength =
           Math.sin(Math.PI * loop) ** 0.6 *
           (1.24 - 0.59 * loop) *
-          (0.49 * heat + 0.071 * fresh + 0.19 * flash + 0.59 * jet) *
+          (0.32 * heat + 0.18 * fresh + 0.19 * flash + 0.59 * jet) * exposure *
           (delayed ? limit(f * 2.4) : 1);
         const length = (width * (1.57 + seed * 0.55) * fire.height) / fire.width;
         hot.write(
@@ -1164,7 +1254,7 @@ export class BattleEffects {
     }
     // Heat stays inside the breach after the initial flames fall away.
     if (cinder) {
-      const ember = cinder * pulse;
+      const ember = cinder * pulse * exposure;
       if (grounded && !wet)
         hot.write(
           hotX,
@@ -1185,7 +1275,7 @@ export class BattleEffects {
       // One stream leaves both vents. Wind accelerates each spark
       // across its short flight while the tails cool to copper.
       const drift = ember * limit((f - 0.46) / 0.54);
-      for (let i = 0; i < (drift ? 24 : 2); i++) {
+      for (let i = 0; i < (drift ? 16 - 8 * crowd : 2); i++) {
         const seed = hash(id * 13 + i);
         const a = (age * (0.056 + seed * 0.052) + seed) % 1;
         const side = i % 2 ? 1 : -1;
@@ -1254,6 +1344,16 @@ export class BattleEffects {
       }
     }
     if (fresh) {
+      // Expanding fuel vapor outruns the narrow jets and cools to soot.
+      if (kind === 8 || kind === 3 || span > 1.2) {
+        const roll = 1 - fresh ** 2.1;
+        const radius = (0.71 + 2.48 * roll) * size * (1 - 0.26 * crowd);
+        smoke.write(
+          hotX + fire.draft * f * f, hotY + size * (0.17 + f * 0.92), hotZ - 0.14 * f,
+          radius, radius * (0.8 + 0.21 * fire.height), 0xff3808,
+          limit(f * 9) * (1 - f * f) * exposure, 20, id, f, turning * f,
+        );
+      }
       const r = (0.43 + (2.4 + 0.92 * fire.spread) * (1 - fresh ** (1.5 + 1.59 * fire.width))) * size;
       const aspect = wet ? 1 : 0.52 + 0.46 / fire.spread;
       if (grounded)
@@ -1263,8 +1363,8 @@ export class BattleEffects {
           z,
           r,
           r * aspect,
-          wet ? 0xe1ffff : 0xffad61,
-          0.73 * fresh ** 1.52,
+          wet ? 0xe1ffff : 0xff7722,
+          (wet ? 0.73 : 1.33 * exposure) * fresh ** 1.52,
           wet ? 12 : 5,
           id,
           f,
@@ -1307,11 +1407,12 @@ export class BattleEffects {
     if (age < ignition + 14) {
       // The trailing wave launches over 2.1 ticks, flies for at most
       // 8.48 and skips for 3.4. Only visit waves that can still be seen.
-      const first = age > 18 ? fire.sparks * 3 : 0;
-      const last = fire.sparks * (age > ignition ? 4 : 3);
+      const sparks = Math.ceil(fire.sparks * exposure);
+      const first = age > 18 ? sparks * 3 : 0;
+      const last = sparks * (age > ignition ? 4 : 3);
       for (let i = first; i < last; i++) {
         const seed = hash(id * 53 + i);
-        const late = i >= fire.sparks * 3;
+        const late = i >= sparks * 3;
         const side = fire.split ? i % 2 : 0;
         const delay = late ? ignition : side ? fire.burst * 0.36 : 0;
         const elapsed = age - delay - seed * (late ? 2.1 : 1.38);
@@ -1343,7 +1444,7 @@ export class BattleEffects {
         const stride = range * (skip ? 0.018 : (1.49 - 0.98 * t) * tail);
         const rise = skip ? lift * 0.016 * (1 - 2 * skip) : (lift * (1 - 2 * t) + 2 * drop * t) * tail;
         const energy = (1.83 + 0.89 * mass - 1.21 * t) * (1 - skip) * (late ? 0.89 : 1);
-        const width = (0.071 + 0.109 * hash(id + i)) * size;
+        const width = (0.061 + 0.085 * hash(id + i)) * size;
         hot.line(
           px - dx * stride,
           py - rise,
@@ -1397,7 +1498,7 @@ export class BattleEffects {
         const py = hotY + 0.17 + u * (0.55 + 1.37 * fire.height + seed * 0.75);
         const color = seed < 0.31 ? 0x161514 : seed < 0.66 ? 0x262621 : 0x383531;
         const alpha = (0.78 + hashId * 0.26) * (1 - u) ** 1.26 * limit(a / 1.42) * smokeFade;
-        const light = (0.84 * heat + 0.21 * cinder) * (1 - u) ** 2 * (0.47 + seed);
+        const light = (0.26 * heat + 0.27 * fresh + 0.09 * cinder) * (1 - u) ** 2 * (0.47 + seed) * exposure;
         // Project alternating tufts along the key light. These soft shadows
         // move independently of the persistent scorch on the ground.
         if (i % 2 === 0 && alpha > 0.08) {
@@ -1444,7 +1545,7 @@ export class BattleEffects {
     const active = (x, z) => Math.abs(x - field.center.x) < range && Math.abs(z - field.center.z) < range;
     const sources = new Set(),
       contacts = new Map();
-    const budget = [3, 3];
+    const budget = [3, 3, 3];
     const scars = new Set(),
       scarLimit = 36;
     const links = new Map(),
@@ -1453,13 +1554,19 @@ export class BattleEffects {
       const frame = replay.get(t);
       if (!frame) continue;
       const age = tick - t;
-      if (frame.shots.length && (age < plateTicks || (age < 96 && scars.size < scarLimit))) {
+      const luminous = (age < plateTicks + maxFlight && frame.shots.length) || (age < 72 && frame.events.length);
+      const cells = luminous ? salvo(replay, frame, t) : null;
+      if (
+        frame.shots.length &&
+        (age < plateTicks + maxFlight || (age < scarTicks + maxFlight && scars.size < scarLimit))
+      ) {
         const shots = shotActors(frame);
         // Focus fire shares one corona per target. Favor the longest visible
         // link and let a newer shot supersede the previous tick's afterglow.
         links.clear();
-        if (age < 1.67)
+        if (age < muzzleTicks)
           for (const s of shots) {
+            if (kinetic(s)) continue;
             const id = s.from?.[0],
               target = s.to?.[0];
             if (!field.screen.has(id) || !field.screen.has(target) || sources.has(id) || contacts.has(target))
@@ -1477,10 +1584,10 @@ export class BattleEffects {
         // after the camera no longer sees the actors or their live arcs.
         strikes.clear();
         for (const s of shots)
-          if ((s.tx !== s.x || s.tz !== s.z) && active(s.tx, s.tz)) {
+          if ((s.vertical || s.tx !== s.x || s.tz !== s.z) && active(s.tx, s.tz)) {
             const key = s.to ?? s.tx * 65536 + s.tz;
             if (!strikes.has(key) || heavyShot(s)) strikes.set(key, s);
-            if (age >= 1.67) continue;
+            if (age >= muzzleTicks) continue;
             const arc =
               links.get(s.to?.[0]) === s && budget[s.from[2]] > 0 && contacts.get(s.from[0]) !== s.to[0];
             if (arc) {
@@ -1488,20 +1595,23 @@ export class BattleEffects {
               contacts.set(s.to[0], s.from[0]);
             }
             if (s.from) sources.add(s.from[0]);
-            this.volley(s, t, age, field.screen, arc);
+            this.volley(s, t, age, field.screen, arc, overlap(cells, s.tx, s.tz));
           }
         // Retain the newest contact per half-tile. A sustained volley on a
         // fixed target must not black out the deck or exhaust the chip batch.
         for (const s of strikes.values()) {
+          const elapsed = age - flight(s);
+          if (elapsed < 0 || elapsed >= scarTicks) continue;
           const cell = Math.round(s.tx * 2) * 65536 + Math.round(s.tz * 2);
-          const keep = s.to && s.to[1] !== 9 && scars.size < scarLimit && !scars.has(cell);
+          const keep = s.to && !airborne(s.to[1]) && scars.size < scarLimit && !scars.has(cell);
           if (keep) scars.add(cell);
-          if (age < 5 || keep || (age < plateTicks && heavyShot(s)))
-            this.strike(s, t, age, field.screen, keep);
+          if (elapsed < 5 || keep || (elapsed < plateTicks && heavyShot(s)))
+            this.strike(s, t, elapsed, field.screen, keep, overlap(cells, s.tx, s.tz));
         }
       }
       for (const event of frame.events)
-        if (event[0] === 1 && active(event[2], event[3])) this.blast(this.lost(replay, event, t), age);
+        if (event[0] === 1 && active(event[2], event[3]))
+          this.blast(this.lost(replay, event, t), age, overlap(cells, event[2], event[3]));
     }
   }
 }

@@ -1,3 +1,6 @@
+import { territorySurface } from './territory-surface.js';
+import { apronSurface } from './apron.js';
+import { surf } from './coast-surf.js';
 import { deckWear } from './deck-wear.js';
 import { itinerary } from './terrain-itinerary.js';
 import { topography, shoreMaterial } from './terrain-shores.js';
@@ -197,14 +200,16 @@ export function createRegion(mission, size, route, field, ramp) {
   // Draw-down changes the water film and how far boots can submerge.
   // The map, GPU and unit contacts use the same basin depth field.
   const ebb = { value: 0 };
+  const waterline = 0.11;
   const drain = (x, z) => (0.052 + 0.108 * field(0.049 * x - 10, 0.045 * z)) * (1 - ramp(0, 4, edge(x, z)));
   const tide = spec.coast
     ? {
+        waterline,
         count: { value: 0 },
         wakes: Array.from({ length: 10 }, () => new T.Vector3()),
         ebb,
         depth(x, z, h = height(x, z)) {
-          return Math.max(0, 0.11 - h - (ebb.value ? drain(x, z) * ebb.value : 0));
+          return Math.max(0, waterline - h - (ebb.value ? drain(x, z) * ebb.value : 0));
         },
         wet(x, z, h) {
           return this.depth(x, z, h) > 0;
@@ -226,9 +231,9 @@ export function createRegion(mission, size, route, field, ramp) {
         const road = margin(x, z) < 0,
           light = road ? 0.82 : (0.48 + 0.53 * hill(x, z)) * (1 + 0.65 * slope);
         const level = tide && !road ? height(x, z) : 0.196;
-        const shallow = level < 0.11;
+        const shallow = level < waterline;
         if (depth && shallow) {
-          depth[p / 4] = (0.11 - level) / drain(x, z);
+          depth[p / 4] = (waterline - level) / drain(x, z);
           lights[p / 4] = light;
         }
         const color = road ? spec.paint : shallow ? spec.sea : spec.color;
@@ -256,8 +261,8 @@ export function createRegion(mission, size, route, field, ramp) {
   }
   const lanes = segments.map(({ x, z, dx, dz }) => new T.Vector4(x, z, dx, dz));
   const disks = pads.map((p) => new T.Vector3(...p));
-  const material = (maps, contact) =>
-    pavement(maps, contact, mission, lanes, disks, wide, clock, spec.colors, tide);
+  const material = (maps, contact, aprons, territory) =>
+    pavement(maps, contact, mission, lanes, disks, wide, clock, spec.colors, tide, aprons, territory);
   return {
     height,
     surface,
@@ -333,7 +338,7 @@ function fractures() {
   return tex;
 }
 
-function pavement(maps, contact, mission, lanes, disks, wide, clock, colors, tide) {
+function pavement(maps, contact, mission, lanes, disks, wide, clock, colors, tide, aprons, territory) {
   const mat = new T.MeshStandardMaterial({ map: maps[0], normalMap: maps[1] });
   mat.defines = {
     REGION: mission,
@@ -372,6 +377,7 @@ function pavement(maps, contact, mission, lanes, disks, wide, clock, colors, tid
   const roads = lanes.map(({ x, y, z, w }, i) => new T.Vector4(x, y, z / spans[i], w / spans[i]));
   mat.onBeforeCompile = (sh) => {
     const inputs = {
+      aprons,
       sediment: maps[2],
       fineNormal: maps[3],
       stone: maps[8],
@@ -411,6 +417,8 @@ function pavement(maps, contact, mission, lanes, disks, wide, clock, colors, tid
     sh.fragmentShader =
       'uniform sampler2D grainField;\n' +
       common +
+      (tide ? surf : '') +
+      apronSurface + territorySurface(sh, territory) +
       alluvium +
       sh.fragmentShader
         .replace('#include <map_fragment>', ground)
@@ -491,6 +499,10 @@ const common = `
 
 const ground = `
   vec2 p=bed.xz, uv=p*.142+sin(p.yx*.59)*.04;
+  #ifdef HAS_DOMAIN
+    vec4 domain=texture2D(domainMap,p*domainUV.x+domainUV.y);
+    uv+=refractBed(p,domain);
+  #endif
   vec4 etched=texture2D(grainField,p*.142);
   vec4 scar=texture2D(grainField,p.yx*.043+etched.rg*.0025);
   #if WAKE_COUNT > 0
@@ -943,6 +955,12 @@ const ground = `
   relief+=.00165*casting+.019*gravel;
   grit+=.12*gravel-.16*casting;
   glow*=1.+.58*abrasion;
+  layApron(p,hard,grain,aa,paved,glow,relief,exposedMetal);
+  #ifdef HAS_DOMAIN
+    settlement(p,domain,grain,aa,poolGloss,hard,paved,glow,relief,exposedMetal);
+    poolGloss*=1.-domainSeal;
+    grit=mix(grit,alloyRoughness,domainSeal);
+  #endif
   diffuseColor.rgb*=paved*mix(vec3(.018,.038,.064),vec3(1.),ao);
   totalEmissiveRadiance+=glow*ao;
 `;

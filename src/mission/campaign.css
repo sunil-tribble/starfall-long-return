@@ -208,3 +208,124 @@ button.haul-row:disabled{opacity:.4;cursor:default}
   #siege{height:52%;object-position:70% 30%}
   #prologue:not([hidden])~#cut #caption{top:calc(50% + 28.125vw + min(4vh,24px));bottom:auto}
 }
+
+/* Each insignia follows the silhouette of its fleet's plate, fins or prism. */
+[data-fleet="0"] { --fleet: #ffc581 }
+[data-fleet="1"] { --fleet: #8de8d7 }
+[data-fleet="2"] { --fleet: #c4b1ff }
+[data-fleet] svg { color: var(--fleet); width: 30px; height: 30px; filter: drop-shadow(0 0 10px color-mix(in srgb, var(--fleet) 25%, transparent)) }
+#matchup, #sides {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+#matchup { max-width: 485px; margin-bottom: clamp(14px,2.8vh,32px) }
+#matchup > span { font: italic 600 14px Georgia,serif; color: #99afc2 }
+:is(#matchup,#sides) button, #choices button {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  background: linear-gradient(112deg, color-mix(in srgb, var(--fleet) 10%, #081723), #071523de);
+  border: 1px solid #a4d3ed3b;
+  border-radius: 3px;
+  padding: 9px 12px;
+  text-align: left;
+  justify-content: flex-start;
+  line-height: 1.35;
+  gap: 11px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #eff8ff;
+}
+:is(#matchup,#sides) small { color: var(--fleet); font-size: 9px; margin-bottom: 2px }
+#matchup button::after {
+  content: "";
+  height: 6px;
+  width: 6px;
+  border: solid #a8bdcb;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  margin: 0 4px 4px auto;
+  flex: none;
+}
+:is(#matchup,#sides,#choices) button:is(:hover,[aria-pressed=true]) {
+  border-color: var(--fleet);
+  box-shadow: inset 0 -2px var(--fleet);
+  color: white;
+}
+#resume:has(small) { flex-direction: column; gap: 2px; padding-block: 5px }
+#resume small { font-size: 9px; letter-spacing: .06em }
+#screen:has(#fleets) {
+  width: min(810px,95vw);
+  padding: clamp(16px,2.3vw,32px);
+  background: linear-gradient(135deg,#142b3e,#081522 58%,#0c1c2b);
+}
+#fleets { display: grid; gap: 14px }
+#choices, #lineup { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px }
+#choices button {
+  font-size: 15px;
+  gap: 4px;
+  flex-direction: column;
+  text-align: center;
+  padding: 13px 5px;
+}
+#choices svg { height: 41px; width: 41px; margin-bottom: 4px }
+#choices span { color: #c0d2e3; font-weight: 500; font-size: 12px }
+#lineup { grid-template-columns: repeat(6,minmax(0,1fr)); gap: 5px }
+#lineup button {
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  text-align: center;
+  gap: 0;
+  font-weight: 600;
+  font-size: 12px;
+  color: #e6f1ff;
+  padding-bottom: 4px;
+  border-radius: 3px;
+  background: #132739;
+  border: 1px solid #95bad836;
+  overflow: hidden;
+}
+#lineup img { display: block; width: 100%; height: clamp(42px,7vh,88px); object-fit: contain; background: #39363c; mask-image: linear-gradient(black 86%,transparent) }
+#lineup .structure { border-bottom-color: #70cbdf80 }
+#lineup button:is(:hover,[aria-pressed=true]) { border-color: var(--ice); color: var(--ice); background: #173847 }
+#spec { display: flex; flex-wrap: wrap; gap: 5px 14px; justify-content: space-between; align-items: center; font-size: 14px }
+#spec strong { color: #eff8ff }
+#spec a { color: var(--ice); font-size: 12px; text-underline-offset: 3px; margin-right: auto }
+#spec span { color: var(--gold); font-size: 12px }
+#copy #spec p { width: 100%; margin: 0; line-height: 1.4; min-height: 1.4em }
+@media(max-width:900px),(max-height:750px) {
+  #matchup { max-width: 410px; margin-bottom: 13px; gap: 9px }
+  #matchup button { font-size: 13px; padding: 6px 8px; gap: 8px }
+  #matchup svg { height: 25px; width: 25px }
+  #fleets { gap: 10px }
+  #choices button { font-size: 13px; padding: 8px 3px }
+  #choices svg { height: 28px; width: 28px; margin-bottom: 0 }
+  #choices span { font-size: 11px }
+  #screen:has(#fleets) #options { margin-top: 14px }
+}
+@media(max-width:560px) {
+  #sides, #matchup, #choices { gap: 5px }
+  :is(#sides,#matchup) button { gap: 5px; padding: 7px 5px; font-size: clamp(11px,3vw,14px) }
+  :is(#sides,#matchup) small { font-size: 8px; letter-spacing: .1em }
+  :is(#sides,#matchup) svg { width: 21px; height: 21px }
+  #matchup button::after { width: 5px; height: 5px }
+  #choices button { font-size: 11px }
+  #choices span { font-size: 10px; max-width: 12ch }
+  #lineup { grid-template-columns: repeat(3,minmax(0,1fr)) }
+  #lineup button { font-size: 11px }
+  #lineup img { height: clamp(40px,5.7vh,64px) }
+  #spec { gap: 2px; font-size: 13px }
+  #spec span { font-size: 11px }
+  #copy #spec p { font-size: 12px; min-height: 2.8em }
+  #screen:has(#fleets) #options button { min-height: 40px; padding-inline: 13px }
+}
+@media(max-width:365px) {
+  #matchup > span, #matchup button::after { display: none }
+}
+@media(max-height:475px) and (min-width:561px) {
+  #intro { padding-top: 39px }
+  #matchup button { padding-block: 4px }
+  #matchup { margin-bottom: 9px }
+}

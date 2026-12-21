@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en" data-campaign>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <title>Starfall · Confluence</title>
+    <link rel="stylesheet" href="src/mission/warfront.css" />
+  </head>
+  <body>
+    <svg aria-hidden="true" style="display: none">
+      <symbol id="star" viewBox="0 0 48 48">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M25 0 28 18 46 21 28 25 24 46 20 25 1 21 20 18ZM7 10l10 6-5 1zm34 0-9 6 5 1zM8 34l9-7 1 4zm32 0-9-7-1 4z"
+        />
+      </symbol>
+      <symbol id="ore" viewBox="0 0 24 24">
+        <path d="M6 9 11 2l6 2 2 10-7 8-8-6Zm5-7 2 9-1 11m1-11L4 16m9-5 4-7" />
+      </symbol>
+      <symbol id="vent" viewBox="0 0 24 24">
+        <path d="M12 2C9 7 5 10 5 15a7 7 0 1 0 14 0c0-4-4-8-7-13Zm-3 13q0 3 3 3" />
+      </symbol>
+      <symbol id="cap" viewBox="0 0 24 24"><path d="M2 16 12 5l10 11-10-4ZM5 20l7-3 7 3" /></symbol>
+      <symbol id="forward" viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8" /></symbol>
+      <symbol id="fleet-0" viewBox="0 0 40 40">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="m20 1 16 9v8L20 9 4 18v-8zm0 12 12 7-6 3-6-3-6 3-6-3zm-16 9 14 8v8L4 30zm32 0v8l-14 8v-8z"
+        />
+      </symbol>
+      <symbol id="fleet-1" viewBox="0 0 40 40">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M20 1Q8 14 20 21 32 14 20 1M2 7q18 10 16 22Q4 23 2 7m36 0Q20 17 22 29 36 23 38 7M1 22q12 4 18 16Q7 36 1 22m38 0Q27 26 21 38q12-2 18-16"
+        />
+      </symbol>
+      <symbol id="fleet-2" viewBox="0 0 40 40">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M20 0 6 19l7 1zm0 40 14-19-7-1zm0-29-4 9 4 9 4-9zM8 23l6 1 3 11zm24-6-6-1-3-11z"
+        />
+      </symbol>
+    </svg>
+    <canvas id="world"></canvas>
+    <canvas id="display" aria-label="Confluence battlefield"></canvas>
+    <main id="lobby">
+      <section class="setup">
+        <header>
+          <strong
+            ><svg><use href="#star" /></svg> STARFALL</strong
+          ><a href="index.html">← Campaign</a>
+        </header>
+        <div class="eyebrow">SKIRMISH &nbsp; / &nbsp; THREE FRONTS</div>
+        <h1>CONFLUENCE</h1>
+        <p id="intro">Choose your faction. The other two commanders will fight you and each other.</p>
+        <div class="factions" id="choices"></div>
+        <div class="settings">
+          <label
+            >Objective<select id="mode">
+              <option value="conquest">Conquest</option>
+              <option value="race">Relay race</option>
+            </select></label
+          >
+          <label
+            >AI difficulty<select id="difficulty">
+              <option value="cadet">Cadet</option>
+              <option value="standard" selected>Standard</option>
+              <option value="veteran">Veteran</option>
+            </select></label
+          >
+          <p id="objective"></p>
+        </div>
+        <footer>
+          <button id="playMatch" class="gold">
+            Deploy <svg><use href="#forward" /></svg>
+          </button>
+          <button id="resume" hidden>Resume</button>
+          <button id="watch">Watch AI battle</button>
+          <button id="rules">How to play</button>
+        </footer>
+      </section>
+    </main>
+    <div id="boot" hidden role="status">
+      <div class="eyebrow">Starfall &nbsp; / &nbsp; Confluence</div>
+      <h2 id="mobilize">Mobilizing fleets</h2>
+      <progress id="load" max="45" value="0"></progress>
+      <span id="phase">Preparing the field…</span>
+      <a href="warfront.html">Return to setup</a>
+    </div>
+    <nav id="tools" hidden>
+      <a id="exitWatch" href="warfront.html">Skirmish</a>
+      <button id="wide" title="Show the battlefield (Tab)">Overview</button>
+      <button id="auto">Director</button>
+      <button id="pause" title="Tactical pause (Space)">Pause</button>
+      <button id="rate" title="Change game speed">1×</button>
+      <button id="audio" aria-pressed="false">Sound off</button>
+      <button id="restart">Restart</button>
+      <button id="menu" hidden>Menu</button>
+    </nav>
+    <div id="command" hidden>
+      <div id="economy"></div>
+      <div id="standings"></div>
+      <section id="dock">
+        <canvas id="radar" width="380" height="380" aria-label="Tactical map"></canvas>
+        <div class="column">
+          <div id="battleInfo"></div>
+          <div id="hotbar">
+            <button id="army">Army <kbd>F</kbd></button>
+            <button id="crew">Engineer <kbd>E</kbd></button>
+            <button id="base">Base <kbd>H</kbd></button>
+          </div>
+          <div id="selection"></div>
+        </div>
+        <div id="orders"></div>
+      </section>
+      <div id="notice" role="status"></div>
+      <div id="hint" hidden></div>
+    </div>
+    <dialog id="modal"></dialog>
+    <script src="tools/three147.min.js"></script>
+    <script src="tools/GLTFLoader147.js"></script>
+    <script src="tools/roster.js"></script>
+    <script type="module" src="src/mission/warfront.js"></script>
+  </body>
+</html>

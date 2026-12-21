@@ -64,7 +64,7 @@ const vertexShader = `
     clearance=1.;
     lighting=vec4(0.);
     vec4 center=modelViewMatrix*vec4(source.xyz,1.);
-    if(style.x==3. || style.x==8. || style.x==9.) {
+    if(style.x==3. || style.x==8. || style.x==9. || style.x==19.) {
       vec3 along=mat3(modelViewMatrix)*axis.xyz;
       vec2 normal=vec2(along.y,-along.x)/max(.00001,length(along.xy));
       center.xyz+=along*position.y+vec3(normal*source.w*position.x,0.);
@@ -92,7 +92,7 @@ const vertexShader = `
         vec2 jet=(mat3(viewMatrix)*vec3(axis.x,0.,axis.y)).xy;
         q+=jet*axis.w*(.26+.72*position.y);
       }
-      if(style.x>=4. && style.x!=13.)center.xyz+=mat3(modelViewMatrix)*vec3(q.x,dot(q,axis.xy),q.y);
+      if(style.x>=4. && style.x!=13. && style.x!=20.)center.xyz+=mat3(modelViewMatrix)*vec3(q.x,dot(q,axis.xy),q.y);
       else {
         center.xy+=q;
         if(style.x==1.) {
@@ -169,10 +169,13 @@ const fragmentShader = `
       a*=pow(max(0.,1.-r),2.6);
     } else if(params.x==8.) {
       float d=length(vec2(v.x,max(0.,abs(v.y)-params.y)));
-      float core=1.-smoothstep(.018,.125,d);
-      rgb=mix(rgb,vec3(1.,.99,.93),core*.88);
+      // The discharge narrows below a pixel at tactical distance. Integrate
+      // its white filament across the pixel while leaving the halo colored.
+      float pixel=clamp(fwidth(v.x)*.52,.052,.35);
+      float core=(1.-smoothstep(.086-pixel,.086+pixel,d))*min(1.,.149/pixel);
+      rgb=mix(rgb,vec3(1.,.99,.93),core*.96);
       float sheath=.64*exp(-5.9*d)+.125*exp(-2.8*d);
-      a*=(core+sheath)*(1.-smoothstep(.07,.22,abs(v.y)-params.y));
+      a*=(1.19*core+sheath)*(1.-smoothstep(.07,.22,abs(v.y)-params.y));
     } else if(params.x==9.) {
       // Measure the head and its falloff in widths. Only the copper
       // streamer stretches with speed. Both share a single quad.
@@ -187,6 +190,16 @@ const fragmentShader = `
       rgb*=mix(vec3(.96,.29,.08),vec3(1.),axial);
       rgb+=vec3(.48,.51,.39)*core*heat;
       a*=(1.39*core+.86*streak+.43*exp(-4.12*tail)*(.32+.68*axial))*(1.-smoothstep(.67,1.,tail));
+    } else if(params.x==19.) {
+      // A hot, narrow tongue over two short lateral vents. The quad
+      // follows the bore in view space, from the socket to the target.
+      float t=.5+.5*v.y;
+      float x=abs(v.x);
+      float core=1.-smoothstep(.04,.26,x+.22*t);
+      float jet=1.-smoothstep(.06,.37,abs(x-2.8*t)+.56*t);
+      float sheath=1.-smoothstep(.07,.83,x+.62*t);
+      rgb=mix(rgb,vec3(1.,.96,.78),core*.93);
+      a*=(1.41*core+.71*jet+.43*sheath)*(1.-smoothstep(.25,1.,t));
     } else if(params.x==3.) {
       float line=1.-abs(v.x);
       a*=line*line*(1.-v.y*v.y)*(.78+.4*v.y);
@@ -236,6 +249,28 @@ const fragmentShader = `
         rgb*=mix(vec3(.91,.037,.002),vec3(1.29,.43,.028),edge);
         rgb+=mix(color.rgb,vec3(1.,.92,.39),.62)*smoothstep(.74,1.14,fold);
         a*=smoothstep(.21,.44,fold)*(.36+1.17*curl.g);
+      } else if(params.x==20.) {
+        // Roll the shell outward. Turbulent pockets burn through the soot
+        // independently and leave only the upward moving cloud behind.
+        float t=params.z;
+        vec2 flow=uv*2.18+.31*gas-vec2(0.,.24*t);
+        vec2 fold=texture2D(turbulence,flow).rg;
+        float shell=rim+.53*(.53-fold.r)+.28*(.42-fold.g);
+        float mixFuel=.31*gas.g+.7*fold.r+.47*fold.g+.28*gas.r;
+        float temp=mixFuel+.11-.32*r-.17*v.y-.39*t*t;
+        float flame=smoothstep(.46,.78,temp);
+        float core=smoothstep(.73,.99,temp);
+        rgb=mix(vec3(.075,.066,.078),rgb,flame);
+        rgb+=vec3(.46,.55,.19)*core;
+        a*=(1.-smoothstep(.49,.77,shell))*(.76+.62*gas.y);
+      } else if(params.x==5.) {
+        // The hot leading edge breaks into cooler dust as it expands.
+        float front=r+.51*(.49-density)+.18*(.37-gas.y)-.71;
+        float crest=1.-smoothstep(.018,.115,abs(front));
+        float dust=1.-smoothstep(.036,.29,abs(front+.1));
+        float heat=crest*(1.-params.z);
+        rgb=mix(vec3(.39,.21,.14),rgb,heat)+vec3(.36,.39,.15)*heat*gas.y;
+        a*=(.83*crest+.48*dust)*smoothstep(.26,.61,density+gas.y*.31);
       } else if(params.x==10.) {
         float edge=r+.39*(.5-density);
         float cloud=exp(-pow(abs(edge-.65)*5.2,2.));
@@ -332,7 +367,7 @@ class Quads {
     if (this.count >= this.cap || alpha < 0.002) return;
     const i = this.count++,
       a = this.attr;
-    if (type < 3) dz = y - this.ground(x, z);
+    if (type < 3 || type === 20) dz = y - this.ground(x, z);
     a.source.setXYZW(i, x, y, z, w);
     a.axis.setXYZW(i, dx, dy, dz, h);
     a.tone.setXYZW(i, (col >> 16) / 255, ((col >> 8) & 255) / 255, (col & 255) / 255, alpha);

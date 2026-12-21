@@ -1,3 +1,5 @@
+import { airborne, altitude } from '../armada/catalog.js';
+
 // Index the immutable feed, never the order of frames presented. Pauses, seeks
 // and the two simultaneous cameras must resolve to the same pose and impacts.
 export const tracked = (kind) => kind === 0 || kind === 3 || kind === 8;
@@ -13,24 +15,35 @@ export function motionIndex(frame) {
   let data = indexes.get(frame);
   if (data) return data;
   const live = new Map(),
-    byTile = new Map(),
+    byTile = frame.shots?.length && !frame.shotIds ? new Map() : null,
+    shots = [],
     aim = new Map(),
     impulses = new Map();
   for (const u of frame.units) {
     live.set(u[0], u);
-    if (frame.shots?.length) byTile.set(tile(u[3], u[4]), u);
+    byTile?.set(tile(u[3], u[4]), u);
   }
-  for (const [x, z, tx, tz] of frame.shots || []) {
-    const unit = byTile.get(tile(x, z));
-    if (tx === x && tz === z) continue;
-    const target = byTile.get(tile(tx, tz));
+  for (let i = 0; i < (frame.shots?.length ?? 0); i++) {
+    const [x, z, tx, tz] = frame.shots[i];
+    // Aircraft can occupy the same X/Z as a ground unit. Only the historic
+    // coordinate-only feeds need the tile lookup. Never borrow its crew in live play.
+    const ids = frame.shotIds?.[i];
+    const unit = ids ? live.get(ids[0]) ?? frame.fallen?.get(ids[0]) : byTile.get(tile(x, z));
+    const target = ids ? live.get(ids[1]) ?? frame.fallen?.get(ids[1]) : byTile.get(tile(tx, tz));
+    const vertical = x === tx && z === tz && !!unit && !!target && altitude(unit[1]) !== altitude(target[1]);
+    shots.push({
+      from: unit, to: target, x: x / 100, z: z / 100, tx: tx / 100, tz: tz / 100,
+      fatal: !!target && !live.has(target[0]), vertical,
+    });
+    if (tx === x && tz === z && !vertical) continue;
     if (unit)
       aim.set(unit[0], {
-        bearing: angle(tx - x, tz - z),
-        elevation: target?.[1] === 9 ? 0.36 : 0,
+        bearing: vertical ? undefined : angle(tx - x, tz - z),
+        elevation: 0.36 * (altitude(target?.[1]) - altitude(unit[1])) / altitude(9),
       });
     // Resolve both ends while the event still owns its world-space direction.
     // Opposing impacts can cancel the roll but still compress the suspension.
+    if (vertical) continue;
     const range = Math.hypot(tx - x, tz - z);
     for (const actor of [unit, target]) {
       if (!actor || (actor === unit && !tracked(actor[1]))) continue;
@@ -42,23 +55,13 @@ export function motionIndex(frame) {
       impulses.set(actor[0], load);
     }
   }
-  data = { live, byTile, aim, impulses, t: frame.t, steering: frame.steering };
+  data = { live, shots, aim, impulses, t: frame.t, steering: frame.steering };
   indexes.set(frame, data);
   return data;
 }
 
 export function shotActors(frame) {
-  const data = motionIndex(frame);
-  if (!data.shots)
-    data.shots = frame.shots.map(([a, b, c, d]) => ({
-      from: data.byTile.get(tile(a, b)),
-      to: data.byTile.get(tile(c, d)),
-      x: a / 100,
-      z: b / 100,
-      tx: c / 100,
-      tz: d / 100,
-    }));
-  return data.shots;
+  return motionIndex(frame).shots;
 }
 
 // Monotone cubic interpolation passes through each recorded tile. The harmonic
@@ -97,7 +100,7 @@ function passingOffsets(current, next) {
   }
   for (const [id, u] of current.live) {
     const v = next.live.get(id);
-    if (!v || u[1] === 9) continue;
+    if (!v || airborne(u[1])) continue;
     const x = u[3],
       z = u[4],
       dx = v[3] - x,
@@ -141,15 +144,15 @@ export function poseWindow(replay, tick) {
   return { rows, alpha: tick - t, replay };
 }
 
-function directions(rows, center, id, kind, side, articulated) {
+function directions(rows, center, id, kind, side, articulated, armada) {
   const home = (side ? Math.PI : 0) + Math.PI * 0.25;
   const fixed = kind === 6 || kind === 10;
-  const reverse = tracked(kind) || kind === 9;
+  const reverse = !armada && tracked(kind);
   const preference = Math.sin(id * 2.398);
   // Sample the steering arc slightly earlier or later per chassis. This
   // breaks up synchronized turns without moving a unit off its replay path.
-  const leadTime = kind === 3 || kind === 8 ? 0.42 * preference - 0.18 : 0;
-  const steering = tracked(kind) ? 0.29 : 0.51;
+  const leadTime = !armada && (kind === 3 || kind === 8) ? 0.42 * preference - 0.18 : 0;
+  const steering = reverse ? 0.29 : 0.51;
   let courseX = 0,
     courseZ = 0;
   let weight = 0.35,
@@ -168,7 +171,7 @@ function directions(rows, center, id, kind, side, articulated) {
             ? Math.max(0, 1 - Math.abs(dt) / (dt < 0 ? 3.5 : 6))
             : Math.exp(-((dt + leadTime) ** 2) * steering) *
               Math.min(1.36, (Math.abs(dx) + Math.abs(dz)) * 0.006 + 0.43);
-        if (kind === 2) {
+        if (airborne(kind)) {
           const lift = Math.exp(-((dt - 0.64) ** 2) * 0.17);
           courseX += dx * lift;
           courseZ += dz * lift;
@@ -214,8 +217,8 @@ function directions(rows, center, id, kind, side, articulated) {
   let bearing = rest + wrap((last?.bearing ?? rest) - rest) * hold;
   const elevation = (last?.elevation ?? 0) * hold * (1 - turn) + (upcoming?.elevation ?? 0) * turn;
   bearing += wrap((upcoming?.bearing ?? bearing) - bearing) * turn;
-  if (kind === 2) {
-    // The Raider can discharge sideways. A new shot must not pivot the
+  if (airborne(kind)) {
+    // Aircraft can discharge sideways. A new shot must not pivot the
     // whole airframe away from its velocity while it is still in flight.
     const authority = limit(Math.hypot(courseX, courseZ) / 174);
     yaw = bearing + wrap(angle(courseX, courseZ) - bearing) * authority;
@@ -366,13 +369,14 @@ export function plateHeat({ rows, alpha }, id) {
   return 0;
 }
 
-export function unitMotion(u, window, articulated = false) {
+export function unitMotion(u, window, articulated = false, armada = false) {
   const { rows, alpha: t } = window;
   const [id, kind, side, x, z] = u;
   const prev = rows[8]?.live.get(id) ?? u,
     dest = rows[10]?.live.get(id) ?? u;
   const next = rows[11]?.live.get(id) ?? dest;
-  const tracks = tracked(kind);
+  const tracks = !armada && tracked(kind);
+  const air = airborne(kind);
   const steering = rows[9].steering?.get(id);
   // Preserve the timing of shared passing arcs. A delayed reverse there
   // would send the other vehicle through a slower-moving chassis.
@@ -388,14 +392,14 @@ export function unitMotion(u, window, articulated = false) {
   }
   // Resolve both endpoints independently. Wrapping against a changing
   // heading mid-turn can flip a half-completed turn through 180 degrees.
-  const a = steering ?? directions(rows, 9, id, kind, side, articulated);
+  const a = steering ?? directions(rows, 9, id, kind, side, articulated, armada);
   const b = steering
     ? (rows[10]?.steering.get(id) ?? a)
-    : (t || kind === 2) && rows[10]
-      ? directions(rows, 10, id, kind, side, articulated)
+    : (t || air) && rows[10]
+      ? directions(rows, 10, id, kind, side, articulated, armada)
       : a;
   let bank = steering ? a.bank + (b.bank - a.bank) * t : 0;
-  if (kind === 2 && !steering) {
+  if (air && !steering) {
     // Resolve roll and heading at both ends using the same neighborhood.
     // Heading changes have inertia even when focus shifts to a new target.
     const before = rows[8]?.live.has(id) ? directions(rows, 8, id, kind, side, false).yaw : a.yaw;
@@ -405,7 +409,7 @@ export function unitMotion(u, window, articulated = false) {
       nextTurn = wrap(after - b.yaw);
     a.yaw += 0.24 * turn - 0.32 * prior;
     if (b !== a) b.yaw += 0.24 * nextTurn - 0.32 * turn;
-    bank = -0.31 * Math.tanh(((1 - t) * prior + turn + t * nextTurn) * 0.86);
+    bank = (kind === 2 || kind === 7 ? -0.31 : -0.12) * Math.tanh(((1 - t) * prior + turn + t * nextTurn) * 0.86);
   }
   let yaw = a.yaw + wrap(b.yaw - a.yaw) * t;
   let suspension = 0,
@@ -421,14 +425,13 @@ export function unitMotion(u, window, articulated = false) {
       yaw = curve(before, a.yaw, b.yaw, after, t);
     }
     ({ suspension, bank, compression, shiftX, shiftZ } = chassisLoad(rows, id, kind, yaw, t));
-  } else if (kind !== 5 && kind !== 7 && kind !== 6 && u[5] < u[6]) {
+  } else if ((armada || kind !== 5) && kind !== 6 && u[5] < u[6]) {
     // Suits solve around planted ankles. The Spire yields at the upper
     // bearing only. Airframes can translate without dragging contact points.
     const hit = impactLoad(window, id, yaw);
     if (hit) {
-      const lift = kind === 2 || kind === 9;
-      const response = kind === 2 ? 1 : kind === 9 ? 0.39 : 0.5;
-      if (lift) {
+      const response = kind === 2 || kind === 7 ? 1 : kind === 9 || kind === 13 ? 0.39 : 0.5;
+      if (air) {
         shiftX = 0.144 * response * hit.x;
         shiftZ = 0.144 * response * hit.z;
         compression = 0.042 * response * hit.load;
@@ -440,6 +443,20 @@ export function unitMotion(u, window, articulated = false) {
   const bearing = a.bearing + wrap(b.bearing - a.bearing) * t;
   const elevation = a.elevation + (b.elevation - a.elevation) * t;
   const speed = a.speed + (b.speed - a.speed) * t;
+  // Only the campaign has a continuous travel record. The theater can
+  // seek directly into a distant tile replay, so it must use its own clock.
+  let locomotion;
+  if (armada && steering) {
+    const mix = (key) => (a[key] ?? 0) * (1 - t) + (b[key] ?? 0) * t;
+    locomotion = {
+      travel: mix('travel'),
+      corner: mix('corner'),
+      drive: mix('drive'),
+      steer: mix('steer'),
+      load: mix('load'),
+      work: mix('work'),
+    };
+  }
   const fireAge = a.fireAge + t;
   let recoil = 0;
   if (fireAge < 4)
@@ -462,6 +479,7 @@ export function unitMotion(u, window, articulated = false) {
     bearing,
     elevation,
     speed: limit(speed),
+    locomotion,
     recoil,
     fireAge,
   };

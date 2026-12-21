@@ -103,7 +103,10 @@ function quadruped(rows, j, phase, walking, span, stride) {
       swing = Math.max(0, -Math.sin(t)) ** 2;
     const hip = [base[0], base[1] + rise];
     const offset = strideOffset((t / tau) % 1);
-    const ankle = walking ? [foot[0] + stride * offset, foot[1] + 0.068 * swing] : foot;
+    // Splay the moving stance so the knees stay outside the hips and
+    // the long shin blades clear the deck at the end of each stroke.
+    const stance = i < 2 ? 0.22 : -0.22;
+    const ankle = walking ? [foot[0] + stride * (offset + stance), foot[1] + 0.068 * swing] : foot;
     fold(rows, base, knee, foot, hip, ankle, span);
     link(rows, foot, ankle, walking ? 0.23 * reach * swing : 0, span);
   }
@@ -116,7 +119,7 @@ export function buildWalk(anchors, kind, span) {
     width = 3 * (1 + joints.length),
     height = 2 * (steps + 1);
   const suit = kind === 5 || kind === 7 ? suitRig(anchors, kind, span) : null;
-  const stride = suit?.stride ?? (kind === 4 ? 0.68 : 1.12);
+  const stride = suit?.stride ?? (kind === 4 ? 0.38 : 1.12);
   const rows = [];
   for (const walking of [true, false])
     for (let i = 0; i <= steps; i++) {

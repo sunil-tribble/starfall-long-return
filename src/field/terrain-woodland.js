@@ -1,3 +1,4 @@
+import { airborne } from '../armada/catalog.js';
 import { basinLandings } from './terrain-fluvial.js';
 import { curve } from './terrain-road.js';
 const T = globalThis.THREE;
@@ -118,7 +119,7 @@ export function plantTraffic(scene, update = scene.userData.terrainTraffic) {
     for (const unit of screen.values()) {
       const { x, z, span } = unit,
         reach = span * 0.56 + 1.76;
-      if (unit.u[1] === 9) continue;
+      if (airborne(unit.u[1])) continue;
       for (let i = Math.floor((x - reach) / 3); i <= Math.floor((x + reach) / 3); i++)
         for (let j = Math.floor((z - reach) / 3); j <= Math.floor((z + reach) / 3); j++) {
           const group = grid.get(i * 4096 + j);

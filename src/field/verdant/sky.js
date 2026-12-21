@@ -1,3 +1,4 @@
+import { loadModel } from '../cargo.js';
 import { orbit } from '../orbit.js';
 
 const T = globalThis.THREE;
@@ -131,7 +132,7 @@ export async function sky({ scene, renderer, size, low, weather, layout, field }
   u.mantle = { value: clouds.texture };
   mat.fragmentShader = horizon;
   scene.add(dome);
-  const ring = await new T.GLTFLoader().loadAsync(new URL('./watershed.glb', import.meta.url).href);
+  const ring = await loadModel(new URL('./watershed.glb', import.meta.url).href);
   const ridges = ring.scene;
   ridges.position.set(size * 0.5, 0, size * 0.5);
   ridges.traverse((node) => {

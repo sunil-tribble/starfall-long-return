@@ -1,9 +1,9 @@
 import { operation } from './operations.js';
 import { votes, entries, lastPage, workingChannel } from './saga.js';
-import { DURATION, STATS, note, spawn } from './state.js';
+import { DURATION, note, spawn, stats } from './state.js';
 import { FUEL, CAPTURE_SECONDS } from './objectives.js';
 
-import { assignForager, placement } from './economy.js';
+import { assignEngineer, placement } from './economy.js';
 
 export const chapters = [
   null,
@@ -13,7 +13,7 @@ export const chapters = [
     operation: 'Evacuation',
     brief:
       'The last ferries are loading at Ember Rift. One of them is a harbor tug with a hundred people on the deck. Keep the beacon lit until they clear the storm.',
-    goal: 'Hold the Citadel for 20 minutes or destroy Vespra’s headquarters.',
+    goal: 'Defend your Citadel for 20 minutes or destroy the red Citadel.',
     film: [
       ['orbit', 'count'],
       ['ferries', 'found'],
@@ -87,7 +87,7 @@ export const chapters = [
     place: 'The Narrows',
     operation: 'Convoy escort',
     brief:
-      'Three carriers are bringing the missing passengers down from the heights. The last name on the manifest belongs to the man who wrote the harbor song.',
+      'Three transports are bringing the missing passengers down from the heights. The last name on the manifest belongs to the man who wrote the harbor song.',
     goal: 'Keep the Citadel standing and escort at least one transport to extraction. The convoy moves on its own after 60 seconds.',
     film: [
       ['storm-orbit', 'list'],
@@ -198,7 +198,7 @@ export const decisions = {
     title: 'The price of a seat',
     cue: 'share',
     routes: [
-      ['share', 'Seal their suits', 'Two Guards join now. Voss will send another pair to escort the convoy.'],
+      ['share', 'Seal their suits', 'Two soldiers join now. Voss will send another pair to escort the convoy.'],
       ['keep', 'Keep the ore', 'Refine the spare ore into 200 minerals and 100 gas for your quota.'],
     ],
   },
@@ -210,7 +210,7 @@ export const decisions = {
       [
         'name',
         'Broadcast both pages',
-        'Name Vale publicly. Two Raiders defect to your side and return for the final assault.',
+        'Name Vale publicly. Two interceptor pilots defect and return for the final assault.',
       ],
       ['redact', 'Protect Vale', 'Withhold the signature. Command releases 150 minerals and 300 gas.'],
     ],
@@ -225,7 +225,7 @@ export const decisions = {
         'Pair the ships',
         'Send both fleets together. Harbor crews restore your Citadel and add a Spire.',
       ],
-      ['breach', 'Blue ships first', 'Give Aureon priority. A Bastion joins your assault at the beacon.'],
+      ['breach', 'Blue ships first', 'Let the blue fleet leave first. Heavy armor joins your assault at the beacon.'],
     ],
   },
 };
@@ -250,7 +250,7 @@ export function choose(s, first) {
   }
   switch (s.choice) {
     case 'rescue':
-      hq.max = hq.hp = Math.round(STATS[6].hp * 1.25);
+      hq.max = hq.hp = Math.round(stats(hq).hp * 1.25);
       return note(s, 'Hospital crew aboard. Citadel restored and reinforced.');
     case 'salvage':
       s.minerals += 280;
@@ -258,14 +258,14 @@ export function choose(s, first) {
       return note(s, 'Tug salvaged. +280 minerals and +90 gas.');
     case 'share':
       squad(s, 5);
-      return note(s, 'Vespra volunteers aboard. Two Guards joined.');
+      return note(s, 'Two Vespra volunteers joined the front line.');
     case 'keep':
       s.minerals += 200;
       s.gas += 100;
       return note(s, 'Refinery credited with 200 minerals and 100 gas.');
     case 'name':
       squad(s, 2);
-      return note(s, 'The whole order is public. Two Raiders joined.');
+      return note(s, 'The whole order is public. Two interceptors joined.');
     case 'redact':
       s.minerals += 150;
       s.gas += 300;
@@ -282,9 +282,10 @@ export function choose(s, first) {
       s.minerals += 155;
       s.gas += 35;
       return note(s, 'Citadel restored. No clear site. Spire materials delivered.');
-    case 'breach':
-      spawn(s, 8, 0, 11, 48);
-      return note(s, 'Bastion deployed beside the Citadel.');
+    case 'breach': {
+      const heavy = spawn(s, 8, 0, 11, 48);
+      return note(s, stats(heavy).name + ' deployed beside the Citadel.');
+    }
   }
 }
 
@@ -293,7 +294,7 @@ export function applyLegacy(s) {
     const key = s.history[s.mission - 1];
     const route = votes[s.mission - 1].routes.find((r) => r[0] === key);
     if (!route) return;
-    if (['mill', 'families'].includes(key)) assignForager(s, spawn(s, 0, 0, 11, 49));
+    if (['mill', 'families'].includes(key)) assignEngineer(s, spawn(s, 0, 0, 11, 49));
     else if (['clinic', 'scrap', 'plans'].includes(key)) {
       const home = s.units.find((u) => u.core && !u.side);
       home.hp = home.max += 450;
@@ -310,15 +311,15 @@ export function applyLegacy(s) {
   }
   if (s.mission === 4 && s.history[3] === 'share') {
     squad(s, 5);
-    note(s, 'Voss sent two Guards with the convoy.');
+    note(s, 'Voss sent two soldiers with the convoy.');
   }
   if (s.mission === 5 && s.history[4] === 'all') {
     s.gas += 100;
-    note(s, 'All three carriers made it. +100 reserve gas.');
+    note(s, 'All three transports made it. +100 reserve gas.');
   }
   if (s.mission === 6 && s.history[5] === 'name') {
     squad(s, 2);
-    note(s, 'Two Raiders returned to fly with Vale.');
+    note(s, 'Two interceptors returned to fly with Vale.');
   }
 }
 
@@ -331,7 +332,7 @@ export function ending(s) {
   if (s.result === 'defeat') {
     if (s.failureText) return s.failureText;
     if (s.failure === 'convoy')
-      return 'The last carrier went quiet on the causeway. Send your army ahead of the convoy to clear the bends.';
+      return 'The last transport went quiet on the causeway. Send your army ahead of the convoy to clear the bends.';
     if (s.failure === 'timeout')
       return 'The storm closed over ' + chapters[s.mission].place + '. ' + chapters[s.mission].goal;
     return 'The beacon went dark. Vale has ordered the remaining ferries back to the inner harbor. Keep a reserve near the Citadel.';
@@ -342,16 +343,16 @@ export function ending(s) {
       return 'The receivers print two passenger counts for the same boat. The harbor lists 312 names. The orbital gate lists zero. On the radio, somebody starts knocking.';
     case 3:
       return s.choice === 'share'
-        ? 'Two Guards bring their families aboard. Their friends will be waiting at the first bend to help with the convoy.'
+        ? 'Two soldiers bring their families aboard. Their friends will be waiting at the first bend to help with the convoy.'
         : 'The pumps run dry with every tank full. On the gantry, two volunteers in torn suits watch the fleet leave.';
     case 4:
       return s.objective.survivors === 3
-        ? 'All three carriers made it. Ivo finds Oren tapping on the window with his wedding ring. There’s a spare tank for the crossing. +100 gas next mission.'
+        ? 'All three transports made it. Ivo finds Oren tapping on the window with his wedding ring. There’s a spare tank for the crossing. +100 gas next mission.'
         : s.objective.survivors +
-            ' of 3 carriers survived the crossing. Voss is still at the ramp, counting everyone who comes down.';
+            ' of 3 transports survived the crossing. Voss is still at the ramp, counting everyone who comes down.';
     case 5:
       return s.choice === 'name'
-        ? 'Both pages reach the fleet. The patrol leaders resign over an open channel. Two Raiders volunteer to fly with Vale at the gate.'
+        ? 'Both pages reach the fleet. The patrol leaders resign over an open channel. Two interceptor pilots volunteer to fly with Vale at the gate.'
         : 'The passenger rolls reach orbit. Ivo folds the page with Vale’s signature into the breast pocket of his coat.';
     case 6:
       return (

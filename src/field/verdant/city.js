@@ -1,3 +1,5 @@
+import { parts } from '../terrain-assembly.js';
+import { loadModel } from '../cargo.js';
 // Verdant Arcology keeps the tactical lanes open while giving the battlefield
 // a city horizon, civic infrastructure, rain and living light at every scale.
 const T = globalThis.THREE;
@@ -98,8 +100,7 @@ function useSites(size, mission, layout) {
 }
 
 function loadHero(group, mission, ground) {
-  return new T.GLTFLoader()
-    .loadAsync(new URL('../../../tools/verdant/city/verdant_arcology.glb', import.meta.url).href)
+  return loadModel(new URL('../../../tools/verdant/city/verdant_arcology.glb', import.meta.url).href)
     .then((gltf) => {
       const root = gltf.scene;
       root.name = 'BlenderHeroArcology';
@@ -134,7 +135,6 @@ export async function city(ctx) {
   tactical.name = 'Arcology tactical edge details';
   group.add(tactical);
   const steel = metal(0x203946, 0.37, 0.71),
-    blue = metal(0x28617a, 0.31, 0.62),
     brass = metal(0x906a32, 0.37, 0.72);
   const cyan = metal(0x23e8ec, 0.23, 0.18, 0x19dce2, 1.65),
     magenta = metal(0xff4ebd, 0.27, 0.22, 0xe73caa, 1.52),
@@ -193,7 +193,23 @@ export async function city(ctx) {
   // It is rendered in battle only when projection says it lies on the frame
   // perimeter, never across the commander’s central action area.
   const serviceBase = make(tactical, new T.BoxGeometry(1, 1, 1), steel, low ? 110 : 245, true);
-  const serviceRoof = make(tactical, new T.BoxGeometry(1, 1, 1), blue, low ? 110 : 245, true);
+  // One reusable rooftop casting for the whole district. The louvres and
+  // inspection cover share the projection cull and batch of the shed.
+  const b = parts();
+  b.box(0, 0, 0, 1, 0.91, 1, 0x395352);
+  b.box(0, 0.47, 0, 0.94, 0.11, 0.93, 0x687873);
+  b.box(0.17, 0.54, 0, 0.48, 0.14, 0.77, 0x192930);
+  for (let i = -2; i <= 2; i++) b.box(0.17, 0.59, i * 0.147, 0.42, 0.18, 0.059, 0x728182);
+  b.box(-0.261, 0.55, -0.095, 0.286, 0.13, 0.58, 0x39454b);
+  b.box(-0.261, 0.62, -0.29, 0.197, 0.05, 0.075, 0xc48638);
+  const casing = new T.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.58,
+    metalness: 0.45,
+    envMap: ctx.env,
+    envMapIntensity: 0.44,
+  });
+  const serviceRoof = make(tactical, b.mesh(), casing, low ? 110 : 245, true);
   const serviceGlow = make(tactical, new T.BoxGeometry(1, 1, 1), amber, low ? 90 : 210);
   const servicePipe = make(tactical, new T.CylinderGeometry(1, 1, 1, 7), brass, low ? 48 : 130, true);
   const projected = new T.Vector3();
@@ -220,9 +236,9 @@ export async function city(ctx) {
       if ((s.seed & 1) === 0)
         stamp(
           serviceGlow,
-          s.x + Math.sin(s.yaw) * s.w * 0.91,
-          s.y + s.h * 0.54,
-          s.z + Math.cos(s.yaw) * s.d * 0.91,
+          s.x + Math.sin(s.yaw) * s.d * 0.51,
+          s.y + s.h * 0.34,
+          s.z + Math.cos(s.yaw) * s.d * 0.51,
           s.w * 0.3,
           0.035,
           0.025,
@@ -231,9 +247,9 @@ export async function city(ctx) {
       if (s.seed % 3 === 0)
         stamp(
           servicePipe,
-          s.x - Math.sin(s.yaw) * s.w * 0.58,
-          s.y + s.h * 0.6,
-          s.z - Math.cos(s.yaw) * s.d * 0.58,
+          s.x - Math.sin(s.yaw) * s.d * 0.441,
+          s.y + s.h * 0.57,
+          s.z - Math.cos(s.yaw) * s.d * 0.441,
           0.04,
           s.h * 0.72,
           0.04,

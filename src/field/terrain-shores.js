@@ -239,6 +239,9 @@ export const shoreMaterial = `
     bedTint*=.58+.54*bedload.a+.57*(bedload.g-.5)+.44*caustic;
     pool=mix(pool,bedTint+pool*.37,.66*shallows);
     foam+=rolling*(.21+.63*chop)+.38*lace*shallows*caustic;
+    // The outer bar sits below the water film. Draining a channel reveals
+    // its original bed, without stranding whitecaps on dry land.
+    if(water>0.) breakOnShelf(pool,p,vUv.x,season,bedload.r,shoal,chop,lace,aa);
     if(water>.01) for(int k=0;k<WAKE_COUNT;k++) {
       if(k>=wetUnits) break;
       float d=length(wave-wakes[k].xy)/wakes[k].z;

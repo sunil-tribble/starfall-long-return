@@ -1,13 +1,17 @@
-// Extra close-range construction for the named crew.  These are real pieces
-// of the suit, built from authored geometry rather than a post-process decal.
-// It keeps the roles recognizable in silhouette even when a cinematic holds a
-// shoulder or reverse angle for several seconds.
-import { group, mount, parts, ink, steel, iron, silver, cream, brass, white } from './workshop.js';
+// Bob supplies a single right pauldron. Build both in its local frame
+// and let the left arm's mesh transform reflect the entire assembly.
+import { group, parts, ink, steel, iron, silver, cream, brass } from './workshop.js';
 
 const T = globalThis.THREE;
-const { sin, cos, PI } = Math;
+const { sin, cos } = Math;
 
-export function finishCrew(stage, root, trunk, role, color, light, head, arms) {
+export function armor(stage, batch, joint, team, lamp, origin) {
+  const palette = { pearl: 0xd4e1ee, seal: ink, steel, silver, team, lamp };
+  for (const { geometry, paint } of stage.crewAssets.armor[joint])
+    batch.add(geometry, palette[paint], -Math.abs(origin.x), -origin.y, -origin.z);
+}
+
+export function finishCrew(stage, root, trunk, role, color, light, head) {
   const harness = group(trunk, 0, 0.308, -0.312);
   const back = parts(stage);
   // The back unit is deliberately tall and narrow. Its deep recesses and
@@ -48,41 +52,26 @@ export function finishCrew(stage, root, trunk, role, color, light, head, arms) {
 
   const collarRoot = group(trunk);
   const collar = parts(stage);
-  collar.tube(iron, 0, 0.609, 0.001, 0.158, 0.06, 0.163);
-  collar.tube(cream, 0, 0.625, 0.002, 0.164, 0.014);
-  collar.tube(light, 0, 0.637, -0.01, 0.14, 0.008);
-  for (const side of [-1, 1]) {
-    collar.block(iron, side * 0.172, 0.47, 0.025, 0.043, 0.15, 0.104, 0.013, [0, 0.24 * side, 0]);
-    collar.block(color, side * 0.202, 0.47, 0.032, 0.009, 0.102, 0.071, 0.003, [0, 0.24 * side, 0]);
-    collar.hose(
-      ink,
-      [
-        [side * 0.15, 0.58, 0.083],
-        [side * 0.19, 0.56, 0.129],
-        [side * 0.154, 0.49, 0.173],
-        [side * 0.108, 0.43, 0.182],
-      ],
-      0.007,
-    );
-  }
+  armor(stage, collar, 'neck', color, light, collarRoot.position);
+  collar.tube(iron, 0, 0.562, 0, 0.152, 0.043, 0.156);
   collar.build(collarRoot);
 
-  // A thin side-mounted comms boom breaks the helmet's symmetry. It is very
-  // visible in profile, and the role lamp animates like a real transmission.
-  const boomRoot = group(head);
+  // Mount the boom on the left earpiece, keeping the arm clear of the glass
+  // as the wearer looks down to work.
+  const boomRoot = group(head, -0.182, 0.092, 0.018);
   const boom = parts(stage);
   boom.hose(
-    silver,
+    ink,
     [
-      [-0.158, 0.092, 0.15],
-      [-0.223, 0.085, 0.14],
-      [-0.267, 0.052, 0.096],
-      [-0.236, 0.016, 0.026],
+      [0, 0, 0],
+      [0.012, -0.02, 0.089],
+      [0.082, -0.013, 0.176],
+      [0.121, -0.006, 0.192],
     ],
-    0.007,
+    0.005,
   );
-  boom.dome(light, -0.236, 0.016, 0.02, 0.016, 0.013, 0.013);
-  boom.block(iron, -0.178, 0.091, 0.153, 0.04, 0.027, 0.052, 0.009);
+  boom.block(iron, 0.121, -0.006, 0.192, 0.046, 0.024, 0.026, 0.009);
+  boom.block(light, 0.126, -0.006, 0.205, 0.018, 0.005, 0.003);
   boom.build(boomRoot);
 
   // The utility saddle adds a deliberately human-scale story detail. The
@@ -100,22 +89,17 @@ export function finishCrew(stage, root, trunk, role, color, light, head, arms) {
 
   // A small physical emitter light catches water and glass in the final pier
   // scene. It remains inexpensive because there are only four named actors.
-  const glow = new T.PointLight(0x6cecff, 0.22, 1.15, 2);
+  const glow = new T.PointLight(-light, 0.22, 1.15, 2);
   glow.position.set(0, 0.37, 0.232);
   trunk.add(glow);
   const baseAct = root.act;
-  root.act = (t, turn, nod, reach, lean) => {
+  root.act = (t, turn, nod, reach = 0, lean) => {
     baseAct(t, turn, nod, reach, lean);
     harness.rotation.z = 0.024 * sin(t * 1.37 + (role === 'sen' ? 1.7 : 0));
     harness.rotation.x = 0.016 * cos(t * 0.91 + (role === 'voss' ? 0.8 : 0));
     collarRoot.rotation.y = 0.021 * sin(t * 0.63);
     glow.intensity = 0.14 + 0.18 * (0.5 + 0.5 * sin(t * 2.4 + (role === 'vale' ? 0 : 1.6)));
-    const speaking = reach * 0.9 + absTurn(turn) * 0.22;
-    boomRoot.rotation.y = -0.04 + speaking * 0.13;
+    boomRoot.rotation.x = -0.04 + reach * 0.08;
   };
   return root;
-}
-
-function absTurn(v) {
-  return Math.abs(v || 0);
 }

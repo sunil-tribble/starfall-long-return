@@ -1,3 +1,5 @@
+import { airborne } from '../armada/catalog.js';
+import { surf } from './coast-surf.js';
 import { curve } from './terrain-road.js';
 import { onQuay } from './verdant/quay.js';
 // A tidal flat is still a drivable surface. The film of water and the
@@ -70,16 +72,16 @@ export const fordLevel = 0.057;
 
 // The rendered lagoon is level. Survey the surrounding dry contours once
 // to recover a submerged shelf without moving the mesh or the ford supports.
-// The survey extends two tiles beyond the 15-tile tidal zone.
-export function shoalChart(ends, height) {
-  const pitch = 4, radius = 2 * pitch, half = 15 + radius / pitch;
+// Pad each survey by its reach so an outlying reef can shade the boundary.
+export function shoalChart(ends, height, { pitch = 4, reach = 2, extent = 15, level = fordLevel } = {}) {
+  const radius = reach * pitch, half = extent + reach;
   const span = 2 * half * pitch + 1;
   const cells = span * span;
   const kernel = [];
   for (let j = -radius; j <= radius; j++)
     for (let i = -radius; i <= radius; i++) {
-      const reach = 1 - Math.hypot(i, j) / radius;
-      if (reach > 0) kernel.push([i, j * span + i, reach]);
+      const weight = 1 - Math.hypot(i, j) / radius;
+      if (weight > 0) kernel.push([i, j * span + i, weight]);
     }
   const charts = ends.map(([x, z]) => {
     const land = new Uint8Array(cells);
@@ -87,16 +89,16 @@ export function shoalChart(ends, height) {
     for (let j = 0; j < span; j++)
       for (let i = 0; i < span; i++) {
         const k = j * span + i;
-        if (height(x - half + i / pitch, z - half + j / pitch) >= fordLevel) land[k] = shelf[k] = 1;
+        if (height(x - half + i / pitch, z - half + j / pitch) >= level) land[k] = shelf[k] = 1;
       }
     // Only the exposed edges can be the closest dry point to a wet sample.
     for (let j = 1; j < span - 1; j++)
       for (let i = 1; i < span - 1; i++) {
         const k = j * span + i;
         if (!land[k] || (land[k - 1] && land[k + 1] && land[k - span] && land[k + span])) continue;
-        for (const [dx, offset, reach] of kernel) {
+        for (const [dx, offset, weight] of kernel) {
           const t = k + offset;
-          if (i + dx >= 0 && i + dx < span && t >= 0 && t < cells && reach > shelf[t]) shelf[t] = reach;
+          if (i + dx >= 0 && i + dx < span && t >= 0 && t < cells && weight > shelf[t]) shelf[t] = weight;
         }
       }
     return { x, z, shelf };
@@ -115,7 +117,7 @@ export function shoalChart(ends, height) {
 }
 
 const wakes = 12;
-export function tideMotion(route) {
+export function tideMotion(route, ticksPerSecond = 20) {
   const clock = { value: 0 },
     count = { value: 0 };
   const tracks = { value: Array.from({ length: wakes }, () => new globalThis.THREE.Vector3()) };
@@ -124,10 +126,10 @@ export function tideMotion(route) {
     // Recompute per camera, including split-screen. Pauses and seeks stay
     // deterministic, with no previous frame positions or wall-clock inputs.
     update(screen, tick) {
-      clock.value = tick * 0.05;
+      clock.value = tick / ticksPerSecond;
       count.value = 0;
       for (const { x, z, span, u } of screen.values()) {
-        if (u[1] === 6 || u[1] === 9 || u[1] === 10) continue;
+        if (u[1] === 6 || airborne(u[1]) || u[1] === 10) continue;
         const s = route.along(x, z),
           t = route.across(x, z);
         if (Math.min(s, route.length - s) ** 2 + t * t > 225) continue;
@@ -138,7 +140,7 @@ export function tideMotion(route) {
   };
 }
 
-export const littoral = `
+export const littoral = surf + `
   uniform float waveTime;
   uniform int trackCount;
   uniform vec3 tracks[${wakes}];
@@ -230,8 +232,8 @@ export const littoral = `
     float ribs=.5+.5*sin(137.*h+7.*drift+1.3*grain+5.*low);
     float beds=face*(1.-smoothstep(.006,.041,aa));
     float seams=smoothstep(.57,.96,ribs)*beds;
-    vec3 shale=mix(vec3(.042,.054,.052),vec3(.158,.139,.106),salt);
-    shale=mix(shale,mix(vec3(.021,.043,.022),vec3(.066,.102,.039),grit.y),lichens*salt);
+    vec3 shale=mix(vec3(.042,.054,.052),vec3(.184,.146,.098),salt);
+    shale=mix(shale,mix(vec3(.017,.045,.023),vec3(.078,.137,.041),grit.y),lichens*salt);
     shale*=.86+.47*grain+.31*(grit.y-.5)+.23*(cracks-.9);
     shale*=1.-.31*seams-.19*face;
     shale+=vec3(.026,.024,.019)*(1.-ribs)*beds;
@@ -280,7 +282,7 @@ export const littoral = `
     float runup=fringe+.105*(sandbar-.5)+.036*(bedload.a-.44);
     float strand=(1.-smoothstep(.107,.204,runup))*(1.-face);
     float sand=strand*smoothstep(.23,.62,sandbar+.15*(bedload.g-.5));
-    vec3 gritTint=vec3(.251,.173,.097)*(.76+.52*bedload.a+.52*(bedload.g-.5)+.31*grain);
+    vec3 gritTint=vec3(.294,.194,.097)*(.76+.52*bedload.a+.52*(bedload.g-.5)+.31*grain);
     shale=mix(shale,gritTint,sand*.87);
     ground=mix(ground,shale,(1.-cut)*coast);
     ground=mix(ground,bridge,roadway*coast);
@@ -335,8 +337,8 @@ export const littoral = `
     water=mix(water,bottom*(.84+.25*sun)+water*.19,.72*clear);
     float surf=1.-smoothstep(.001,.016,abs(lip));
     float swirl=strip(lip+.018,.008,.008)*smoothstep(.48,.65,chop.a+.14*grain+.17*wave.y);
-    float wash=strip(depth-.742,.028,.088)*froth*smoothstep(.39,.67,swell.a);
-    water+=vec3(.25,.36,.32)*(.88*surf*froth+.38*swirl+.54*wash)*(.26+.95*scratch);
+    breakOnShelf(water,p,bank,waveTime,sandbar,swell.a,chop.a,froth,aa);
+    water+=vec3(.25,.36,.32)*(1.04*surf*froth+.42*swirl)*(.26+.95*scratch);
     water+=vec3(.024,.046,.038)*waterline*(.64+.36*sun);
     water*=.63+.37*ao;
     if(wet>.001) for(int j=0; j<${wakes}; j++) {

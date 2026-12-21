@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>STARFALL · Assembly viewer</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#efede9;background:#343238;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,sans-serif;--rim:#ffcb89}
+body.cairn:before{background:radial-gradient(ellipse at 41% 45%,#454342,#242328 56%,#100f13 100%)}
+body:before{position:fixed;inset:0;content:"";background:radial-gradient(ellipse at 53% 43%,#545055 0,#39373b 54%,#28262a 100%)}
+canvas{position:fixed;inset:0;display:block;touch-action:none;cursor:grab;width:100%;height:100%}
+canvas:active{cursor:grabbing}
+main{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none;padding:32px 4%;background:linear-gradient(#111019b0,transparent 18%,transparent 72%,#0b0910b8)}
+header,footer,nav{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+nav{pointer-events:auto;gap:15px}
+a,button{font:inherit;color:inherit;text-decoration:none;cursor:pointer;border:0;background:none;padding:7px 0}
+button:hover,a:hover,button[aria-pressed=true]{color:var(--rim)}
+b{font-weight:800;letter-spacing:.24em;font-style:italic}b:first-letter{color:var(--rim)}
+small,nav,aside{font-size:11px;font-weight:560;letter-spacing:.13em;text-transform:uppercase}
+h1{font:normal clamp(28px,4.3vw,70px)/1 Georgia,serif;letter-spacing:.04em;margin:8px 0;text-transform:uppercase}
+aside{color:#f4dbc0}output{display:block;position:fixed;left:4%;top:47%;font:15px/1.6 monospace}
+#tools{justify-content:flex-end;max-width:50vw}
+#facts{line-height:1.75;color:#d4ccca;font-variant-numeric:tabular-nums}
+#jump{pointer-events:auto;font-size:24px;margin-bottom:8px}
+#jump button{width:48px;border:1px solid #ffffff50;margin-right:5px}
+#planes{flex:1;min-height:0;margin:14px 0}
+#planes div{position:fixed;box-shadow:0 0 0 1px #ffe3c14d;background:linear-gradient(#fff1 1px,transparent 1px),linear-gradient(90deg,#fff1 1px,transparent 1px);background-size:10% 10%}
+#planes span{position:absolute;top:calc(100% + 9px);left:50%;transform:translateX(-50%);white-space:pre;font:11px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.08em;color:#ffe1be}
+[hidden]{display:none!important}
+@media(max-width:780px){main{padding:16px 5%}nav{gap:12px;font-size:10px}header,footer{gap:8px}#tools{max-width:100%;justify-content:start;gap:11px}#jump{margin:0;font-size:17px}aside,small{font-size:10px}}
+@media(max-width:550px){#facts{font-size:9px;letter-spacing:.06em;text-wrap:balance}header nav,#tools{width:100%;justify-content:space-between;gap:4px}}
+@media(max-height:540px) and (min-width:540px){main{padding:10px 4%}footer{gap:4px}nav{font-size:10px;gap:10px}#tools{max-width:none}#jump{font-size:17px;margin:0}aside,small{font-size:9px}}
+</style>
+<canvas id="stage"></canvas>
+<main>
+<header><b>✦ STARFALL</b><nav><a id="back" href="fleet.html">Fleet register</a><button id="ground">Ground</button><button id="air">Air &amp; Fleet</button><button id="sites">Structures</button></nav></header>
+<div id="planes" hidden><div><span></span></div><div><span></span></div><div><span></span></div></div>
+<footer><div><div id="jump"><button id="prev" aria-label="Previous">←</button><button id="next" aria-label="Next">→</button></div>
+<aside id="role"></aside><h1></h1><small id="facts"></small></div>
+<nav id="tools"><button id="measure" title="Same scale on all three axes">Measure</button><button id="turn">Orbit</button><button id="front">Front</button><button id="side">Side</button><button id="top">Top</button><button id="mesh">Wireframe</button><button id="reset">Reset</button><button id="export" title="Download the model as a GLB">GLB ↓</button></nav></footer>
+</main>
+<output>Assembling…</output>
+<script src="tools/three147.min.js"></script><script src="tools/roster.js"></script>
+<script type="module" src="src/armada/atelier.js"></script>
+</html>

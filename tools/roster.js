@@ -1,26 +1,9 @@
-// Stable kind_code order in crates/game/src/fullgame.rs. The two structures
-// have separate faction bodies. Unknown IDs must never wrap to a different role.
+// Stable replay lengths. Only the legacy capture page uses the file-backed model lookup.
 (function (root) {
-  const bodies = [
-    'forager',
-    'strider',
-    'raider',
-    'tank',
-    'oracle',
-    'guard',
-    'citadel',
-    'runner',
-    'bastion',
-    'battlecruiser',
-    'spire',
-  ];
-  // Measure suits by standing height and vehicles by length. The Guard
-  // stands above the turret but fits inside the length of its escort.
-  const lengths = [0.79, 0.88, 0.85, 0.77, 0.96, 0.68, 2.95, 0.64, 0.80, 2.22, 1.23];
+  const lengths = [0.84, 0.82, 0.86, 0.77, 1.02, 0.74, 2.95, 1.08, 0.8, 2.28, 1.23, 1.47, 1.24, 2.15];
   function model(kind, side) {
-    if (!bodies[kind]) throw Error('Unsupported Starfall unit kind ' + kind);
-    const suffix = kind === 6 || kind === 10 ? (side === 0 ? '_a' : '_b') : '';
-    return bodies[kind] + suffix + '.glb';
+    if (kind !== 6 && kind !== 10) throw Error('Unsupported Starfall structure ' + kind);
+    return (kind === 6 ? 'citadel' : 'spire') + (side ? '_b' : '_a') + '.glb';
   }
   root.StarfallRoster = { model, lengths };
 })(globalThis);

@@ -1,16 +1,10 @@
-// Camera order and inspection cards refer to the same in-game variants.
-export const fleet = [
-  [5, 1, 'Guard', 'Soldier'],
-  [8, 1, 'Bastion', 'Heavy tank'],
-  [3, 0, 'Kestrel', 'Tank'],
-  [1, 1, 'Strider', 'Scout'],
-  [0, 0, 'Forager', 'Worker'],
-  [2, 1, 'Raider', 'Close assault'],
-  [9, 0, 'Auriga', 'Battlecruiser'],
-  [4, 0, 'Oracle', 'Artillery'],
-  [7, 0, 'Runner', 'Light infantry'],
-  [6, 0, 'Citadel', 'Headquarters'],
-  [6, 1, 'Citadel', 'Headquarters'],
-  [10, 0, 'Spire', 'Turret'],
-  [10, 1, 'Spire', 'Turret'],
-];
+import { design, mobile } from '../armada/catalog.js';
+
+// The recorded theater has two sides. The separate fleet register offers
+// every faction, including forces that aren't present in the current match.
+export const lineup = [...mobile, 6, 10].flatMap((kind) =>
+  [0, 1].map((side) => {
+    const { name, role } = design(kind, side);
+    return [kind, side, name, role];
+  }),
+);

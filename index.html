@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-campaign>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="src/mission/campaign.css" />
     <link rel="stylesheet" href="src/mission/flyover.css" />
     <link rel="stylesheet" href="src/mission/adjutant.css" />
+    <link rel="stylesheet" href="src/mission/tactical.css" />
   </head>
   <body>
     <svg aria-hidden="true" style="display: none">
@@ -50,6 +51,15 @@
         <circle cx="12" cy="12" r="7.8" />
         <path d="M12 1v7m0 8v7M1 12h7m8 0h7" />
       </symbol>
+      <symbol id="fleet-0" viewBox="0 0 40 40">
+        <path fill="currentColor" stroke="none" d="m20 1 16 9v8L20 9 4 18v-8zm0 12 12 7-6 3-6-3-6 3-6-3zm-16 9 14 8v8L4 30zm32 0v8l-14 8v-8z"/>
+      </symbol>
+      <symbol id="fleet-1" viewBox="0 0 40 40">
+        <path fill="currentColor" stroke="none" d="M20 1Q8 14 20 21 32 14 20 1M2 7q18 10 16 22Q4 23 2 7m36 0Q20 17 22 29 36 23 38 7M1 22q12 4 18 16Q7 36 1 22m38 0Q27 26 21 38q12-2 18-16"/>
+      </symbol>
+      <symbol id="fleet-2" viewBox="0 0 40 40">
+        <path fill="currentColor" stroke="none" d="M20 0 6 19l7 1zm0 40 14-19-7-1zm0-29-4 9 4 9 4-9zM8 23l6 1 3 11zm24-6-6-1-3-11z"/>
+      </symbol>
     </svg>
     <canvas id="world" aria-label="Ember Rift battlefield"></canvas>
     <canvas id="overlay"></canvas>
@@ -61,10 +71,11 @@
         <svg><use href="#star" /></svg> STARFALL
       </header>
       <button id="logbook" hidden>Flight log</button>
+      <a class="exit" href="./">Battle theater ↗</a>
       <div class="brief">
         <div class="sector">
           <div class="eyeline"><i></i><span id="callSign"></span></div>
-          <button id="contact" aria-haspopup="dialog" title="Briefing from Sunil" disabled>
+          <button id="contact" aria-haspopup="dialog" disabled>
             <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M1 8v4m4-8v12m5-15v18m5-14v10m4-7v4"/></svg> Briefing
           </button>
         </div>
@@ -73,11 +84,17 @@
         <div class="goal">
           <svg><use href="#logo" /></svg><span id="orders"></span>
         </div>
+        <div id="matchup" role="group" aria-label="Choose factions">
+          <button id="faction" aria-haspopup="dialog" aria-controls="screen"></button>
+          <span aria-hidden="true">vs</span>
+          <button id="opponent" aria-haspopup="dialog" aria-controls="screen"></button>
+        </div>
         <div class="actions">
           <button id="resume" class="primary" hidden></button>
           <button id="launch" class="primary" disabled>
             <span>Preparing orbit…</span><svg><use href="#forward" /></svg>
           </button>
+          <a href="warfront.html" title="Play any faction against two AIs, or watch a battle">Skirmish · Confluence ↗</a>
           <button id="explore" title="City flyover (V)" disabled>City flyover</button>
           <button id="trailer" hidden>▶ Watch trailer</button>
           <button id="opening" hidden>Watch opening</button>
@@ -167,7 +184,7 @@
       </section>
       <section id="tip" hidden></section>
     </main>
-    <article id="adjutant" hidden aria-label="Adjutant Sunil">
+    <article id="adjutant" hidden>
       <div class="receiver" aria-hidden="true">
         <svg viewBox="0 0 120 120" fill="none">
           <circle cx="60" cy="60" r="55" stroke-dasharray="1 5" stroke-width="4" />
@@ -179,7 +196,7 @@
         <video hidden muted playsinline disablepictureinpicture preload="none"></video>
       </div>
       <div class="signal">
-        <header><strong>Sunil</strong><span>Adjutant</span></header>
+        <header><strong></strong><span>Adjutant</span></header>
         <p role="status"></p>
         <footer><small></small><i></i><i></i><i></i><i></i><i></i></footer>
       </div>

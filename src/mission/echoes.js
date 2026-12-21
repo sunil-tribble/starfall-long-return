@@ -22,7 +22,7 @@ export const missions = {
     title: 'The Second Wake',
     place: 'Nacre Ring',
     operation: 'Triangulation',
-    goal: 'Split your troops between both dishes at once. Plot four bearings and send a Forager with troops to board the ghost ship.',
+    goal: 'Split your troops between both dishes at once. Plot four bearings and send an engineer with troops to board the ghost ship.',
     duration: 1260,
     guards: [
       [10, 56, 7],
@@ -53,7 +53,7 @@ export const missions = {
     title: 'Loose Ends',
     place: 'Tern Graveyard',
     operation: 'Orbital salvage',
-    goal: 'Send Foragers to drifting wrecks. Escort their recorders home, then recover the black box.',
+    goal: 'Send engineers to drifting wrecks. Escort their recorders home, then recover the black box.',
     duration: 1320,
     guards: [
       ...yard,
@@ -119,7 +119,7 @@ export const missions = {
     title: 'The Quiet Side',
     place: 'Umbra Basin',
     operation: 'Sabotage',
-    goal: 'Cut four lunar sensors and the master link. Gas deliveries let one Forager bypass sensors. Troops can force a breach.',
+    goal: 'Cut four lunar sensors and the master link. Gas deliveries let one engineer bypass sensors. Troops can force a breach.',
     duration: 1260,
     guards: yard,
     waves: [
@@ -211,7 +211,7 @@ const ring = (pos, label, seconds, radius) => ({
 const inside = (site, u) => dist(u, site) <= site.radius;
 const near = (s, site, accept) => s.units.some((u) => accept(u) && inside(site, u));
 const hostile = (u) => u.side === 1;
-const forager = (u) => !u.side && u.kind === 0;
+const engineer = (u) => !u.side && u.kind === 0;
 function charge(site, active) {
   if (active) site.ticks++;
   site.progress = Math.min(1, (site.ticks * DT) / site.seconds);
@@ -264,7 +264,7 @@ function triangulate(s) {
   const o = s.objective;
   let ready = 0;
   for (const site of o.sites) {
-    site.occupied = near(s, site, soldier) && (!site.worker || near(s, site, forager));
+    site.occupied = near(s, site, soldier) && (!site.worker || near(s, site, engineer));
     site.contested = site.occupied && near(s, site, hostile);
     if (site.occupied && !site.contested) ready++;
   }
@@ -277,7 +277,7 @@ function triangulate(s) {
   note(
     s,
     o.stage === 5
-      ? 'Position fixed. Send a Forager with troops to board!'
+      ? 'Position fixed. Send an engineer with troops to board!'
       : 'Bearing saved. Next pair in range.',
   );
   o.ready = 0;
@@ -346,18 +346,18 @@ function salvage(s) {
         // chase the original wreck or repeat a successful salvage operation.
         delete site.id;
         site.dropped = true;
-        note(s, 'Recorder dropped. Send another Forager to the ring.');
+        note(s, 'Recorder dropped. Send another engineer to the ring.');
       } else {
         site.x = worker.x;
         site.z = worker.z;
         if (inside(o.home, worker)) {
-          // Release the worker immediately. A single surviving Forager can
+          // Release the worker immediately. A single surviving engineer can
           // retrieve both recorders in a band, including after a reload.
           delete site.id;
           site.done = true;
           o.recovered++;
           s.minerals += 80;
-          note(s, site.label + ' received. +80 minerals. Forager ready.');
+          note(s, site.label + ' received. +80 minerals. Engineer ready.');
         } else if (!worker.order) {
           tacticsOrder(s, [worker.id], { type: 'move', x: o.home.x, z: o.home.z });
         }
@@ -366,10 +366,10 @@ function salvage(s) {
     }
     if (!site.latched) drift(site, debris[o.stage - 1][0][i], s.time, i);
     // Passing miners and active builders keep their assignments. A wreck
-    // latches as soon as a free Forager reaches it, even if then contested.
+    // latches as soon as a free engineer reaches it, even if then contested.
     const worker = s.units.find(
       (u) =>
-        forager(u) &&
+        engineer(u) &&
         inside(site, u) &&
         !o.sites.some((w) => w.id === u.id) &&
         (!u.order || u.order.type === 'hold' || u.order.type === 'move'),
@@ -379,7 +379,7 @@ function salvage(s) {
     if (!worker || site.contested || !charge(site, !site.dropped)) continue;
     site.id = worker.id;
     tacticsOrder(s, [worker.id], { type: 'move', x: o.home.x, z: o.home.z });
-    note(s, 'Recorder loaded. Cover the Forager returning home.');
+    note(s, 'Recorder loaded. Escort the engineer home.');
   }
   if (!o.sites.every((p) => p.done)) return false;
   if (o.stage === 4) return true;
@@ -459,14 +459,14 @@ function sabotage(s) {
   const o = s.objective;
   const [site] = o.sites;
   const troops = near(s, site, soldier);
-  const crew = s.units.filter((u) => forager(u) && inside(site, u));
+  const crew = s.units.filter((u) => engineer(u) && inside(site, u));
   const quiet = !troops && crew.length === 1 && s.delivered.gas >= o.gas;
   if (!o.alarm && (troops || crew.length > 1)) {
     o.alarm = true;
     o.alarms++;
     const kinds = [scouts, skiffs, column, siege, fleet][o.stage - 1];
     o.patrol = sortie(s, kinds, links[o.stage - 1][2], site);
-    note(s, 'Alarm! Destroy the patrol and hold the ring with troops or a Forager.');
+    note(s, 'Alarm! Destroy the patrol and hold the ring with troops or an engineer.');
   }
   site.contested = o.patrol.some((id) => find(s, id)) || near(s, site, hostile);
   if (site.contested || !(o.alarm ? troops || crew.length : quiet) || !charge(site, true)) return false;
@@ -584,13 +584,13 @@ function recover(s) {
       sortie(s, o.stage === 2 ? scouts : column, [44, 22], archive);
       note(s, 'Memory core found. Protect the archive during transfer.');
     } else {
-      const bank = spawn(s, 8, 0, online.x + 2.3, online.z);
+      const bank = spawn(s, 12, 0, online.x + 2.3, online.z);
       bank.convoy = 1;
       bank.hp = bank.max = 1150;
       o.survivors = 1;
       o.bank = bank.id;
       o.checkpoint = 0;
-      note(s, 'Bank loaded. Escort the armored carrier to the Citadel.');
+      note(s, 'Bank loaded. Escort the armored transport to the Citadel.');
       return escort(s);
     }
     return false;
@@ -605,7 +605,7 @@ function escort(s) {
     o.survivors = 0;
     s.failure = 'memory';
     s.failureText =
-      'The bank shattered on the way home. Keep a squad at the archive for the return journey. Clear the shore ahead of the carrier.';
+      'The bank shattered on the way home. Keep a squad at the archive for the return journey. Clear the shore ahead of the transport.';
     return false;
   }
   if (o.gate && reachedGate(s, bank, o.gate)) {
@@ -722,14 +722,14 @@ export function guidance(s) {
   switch (s.mission) {
     case 13:
       return o.stage === 5
-        ? 'Send a Forager with troops to board the ghost ship. Hold its ring clear of enemies for 36s.'
+        ? 'Send an engineer with troops to board the ghost ship. Hold its ring clear of enemies for 36s.'
         : 'Split your troops. Keep both rings occupied and clear of enemies together for 32s. Progress pauses if either goes dark.';
     case 14:
       if (o.sites.some((p) => p.dropped && !p.id && !p.done))
-        return 'A recorder is down. Move any free Forager to its ring for immediate pickup. Escort it back to your home Citadel.';
+        return 'A recorder is down. Send a free engineer to its ring for immediate pickup. Escort it back to your home Citadel.';
       return o.sites.some((p) => p.id && !p.done)
-        ? 'Escort loaded Foragers home. To recall a diverted crew, select its Loaded tag and move it to the home Citadel.'
-        : 'Move one Forager into each drifting ring. Keep enemies out for 18s. Cover the trip home. Each delivery yields 80 minerals.';
+        ? 'Escort loaded engineers home. To recall a diverted crew, select its Loaded tag and move it to the home Citadel.'
+        : 'Move one engineer into each drifting ring. Keep enemies out for 18s. Cover the trip home. Each delivery yields 80 minerals.';
     case 15:
       return (
         'Heard ' +
@@ -738,14 +738,14 @@ export function guidance(s) {
       );
     case 16: {
       if (o.alarm)
-        return 'Alarm! Kill the patrol. Keep a Forager or troops in the ring for 26s to finish the cut.';
+        return 'Alarm! Kill the patrol. Keep an engineer or troops in the ring for 26s to finish the cut.';
       const gas = Math.min(s.delivered.gas, o.gas);
       return (
-        'Send one Forager alone for 26s. Bypass needs ' +
+        'Send one engineer alone for 26s. Bypass needs ' +
         gas +
         '/' +
         o.gas +
-        ' gas delivered. Extra workers or troops trigger a patrol.'
+        ' gas delivered. Extra engineers or troops trigger a patrol.'
       );
     }
     case 17:
@@ -754,9 +754,9 @@ export function guidance(s) {
         : 'Focus each moving flagship. Its escorts shut down when it falls. Salvage yields 150 minerals. Defend home between hunts.';
     case 18:
       if (o.stage === 5)
-        return 'Stay ahead of the bank. The carrier follows the shore home. Clear each ambush before it arrives.';
+        return 'Stay ahead of the bank. The transport follows the shore home. Clear each ambush before it arrives.';
       return !o.sites[0].done
-        ? 'Send a Forager to build an Outpost in the archive ring. Leave troops behind to guard it.'
+        ? 'Send an engineer to build an Outpost in the archive ring. Leave troops behind to guard it.'
         : 'Hold the marked core with troops for 46 uncontested seconds. Keep the archive Outpost online. Rebuild it to resume a transfer.';
   }
 }

@@ -1,5 +1,8 @@
+import { effectCounts, effectText, territoryFor } from './territory.js';
+import { campaignOnly } from '../field/cargo.js';
+import { design, factions, mobile, portrait, installations } from '../armada/catalog.js';
 import { loadCrewAssets } from './film/crew-assets.js';
-import { commandLink, director } from './adjutant.js';
+import { adjutantFor, commandLink, director } from './adjutant.js';
 import { commandZoom } from './controls.js';
 import { Field } from '../field/scene.js';
 import { skyProbe } from '../field/armor.js';
@@ -7,23 +10,28 @@ import { unitCamera } from './unit-camera.js';
 import { flyover } from './flyover.js';
 import { Optics } from '../field/optics.js';
 import { createSoundscape } from '../field/soundscape.js';
-import { DT, SIZE, HOME, ENEMY, note } from './state.js';
+import { DT, SIZE, HOME, ENEMY, note, stats } from './state.js';
+import { COST } from './economy.js';
 import { createGame, step } from './game.js';
 import { production, manifest, transfer } from './logistics.js';
 import { LiveFeed } from './live-feed.js';
+import { loadHarbor } from '../armada/models.js';
 import { createFerries, departures } from './ferries.js';
 import { createDeposits } from './deposits.js';
 import { sensors as makeSensors } from './sensors.js';
 import { makeHud } from './hud.js';
 import { chapters, dispatches, dilemma, choose, ending } from './story.js';
 import { acts, lastPage } from './saga.js';
-import { lines, cast } from './script.js';
+import { lines } from './script.js';
 import { dressField } from './biomes.js';
 import { createCinema } from './cinema.js';
 import { VOICE_SECONDS } from './voices/index.js';
-import { timeline, subtitle, createRadio, answeringCall } from './transmission.js';
+import { timeline, subtitle, speaker, createRadio, answeringCall } from './transmission.js';
 import {
   archiveKey,
+  fleetKey,
+  deployment,
+  missionURL,
   archive,
   checkpointKey,
   recovery,
@@ -42,11 +50,20 @@ import {
 const $ = (id) => document.getElementById(id);
 const status = (window.starfall = { ready: false });
 const ledger = archive(read(archiveKey));
-const mission = startAt(ledger, new URLSearchParams(location.search).get('mission'));
+const query = new URLSearchParams(location.search);
+const mission = startAt(ledger, query.get('mission'));
 const key = checkpointKey(mission);
+const data = read(key);
+const saved = checkpoint(data, mission);
+const pair = deployment(query, saved?.factions ?? read(fleetKey));
 const chapter = chapters[mission];
 const heading = number(mission) + '   /   ' + chapter.title;
-const here = (m) => 'index.html?mission=' + m;
+const here = (m, fleets = pair) => missionURL(campaignOnly ? 'index.html' : 'play.html', m, fleets);
+const samePair = (other) => pair.every((f, i) => other[i] === f);
+const matchup = (fleets) => fleets.map((f) => factions[f]).join(' vs ');
+const resume = saved && samePair(saved.factions) && query.get('resume') === '1';
+if (query.has('resume')) history.replaceState(null, '', here(mission));
+if (campaignOnly) document.querySelector('.exit').hidden = true;
 
 const trailer = $('previewFilm');
 const video = trailer.querySelector('video');
@@ -55,7 +72,7 @@ const prologue = $('prologue');
 
 function backdrop() {
   siege.hidden = mission !== 1 || $('intro').hidden;
-  if (siege.hidden || trailer.open || document.hidden || !siege.src) siege.pause();
+  if (siege.hidden || $('screen').open || trailer.open || document.hidden || !siege.src) siege.pause();
   else siege.play().catch(() => {}); // The poster stays up when autoplay is disabled.
 }
 if (mission === 1) {
@@ -176,20 +193,38 @@ const terrain = {
 };
 
 async function boot() {
-  let s = createGame(mission, historyFor(ledger, mission)),
+  let s = createGame(mission, historyFor(ledger, mission), pair),
     feed = new LiveFeed(s);
   briefing(s);
+  const labels = ['Your faction', 'Opponent'];
+  const insignia = (id) => '<svg aria-hidden="true"><use href="#fleet-' + id + '"/></svg>';
+  function fleetButton(button, id, side) {
+    button.dataset.fleet = id;
+    button.innerHTML = insignia(id) + '<span><small>' + labels[side] + '</small>' + factions[id] + '</span>';
+  }
+  for (const [side, id] of ['faction', 'opponent'].entries()) {
+    fleetButton($(id), pair[side], side);
+    $(id).onclick = () => chooseFleet(side);
+  }
   const radio = createRadio();
-  const link = commandLink($('adjutant'), $('comms'));
+  const link = commandLink($('adjutant'), $('comms'), () => s);
   let nextSignal;
   const field = new Field($('world'));
-  await field.init(SIZE, { ...terrain, nodes: s.nodes });
   const optics = new Optics();
   window.addEventListener('resize', () => field.resize());
   const dock = { probe: skyProbe(field.renderer, true) };
-  const crewAssets = await loadCrewAssets({ probe: dock.probe });
-  const data = read(key);
-  const saved = checkpoint(data, mission);
+  let crewAssets, waiting = false, loadingLabel = 'Loading fleet…';
+  const launchLabel = $('launch').firstElementChild;
+  function progress(loaded, total) {
+    loadingLabel = loaded === total ? 'Preparing terrain…' : 'Loading fleet · ' + loaded + ' / ' + total;
+    if ($('launch').disabled) launchLabel.textContent = loadingLabel;
+    if (waiting) $('skip').textContent = loadingLabel;
+  }
+  const preparation = Promise.all([
+    loadCrewAssets({ probe: dock.probe }),
+    field.init(SIZE, { ...terrain, nodes: s.nodes, factions: s.factions }, progress),
+    loadHarbor(pair[0]),
+  ]);
   let fallback, income;
   let dress, filmPlan, drawFilm, closing, currentLine, report, credit, dispatchQueue, radioAt;
   const choir = answeringCall();
@@ -230,7 +265,7 @@ async function boot() {
   };
   const tour = flyover(
     field,
-    () => ['orbit', 'play'].includes(scene) && !$('screen').open && !trailer.open,
+    () => status.ready && ['orbit', 'play'].includes(scene) && !$('screen').open && !trailer.open,
     (active) => {
       $('intro').hidden = active || scene !== 'orbit';
       backdrop();
@@ -268,7 +303,7 @@ async function boot() {
       sound = null;
     }
     try {
-      field.world.sound(on && scene === 'play' && !document.hidden);
+      field.world?.sound(on && scene === 'play' && !document.hidden);
       radio.set(on);
       if (on && scene === 'play' && !sound) sound = createSoundscape();
     } catch {
@@ -310,7 +345,7 @@ async function boot() {
       return;
     }
     (s.radio ??= []).push(id);
-    subtitle($('comms'), id);
+    subtitle($('comms'), id, s);
     $('comms').hidden = false;
     credit = time + VOICE_SECONDS[id] + 0.35;
     radioAt = Math.max(credit, time + 6);
@@ -341,13 +376,96 @@ async function boot() {
       $('options').append(b);
     }
     if (!$('screen').open) $('screen').showModal();
+    if (scene === 'orbit') backdrop();
   }
   const close = () => {
     $('screen').close();
     last = performance.now();
   };
+  function chooseFleet(side) {
+    const draft = pair.slice();
+    const bonuses = ['+10% hull', '+10% speed · +50% repair rate', '+8% range · +50% spotting range'];
+    dialog(
+      chapter.place + '  /  Deployment',
+      'Choose factions',
+      '<div id="fleets"><div id="sides" role="group" aria-label="Edit side"><button></button><button></button></div>' +
+        '<div id="choices" role="group"></div><div id="lineup"></div><div id="spec" role="status"></div></div>',
+      [
+        ['Apply factions', () => {
+          if (samePair(draft)) return close();
+          location.href = here(mission, draft);
+        }],
+        ['Cancel', close],
+      ],
+    );
+    const sides = Array.from($('sides').children);
+    const choices = factions.map((name, f) => {
+      const choice = document.createElement('button');
+      choice.dataset.fleet = f;
+      choice.innerHTML = insignia(f) + '<strong>' + name + '</strong><span>' + bonuses[f] + '</span>';
+      choice.onclick = () => {
+        draft[side] = f;
+        refresh();
+      };
+      $('choices').append(choice);
+      return choice;
+    });
+    const lineup = $('lineup');
+    const lineupKinds = [...mobile, ...installations];
+    let kind = lineupKinds[0];
+    function refresh() {
+      const f = draft[side];
+      sides.forEach((button, i) => {
+        fleetButton(button, draft[i], i);
+        button.setAttribute('aria-pressed', String(i === side));
+      });
+      $('choices').setAttribute('aria-label', labels[side]);
+      choices.forEach((button, i) => button.setAttribute('aria-pressed', String(i === f)));
+      lineup.replaceChildren();
+      for (const k of lineupKinds) {
+        const unit = design(k, f);
+        const button = document.createElement('button');
+        if (unit.site) button.className = 'structure';
+        button.innerHTML = '<img alt="" src="' + portrait(k, f) + '"><span>' + unit.name + '</span>';
+        button.setAttribute('aria-description', unit.role + ' · ' + unit.ability);
+        button.onclick = button.onfocus = () => inspect(k);
+        lineup.append(button);
+      }
+      inspect(kind);
+    }
+    function inspect(k) {
+      kind = k;
+      const unit = design(k, draft[side]);
+      let description = k === 'ferry' ? 'Last Light · ' + departures.length + ' departures' : 'Resource site';
+      if (!unit.facility) {
+        const role = k === 'outpost' ? 6 : k;
+        const { hp, range, supply } = stats({ kind: role, faction: unit.faction });
+        const deployment = unit.site
+          ? k === 6 ? 'Starting base' : COST[role].seconds + 's construction'
+          : 'Tier ' + COST[role].tier + ' &nbsp; · &nbsp; ' + supply + ' supply';
+        description = deployment + ' &nbsp; · &nbsp; ' + hp + ' HP' +
+          (range ? ' &nbsp; · &nbsp; ' + Number(range.toFixed(2)) + ' range' : '');
+      }
+      for (const [i, button] of Array.from(lineup.children).entries())
+        button.setAttribute('aria-pressed', String(lineupKinds[i] === k));
+      // Keep the selection as the pointer crosses another row on its way to the link.
+      $('spec').innerHTML = '<strong>' + unit.name + ' · ' + unit.role + '</strong>' +
+        '<a href="atelier.html?group=' + unit.group + '&amp;i=' + unit.index + '" target="_blank" rel="noopener">Inspect in 3D ↗</a>' +
+        '<span>' + description + '</span><p>' + unit.ability + '</p>';
+    }
+    sides.forEach((button, i) => {
+      button.onclick = () => {
+        side = i;
+        refresh();
+      };
+    });
+    refresh();
+    choices[draft[side]].focus({ preventScroll: true });
+  }
+  $('contact').title = 'Briefing from ' + adjutantFor(s).name;
   $('contact').disabled = false;
   $('contact').onclick = () => {
+    const logLabel = adjutantFor(s).name + '’s log';
     const act = actIndex(mission);
     let personal = false;
     const transmit = () => {
@@ -355,13 +473,13 @@ async function boot() {
       $('chapter').textContent = personal ? 'Adjutant  /  Personal log' : chapter.place + '  /  Mission briefing';
       $('title').textContent = personal ? actName(act) : chapter.title;
       $('ordersBrief').hidden = personal;
-      $('options').lastElementChild.textContent = personal ? 'Mission briefing' : 'Sunil’s log';
+      $('options').lastElementChild.textContent = personal ? 'Mission briefing' : logLabel;
       link.show({ key }, $('copy'));
     };
     dialog(heading, chapter.title, '<p id="ordersBrief">' + chapter.goal + '</p>', [
       ['Return', close],
       ['Replay', transmit],
-      ['Sunil’s log', () => {
+      [logLabel, () => {
         personal = !personal;
         transmit();
       }],
@@ -371,7 +489,7 @@ async function boot() {
   };
   function deliveries(row) {
     return (
-      '<div class="haul"><small>Forager deliveries' +
+      '<div class="haul"><small>Engineer deliveries' +
       (row.legacy ? ' since update' : '') +
       '</small><span>' +
       row.ore +
@@ -395,7 +513,7 @@ async function boot() {
             '" data-actor="' +
             actor +
             '"><i class="face"></i><span><b>▶ ' +
-            cast[actor] +
+            speaker(id, row) +
             '</b>' +
             text +
             '</span></button>'
@@ -420,7 +538,10 @@ async function boot() {
   });
   $('screen').addEventListener('close', () => {
     if ($('screen').open) return;
-    if (scene === 'orbit') link.stop();
+    if (scene === 'orbit') {
+      link.stop();
+      backdrop();
+    }
     else if (scene === 'play') link.suspend(document.hidden || tour.active);
     if (review) radio.clear(0.08);
     review = false;
@@ -447,7 +568,7 @@ async function boot() {
         '</time></summary><p>' +
         story +
         '</p>' +
-        (row ? deliveries(row) + recordings(row) : '') +
+        (row ? '<p>' + matchup(row.factions) + '</p>' + deliveries(row) + recordings(row) : '') +
         '</details>'
       );
     });
@@ -482,7 +603,7 @@ async function boot() {
     function shift(resource) {
       const error = transfer(s, resource);
       if (!error) logistics();
-      $('saveStatus').textContent = error ?? 'One Forager redirected to ' + resource + '.';
+      $('saveStatus').textContent = error ?? design(0, pair[0]).name + ' redirected to ' + resource + '.';
     }
     dialog(chapter.place + '  /  Paused', 'Supply lines', manifest(s, income.totals()), [
       ['Return', close],
@@ -503,12 +624,12 @@ async function boot() {
     dialog(
       heading,
       'Mission paused',
-      '<p>' +
+      '<p><b>' + matchup(pair) + '</b></p><p>' +
         chapter.goal +
         '</p>' +
         deliveries(debrief(s)) +
         recordings(s) +
-        '<dl><dt>Select</dt><dd>Click or drag a box. Shift adds units.</dd><dt>Give orders</dt><dd>Right-click terrain, deposits or enemies. On touch, choose an action then tap a target.</dd><dt>Camera</dt><dd>WASD, middle drag or minimap. Scroll or pinch to zoom.</dd><dt>Shortcuts</dt><dd>H base · O objectives · F army · I idle worker · Q attack-move · L supply lines · Space tactical pause · U follow unit · V city flyover</dd><dt>Groups</dt><dd>Ctrl + 1–9 assigns. Press the number to recall.</dd></dl>',
+        '<dl><dt>Select</dt><dd>Click or drag a box. Shift adds units.</dd><dt>Give orders</dt><dd>Right-click terrain, deposits or enemies. Shift + right-click terrain to queue squad waypoints. X stops. On touch, choose an action then tap a target.</dd><dt>Camera</dt><dd>WASD, middle drag or minimap. Scroll or pinch to zoom.</dd><dt>Shortcuts</dt><dd>H base · O objectives · F army · I idle engineer · Q attack-move · L supply lines · Space tactical pause · U follow unit · V city flyover</dd><dt>Territory</dt><dd>Armed ground units gain a green + on friendly ground. Combine ' + effectText(0) + ', Serein ' + effectText(1) + ', Oruun ' + effectText(2) + '. A gold × marks contested ground where both sides lose their bonus. Destroy the opposing outpost to reclaim it. Expect a counterattack.</dd><dt>Supply raids</dt><dd>Enemy ground troops can shut down an exposed mine. Press L to locate a cut route. Send armed ground troops to the deposit to resume extraction.</dd><dt>Transports</dt><dd>T selects transports. B loads nearby ground units. N unloads them. G launches interceptors from selected carriers.</dd><dt>Groups</dt><dd>Ctrl + 1–9 assigns. Press the number to recall.</dd></dl>',
       [
         ['Return', close],
         [
@@ -564,7 +685,7 @@ async function boot() {
     (s.radio ??= []).push(d.cue);
     radio.play(d.cue);
     dialog(
-      chapter.place + '   /   ' + cast[actor],
+      chapter.place + '   /   ' + speaker(d.cue, s),
       d.title,
       '<p class="dispatch" data-actor="' +
         actor +
@@ -611,7 +732,7 @@ async function boot() {
         },
       ]);
     }
-    if (!complete) buttons.push(['Chapter select', () => (location.href = here(mission))]);
+    if (!campaignOnly) buttons.push(['Battle theater', () => (location.href = './')]);
     const row = replaying ? report.reports[mission] : debrief(s);
     const run = row
       ? '<div class="report">' +
@@ -651,7 +772,7 @@ async function boot() {
     tour.exit();
     field.world.sound(false);
     const won = s.result === 'victory';
-    sound?.dispose();
+    sound?.dispose(won && mission % 6 === 0 ? undefined : s.result);
     sound = null;
     radio.clear(0.1, won && mission === 15);
     if (won) {
@@ -678,6 +799,14 @@ async function boot() {
   }
   function command() {
     if (scene !== 'cut') return;
+    // A skip commits immediately, but the simulation cannot own the field
+    // until the terrain, rigs and their shadow buffers are all resident.
+    if (!status.ready && !screening) {
+      waiting = true;
+      $('skip').disabled = true;
+      $('skip').textContent = loadingLabel;
+      return;
+    }
     const watchedVideo = !prologue.hidden;
     prologue.hidden = true;
     prologue.pause();
@@ -721,13 +850,23 @@ async function boot() {
       speed: () => {
         speed = { 1: 2, 2: 4, 4: 0.5, 0.5: 1 }[speed];
       },
+      refreshUnits: () => feed.record(s),
       active: () => !tour.active && scene === 'play' && !$('screen').open,
     });
     last = performance.now();
   }
   function launch(restore) {
     if (scene !== 'orbit') return;
-    tour.restore();
+    // The field owns one pair of rigs. A resume from a different briefing
+    // reopens the saved pair before admitting the checkpoint to the renderer.
+    if (restore && !samePair(saved.factions)) {
+      location.href = here(mission, saved.factions) + '&resume=1';
+      return;
+    }
+    try {
+      localStorage.setItem(fleetKey, JSON.stringify(pair));
+    } catch {}
+    if (status.ready) tour.restore();
     if (!restore && saved) {
       try {
         localStorage.removeItem(key);
@@ -792,6 +931,7 @@ async function boot() {
     if (!prologue.hidden) command();
   };
   function liveFilm() {
+    if (!status.ready) return;
     radio.loadFilm(filmPlan);
     drawFilm = createCinema({
       crewAssets,
@@ -844,7 +984,7 @@ async function boot() {
     if (document.hidden && tour.following) tour.exit();
     link.suspend(document.hidden || tour.active || (scene === 'play' && $('screen').open));
     radio.visibility(document.hidden || tour.active);
-    field.world.sound(!document.hidden && (tour.active ? tour.status().sound : scene === 'play' && !silent));
+    field.world?.sound(!document.hidden && (tour.active ? tour.status().sound : scene === 'play' && !silent));
     if (document.hidden && !tour.active && scene === 'play') {
       save();
       menu();
@@ -903,6 +1043,7 @@ async function boot() {
       hud.update(dt, { paused, speed, sound: !silent });
       field.pose(...ui.center);
     }
+    field.scene.userData.expand(s);
     dress(s.time);
     if (ferries) {
       ferries((tick - 1) * DT);
@@ -917,6 +1058,7 @@ async function boot() {
   }
 
   function frame(now) {
+    if (status.error) return;
     const dt = Math.min(0.3, Math.max(0, (now - last) / 1000));
     last = now;
     if (tour.active && !tour.following) {
@@ -927,12 +1069,14 @@ async function boot() {
     }
     if (!document.hidden) elapsed += dt;
     view.tick += dt * 60;
-    if (scene === 'orbit' && mission > 1 && !trailer.open) orbit();
-    if (scene === 'cut') film();
+    if (status.ready && scene === 'orbit' && mission > 1 && !trailer.open) orbit();
+    if (scene === 'cut' && (!prologue.hidden || drawFilm)) film();
     if (scene === 'play') battle(dt);
     if (sound) {
       const tick = feed.time(s.result ? 1 : acc / DT);
       sound.update({
+        mission: s,
+        speaking: link.busy() || radio.occupied,
         frame: feed.get(Math.floor(tick)),
         tick,
         center: tour.following ? [field.center.x, field.center.z] : ui.center,
@@ -952,6 +1096,7 @@ async function boot() {
   status.status = () => ({
     scene,
     mission,
+    factions: s.factions.slice(),
     closing: !!closing,
     shot: scene === 'cut' ? currentLine : null,
     tick: s.tick,
@@ -962,24 +1107,35 @@ async function boot() {
     wave: s.wave,
     choice: s.choice,
     selected: ui.ids,
+    kills: s.kills,
+    lost: s.lost,
+    territory: effectCounts(territoryFor(s), s.units.filter((u) => ui.ids.includes(u.id))),
     center: ui.center,
     minerals: s.minerals,
     gas: s.gas,
     tier: s.tier,
     visible: field.screen.size,
-    models: field.roster.length,
-    visuals: field.world.stats(),
+    models: field.roster?.length ?? 0,
+    visuals: field.world?.stats(),
     tour: tour.status(),
   });
-  const flightNumber = new URLSearchParams(location.search).get('tour');
-  if (flightNumber) tour.enter((Number(flightNumber) || 1) - 1, true);
-  frame(performance.now());
-  $('explore').disabled = false;
-  status.ready = true;
-  $('launch').disabled = false;
-  $('launch').firstElementChild.textContent = saved ? 'New mission' : 'Begin mission';
+  const flightNumber = query.get('tour');
+  // The recorded prologue and personal briefing don't depend on WebGL assets.
+  // Keep resume and destructive restarts gated on a working battlefield.
+  if (mission === 1 && !saved && !flightNumber) {
+    launchLabel.textContent = 'Begin mission';
+    $('launch').disabled = false;
+  }
+  $('opening').disabled = mission !== 1;
+  $('epilogue').disabled = $('resume').disabled = true;
   if (saved) {
     $('resume').textContent = 'Resume  ·  ' + clock(saved.time);
+    $('resume').title = matchup(saved.factions);
+    if (!samePair(saved.factions)) {
+      const hint = document.createElement('small');
+      hint.textContent = matchup(saved.factions);
+      $('resume').append(hint);
+    }
     $('resume').hidden = false;
     $('launch').className = '';
   }
@@ -988,7 +1144,8 @@ async function boot() {
     dialog(
       heading,
       'Start over?',
-      '<p>Beginning a new mission will replace your checkpoint at ' + clock(saved.time) + '.</p>',
+      '<p>Starting ' + matchup(pair) + ' will replace your checkpoint at ' + clock(saved.time) +
+        ' (' + matchup(saved.factions) + ').</p>',
       [
         [
           'Resume',
@@ -1032,9 +1189,30 @@ async function boot() {
       beginFilm(true);
     };
   }
+  frame(performance.now());
+  [crewAssets, , field.harbor] = await preparation;
+  last = performance.now();
+  status.ready = true;
+  $('explore').disabled = $('launch').disabled = $('resume').disabled = false;
+  $('opening').disabled = $('epilogue').disabled = false;
+  launchLabel.textContent = saved ? 'New mission' : 'Begin mission';
+  if (resume) launch(true);
+  else if (waiting) {
+    $('skip').disabled = false;
+    $('skip').innerHTML = 'Skip <kbd>Esc</kbd>';
+    command();
+  } else if (scene === 'cut' && prologue.hidden) liveFilm();
+  else if (flightNumber) tour.enter((Number(flightNumber) || 1) - 1, true);
 }
 boot().catch((error) => {
   console.error(error);
   status.error = error.message;
+  $('prologue').pause();
+  $('prologue').hidden = $('cut').hidden = true;
+  $('intro').hidden = false;
+  $('opening').disabled = true;
+  $('launch').firstElementChild.textContent = 'Retry mission';
+  $('launch').disabled = false;
+  $('launch').onclick = () => location.reload();
   $('loadError').textContent = 'Could not prepare mission. ' + error.message;
 });

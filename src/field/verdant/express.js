@@ -1,7 +1,8 @@
+import { loadModel } from '../cargo.js';
 const T = globalThis.THREE;
 const up = new T.Vector3(0, 1, 0);
 export async function express({ size, scene, env, height }) {
-  const data = await new T.GLTFLoader().loadAsync(new URL('./express.glb', import.meta.url).href);
+  const data = await loadModel(new URL('./express.glb', import.meta.url).href);
   const cars = [];
   // Keep the western viaduct over the gorge. Long approaches let the cars
   // straighten before passing the two lift stations.
