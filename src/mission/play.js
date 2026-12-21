@@ -78,7 +78,7 @@ function backdrop() {
 if (mission === 1) {
   siege.poster = 'src/mission/ember-rift.jpg';
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) siege.src = 'src/mission/ember-rift.mp4';
-  prologue.src = 'src/mission/last-light.mp4';
+  prologue.src = 'src/mission/last-light.mp4?v=5a26f87ecfd5';
   backdrop();
 }
 $('trailer').hidden = mission !== 1 && !!ledger.cleared[mission];
