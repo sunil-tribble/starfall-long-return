@@ -1,3 +1,4 @@
+import { groundLight } from './verdant/irradiance.js';
 import { bindUnitShadows, bindMobileShadow, shadowDensity } from './unit-shadows.js';
 import { contact } from './contact.js';
 import { mountTools } from './mounts.js';
@@ -131,6 +132,15 @@ export class Field {
       loadRoster(progress, trails?.factions),
     ]);
     this.key = key;
+    // Only the enhanced world renderer samples this grid. Capture it while
+    // the scene still contains static terrain and its light rig alone.
+    this.enhanced = this.renderer.capabilities.isWebGL2 && navigator.hardwareConcurrency > 4;
+    if (this.enhanced) {
+      const grid = groundLight(this.renderer, scene, key, size);
+      scene.userData.irradiance = grid.texture;
+      const bed = scene.children.find((obj) => obj.geometry?.attributes.biome);
+      bed.material.addEventListener('dispose', () => grid.dispose());
+    }
     this.roster = roster;
     const env = skyProbe(this.renderer);
     for (const { parts } of this.roster)

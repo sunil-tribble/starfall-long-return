@@ -4,6 +4,7 @@ import { height } from '../field/terrain.js';
 import { createSoundscape } from '../field/soundscape.js';
 import { LiveFeed } from './live-feed.js';
 import { DT } from './state.js';
+import { trackingShot } from './camera-track.js';
 import { front } from './fronts.js';
 import { stepConfluence, citadels } from './confluence.js';
 
@@ -54,6 +55,19 @@ function resize() {
 let recent = [],
   shotIndex = 0,
   lastCut = -Infinity;
+let take;
+function filmCamera(tick) {
+  if (!take || (s.tick - take.start) * DT >= take.duration) {
+    take = trackingShot(s, feed, recent, shotIndex++, wide);
+    if (take.site != null) recent = [take.site, recent[0]];
+  }
+  shot = take.pose(tick, field.camera.aspect);
+  field.distance = shot.d;
+  field.pitch = shot.pitch;
+  field.yaw = shot.yaw ?? 0;
+  x = shot.x;
+  z = shot.z;
+}
 function directCamera() {
   if (camera !== 'auto' || s.time < nextShot) return;
   // Return to the network for a supply cut, then let the viewer hear the
@@ -75,11 +89,20 @@ function directCamera() {
 }
 function setCamera(mode, target = wide) {
   if (mode !== 'follow') ui?.detach();
-  if (mode === 'wide') field.yaw = 0;
+  if (mode === 'wide' || camera === 'cinema') field.yaw = 0;
+  field.filming = mode === 'cinema';
+  if (!live) field.world.weather.darkness = field.filming ? 0.68 : field.world.baseline.darkness;
+  if (field.filming) {
+    take = null;
+    shotIndex = 0;
+    recent = [];
+  }
+  wakeControls();
+  document.body.classList.toggle('filming', field.filming);
   camera = mode;
   shot = target;
   nextShot = s.time + 3;
-  for (const id of ['wide', 'auto']) $(id).setAttribute('aria-pressed', camera === id);
+  for (const id of ['wide', 'auto', 'cinema']) $(id).setAttribute('aria-pressed', camera === id);
 }
 const v = new THREE.Vector3();
 function project({ x, z }, elevation = height(x, z) + 0.24) {
@@ -165,7 +188,7 @@ function overlay() {
   const k = scale,
     compact = w < 820;
   ctx.clearRect(0, 0, w, h);
-  if (ui?.clean) return;
+  if (field.filming || ui?.clean) return;
   for (const relay of s.relays) route(relay);
   for (const relay of s.relays) marker(relay);
   if (live) {
@@ -248,16 +271,20 @@ function frame(now) {
     if (s.result) {
       $('pause').disabled = true;
       if (live) ending(s);
+      else if (field.filming) setCamera('wide');
     }
   }
   const tick = feed.time(s.result ? 1 : acc / DT);
   ui?.update(dt);
-  directCamera();
-  const ease = 1 - Math.exp(-dt * (camera === 'auto' ? speed * 0.98 : 6));
-  x += (shot.x - x) * ease;
-  z += (shot.z - z) * ease;
-  field.distance += (shot.d - field.distance) * ease;
-  field.pitch += (shot.pitch - field.pitch) * ease;
+  if (field.filming) filmCamera(tick);
+  else {
+    directCamera();
+    const ease = 1 - Math.exp(-dt * (camera === 'auto' ? speed * 0.98 : 6));
+    x += (shot.x - x) * ease;
+    z += (shot.z - z) * ease;
+    field.distance += (shot.d - field.distance) * ease;
+    field.pitch += (shot.pitch - field.pitch) * ease;
+  }
   field.pose(x, z, false, shot.lift ?? 0.23);
   field.scene.userData.expand(s);
   field.draw(feed, tick, null);
@@ -277,11 +304,24 @@ function frame(now) {
   });
   requestAnimationFrame(frame);
 }
+let sleepControls;
+function wakeControls() {
+  clearTimeout(sleepControls);
+  document.body.classList.remove('quiet');
+  if (field.filming && !paused) sleepControls = setTimeout(() => document.body.classList.add('quiet'), 2300);
+}
+if (!live) {
+  addEventListener('pointermove', () => { if (field.filming) wakeControls(); });
+  addEventListener('pointerdown', wakeControls);
+  $('tools').addEventListener('focusin', wakeControls);
+}
+$('cinema').onclick = () => setCamera(field.filming ? 'auto' : 'cinema');
 $('wide').onclick = () => setCamera('wide');
 $('auto').onclick = () => setCamera('auto');
 $('pause').onclick = () => setPause(!paused);
 function setPause(value) {
   paused = value;
+  if (field.filming) wakeControls();
   $('pause').setAttribute('aria-pressed', paused);
   $('pause').textContent = paused ? (s.tick ? 'Resume' : 'Start') : 'Pause';
 }
@@ -300,6 +340,8 @@ $('audio').onclick = () => {
 $('restart').onclick = () => location.reload();
 addEventListener('keydown', (e) => {
   if (live) return;
+  if (e.code === 'Escape' && field.filming) setCamera('auto');
+  if (e.code === 'KeyC' && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey) $('cinema').click();
   if (e.code === 'Space' && !e.repeat && e.target === document.body) {
     e.preventDefault();
     $('pause').click();
@@ -361,7 +403,7 @@ if (!live) {
     });
   };
   display.onpointerup = (e) => {
-    if (drag && !drag.dragged)
+    if (!field.filming && drag && !drag.dragged)
       for (const r of s.relays) {
         const [a, b] = project(r);
         if (Math.hypot(e.clientX - a, e.clientY - b) < 38 * scale)
@@ -396,7 +438,7 @@ async function start() {
   field.distance = wide.d;
   $('tools').hidden = false;
   if (live) {
-    for (const id of ['auto', 'exitWatch', 'restart']) $(id).hidden = true;
+    for (const id of ['auto', 'cinema', 'exitWatch', 'restart']) $(id).hidden = true;
     $('tools').classList.add('live');
     $('menu').hidden = $('command').hidden = false;
     resize();
@@ -421,7 +463,7 @@ async function start() {
     field.pitch = shot.pitch;
     field.distance = shot.d;
   } else {
-    setCamera('auto');
+    setCamera(new URLSearchParams(location.search).get('cinema') === '1' ? 'cinema' : 'auto');
     nextShot = 3.65;
   }
   $('boot').hidden = true;
@@ -431,6 +473,7 @@ async function start() {
       paused,
       tick: s.tick,
       peak: s.peak,
+      camera,
       scores: s.armies.map((a) => Math.floor(a.score)),
       history: s.history,
       losses: s.losses,

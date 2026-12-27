@@ -4,33 +4,57 @@ const T = globalThis.THREE;
 // One inexpensive half-scale depth pass supplies signed defocus. Rendering
 // the silhouettes separately keeps transparent visors, spray and projector
 // light from punching holes in the focus map.
-export function lens({ scene, camera, field }) {
+export function lens({ scene, camera, field, key }) {
   const { renderer } = field,
     origin = new T.Vector2(),
     clear = new T.Color();
   const depth = new T.WebGLRenderTarget(1, 1);
   const focus = { value: 1 };
   const aperture = new T.ShaderMaterial({
-    uniforms: { focus },
+    uniforms: {
+      focus,
+      occluders: { value: null },
+      eyeToSun: { value: new T.Matrix4() },
+      scattering: { value: 0 },
+    },
     side: T.DoubleSide,
     toneMapped: false,
     vertexShader: `
-      varying float distanceToEye;
+      varying vec3 eye;
       void main(){
         vec4 p=vec4(position,1.);
         #ifdef USE_INSTANCING
           p=instanceMatrix*p;
         #endif
         p=modelViewMatrix*p;
-        distanceToEye=-p.z;
+        eye=p.xyz;
         gl_Position=projectionMatrix*p;
       }`,
     fragmentShader: `
-      uniform float focus;
-      varying float distanceToEye;
+      #include <packing>
+      uniform float focus,scattering;
+      uniform mat4 eyeToSun;
+      uniform sampler2D occluders;
+      varying vec3 eye;
       void main(){
-        float d=distanceToEye/focus;
-        gl_FragColor=vec4(.5/max(.01,d),.5*d,0.,1.);
+        float d=-eye.z/focus;
+        float lit=0.;
+        // The overhead gantry, crew and passing ferries all cut the same
+        // column of light. Sample it only in shots with a physical atmosphere.
+        if(scattering>0.){
+          vec3 a=eyeToSun[3].xyz;
+          vec3 b=mat3(eyeToSun)*eye*min(1.,3./max(.01,d));
+          float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+          for(int i=0;i<12;i++){
+            vec3 p=a+b*((float(i)+noise)/12.);
+            if(all(lessThan(abs(p-.5),vec3(.5)))){
+              float z=unpackRGBAToDepth(texture2D(occluders,p.xy));
+              lit+=step(p.z-.00032,z);
+            }
+          }
+          lit*=min(1.,scattering*min(d,3.))/12.;
+        }
+        gl_FragColor=vec4(.5/max(.01,d),.5*d,lit,1.);
       }`,
   });
   const screen = new T.Scene(),
@@ -41,6 +65,9 @@ export function lens({ scene, camera, field }) {
     depthTest: false,
     uniforms: {
       source: { value: null },
+      keyLight: { value: new T.Color() },
+      keyView: { value: new T.Vector3() },
+      inverseLens: { value: camera.projectionMatrixInverse },
       lensMap: { value: depth.texture },
       pixel: { value: new T.Vector2() },
       radius: { value: 0 },
@@ -54,6 +81,8 @@ export function lens({ scene, camera, field }) {
       }`,
     fragmentShader: `
       uniform sampler2D source,lensMap;
+      uniform vec3 keyLight,keyView;
+      uniform mat4 inverseLens;
       uniform float radius, clock;
       uniform vec2 pixel;
       varying vec2 v;
@@ -65,7 +94,7 @@ export function lens({ scene, camera, field }) {
         return smoothstep(.005,.024,gap)*(1.-smoothstep(.05,.128,gap));
       }
       void main(){
-        vec2 focal=texture2D(lensMap,v).rg;
+        vec3 focal=texture2D(lensMap,v).rgb;
         float defocus=abs(focal.x*2.-1.);
         float blur=radius*smoothstep(.082,1.,defocus);
         vec3 c=texture2D(source,v).rgb;
@@ -73,23 +102,38 @@ export function lens({ scene, camera, field }) {
           float phi=rand(gl_FragCoord.xy)*6.283185;
           vec2 o=vec2(cos(phi),sin(phi));
           vec3 sum=c*c;
-          for(int i=0;i<12;i++){
-            vec2 dir=o*sqrt((float(i)+.5)/12.);
-            vec3 s=texture2D(source,v+dir*pixel*blur).rgb;
-            sum+=s*s;
+          float weight=1.;
+          for(int i=0;i<16;i++){
+            vec2 dir=o*sqrt((float(i)+.5)/16.);
+            vec2 q=v+dir*pixel*blur*vec2(.88,1.17);
+            vec3 s=texture2D(source,q).rgb;
+            // A bright face in focus must not leak into the background blur.
+            float layer=smoothstep(-.10,.0,texture2D(lensMap,q).g-focal.g);
+            float w=layer*(1.+dot(s,s));
+            sum+=w*s*s;
+            weight+=w;
             o=mat2(-.73737,.67549,-.67549,-.73737)*o;
           }
-          c=sqrt(sum/13.);
+          c=sqrt(sum/weight);
         }
         float d=focal.y;
         float shade=contact(vec2(6.,0.),d)+contact(vec2(-6.,0.),d)
           +contact(vec2(0.,6.),d)+contact(vec2(0.,-6.),d);
         c*=1.-shade*.063*(1.-smoothstep(.42,.86,defocus));
+        vec3 view=normalize((inverseLens*vec4(v*2.-1.,0.,1.)).xyz);
+        float phase=pow(max(0.,dot(keyView,view)),5.);
+        vec2 offset=pixel*2.4;
+        float shafts=.5*focal.b+.125*(texture2D(lensMap,v+offset).b+texture2D(lensMap,v-offset).b+
+          texture2D(lensMap,v+vec2(offset.x,-offset.y)).b+texture2D(lensMap,v+vec2(-offset.x,offset.y)).b);
+        vec3 air=keyLight*shafts*(.115+.62*phase);
+        c=1.-(1.-c)*exp(-air);
         float l=dot(c,vec3(.24,.69,.07));
         float grain=(rand(gl_FragCoord.xy+67.*clock)+rand(gl_FragCoord.yx-19.*clock)-1.);
-        c=mix(vec3(l),c,.918);
-        c+=vec3(.009,.021,.029)*(1.-smoothstep(.04,.38,l));
-        c=c*(.904+.101*smoothstep(.169,.58,l))-.051*smoothstep(.716,1.,l);
+        float mids=smoothstep(.07,.59,l);
+        c=mix(vec3(l),c,.967);
+        c*=mix(vec3(.78,.91,1.02),vec3(1.07,1.015,.964),mids);
+        c+=vec3(.003,.012,.022)*(1.-mids);
+        c=c*(.842+.19*mids)-.069*smoothstep(.71,1.,l);
         c+=grain*(.024-.014*l);
         gl_FragColor=vec4(c,1.);
       }`,
@@ -112,6 +156,13 @@ export function lens({ scene, camera, field }) {
     renderer.render(scene, camera);
     renderer.copyFramebufferToTexture(origin, plate);
     focus.value = distance;
+    const shadow = key.shadow;
+    aperture.uniforms.occluders.value = shadow.map?.texture ?? null;
+    aperture.uniforms.scattering.value = scene.fog && shadow.map ? scene.fog.density * distance * 2.9 : 0;
+    aperture.uniforms.eyeToSun.value.multiplyMatrices(shadow.matrix, camera.matrixWorld);
+    grade.uniforms.keyLight.value.copy(key.color).multiplyScalar(key.intensity);
+    grade.uniforms.keyView.value.subVectors(key.position, key.target.position)
+      .transformDirection(camera.matrixWorldInverse);
     grade.uniforms.radius.value = (radius * h) / 720;
     grade.uniforms.clock.value = Math.floor(t * 24);
     const auto = renderer.shadowMap.autoUpdate;

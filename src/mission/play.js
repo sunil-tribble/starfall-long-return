@@ -76,8 +76,8 @@ function backdrop() {
   else siege.play().catch(() => {}); // The poster stays up when autoplay is disabled.
 }
 if (mission === 1) {
-  siege.poster = 'src/mission/ember-rift.jpg';
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) siege.src = 'src/mission/ember-rift.mp4?v=539286c998c6';
+  siege.poster = 'src/mission/ember-rift.jpg?v=9df656f9882c';
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) siege.src = 'src/mission/ember-rift.mp4?v=cd62b6b7cd41';
   const menuAudio = $('menuAudio');
   menuAudio.hidden = !siege.src;
   menuAudio.onclick = () => {
@@ -87,7 +87,7 @@ if (mission === 1) {
     menuAudio.querySelector('use').setAttribute('href', siege.muted ? '#mute' : '#audio');
     backdrop();
   };
-  prologue.src = 'src/mission/last-light.mp4?v=5a26f87ecfd5';
+  prologue.src = 'src/mission/last-light.mp4?v=d6608d34418b';
   backdrop();
 }
 $('trailer').hidden = mission !== 1 && !!ledger.cleared[mission];

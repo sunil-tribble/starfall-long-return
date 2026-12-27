@@ -17,9 +17,9 @@ import { groundRain } from './ground.js';
 
 const T = globalThis.THREE;
 const palette = (day, night) => [new T.Color(day), new T.Color(night)];
-const light = palette(0xffd198, 0x99adff),
+const light = palette(0xffc084, 0x99adff),
   mist = palette(0x7591a3, 0x1b3054),
-  crown = palette(0xa9cfea, 0x647fc1),
+  crown = palette(0x8bbfe7, 0x647fc1),
   earth = palette(0x897668, 0x664269),
   edge = palette(0x80d6ff, 0x53edff);
 function tint(target, colors, ratio) {
@@ -29,7 +29,7 @@ function tint(target, colors, ratio) {
 export async function createWorld({ field, size, env, mission, nodes, height }) {
   const { scene, renderer, key, camera } = field;
   const plan = layout(size, mission, nodes);
-  const low = !renderer.capabilities.isWebGL2 || navigator.hardwareConcurrency <= 4;
+  const low = !field.enhanced;
   const wet = [4, 8, 11, 21].includes(mission);
   const weather = { rain: wet ? 1 : 0, darkness: plan.night ? 1 : wet ? 0.71 : 0 };
   const baseline = { ...weather };
@@ -140,10 +140,17 @@ export async function createWorld({ field, size, env, mission, nodes, height }) 
         tint(hemi.color, crown, night);
         tint(hemi.groundColor, earth, night);
         tint(scene.fog.color, mist, night);
-        key.intensity = 3.12 - 2.06 * night;
-        hemi.intensity = 0.635 - 0.276 * night;
-        rim.intensity = 0.6 - 0.19 * night;
+        key.intensity = 3.53 - 2.47 * night;
+        hemi.intensity = 0.56 - 0.201 * night;
+        rim.intensity = 0.79 - 0.38 * night;
         scene.fog.color.multiplyScalar(1 - 0.59 * night);
+        if (field.filming) {
+          key.color.setHex(0xffaa66);
+          key.intensity = 2.27;
+          hemi.color.setHex(0x7ca5df);
+          hemi.groundColor.setHex(0x755448);
+          rim.intensity = .85;
+        }
       }
       rain.value = groundRain.value = weather.rain;
       scene.fog.density = (cinematic ? 0.0101 : 0.008) + weather.rain * 0.005;
@@ -155,7 +162,7 @@ export async function createWorld({ field, size, env, mission, nodes, height }) 
       batch.autoReset = false;
       batch.reset();
       try {
-        if (enhanced && !renderer.getScissorTest()) enhanced(weather, cinematic || !!field.unitView, t);
+        if (enhanced && !renderer.getScissorTest()) enhanced(weather, cinematic || field.filming || !!field.unitView, t);
         else renderer.render(scene, camera);
       } finally {
         batch.autoReset = before;

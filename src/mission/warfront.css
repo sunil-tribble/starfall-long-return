@@ -952,3 +952,14 @@ dialog a {
     width: 12px;
   }
 }
+
+.filming #tools {
+  transition: opacity .32s;
+}
+.filming.quiet #tools:not(:hover):not(:has(:focus-visible)) {
+  opacity: 0;
+  pointer-events: none;
+}
+.filming.quiet #display {
+  cursor: none;
+}

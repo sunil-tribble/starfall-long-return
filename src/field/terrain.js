@@ -239,7 +239,10 @@ function bedrock(maps, contact, tideFx, aprons, territory) {
         // It darkens porous ground first, leaving mirror-like beads in the
         // sheltered pockets.  This remains visible under every campaign sky.
         float rainField=.53*grit.y+.24*grit.x+.23*basaltColor.g;
-        float rainPuddle=groundRain*smoothstep(.512,.604,rainField-.22*lip);
+        // Brine survives on the level, pitted concrete of the tidal road.
+        float brine=hard*(1.-cliff)*smoothstep(.473,.565,rainField-.35*lip)
+          *(1.-smoothstep(.13,.44,escarpment.x))*.61;
+        float rainPuddle=max(brine,groundRain*smoothstep(.512,.604,rainField-.22*lip));
         ground*=1.-.05*groundRain-.14*rainPuddle;
         totalEmissiveRadiance+=vec3(.011,.022,.035)*rainPuddle;
         vec2 waveSlope;
@@ -281,7 +284,7 @@ function bedrock(maps, contact, tideFx, aprons, territory) {
         #ifdef HAS_DOMAIN
           roughnessFactor=mix(roughnessFactor,alloyRoughness,domainSeal);
         #endif
-        roughnessFactor=mix(roughnessFactor,.24,groundRain*(.14+.86*rainPuddle));
+        roughnessFactor=mix(roughnessFactor,.24,(.14*groundRain+.86*rainPuddle));
       `,
         )
         // Encode the actual water coverage into the opaque plate for the lens.

@@ -113,8 +113,10 @@ const scatter = `
   uniform mat4 toSun;
   uniform vec3 sun;
   vec3 gather(vec2 d) {
-    vec3 c=texture2D(plate,d).rgb;
-    return c*smoothstep(.44,1.,max(c.g,max(c.r,c.b)));
+    vec4 sampleLight=texture2D(plate,d);
+    vec3 c=sampleLight.rgb;
+    // A large water highlight should not flare across an entire formation.
+    return min(c,vec3(4.))*mix(.11,1.,clamp(sampleLight.a,0.,1.))*smoothstep(.55,1.36,max(c.g,max(c.r,c.b)));
   }
   void main(){
     vec2 dd=dx*1.5;
@@ -140,7 +142,8 @@ const scatter = `
       }
       density*=ratio;
     }
-    float phase=.26+1.04*pow(max(0.,dot(ray,sun)),4.);
+    float forward=max(0.,dot(ray,sun));
+    float phase=.19+1.52*pow(forward,4.)+3.64*pow(forward,18.);
     if(rain>0.)glow+=harborMist(ray,range);
     gl_FragColor=vec4(glow+lightMist(ray,range),lit*phase*range*.0024);
   }`;
@@ -179,7 +182,7 @@ const mirror = `
         }
         float edge=1.-smoothstep(.35,.5,max(abs(at.x-.5),abs(at.y-.5)));
         vec4 hit=texture2D(plate,at);
-        float conf=hit.a*edge*exp(-.35*travel);
+        float conf=clamp(hit.a,0.,1.)*edge*exp(-.35*travel);
         return vec4(hit.rgb*conf,conf);
       }
       travel=travel*1.32+.021;
@@ -196,7 +199,7 @@ const mirror = `
       gl_FragColor=vec4(0.);
       return;
     }
-    vec3 water=normalize(mix(normal,up,.76*cover));
+    vec3 water=normalize(mix(normal,up,.82*cover));
     gl_FragColor=reflection(p+water*.009,reflect(normalize(p),water));
   }`;
 // Fog and passing shadows belong to the surface before it goes out of
@@ -281,11 +284,38 @@ const farField =
 const finish =
   atmosphere +
   `
-  uniform sampler2D haze, mirrorMap, defocused;
-  uniform float pixelPitch;
-  uniform vec2 bounceTaps[${bounceTaps.length / 2}], apertureTaps[${apertureTaps.length / 2}];
+  uniform sampler2D haze, mirrorMap, defocused, groundGrid;
+  uniform float gridScale;
   uniform vec4 lamps[${lightCount}];
   uniform vec3 radiance[${lightCount}];
+  // The baked survey looks down -Y with image up pointing toward -Z.
+  // Sample in the direction of the receiving facet, including offscreen
+  // returns under a vehicle. Suppress the return for sky-facing decks.
+  vec3 irradiance(vec3 c,vec3 p,vec3 normal){
+    vec3 n=mat3(toWorld)*normal;
+    vec3 w=(toWorld*vec4(p,1.)).xyz;
+    vec2 tile=(w.xz+.76*n.xz+4.)*gridScale;
+    vec4 bounce=texture2D(groundGrid,vec2(tile.x,1.-tile.y));
+    float edge=max(abs(tile.x-.5),abs(tile.y-.5));
+    float nearGround=(1.-smoothstep(1.4,4.,w.y))*(1.-smoothstep(.46,.50,edge));
+    float open=1.-(1.-bounce.a)*.72*nearGround;
+    vec3 spread=bounce.rgb*mix(vec3(1.,.95,.88),vec3(.31,.53,.94),night);
+    vec3 receiver=vec3(.067)+min(c,vec3(.48))*.73;
+    float facing=clamp(.58-.62*n.y,0.,1.);
+    // Reflect a fraction of the live blast back off the patch underneath
+    // it. Direct lighting and the first return share one emitter lifetime.
+    if(facing>.02 && nearGround>.0){
+      for(int i=0;i<${lightCount};i++){
+        if(radiance[i]==vec3(0.))continue;
+        vec3 delta=(w-lamps[i].xyz)*lamps[i].w;
+        float pool=max(0.,1.-dot(delta,delta)*.62);
+        spread+=radiance[i]*(.27+bounce.rgb)*pool*pool*2.2;
+      }
+    }
+    return c*open+spread*receiver*facing*nearGround;
+  }
+  uniform float pixelPitch;
+  uniform vec2 bounceTaps[${bounceTaps.length / 2}], apertureTaps[${apertureTaps.length / 2}];
   // SSR sees the first opaque surface, but an airborne emitter has no
   // depth footprint. Project its finite angular width onto wet facets.
   vec3 wetLight(vec3 p, vec3 outgoing, float roughness) {
@@ -381,11 +411,15 @@ const finish =
   }
   void main(){
     vec4 surface=texture2D(plate,v);
+    // Additive emitters can write coverage above one on an HDR plate.
+    // Reflection and exposure masks must remain physical fractions.
+    surface.a=clamp(surface.a,0.,1.);
     vec3 color=surface.rgb;
     vec4 shaft=texture2D(haze,v);
     float z=depth(v);
     vec3 d=depthRay(plateTexel(v)), here=d*z;
     vec3 normal=normalize(cross(dFdx(here),dFdy(here)));
+    float continuous=1.-smoothstep(.018,.10,fwidth(z)/z);
     // A follow camera tracks one member of a formation. Stop the lens
     // down to keep the second rank legible as it passes the subject.
     float blur=flight>0 ? smoothstep(1.30,1.83,z/focus*(flight==2?.72:1.)) : 0.;
@@ -406,7 +440,8 @@ const finish =
     // produce a second, sharp outline around railings and foliage.
     if(z<56. && blur<1.){
       vec3 up=vec3(0.,1.,0.)*mat3(toWorld);
-      color=indirect(color,here,normal,up,z);
+      color=mix(color,indirect(color,here,normal,up,z),continuous);
+      color=irradiance(color,here,normal);
       float level=dot(up,normal);
       float wet=max(1.-surface.a,.18*rain)*smoothstep(.80,.977,level);
       if(wet>.04 && z<21.){
@@ -426,22 +461,43 @@ const finish =
     }
     if(blur<1.)color=atmosphere(color,here,z);
     color=mix(color,farColor,blur);
-    color+=shaft.a*sunRadiance*(flight>0?.1:.034);
+    color+=min(.53,shaft.a)*sunRadiance*(flight>0?.158:.048);
     // The core of an impact keeps its color while its light catches nearby
     // smoke. Scale the skirt by the hot excess, not by plate brightness.
     vec3 halo=shaft.rgb;
     float heat=max(halo.r-1.24*halo.b,0.);
     // Overlapping bursts add radiance. Keep their skirts from growing
     // quadratically and erasing a vehicle between two flashes.
-    color+=halo*((flight>0?.31:.21)+.62*heat/(1.+2.8*heat));
-    color*=mix(vec3(.946,1.,1.043),vec3(1.072,1.024,.956),smoothstep(.026,.65,luma(color)));
+    color+=halo*((flight>0?.17:.12)+.26*heat/(1.+2.8*heat));
+    #ifdef RADIANCE
+      if(flight==1){
+        // Only the bright core of a light produces a horizontal flare.
+        // Accumulate at haze resolution so the streak survives thin tracers.
+        vec3 streak=vec3(0.);
+        for(int i=1;i<=8;i++){
+          float r=float(i)/8.;
+          vec2 du=vec2(.144*r*r,0.);
+          vec3 a=texture2D(haze,v-du).rgb,b=texture2D(haze,v+du).rgb;
+          streak+=max(a-.38,vec3(0.))+max(b-.38,vec3(0.));
+        }
+        color+=streak*vec3(.027,.042,.056);
+      }
+      // Expose once, after the water, scattering and aperture have shared
+      // the same scene-linear highlights. Preserve colored weapon cores.
+      vec3 x=max(vec3(0.),color*.96-.004);
+      x/=1.+.60*(1.-surface.a)*max(x.r,max(x.g,x.b));
+      vec3 developed=(x*(2.51*x+.03))/(x*(2.43*x+.59)+.14);
+      vec3 chroma=x/max(.001,max(x.r,max(x.g,x.b)));
+      color=developed*mix(vec3(1.),chroma,.18*smoothstep(.53,2.,luma(x)));
+    #endif
+    color*=mix(vec3(.74,.984,1.135),vec3(1.102,1.021,.899),smoothstep(.026,.53,luma(color)));
     float vignette=dot(v-.5,v-.5);
-    color*=1.-vignette*(flight>0?.63:.26);
+    color*=1.-vignette*(flight>0?.94:.39);
     float y=luma(color);
     // A soft toe keeps the blue fill on the underside of plates while
     // separating sunlit surfaces from the cloud bands.
     color=mix(vec3(y),color,mix(1.04,.89,smoothstep(.23,.89,y)));
-    color*=mix(.819,1.095,smoothstep(.018,.34,y));
+    color*=mix(.70,1.12,smoothstep(.018,.34,y));
     color=pow(max(vec3(.00014),color),vec3(1.143));
     color=1.-(1.-color)/(1.+.115*color);
     // A continuous shoulder keeps the hottest plate seams visible.
@@ -454,9 +510,15 @@ const finish =
 
 export function lens(field) {
   const { renderer, camera, scene, key } = field;
-  const plate = new T.WebGLRenderTarget(4, 4, { samples: 2 });
+  // Resolve multisampled HDR only where the color attachment supports it.
+  // Core WebGL2 implementations without renderable floats keep the LDR path.
+  const gl = renderer.getContext?.();
+  const hdr = gl && renderer.extensions.has('EXT_color_buffer_float') &&
+    gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES).some((n) => n >= 2);
+  const type = hdr ? T.HalfFloatType : T.UnsignedByteType;
+  const plate = new T.WebGLRenderTarget(4, 4, { samples: 2, type });
   plate.depthTexture = new T.DepthTexture(4, 4, T.UnsignedIntType);
-  const fog = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  const fog = new T.WebGLRenderTarget(1, 1, { depthBuffer: false, type });
   const temp = fog.clone(),
     reflections = fog.clone();
   const dayMist = new T.Color(0.353, 0.453, 0.506);
@@ -471,6 +533,8 @@ export function lens(field) {
     radiance,
     lanterns: { value: Array.from({ length: harborCount }, () => new T.Vector4()) },
     beams: { value: Array.from({ length: harborCount }, () => new T.Vector3()) },
+    groundGrid: { value: scene.userData.irradiance },
+    gridScale: { value: 1 / (field.size + 8) },
     plate: { value: plate.texture },
     zBuffer: { value: plate.depthTexture },
     nearPlane: { value: camera.near },
@@ -509,6 +573,7 @@ export function lens(field) {
   function make(code) {
     return new T.ShaderMaterial({
       vertexShader: 'varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
+      defines: hdr ? { RADIANCE: 1 } : {},
       fragmentShader: header + code,
       depthTest: false,
       depthWrite: false,
@@ -584,14 +649,20 @@ export function lens(field) {
     u.sun.value.subVectors(key.position, key.target.position).normalize();
     u.sunRadiance.value.copy(key.color).multiplyScalar(key.intensity);
     renderer.setRenderTarget(plate);
-    // The director can jump straight into a district outside the first
-    // frustum. Compile hidden materials in the same linear target and light
-    // rig as gameplay, before a running camera cut needs them.
-    if (!prepared) {
-      renderer.compile(scene, camera);
-      prepared = true;
+    const mapping = renderer.toneMapping;
+    if (hdr) renderer.toneMapping = T.NoToneMapping;
+    try {
+      // The director can jump straight into a district outside the first
+      // frustum. Compile hidden materials in the same linear target and light
+      // rig as gameplay, before a running camera cut needs them.
+      if (!prepared) {
+        renderer.compile(scene, camera);
+        prepared = true;
+      }
+      renderer.render(scene, camera);
+    } finally {
+      renderer.toneMapping = mapping;
     }
-    renderer.render(scene, camera);
     // The scene draw updates the camera world matrices before these
     // view-dependent quantities are shared by all post-processing passes.
     u.viewSun.value.copy(u.sun.value).transformDirection(camera.matrixWorldInverse);
