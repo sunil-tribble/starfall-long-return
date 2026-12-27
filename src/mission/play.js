@@ -87,7 +87,7 @@ if (mission === 1) {
     menuAudio.querySelector('use').setAttribute('href', siege.muted ? '#mute' : '#audio');
     backdrop();
   };
-  prologue.src = 'src/mission/last-light.mp4?v=c9fcbbb1545e';
+  prologue.src = 'src/mission/last-light.mp4?v=f5dcd16206b2';
   backdrop();
 }
 $('trailer').hidden = mission !== 1 && !!ledger.cleared[mission];

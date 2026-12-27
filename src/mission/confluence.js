@@ -21,6 +21,16 @@ const companies = [
   [3, 8, 1, 5, 5, 5, 5, 4, 9, 11],
   [5, 1, 3, 5, 5, 5, 5, 5, 13, 2],
 ];
+const captureStrengths = new WeakMap();
+
+function strengthsFor(s) {
+  let strengths = captureStrengths.get(s);
+  if (!strengths || strengths.length !== s.relays.length || strengths[0]?.length !== s.factions.length) {
+    strengths = s.relays.map(() => Array(s.factions.length));
+    captureStrengths.set(s, strengths);
+  }
+  return strengths;
+}
 
 function deploy(s, army, advance = 0, lateral = 0) {
   const { x, z } = army.core;
@@ -109,10 +119,17 @@ export function connect(s) {
 }
 
 function occupy(s) {
-  for (const r of s.relays) {
-    const strength = pressure(s, r, captureRadius, true);
-    const lead = strength.indexOf(Math.max(...strength));
-    const margin = strength[lead] - Math.max(...strength.filter((_, i) => i !== lead));
+  const strengths = strengthsFor(s);
+  for (let relay = 0; relay < s.relays.length; relay++) {
+    const r = s.relays[relay];
+    const strength = pressure(s, r, captureRadius, true, strengths[relay]);
+    let lead = 0,
+      runnerUp = -Infinity;
+    for (let side = 1; side < strength.length; side++) if (strength[side] > strength[lead]) lead = side;
+    for (let side = 0; side < strength.length; side++) {
+      if (side !== lead && strength[side] > runnerUp) runnerUp = strength[side];
+    }
+    const margin = strength[lead] - runnerUp;
     if (margin <= 0 || r.side === lead || r.claim !== lead) {
       r.progress = Math.max(0, r.progress - DT * 0.45);
       if (!r.progress) r.claim = margin > 0 && r.side !== lead ? lead : -1;
@@ -185,9 +202,15 @@ export function stepConfluence(s) {
 
   for (const a of s.armies) {
     if (a.core.hp <= 0) continue;
-    const held = s.relays.filter((r) => r.side === a.side && r.link !== null);
-    a.score += DT * held.reduce((sum, r) => sum + (r.id === -1 ? 2 : 1), 0);
-    a.stock += DT * (1 + held.length * 0.09);
+    let held = 0,
+      score = 0;
+    for (const r of s.relays) {
+      if (r.side !== a.side || r.link === null) continue;
+      held++;
+      score += r.id === -1 ? 2 : 1;
+    }
+    a.score += DT * score;
+    a.stock += DT * (1 + held * 0.09);
     if (a.stock >= 7.5 && a.serial < 32) {
       a.stock -= 7.5;
       deploy(s, a, 0, ((a.serial % 3) - 1) * 4);

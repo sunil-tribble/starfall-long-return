@@ -22,6 +22,7 @@ import {
 import { armor, finishCrew } from './crew-detail.js';
 const T = globalThis.THREE;
 const { sin, cos, PI } = Math;
+const ceramic = 0x586b72;
 
 // The fingers are separate pivots. In the rescue close-up the three lit
 // fingertips can touch the inside of the pane without the palm moving.
@@ -79,10 +80,11 @@ const uniforms = {
   dock: [teal, 0x235159, white, 'PIER 04'],
 };
 
-function helmet(stage, parent, color, light) {
+function helmet(stage, parent, role, color, light) {
+  const accent = Math.abs(light);
   const head = group(parent, 0, 0.569, 0),
     b = parts(stage);
-  b.dome(cream, 0, 0.116, 0, 0.159, 0.168, 0.162);
+  b.dome(ceramic, 0, 0.116, 0, 0.159, 0.168, 0.162);
   b.dome(iron, 0, 0.079, 0.031, 0.155, 0.106, 0.153);
   b.tube(iron, 0, 0.005, -0.002, 0.144, 0.046, 0.152);
   b.tube(silver, 0, 0.026, 0, 0.152, 0.014);
@@ -91,20 +93,35 @@ function helmet(stage, parent, color, light) {
     b.tube(ink, k * 0.149, 0.104, -0.004, 0.074, 0.036, 0.074, [0, 0, PI / 2]);
     b.tube(silver, k * 0.17, 0.104, -0.004, 0.065, 0.016, 0.059, [0, 0, PI / 2]);
   }
-  armor(stage, b, 'head', color, light, head.position);
+  // A crew helmet is serviced, not mass-produced: the quiet colour blocks
+  // identify a job at a glance without turning the suit into a toy decal.
+  const [service, side] = {
+    vale: [0x2d6677, -1],
+    sen: [0xa2753a, 1],
+    voss: [0x7a4245, -1],
+    dock: [0x397174, 1],
+  }[role] ?? [steel, 1];
+  b.block(service, side * 0.112, 0.206, 0.149, 0.031, 0.022, 0.008, 0.003, [0, 0, -0.16 * side]);
+  b.block(iron, side * 0.129, 0.183, 0.151, 0.009, 0.052, 0.011, 0.002, [0, 0, -0.16 * side]);
+  if (role === 'voss') b.rod(iron, [-0.171, 0.102, -0.034], [-0.197, 0.184, -0.058], 0.006, 0.004);
+  if (role === 'sen') b.tube(brass, 0.108, 0.053, 0.139, 0.014, 0.037, 0.011, [0.18, 0, 0]);
+  armor(stage, b, 'head', color, accent, head.position);
   // The opening wraps back towards the ears. The tinted coating reflects
   // the window as a curved strip which slides as the wearer turns.
   const visor = (w, h) => new T.SphereGeometry(1, 40, 22, PI * (0.5 - w), PI * w * 2, 0.57 + h, 1.87 - 2 * h);
   b.add(visor(0.384, 0), ink, 0, 0.12, 0.021, null, 0.164, 0.154, 0.186);
   const glass = new T.MeshStandardMaterial({
-    color: 0x082039,
-    roughness: 0.145,
-    metalness: 0.83,
+    color: 0x030a13,
+    roughness: 0.27,
+    metalness: 0.12,
     envMap: stage.probe,
-    envMapIntensity: 1.03,
+    envMapIntensity: 0.34,
   });
   glass.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
+    shader.vertexShader =
+      'varying vec3 visorPoint;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvisorPoint=position;');
+    shader.fragmentShader = ('varying vec3 visorPoint;\n' + shader.fragmentShader).replace(
       '#include <output_fragment>',
       `
       vec3 eye=normalize(vViewPosition);
@@ -113,8 +130,16 @@ function helmet(stage, parent, color, light) {
       float view=abs(d.y-.056-.16*d.x);
       float strip=1.-smoothstep(.014,.04,view);
       float panes=smoothstep(.1,.19,abs(cos(7.*atan(d.x,d.z))));
-      outgoingLight+=mix(vec3(.008,.05,.089),vec3(.43,.19,.033),edge);
-      outgoingLight+=vec3(.37,.68,.96)*panes*(strip+.18*exp(-view*8.));
+      float pier=1.-smoothstep(.022,.071,abs(d.y+.13+.18*d.x));
+      float mullions=.34+.66*smoothstep(.18,.74,abs(sin(9.*atan(d.x,d.z))));
+      vec2 grit=vec2(visorPoint.x*71.+visorPoint.z*19.,visorPoint.y*97.-visorPoint.x*23.);
+      float salt=step(.986,fract(sin(dot(floor(grit),vec2(12.9898,78.233)))*43758.5453));
+      float dash=(1.-smoothstep(.018,.045,abs(visorPoint.y+.19)))*step(.48,fract(visorPoint.x*12.));
+      outgoingLight+=mix(vec3(.003,.014,.025),vec3(.09,.038,.011),edge);
+      outgoingLight+=vec3(.075,.15,.22)*panes*(strip+.08*exp(-view*8.));
+      outgoingLight+=vec3(.11,.055,.018)*pier*mullions;
+      outgoingLight+=vec3(.006,.052,.071)*dash;
+      outgoingLight*=1.-salt*(.05+.11*edge);
       #include <output_fragment>`,
     );
   };
@@ -125,6 +150,7 @@ function helmet(stage, parent, color, light) {
 }
 
 function arm(stage, torso, side, color, cloth, light) {
+  const accent = Math.abs(light);
   const shoulder = group(torso, 0.238 * side, 0.479, 0.008),
     forearm = group(shoulder, 0, -0.313, 0);
   const upper = parts(stage),
@@ -140,7 +166,7 @@ function arm(stage, torso, side, color, cloth, light) {
     [0.056, 0.058, 0.065],
     [0.067, 0.01, 0.021],
   ]);
-  armor(stage, upper, 'arm', color, light, shoulder.position);
+  armor(stage, upper, 'arm', color, accent, shoulder.position);
   upper.tube(cream, 0, -0.112, 0, 0.084, 0.029, 0.085);
   upper.block(iron, 0.081, -0.161, 0, 0.023, 0.104, 0.097, 0.009);
   upper.block(color, 0.096, -0.157, 0, 0.009, 0.082, 0.077, 0.002);
@@ -176,6 +202,7 @@ export function suit(stage, role) {
     b = parts(stage),
     pants = parts(stage);
   const [color, cloth, light, name] = uniforms[role];
+  const accent = Math.abs(light);
   // Irregular bellows leave room at the waist, knees and ankles. Boots stay
   // planted while the upper body moves about its hip pivots.
   for (const side of hands) {
@@ -227,7 +254,7 @@ export function suit(stage, role) {
   );
   for (const side of hands) {
     b.block(iron, side * 0.136, 0.38, 0.097, 0.054, 0.312, 0.071, 0.011, [0, 0.36 * side, 0.16 * side]);
-    b.block(cream, side * 0.145, 0.424, 0.12, 0.033, 0.089, 0.043, 0.008, [0, 0.34 * side, 0.16 * side]);
+    b.block(silver, side * 0.145, 0.424, 0.12, 0.033, 0.089, 0.043, 0.008, [0, 0.34 * side, 0.16 * side]);
     b.block(iron, side * 0.167, 0.092, 0.103, 0.091, 0.129, 0.082, 0.011, [0, 0.45 * side, 0]);
     b.block(steel, side * 0.169, 0.11, 0.138, 0.068, 0.032, 0.016, 0.005, [0, 0.45 * side, 0]);
     b.hose(
@@ -252,7 +279,7 @@ export function suit(stage, role) {
     );
     b.block(steel, side * 0.135, 0.343, -0.184, 0.11, 0.41, 0.14, 0.032);
     b.tube(iron, side * 0.131, 0.37, -0.243, 0.063, 0.354);
-    b.tube(cream, side * 0.131, 0.432, -0.243, 0.065, 0.041);
+    b.tube(silver, side * 0.131, 0.432, -0.243, 0.065, 0.041);
     b.tube(color, side * 0.131, 0.262, -0.243, 0.065, 0.089);
   }
   b.block(iron, 0, 0.089, 0, 0.401, 0.082, 0.278, 0.022);
@@ -264,7 +291,7 @@ export function suit(stage, role) {
   b.block(steel, 0, 0.352, -0.202, 0.215, 0.457, 0.184, 0.041);
   b.block(color, 0, 0.338, -0.29, 0.17, 0.326, 0.055, 0.019);
   for (let i = 0; i < 7; i++) {
-    b.block(i < 5 ? light : steel, -0.069 + i * 0.022, 0.332, 0.199, 0.013, 0.031, 0.004);
+    b.block(i < 5 ? accent : steel, -0.069 + i * 0.022, 0.332, 0.199, 0.013, 0.031, 0.004);
     b.block(iron, 0, 0.209 + 0.018 * i, -0.323, 0.125, 0.009, 0.013);
   }
   b.block(light, 0, 0.459, -0.322, 0.129, 0.014, 0.009);
@@ -272,17 +299,20 @@ export function suit(stage, role) {
   b.tube(light, -0.151, 0.742, -0.21, 0.009, 0.016);
   b.build(trunk);
   label(trunk, name, 0, 0.391, 0.19, 0.17, 0.033, '#f2efda', 82);
-  const head = helmet(stage, trunk, color, light);
+  const head = helmet(stage, trunk, role, color, light);
   const arms = hands.map((k) => arm(stage, trunk, k, color, cloth, light));
+  root.arms = arms;
+  const phase = { vale: 0, sen: 1.9, voss: 3.8, dock: 5.2 }[role] ?? 0;
   root.act = (t, turn = 0, nod = 0, reach = 0, lean = 0) => {
-    trunk.rotation.set(lean + 0.017 * sin(t * 1.47), turn * 0.17, 0.014 * cos(t * 0.87));
-    trunk.position.y = 0.965 + 0.0039 * sin(t * 1.88);
-    head.rotation.set(nod + 0.052 * sin(t * 0.77), turn + 0.069 * sin(t * 0.87), -0.037 * turn);
+    const breath = sin(t * 0.81 + phase), settle = sin(t * 0.43 + phase);
+    trunk.rotation.set(lean + 0.009 * breath, turn * 0.15 + 0.012 * settle, 0.008 * cos(t * 0.67 + phase));
+    trunk.position.y = 0.965 + 0.0048 * breath;
+    head.rotation.set(nod + 0.026 * sin(t * 0.67 + phase), turn * 0.79 + 0.034 * sin(t * 0.71 + phase), -0.028 * turn);
     arms.forEach(({ shoulder, forearm, hand }, i) => {
       const k = hands[i],
         r = i === 0 ? reach : 0;
-      shoulder.rotation.set(-0.17 - 0.51 * r + 0.035 * cos(t * 1.17 + i), k * 0.071, k * (0.136 + 0.088 * r));
-      forearm.rotation.set(-0.22 - 1.65 * r, -k * (0.11 + 0.43 * r), 0.04 * k);
+      shoulder.rotation.set(-0.17 - 0.51 * r + 0.018 * breath, k * (0.058 + 0.014 * settle), k * (0.118 + 0.088 * r));
+      forearm.rotation.set(-0.22 - 1.65 * r - 0.014 * breath, -k * (0.11 + 0.43 * r), 0.04 * k);
       hand.rotation.y = -k * (0.98 - 0.46 * r);
     });
   };

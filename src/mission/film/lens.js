@@ -125,7 +125,9 @@ export function lens({ scene, camera, field, key }) {
         vec2 offset=pixel*2.4;
         float shafts=.5*focal.b+.125*(texture2D(lensMap,v+offset).b+texture2D(lensMap,v-offset).b+
           texture2D(lensMap,v+vec2(offset.x,-offset.y)).b+texture2D(lensMap,v+vec2(-offset.x,offset.y)).b);
-        vec3 air=keyLight*shafts*(.115+.62*phase);
+        // Smoke picks up a little of the key, but not enough to turn a white
+        // helmet or paperwork into its own light source.
+        vec3 air=keyLight*shafts*(.022+.19*phase);
         c=1.-(1.-c)*exp(-air);
         float l=dot(c,vec3(.24,.69,.07));
         float grain=(rand(gl_FragCoord.xy+67.*clock)+rand(gl_FragCoord.yx-19.*clock)-1.);
@@ -134,7 +136,12 @@ export function lens({ scene, camera, field, key }) {
         c*=mix(vec3(.78,.91,1.02),vec3(1.07,1.015,.964),mids);
         c+=vec3(.003,.012,.022)*(1.-mids);
         c=c*(.842+.19*mids)-.069*smoothstep(.71,1.,l);
-        c+=grain*(.024-.014*l);
+        float highlights=smoothstep(.49,.91,l);
+        // The renderer already supplies ACES; this is just the negative-film
+        // shoulder that protects bright suits, paper and windows after bloom.
+        c=mix(c,c/(1.+.17*c),.84*highlights);
+        c=mix(c,vec3(dot(c,vec3(.24,.69,.07))),.055*highlights);
+        c+=grain*(.012-.006*l);
         gl_FragColor=vec4(c,1.);
       }`,
   });

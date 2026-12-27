@@ -9,8 +9,8 @@ export const cast = {
 export const lines = {
   ...sagaLines,
   ...crew,
-  count: ['vale', 'Gun Three. Tug off East Pier. No life signs. You’re clear to fire.'],
-  found: ['sen', 'Sera! Look out your window! I’ve got a hundred people on this deck!'],
+  count: ['vale', 'Gun Three, tug off East Pier. Yes, I’m sure. Take the shot.'],
+  found: ['sen', 'Sera! Look out your window! That’s us, that’s us!'],
   yours: ['vale', 'Cease fire! Ivo, look for the blue light. I’ll walk you in.'],
   call: ['sen', 'Three notes. Last boat home. Nobody’s blown that whistle since the fire.'],
   stranger: ['voss', 'Who gave you that call? This is Captain Voss. Answer me.'],

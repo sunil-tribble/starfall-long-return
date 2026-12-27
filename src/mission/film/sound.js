@@ -11,7 +11,7 @@ const power = ['drill', 'sap', 'fold'];
 // Ambiences crossfade instead of looping a seam. A camera crossing a hull
 // pans the take, while impacts remain fixed to the point of contact.
 const interiors = new Set(
-  'evidence m9a m9b m10b m10c m11a m11b m11d m12a m12c m12d e12a m13b m13c m15b m16a m17b m18a m18b m18c e18b m20b m21a m22c m22d m24a m24b'.split(
+  'evidence m9a m9b m9d m10b m10c m11a m11b m11d m12a m12b m12c m12d e12a m13b m13c m15b m16a m17b m18a m18b m18c e18b m20b m21a m22c m22d m24a m24b'.split(
     ' ',
   ),
 );
@@ -21,7 +21,7 @@ const piers = new Set(
   ),
 );
 const orbits = new Set(
-  'orbit ice-orbit storm-orbit rust-orbit ash-orbit dawn-orbit fleet after passage homebound coda e12b e12c e12d m13a m14a m14b m14c m15a m15c m16b m16c m17a m17c e18a e18c e18d'.split(
+  'orbit ice-orbit storm-orbit rust-orbit ash-orbit dawn-orbit fleet after passage homebound coda e12b e12c e12d m13a m13d m14a m14b m14c m15a m15c m16b m16c m17a m17c e18a e18c e18d'.split(
     ' ',
   ),
 );
@@ -62,6 +62,7 @@ export function shotSounds({ shot, length }, pair, choice) {
     add(engine[side], 0.03, -14, [-0.32, 0.29], 0.78, length, 0.35);
     add(power[side], length * 0.49, -16, 0.23, 0.77);
   }
+  if (shot === 'evidence' || shot.startsWith('m12')) bed('shower', -24, 0.83, -0.12);
   switch (shot) {
     case 'orbit':
     case 'ice-orbit':
@@ -198,10 +199,15 @@ export function shotSounds({ shot, length }, pair, choice) {
       );
       if (shot === 'm9a') add('vellum', 0.1, -11, [-0.12, 0.22], 0.66);
       break;
+    case 'm9d':
+      bed('bath', -17);
+      add('cloth', q(0.58), -16, -0.16, 0.85);
+      add('hull', q(cadence.strain), -8, -0.24, 0.69);
+      break;
     case 'm9c':
       bed('bath', -14);
       add('cloth', 0.04, -15, 0.2);
-      for (let i = 0; i < 3; i++) add('knuckle', q(cadence.tap + i / 3), -6, 0.13, 1 - 0.094 * i);
+      cadence.taps.forEach((at, i) => add('knuckle', q(at), -3.5, 0.13, 1 - 0.094 * i));
       break;
     case 'm10a':
       add('rope', 0.17, -13, -0.4);
@@ -244,7 +250,13 @@ export function shotSounds({ shot, length }, pair, choice) {
       add('contact', 0.108, -17, 0.23);
       if (shot.startsWith('m14')) add('hull', q(0.28), -15, -0.57, 0.79);
       break;
+    case 'm12b':
     case 'm12c':
+      add('cloth', q(0.42), -20, shot === 'm12c' ? -0.14 : 0.14, 0.82);
+      break;
+    case 'm13d':
+      add('helmet', 0.02, -13, -0.13, 0.68);
+      break;
     case 'm13b':
     case 'm13c':
     case 'm16a':

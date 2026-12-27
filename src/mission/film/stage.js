@@ -246,6 +246,10 @@ export function studio(api) {
   uniforms.feet = { value: feet };
   uniforms.foundry = { value: 0 };
   const skin = coating(dock.probe, field.fx.stream.hot.mesh.material.uniforms.turbulence);
+  // The probe is an edge cue, not a second sky painted over every surface.
+  // Keeping it below the direct key separates metal, cloth and ceramic in
+  // the close actor shots.
+  skin.envMapIntensity = 0.47;
   const cache = new Map();
   const haze = new T.FogExp2(0x75859a, 0.018);
   const aim = new T.Vector3();
@@ -255,7 +259,7 @@ export function studio(api) {
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
   key.shadow.bias = -0.00028;
-  key.shadow.radius = 2;
+  key.shadow.radius = 1.18;
   let skyDome, sea, motes;
   function put(name, build, x = 0, y = 0, z = 0, size = 1, yaw = 0, pitch = 0, roll = 0) {
     if (!cache.has(name)) {
@@ -288,7 +292,7 @@ export function studio(api) {
     camera.zoom = 1;
     rim.color.setHex(0x86bfff);
     fill.color.setHex(0x93bafa);
-    fill.intensity = 0.44;
+    fill.intensity = 0.22;
     stage.sun.set(-0.81, 0.82, 0.46).normalize();
   }
   function sun(warm, keyStrength = 2.7, rimStrength = 1.52, x = -0.81, y = 0.82, z = 0.46) {
@@ -311,16 +315,23 @@ export function studio(api) {
     uniforms.foundry.value = stage.shot === 'm20a' ? 1 : 0;
     uniforms.squall.value = climate === 'storm' ? 1 : 0;
     haze.color.setHex(palette[0]);
-    haze.density = 0.0294;
+    const fillLight = {
+      lamps: [0x59798a, 0.12, 0.012],
+      storm: [0x6e8399, 0.2, 0.026],
+      dusk: [0x855f66, 0.18, 0.019],
+    }[climate] ?? [0x899daa, 0.21, 0.015];
+    fill.color.setHex(fillLight[0]);
+    fill.intensity = fillLight[1];
+    haze.density = fillLight[2];
     scene.fog = haze;
     if (water) {
       if (!sea) sea = mount(scene, estuary(uniforms));
       sea.visible = true;
     }
-    if (climate === 'lamps') sun(0xb1ffeb, 0.73, 1.72);
-    else if (climate === 'storm') sun(0xaccfff, 1.62, 1.31);
-    else if (climate === 'dusk') sun(0xffae69, 2.63, 1.68);
-    else sun(0xffe4ba, 2.64, 1.1);
+    if (climate === 'lamps') sun(0xb1ffeb, 0.68, 1.16);
+    else if (climate === 'storm') sun(0xaccfff, 1.47, 1.08);
+    else if (climate === 'dusk') sun(0xffae69, 2.08, 1.22);
+    else sun(0xffe4ba, 2.2, 0.86);
   }
   function particles(rain = false) {
     if (!motes) motes = mount(scene, drizzle());

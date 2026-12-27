@@ -14,6 +14,10 @@ const clamp = (n) => Math.max(0, Math.min(SIZE, n));
 const traveling = (order) => order?.type === 'move' || order?.type === 'assault';
 export const MAX_WAYPOINTS = 12;
 
+// Scratch stays outside mission state so saved games retain only simulation facts.
+// A busy three-way fight otherwise allocates the same frame containers every tick.
+const frames = new WeakMap();
+
 function assign(u, order) {
   u.order = order;
   u.post = null;
@@ -129,28 +133,31 @@ export function tacticsOrder(s, ids, cmd) {
 
 // Idle defenders close a short gap but retain their post. Attack-move keeps
 // the destination on the order while a nearby opponent has their attention.
-function acquire(u, frame) {
+function acquire(u, index, frame) {
   const { enemies, x, z, live } = frame;
   const ux = u.x,
     uz = u.z;
-  const range = stats(u).range;
-  const reach = range + (fixed(u) ? 0 : u.order ? 3 : 2.75);
+  const unit = frame.unitStats[index];
+  const range = unit.range;
+  const reach = range + (frame.pinned[index] ? 0 : u.order ? 3 : 2.75);
   let best,
     score = Infinity;
+  const reach2 = reach * reach;
   for (const i of enemies[u.side]) {
     const dx = ux - x[i],
       dz = uz - z[i];
-    if (dx * dx + dz * dz > reach * reach) continue;
+    if (dx * dx + dz * dz > reach2) continue;
     const v = live[i];
     if (!canHit(u, v)) continue;
     const d = Math.hypot(dx, dz);
     if (d > range && u.post && dist(u.post, v) > reach) continue;
+    const target = frame.unitStats[i];
     const cost =
       d +
       (d > range ? 10 : 0) +
-      ((stats(v).damage || v.convoy) && !v.building ? 0 : 4) -
+      ((target.damage || v.convoy) && !v.building ? 0 : 4) -
       (v.id === u.focus ? 1.25 : 0) -
-      (huntsAir(u) && stats(v).air ? 7 : 0);
+      (huntsAir(u) && target.air ? 7 : 0);
     if (cost < score) {
       best = v;
       score = cost;
@@ -159,8 +166,8 @@ function acquire(u, frame) {
   return best;
 }
 
-function intent(u, frame, shots) {
-  const { range, damage, period, speed } = stats(u);
+function intent(u, index, frame, shots) {
+  const { range, damage, period, speed } = frame.unitStats[index];
   const order = u.order;
   u.cooldown = Math.max(0, u.cooldown - DT);
   if (u.building || u.link === null) return;
@@ -173,7 +180,7 @@ function intent(u, frame, shots) {
   // Civilian transports only follow their scripted route.
   if (!damage || u.convoy) return;
   const forced = order?.type === 'attack';
-  let enemy = forced ? frame.byId.get(order.target) : acquire(u, frame);
+  let enemy = forced ? frame.byId.get(order.target) : acquire(u, index, frame);
   if (
     forced &&
     (!enemy ||
@@ -183,7 +190,7 @@ function intent(u, frame, shots) {
       (!speed && dist(u, enemy) > range))
   ) {
     u.order = null;
-    enemy = acquire(u, frame);
+    enemy = acquire(u, index, frame);
   }
   u.focus = enemy?.id ?? null;
   if (enemy) {
@@ -280,22 +287,29 @@ function detour(u, goal, obstacles) {
   return [];
 }
 
-function steer(u, goal, frame) {
+function steer(u, index, goal, frame) {
   const { live, barriers, goals, x, z, kinds, pinned } = frame;
-  const speed = (goal.pace ?? stats(u).speed) * (frame.effects.get(u.id) === 2 ? 1 + HASTE : 1);
+  const unit = frame.unitStats[index];
+  const speed = (goal.pace ?? unit.speed) * (frame.effects.get(u.id) === 2 ? 1 + HASTE : 1);
   const step = speed * DT;
-  const obstacles = [];
+  const obstacles = frame.obstacles;
+  let obstacleCount = 0;
   const gaps = clearance[u.kind];
   for (const v of barriers) {
     const r = gaps[v.kind];
     if (!r) continue;
     if (Math.abs(v.x - goal.x) > r || Math.abs(v.z - goal.z) > r || dist(v, goal) >= r) {
-      obstacles.push({ x: v.x, z: v.z, r });
+      const obstacle = obstacles[obstacleCount] ?? (obstacles[obstacleCount] = {});
+      obstacle.x = v.x;
+      obstacle.z = v.z;
+      obstacle.r = r;
+      obstacleCount++;
     } else if (dist(u, v) <= r + step) {
       arrive(u, goal);
       return;
     }
   }
+  obstacles.length = obstacleCount;
   if (visible(u, goal, obstacles)) u.route = null;
   else if (!u.route || dist(u.route, goal) > 1 || !visible(u, u.route.path.at(-1), obstacles)) {
     const path = detour(u, goal, obstacles);
@@ -313,7 +327,7 @@ function steer(u, goal, frame) {
   if (path) {
     const next = path.at(-2) ?? goal;
     const past = (u.x - waypoint.x) * (next.x - waypoint.x) + (u.z - waypoint.z) * (next.z - waypoint.z);
-    if (past > 0 || dist(u, waypoint) < stats(u).radius + 0.2) waypoint = next;
+    if (past > 0 || dist(u, waypoint) < unit.radius + 0.2) waypoint = next;
   }
   const dx = waypoint.x - u.x,
     dz = waypoint.z - u.z;
@@ -330,7 +344,7 @@ function steer(u, goal, frame) {
     nearest = Infinity;
   // An obstruction must be within one clearance laterally and clearance
   // plus the steering margin ahead. Skip distant units before testing orders.
-  const horizon = 2 * (stats(u).radius + maxRadius) + 0.45;
+  const horizon = 2 * (unit.radius + maxRadius) + 0.45;
   const ux = u.x,
     uz = u.z;
   for (let i = 0; i < live.length; i++) {
@@ -390,28 +404,62 @@ function separate({ live, x, z, kinds, pinned }) {
 }
 
 // Keep current positions dense for repeated target, steering and collision
-// checks. These arrays are local to the tick and never enter checkpoints.
+// checks. Rebuild the live prefix each tick, leaving unused capacity alone.
 function snapshot(s) {
   const ground = territoryFor(s);
-  const effects = new Map();
-  const live = s.units.filter((u) => u.hp > 0);
+  let frame = frames.get(s);
+  const factionCount = ground.factions.length;
+  if (!frame || frame.factionCount !== factionCount) {
+    const groups = () => Array.from({ length: factionCount }, () => []);
+    frame = {
+      factionCount,
+      capacity: 0,
+      live: [],
+      x: new Float64Array(),
+      z: new Float64Array(),
+      kinds: new Uint8Array(),
+      pinned: new Uint8Array(),
+      unitStats: [],
+      sides: groups(),
+      enemies: groups(),
+      spotters: groups(),
+      screens: groups(),
+      barriers: [],
+      byId: new Map(),
+      effects: new Map(),
+      goals: [],
+      obstacles: [],
+    };
+    frames.set(s, frame);
+  }
+  const { units } = s;
+  if (frame.capacity < units.length) {
+    frame.capacity = units.length;
+    frame.x = new Float64Array(frame.capacity);
+    frame.z = new Float64Array(frame.capacity);
+    frame.kinds = new Uint8Array(frame.capacity);
+    frame.pinned = new Uint8Array(frame.capacity);
+  }
+  const { live, x, z, kinds, pinned, unitStats, sides, enemies, spotters, screens, barriers, byId, effects, goals } =
+    frame;
+  live.length = unitStats.length = barriers.length = goals.length = 0;
+  byId.clear();
+  effects.clear();
+  for (let side = 0; side < factionCount; side++) {
+    sides[side].length = 0;
+    spotters[side].length = 0;
+    screens[side].length = 0;
+  }
+  for (const u of units) if (u.hp > 0) live.push(u);
   const n = live.length;
-  const x = new Float64Array(n),
-    z = new Float64Array(n);
-  const kinds = new Uint8Array(n),
-    pinned = new Uint8Array(n);
-  const groups = () => ground.factions.map(() => []);
-  const sides = groups(),
-    spotters = groups(),
-    screens = groups(),
-    barriers = [],
-    byId = new Map();
   for (let i = 0; i < n; i++) {
     const u = live[i];
+    const unit = stats(u);
     x[i] = u.x;
     z[i] = u.z;
     kinds[i] = u.kind;
-    pinned[i] = fixed(u);
+    unitStats[i] = unit;
+    pinned[i] = !unit.speed || u.order?.type === 'hold';
     if (pinned[i]) barriers.push(u);
     // Shielded structures still block movement but are absent from target acquisition.
     if (!u.shielded) sides[u.side].push(i);
@@ -420,10 +468,19 @@ function snapshot(s) {
     byId.set(u.id, u);
     effects.set(u.id, groundEffect(ground, u));
   }
-  const enemies = sides.length === 2
-    ? [sides[1], sides[0]]
-    : sides.map((own) => sides.filter((units) => units !== own).flat());
-  return { live, x, z, kinds, pinned, sides, enemies, barriers, spotters, screens, byId, effects, goals: [] };
+  if (factionCount === 2) {
+    enemies[0] = sides[1];
+    enemies[1] = sides[0];
+  } else {
+    for (let side = 0; side < factionCount; side++) {
+      const targets = enemies[side];
+      targets.length = 0;
+      for (let other = 0; other < factionCount; other++) {
+        if (other !== side) targets.push(...sides[other]);
+      }
+    }
+  }
+  return frame;
 }
 
 // Marks and screens are presence effects, not per-ship stacks. Resolve them
@@ -487,9 +544,10 @@ export function tacticsTick(s) {
   const { live, byId, goals, x, z } = frame;
   // Decide against one shared snapshot, including lethal exchanges on one tick.
   const first = s.shots.length;
-  for (const u of live) {
-    const goal = intent(u, frame, s.shots);
-    goals.push(goal && stats(u).speed ? goal : undefined);
+  for (let i = 0; i < live.length; i++) {
+    const u = live[i];
+    const goal = intent(u, i, frame, s.shots);
+    goals.push(goal && frame.unitStats[i].speed ? goal : undefined);
   }
   volley(frame, s.shots, first);
   // One pulse per simulation second. Resolve lethal volleys first.
@@ -508,7 +566,7 @@ export function tacticsTick(s) {
     const goal = goals[i],
       u = live[i];
     if (!goal || u.hp <= 0 || goal.hp === 0) continue;
-    steer(u, goal, frame);
+    steer(u, i, goal, frame);
     x[i] = u.x;
     z[i] = u.z;
   }

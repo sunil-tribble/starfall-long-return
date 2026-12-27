@@ -225,9 +225,11 @@ export class Field {
     for (const clock of this.clocks) clock.value = tick;
     const { camera, screen, projected } = this;
     const { surfaceHeight: ground, fordHeight } = this.scene.userData;
-    // A split view draws twice with the same batches. Recompute from each
-    // camera, retaining the native meshes for the hangar and cinema cuts.
-    const tactical = !catalog && (this.distance > 12 || this.unitView);
+    // Recompute per camera. Cinema and distant auto-director views use
+    // screen-error tiers without promoting the whole formation. Catalog rigs stay native.
+    const tactical =
+      !catalog &&
+      (this.distance > 12 || this.unitView || this.filming || (this.director && this.distance > 9));
     const focal = this.renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
     projected.fill(tactical ? 0 : Infinity);
     for (const column of this.columns) column.reset();

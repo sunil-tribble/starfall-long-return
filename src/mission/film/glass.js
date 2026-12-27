@@ -52,6 +52,18 @@ export function glass(stage, set, shot) {
         [-0.063, 0.562, 0.244, 0, 0.045, 0.025, 0.052, 31],
       );
       break;
+    case 'm13d':
+      // Match the circular porthole on the ring. The passenger list is
+      // being read back to the pilot while she is still outside the ship.
+      orbit(mint, [-0.231, 0.131, -1], [-0.27, -0.81, -0.49], { ice: 1 });
+      nacre(-1.61, 0.58, -9.97, 5.76, -0.51, 0.111, 0.049);
+      crew('vale', 0.14, -1.59, 0.047, -0.74, 0.43 - 0.78 * q, 0.23 - 0.4 * q, 0.16, 0.07, 1, -0.066);
+      light(0xff944b, 1.7, 1.37, -0.7, 0, -0.1);
+      travel(
+        [-0.592, 0.031, 0.697, 0.143, 0.057, 0.185, -0.121, 31],
+        [-0.161, 0.172, 1.247, -0.063, 0.057, 0.084, 0.04, 33],
+      );
+      break;
     case 'm14a':
       orbit([0.692, 0.341, 0.214], [0.12, 0.08, -1]);
       light(0xffcf91, 2.44, 1.39, 0.49, 0.74, 0.167);

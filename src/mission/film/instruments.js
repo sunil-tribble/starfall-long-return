@@ -204,7 +204,14 @@ export function recorder(stage, green = false) {
   b.tube(signal, -0.388, -0.181, 0.172, 0.021, 0.029, 0.022, front);
   screws(b, 0.409, 0.234, 0.156);
   b.build(root);
-  label(root, green ? 'SALVAGE   /   06' : 'HARBOR   /   RX 03', -0.19, -0.221, 0.19, 0.326, 0.029, '#ccd4ce');
+  if (!green) {
+    // The hearing's evidence number survives the cut to the burning pier.
+    const strip = parts(stage);
+    strip.block(0xc8ac76, 0, 0.276, 0.158, 0.593, 0.052, 0.011);
+    strip.build(root);
+    label(root, 'EXHIBIT 03   /   EAST PIER', 0, 0.276, 0.165, 0.549, 0.053, '#231d17', 66);
+  }
+  label(root, green ? 'SALVAGE   /   06' : 'EAST PIER  /  03', -0.19, -0.221, 0.19, 0.326, 0.029, '#ccd4ce');
   label(root, '−24    −12    −6    0   +3', 0.15, -0.218, 0.191, 0.282, 0.029, '#e1dccb');
   for (let i = 0; i < 4; i++) {
     label(root, ['■', '◀◀', '▶', '▶▶'][i], -0.279 + i * 0.061, -0.186, 0.198, 0.083, 0.037, '#151a23', 51);
@@ -215,10 +222,14 @@ export function recorder(stage, green = false) {
   const glow = stage.lamp(root, -0.388, -0.181, 0.191, true, 0.167);
   root.play = (t) => {
     const evidence = stage.shot === 'evidence';
-    const time = evidence ? Math.min(clearanceLevel.length / 24, Math.max(0, t - cadence.testimony)) : t;
+    const stopped = stage.shot.startsWith('m12');
+    const end = clearanceLevel.length / 24;
+    const time = evidence ? Math.min(end, Math.max(0, t - cadence.testimony)) : stopped ? end : t;
     spindles[0].rotation.z = -2.02 * time;
     spindles[1].rotation.z = -2.88 * time;
-    const level = evidence ? (clearanceLevel[Math.floor(time * 24)] ?? 0) / 100 : Math.abs(cos(t * 7.1) * sin(2.1 * t));
+    const level = evidence || stopped
+      ? (clearanceLevel[Math.floor(time * 24)] ?? 0) / 100
+      : Math.abs(cos(t * 7.1) * sin(2.1 * t));
     pulses.scale.x = 0.04 + 0.96 * level;
     glow.material.opacity = 0.28 + 0.71 * level;
   };

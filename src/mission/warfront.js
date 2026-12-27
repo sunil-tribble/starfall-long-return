@@ -91,6 +91,7 @@ function setCamera(mode, target = wide) {
   if (mode !== 'follow') ui?.detach();
   if (mode === 'wide' || camera === 'cinema') field.yaw = 0;
   field.filming = mode === 'cinema';
+  field.director = mode === 'auto';
   if (!live) field.world.weather.darkness = field.filming ? 0.68 : field.world.baseline.darkness;
   if (field.filming) {
     take = null;

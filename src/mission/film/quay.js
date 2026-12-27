@@ -368,3 +368,73 @@ export function pierLights(stage) {
   b.build(root);
   return root;
 }
+
+// Focus stays on the witness. The rain is fixed in pane space while lights
+// across the water move with the reflected sightline as the camera tracks.
+export function rainGlass() {
+  const seconds = { value: 0 };
+  const material = new T.ShaderMaterial({
+    uniforms: { seconds },
+    vertexShader: `
+      varying vec3 wp;
+      void main(){
+        vec4 world=modelMatrix*vec4(position,1.);
+        wp=world.xyz;
+        gl_Position=projectionMatrix*viewMatrix*world;
+      }`,
+    fragmentShader: `
+      varying vec3 wp;
+      uniform float seconds;
+      float hash(vec2 p){vec3 a=fract(p.xyx*vec3(.1031,.11369,.13787));a+=dot(a,a.yzx+19.19);return fract((a.x+a.y)*a.z);}
+      vec3 drops(vec2 p, float seed){
+        vec2 id=floor(p);
+        float a=hash(id+seed), b=hash(id.yx+seed*6.);
+        vec2 uv=fract(p)-.5;
+        uv-=vec2(a-.5,b-.5)*.73;
+        uv.y*=.84;
+        float d=length(uv);
+        float r=.022+.14*a*b;
+        float on=1.-smoothstep(.65*r,r+.007,d);
+        return vec3(uv/r*on,on);
+      }
+      void main(){
+        vec3 d=normalize(wp-cameraPosition);
+        vec2 p=wp.xy-vec2(.033*wp.y,0.);
+        vec3 lens=drops(43.*p,7.)+drops(91.*p,13.);
+        // Short, staggered runs of water, with a dark wet track above each bead.
+        float id=floor(p.x*17.);
+        float h=hash(vec2(id,3.)), phase=fract(p.y*.75+seconds*(.13+.22*h)+h*7.);
+        float line=fract(p.x*17.)-.5+.22*sin(8.*p.y+id)+.045*sin(37.*p.y);
+        float streak=exp(-line*line*460.)*step(.52,h)*(1.-smoothstep(.04,.68,phase));
+        lens.xy+=vec2(line*6.,-.24)*streak;
+        vec2 q=d.xy+wp.xy*.046+lens.xy*.082;
+        float height=q.y+.08;
+        vec3 fog=mix(vec3(.009,.028,.056),vec3(.18,.36,.48),exp(-abs(height)*3.4));
+        vec3 c=fog;
+        for(int k=0;k<3;k++){
+          float layer=float(k);
+          float x=(q.x-.12*layer+wp.x*layer*.021)*(14.-3.*layer);
+          float y=height+.04*layer;
+          float cut=.29*hash(vec2(floor(x),layer+2.));
+          float silhouette=1.-smoothstep(cut-.02,cut+.02,y);
+          c=mix(c,fog*(.48-.18*layer),silhouette*.86);
+          vec2 grid=vec2(x*3.,y*37.);
+          vec2 cell=floor(grid);
+          float n=hash(cell+layer*23.);
+          float dist=length((fract(grid)-.5)*vec2(1.,1.08));
+          vec3 tint=n>.82?vec3(1.,.32,.073):vec3(.27,.74,1.);
+          c+=tint*step(.7,n)*silhouette*(1.-smoothstep(.09,.34,dist))*n*.74;
+        }
+        float cable=abs(.28+.12*q.x-.28*q.x*q.x-height);
+        c*=.47+.53*smoothstep(.001,.011,cable);
+        float warning=length((q-vec2(-.26,.097))*vec2(1.,1.07));
+        c+=vec3(1.9,.21,.027)*(.6+.4*cos(seconds*4.))*(exp(-22.*warning)+1.-smoothstep(.009,.025,warning));
+        c*=1.-.32*streak-.19*lens.z;
+        c+=vec3(.32,.64,.86)*pow(max(0.,-lens.y),3.);
+        gl_FragColor=vec4(c,1.);
+      }`,
+  });
+  const pane = new T.Mesh(new T.PlaneGeometry(24, 7), material);
+  pane.play = (t) => { seconds.value = t; };
+  return pane;
+}

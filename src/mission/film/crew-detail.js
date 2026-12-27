@@ -6,12 +6,13 @@ const T = globalThis.THREE;
 const { sin, cos } = Math;
 
 export function armor(stage, batch, joint, team, lamp, origin) {
-  const palette = { pearl: 0xd4e1ee, seal: ink, steel, silver, team, lamp };
+  const palette = { pearl: 0x7e8d94, seal: ink, steel, silver, team, lamp };
   for (const { geometry, paint } of stage.crewAssets.armor[joint])
     batch.add(geometry, palette[paint], -Math.abs(origin.x), -origin.y, -origin.z);
 }
 
 export function finishCrew(stage, root, trunk, role, color, light, head) {
+  const accent = Math.abs(light);
   const harness = group(trunk, 0, 0.308, -0.312);
   const back = parts(stage);
   // The back unit is deliberately tall and narrow. Its deep recesses and
@@ -52,7 +53,7 @@ export function finishCrew(stage, root, trunk, role, color, light, head) {
 
   const collarRoot = group(trunk);
   const collar = parts(stage);
-  armor(stage, collar, 'neck', color, light, collarRoot.position);
+  armor(stage, collar, 'neck', color, accent, collarRoot.position);
   collar.tube(iron, 0, 0.562, 0, 0.152, 0.043, 0.156);
   collar.build(collarRoot);
 
@@ -98,7 +99,7 @@ export function finishCrew(stage, root, trunk, role, color, light, head) {
     harness.rotation.z = 0.024 * sin(t * 1.37 + (role === 'sen' ? 1.7 : 0));
     harness.rotation.x = 0.016 * cos(t * 0.91 + (role === 'voss' ? 0.8 : 0));
     collarRoot.rotation.y = 0.021 * sin(t * 0.63);
-    glow.intensity = 0.14 + 0.18 * (0.5 + 0.5 * sin(t * 2.4 + (role === 'vale' ? 0 : 1.6)));
+    glow.intensity = 0.075 + 0.055 * (0.5 + 0.5 * sin(t * 0.73 + (role === 'vale' ? 0 : 1.6)));
     boomRoot.rotation.x = -0.04 + reach * 0.08;
   };
   return root;

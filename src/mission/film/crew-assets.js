@@ -10,8 +10,22 @@ function tune(root, probe) {
     const materials = Array.isArray(node.material) ? node.material : [node.material];
     for (const material of materials) {
       if (!material) continue;
+      const name = material.name.toLowerCase();
+      const glass = /glass|visor|lens/.test(name);
+      const metal = (material.metalness ?? 0) > 0.42 || /armor|metal|steel|plate/.test(name);
       if (probe) material.envMap = probe;
-      material.envMapIntensity = material.name.includes('glass') ? 1.24 : 0.72;
+      // The catalogue was authored for a bright turntable. On the harbour
+      // stage, varied roughness and a restrained probe keep the imported cast
+      // from reading as plastic miniatures under one broad reflection.
+      material.envMapIntensity = glass ? 0.62 : metal ? 0.46 : 0.22;
+      if (material.isMeshStandardMaterial) {
+        material.roughness = Math.max(
+          material.roughness ?? (glass ? 0.2 : 0.48),
+          glass ? 0.2 : metal ? 0.34 : 0.52,
+        );
+        if (glass) material.metalness = Math.min(material.metalness ?? 0, 0.12);
+      }
+      if ('emissiveIntensity' in material) material.emissiveIntensity = Math.min(material.emissiveIntensity ?? 0, 0.48);
       material.needsUpdate = true;
     }
   });
@@ -80,15 +94,21 @@ export function crewInstance(catalog, name, { scale = 1, shadow = true } = {}) {
     item.name.toLowerCase().startsWith(String(name).toLowerCase() + '_'),
   );
   const mixer = clip ? new T.AnimationMixer(body) : null;
+  const phase = [...String(name)].reduce((total, letter) => total + letter.charCodeAt(0), 0) * 0.071;
   mixer?.clipAction(clip).play();
   // The cinematic body blocking calls this same interface for the procedural
   // cast.  The authored figure therefore breathes and turns on the existing
   // shot clock instead of freezing as a background prop.
   actor.act = (time, turn = 0, nod = 0, reach = 0, lean = 0) => {
     if (clip) mixer.setTime(time % clip.duration);
-    body.position.y = 0.009 * Math.sin(time * 1.47);
-    body.rotation.set(lean * 0.14, turn * 0.075, 0.012 * Math.cos(time * 0.91));
-    lamp.intensity = 0.12 + 0.12 * (0.5 + 0.5 * Math.sin(time * 2.1 + reach));
+    const breath = Math.sin(time * 0.79 + phase);
+    body.position.y = 0.0045 * breath;
+    body.rotation.set(
+      lean * 0.11 - reach * 0.018 + 0.007 * breath,
+      turn * 0.055 + 0.009 * Math.sin(time * 0.47 + phase),
+      0.006 * Math.cos(time * 0.63 + phase),
+    );
+    lamp.intensity = 0.045 + 0.028 * (0.5 + 0.5 * Math.sin(time * 0.71 + phase + reach));
   };
   actor.act(0);
   return actor;

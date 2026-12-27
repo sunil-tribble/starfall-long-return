@@ -2,7 +2,7 @@ import { cadence } from './beats.js';
 import { smooth } from './workshop.js';
 import { gauntlet, suit } from './crew.js';
 import { boots, minnow, drops, loaf, weddingBand, whistle } from './keepsakes.js';
-import { crate, coffee } from './quay.js';
+import { crate, coffee, rainGlass } from './quay.js';
 import { punch, porthole, pen, wireRun, microphone, badge } from './instruments.js';
 import { ghost, barnacles, moon } from './orrery.js';
 
@@ -25,6 +25,12 @@ function queue(stage) {
 export function salt(stage, set, shot) {
   const { t, q, put, travel, air, boat, particles, light } = stage;
   const { harbor, pier, desk, letter, crew, reel, screen, orbit, engine, nacre } = set;
+  function hearing() {
+    air('storm', false);
+    desk();
+    put('hearing-window', rainGlass, 0, 0.65, -2.57).play(t);
+    light(0xffa065, 1.32, 2.65, -0.84, 1.1, -0.39);
+  }
   switch (shot) {
     case 'm7a':
       harbor('morning', -0.19);
@@ -90,8 +96,8 @@ export function salt(stage, set, shot) {
       light(0xc5edff, 2.64, 1.15, 0.62, 0.21, 0.88);
       put('seal', porthole);
       crew('dock', -0.119, -1.635, -0.41, 0.27, 0.2 + 0.14 * q, 0.09, 0.35);
-      const tap = Math.pow(Math.max(0, cos((q - cadence.tap) * 6 * PI)), 8) * smooth(0.15, 0.27, q);
-      const lift = smooth(0, 0.3, q);
+      const tap = cadence.taps.reduce((peak, at) => Math.max(peak, Math.exp(-970 * (q - at) ** 2)), 0);
+      const lift = smooth(0.15, 0.51, q);
       const fingers = put(
         'hand',
         gauntlet,
@@ -108,6 +114,32 @@ export function salt(stage, set, shot) {
       travel(
         [-0.192, 0.04, 0.892, 0.011, 0, 0, 0.047, 41],
         [0.153, -0.045, 0.463, 0.064, -0.007, -0.031, -0.033, 36],
+      );
+      break;
+    }
+    case 'm9d': {
+      // On the reverse, her three fingertips are still against the pane.
+      // Sen answers by laying his glove against hers as he says her name.
+      air('lamps', false);
+      put('seal', porthole);
+      const lean = smooth(0.12, 0.78, q);
+      const reach = smooth(0.39, 0.76, q);
+      const press = smooth(0.68, 0.83, q);
+      crew('sen', 0.055, -1.615, -0.58 + 0.15 * lean, 0.1, -0.45 + 0.31 * lean,
+        0.27 - 0.22 * lean, 0.14 + 0.56 * reach, 0.075);
+      // The hull groans under pressure. Power dips, then the alarm light comes on.
+      const hit = q - cadence.strain;
+      const tremor = hit < 0 ? 0 : 0.011 * Math.exp(-38 * hit) * sin(219 * hit);
+      const alarm = smooth(0.012, 0.045, hit);
+      const power = 1 - smooth(-0.001, 0.011, hit);
+      light(hit < 0.012 ? 0x89e7ff : 0xff411c, 2.21 * power + 4.6 * alarm, 0.7 + 0.7 * power, -0.62, 0.4, 0.38);
+      put('hand', gauntlet, -0.098, -0.137, 0.048, 1.18, 0.04, -0.031, -0.063).grip(0.05);
+      put('reply', gauntlet, 0.025 - 0.117 * reach, -0.365 + 0.228 * reach, -0.14 + 0.092 * press,
+        1.26, PI - 0.04, -0.013, 0.22 - 0.26 * reach).grip(0.53 - 0.49 * reach);
+      put('bubbles', drops, 0, -0.088, 0.042, 0.312).drift(t, 0.59);
+      travel(
+        [0.199, -0.018, 0.415, 0.011, -0.01, -0.35, -0.033, 33],
+        [-0.117 + tremor, 0.038, 0.421, -0.008, 0.012, -0.255, 0.011 + tremor, 35],
       );
       break;
     }
@@ -215,7 +247,7 @@ export function salt(stage, set, shot) {
       );
       break;
     case 'evidence':
-      desk('morning');
+      hearing();
       reel(false, -0.414, 0.181, -0.691, 0.571, 0.088, -0.24);
       put('mic', microphone, 0.263, 0.007, -0.942, 1.13);
       letter('filter', -0.096, -0.079, 0.57, 0.144);
@@ -225,7 +257,7 @@ export function salt(stage, set, shot) {
       );
       break;
     case 'm12a':
-      desk('morning');
+      hearing();
       crew('vale', 0.098, -0.9, -1.689, 0.042, -0.429 + 0.598 * q, 0.388 - 0.254 * q, 0.64 - 0.52 * q, 0.085);
       reel(false, -0.414, 0.181, -0.691, 0.571, 0.088, -0.24);
       put('mic', microphone, 0.263, 0.007, -0.942, 1.13);
@@ -235,18 +267,35 @@ export function salt(stage, set, shot) {
         [0.41, 0.833, -0.25, 0.108, 0.733, -1.52, 0.032, 31],
       );
       break;
-    case 'm12c':
-      desk('morning');
-      letter('filter', 0, 0, 1, 0.085);
+    case 'm12b':
+    case 'm12c': {
+      // The archive has no return channel. Cross the table to Sen for the
+      // missing question and hold the reverse on Vale through her answer.
+      const question = shot === 'm12b';
+      const turn = smooth(0.24, 0.73, q);
+      hearing();
+      letter('filter', -0.096, -0.079, 0.57, 0.144);
       put('stylus', pen, 0.507, 0.051, -0.168, 0.91, 0, PI / 2, -0.15);
-      put('mic', microphone, -0.561, 0.007, -0.19, 1.12);
-      travel(
-        [-0.161, 1.084, 0.553, -0.021, 0.022, -0.035, 0.084, 36],
-        [0.108, 0.746, 0.239, 0.046, 0.044, 0.115, -0.066, 32],
-      );
+      reel(false, -0.414, 0.181, -0.691, 0.571, 0.088, -0.24);
+      put('mic', microphone, 0.263, 0.007, -0.942, 1.13);
+      crew('vale', 0.098, -0.9, -1.689, 0.12, question ? 0.32 : 0.32 - 0.41 * turn,
+        question ? 0.12 : 0.12 + 0.31 * turn, 0.22, 0.067);
+      crew('sen', 1.129, -0.9, -1.026, -1.14, 0.23 - 0.67 * turn, 0.163, 0.19);
+      if (question) {
+        travel(
+          [0.204, 0.676, 0.402, 1.072, 0.688, -1.003, -0.015, 23],
+          [0.181, 0.654, -0.129, 1.023, 0.72, -1.03, 0.01, 25],
+        );
+      } else {
+        travel(
+          [0.802, 0.443, -0.742, 0.164, 0.683, -1.543, 0.022, 32],
+          [0.416, 0.657, -0.986, 0.106, 0.696, -1.508, -0.011, 31],
+        );
+      }
       break;
+    }
     case 'm12d':
-      desk('morning');
+      hearing();
       reel(false, -0.414, 0.181, -0.691, 0.571, 0.088, -0.24);
       put('mic', microphone, 0.263, 0.007, -0.942, 1.13);
       crew('vale', 0.098, -0.9, -1.689, 0.042, 0.47, 0.21, 0.23);

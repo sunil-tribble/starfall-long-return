@@ -17,7 +17,7 @@ const opening = [
 ];
 // Leave room for a reaction, a sound in the room, or a cut to silence.
 const reaction = {
-  evidence: 0.97, m9c: 0.78, m12b: 0.91, m12c: 1.04, m13c: 0.68,
+  evidence: 0.97, m9c: 2.38, m12b: 0.91, m12c: 1.04, m13c: 0.68,
   m17c: 0.87, m19b: 0.91, m21c: 0.87, m22c: 1.22, e24c: 0.89,
 };
 

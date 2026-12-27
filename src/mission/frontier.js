@@ -9,8 +9,8 @@ const groundTroop = (u) =>
 
 // Captures and interdiction require boots on the ground. Local combat
 // estimates also count gunships and spires when choosing an assault.
-export function pressure(s, point, radius, groundOnly = false) {
-  const power = s.factions.map(() => 0);
+export function pressure(s, point, radius, groundOnly = false, power = s.factions.map(() => 0)) {
+  power.fill(0);
   for (const u of s.units) {
     if (
       !STATS[u.kind].damage ||
