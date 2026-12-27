@@ -394,10 +394,10 @@ const sheets = {
     ],
   ],
   filter: [
-    'AUREON',
+    'HARBOR',
     'LIVE TEST',
     'CLASSIFICATION ORDER',
-    ['WEST PIER     /    LIVE', 'MATCH ONLY BLUE HULLS', 'REJECT OTHERS AS DECOYS'],
+    ['EAST PIER     /    LIVE', 'MATCH ONLY BLUE HULLS', 'REJECT OTHERS AS DECOYS'],
   ],
   medical: ['REEDBANK', 'DISCHARGE', 'A. SEN     /   RECOVERY', []],
   market: ['REEDBANK', 'PROVISIONS', 'MINA  /  HOUSEHOLD', []],

@@ -12,7 +12,7 @@ export const chapters = [
     place: 'Ember Rift',
     operation: 'Evacuation',
     brief:
-      'The last ferries are loading at Ember Rift. One of them is a harbor tug with a hundred people on the deck. Keep the beacon lit until they clear the storm.',
+      'The last ferries are loading at Ember Rift. One of them is a harbor tug with a hundred people on deck. The targeting system reads zero. Keep the blue light on until all six boats are clear.',
     goal: 'Defend your Citadel for 20 minutes or destroy the red Citadel.',
     film: [
       ['orbit', 'count'],
@@ -148,7 +148,7 @@ export const chapters = [
     const m = i + 7;
     const { title, place, operation: kind, goal } = operation(m);
     const [brief, , heading] = entries[m];
-    return { title, place, operation: kind, goal, brief, heading, film: sequence('m' + m), radio: [] };
+    return { title, place, operation: kind, goal, brief, heading, film: m === 12 ? [['evidence', 'count'], ...sequence('m12')] : sequence('m' + m), radio: [] };
   }),
 ];
 function sequence(id) {

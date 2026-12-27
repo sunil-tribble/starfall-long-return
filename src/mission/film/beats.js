@@ -12,6 +12,7 @@ export function screenTime(q, length) {
   return (length * (a + b)) / 2;
 }
 export const cadence = {
+  testimony: 0.9,
   stamp: 4.4,
   bell: 4.4,
   clapper: 0.68,

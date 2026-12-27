@@ -87,7 +87,7 @@ if (mission === 1) {
     menuAudio.querySelector('use').setAttribute('href', siege.muted ? '#mute' : '#audio');
     backdrop();
   };
-  prologue.src = 'src/mission/last-light.mp4?v=d6608d34418b';
+  prologue.src = 'src/mission/last-light.mp4?v=c9fcbbb1545e';
   backdrop();
 }
 $('trailer').hidden = mission !== 1 && !!ledger.cleared[mission];
@@ -1019,11 +1019,12 @@ async function boot() {
     const remaining = filmPlan.length - elapsed;
     const fade = recordedFilm ? remaining / 0.42 : Math.min(elapsed / 0.7, remaining / (closing ? 2 : 0.75));
     $('dissolve').style.opacity = 1 - Math.min(1, Math.max(0, fade));
-    if (local < cue.lead) $('caption').hidden = true;
-    if (local >= cue.lead && currentLine !== cue.key) {
+    const speaking = local >= cue.lead && local < cue.lead + VOICE_SECONDS[cue.key] + 0.42;
+    $('caption').hidden = !speaking;
+    if (speaking && currentLine !== cue.key) {
       currentLine = cue.key;
       subtitle($('caption'), cue.key);
-      $('caption').hidden = false;
+      if (cue.shot === 'evidence') $('caption').querySelector('b').textContent += ' · Flight recorder';
     }
     if (!recordedFilm) drawFilm(cue.shot, local, cue.length);
   }

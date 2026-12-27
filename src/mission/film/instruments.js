@@ -1,3 +1,4 @@
+import { clearanceLevel } from '../voices/index.js';
 import { cadence } from './beats.js';
 import {
   parts,
@@ -161,7 +162,13 @@ export function recorder(stage, green = false) {
   }
   for (const k of hands) {
     b.tube(0x613826, k * 0.205, 0.068, 0.19, 0.153, 0.054, k > 0 ? 0.14 : 0.16, front, 38);
-    b.tube(iron, k * 0.205, 0.068, 0.221, 0.177, 0.01, 0.179, front, 38);
+    // Oxide layers and winding guides show through the rotating cutouts.
+    b.tube(ink, k * 0.205, 0.068, 0.221, 0.177, 0.01, 0.179, front, 76);
+    const roll = k < 0 ? 0.148 : 0.104;
+    b.tube(0x492a1d, k * 0.205, 0.068, 0.227, roll, 0.003, roll, front, 88);
+    for (let j = 0; j < 12; j++) {
+      b.rim(j % 3 ? 0x38241e : 0x765443, k * 0.205, 0.068, 0.228, roll - j * 0.004, 0.0007);
+    }
     for (const [x, y, r] of [
       [0.188, -0.091, 0.026],
       [0.071, -0.091, 0.032],
@@ -178,7 +185,14 @@ export function recorder(stage, green = false) {
       const a = (tau * j) / 3;
       hub.block(cream, 0.094 * cos(a), 0.094 * sin(a), 0.017, 0.126, 0.048, 0.019, 0.004, [0, 0, a]);
     }
-    spindles.push(hub.build(root, k * 0.205, 0.069, 0.226));
+    hub.rim(brass, 0, 0, 0.056, 0.031, 0.002);
+    hub.tube(ink, 0, 0, 0.058, 0.013, 0.005, 0.013, front, 12);
+    for (let j = 0; j < 36; j++) {
+      const a = j * tau / 36;
+      hub.block(j % 6 ? ink : brass, 0.136 * cos(a), 0.136 * sin(a), 0.024,
+        j % 6 ? 0.008 : 0.017, 0.003, 0.004, 0, [0, 0, a]);
+    }
+    spindles.push(hub.build(root, k * 0.205, 0.069, 0.231));
   }
   b.rod(0x392721, [-0.191, -0.119, 0.203], [0.191, -0.119, 0.203], 0.005);
   b.block(steel, 0, -0.089, 0.185, 0.082, 0.062, 0.064, 0.009);
@@ -190,14 +204,23 @@ export function recorder(stage, green = false) {
   b.tube(signal, -0.388, -0.181, 0.172, 0.021, 0.029, 0.022, front);
   screws(b, 0.409, 0.234, 0.156);
   b.build(root);
+  label(root, green ? 'SALVAGE   /   06' : 'HARBOR   /   RX 03', -0.19, -0.221, 0.19, 0.326, 0.029, '#ccd4ce');
+  label(root, '−24    −12    −6    0   +3', 0.15, -0.218, 0.191, 0.282, 0.029, '#e1dccb');
+  for (let i = 0; i < 4; i++) {
+    label(root, ['■', '◀◀', '▶', '▶▶'][i], -0.279 + i * 0.061, -0.186, 0.198, 0.083, 0.037, '#151a23', 51);
+  }
   const meter = parts(stage);
   for (let j = 0; j < 10; j++) meter.block(j > 6 ? signal : gold, 0.019 * j, 0, 0, 0.012, 0.04, 0.012);
   const pulses = meter.build(root, 0.079, -0.184, 0.185);
   const glow = stage.lamp(root, -0.388, -0.181, 0.191, true, 0.167);
   root.play = (t) => {
-    for (const reel of spindles) reel.rotation.z = -2.75 * t;
-    pulses.scale.x = 0.36 + 0.61 * Math.abs(cos(t * 7.1) * sin(2.1 * t));
-    glow.material.opacity = 0.68 + 0.31 * sin(t * 4);
+    const evidence = stage.shot === 'evidence';
+    const time = evidence ? Math.min(clearanceLevel.length / 24, Math.max(0, t - cadence.testimony)) : t;
+    spindles[0].rotation.z = -2.02 * time;
+    spindles[1].rotation.z = -2.88 * time;
+    const level = evidence ? (clearanceLevel[Math.floor(time * 24)] ?? 0) / 100 : Math.abs(cos(t * 7.1) * sin(2.1 * t));
+    pulses.scale.x = 0.04 + 0.96 * level;
+    glow.material.opacity = 0.28 + 0.71 * level;
   };
   return root;
 }
@@ -305,9 +328,9 @@ export function keys(stage) {
 }
 
 const modes = {
-  refuse: ['AUREON      /      HARBOR', 'CLASSIFICATION', '#f47651'],
+  refuse: ['EAST PIER   /      HARBOR', 'CLASSIFICATION', '#f47651'],
   call: ['HARBOR   /   CALL    03', 'REPLY', '#71fbd9'],
-  listen: ['WEST PIER   /    AUDIO', 'CHANNEL  01', '#e4bd70'],
+  listen: ['EAST PIER   /    AUDIO', 'CHANNEL  01', '#e4bd70'],
   watch: ['NACRE   /   RELAY    05', 'RETURN', '#ff9b53'],
   sonar: ['SHELF    /    DEPTH', 'METRES', '#7deedf'],
   forecast: ['TIDE ENGINE  /  MODEL', 'YEARS', '#54d7ff'],

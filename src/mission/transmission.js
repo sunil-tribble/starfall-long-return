@@ -1,23 +1,38 @@
+import { cadence } from './film/beats.js';
 import { effectsURL, scheduleFilm } from './film/sound.js';
 import { design, factionOf } from '../armada/catalog.js';
 import { cast, lines } from './script.js';
-import { VOICE_SECONDS } from './voices/index.js';
+import { VOICE_SECONDS, VOICE_VERSION } from './voices/index.js';
 import { filmFor } from './story.js';
 
 const url = (key) =>
-  new URL(
-    (/^(?:\d|[me]\d+|knocks|dawn|noon|dusk)$/.test(key) ? 'score/' : 'voices/') + key + '.mp3',
-    import.meta.url,
-  );
+  new URL(VOICE_VERSION[key] ? 'voices/' + key + '.mp3?v=' + VOICE_VERSION[key] : 'score/' + key + '.mp3', import.meta.url);
+
+// The locked picture has 478 frames. Make room for the pier collapse and
+// the three gun reports between calls, also in the real-time fallback.
+const opening = [
+  [0.86, 6.32],
+  [0.42, 12.28],
+  [0.45, 478 / 24],
+];
+// Leave room for a reaction, a sound in the room, or a cut to silence.
+const reaction = {
+  evidence: 0.97, m9c: 0.78, m12b: 0.91, m12c: 1.04, m13c: 0.68,
+  m17c: 0.87, m19b: 0.91, m21c: 0.87, m22c: 1.22, e24c: 0.89,
+};
 
 export function timeline(s, closing = false) {
   const cues = filmFor(s, closing);
   const music = s.mission > 6 ? (closing ? 'e' : 'm') + s.mission : closing ? 7 : s.mission;
   let elapsed = 0;
   const shots = cues.map(([shot, key], i) => {
-    const lead = i === 0 ? (music === 2 || music === 'm15' ? 2.4 : 0.9) : 0.24;
-    const tail = i === cues.length - 1 ? (closing ? 3.5 : 1.1) : 0.35;
-    const length = lead + VOICE_SECONDS[key] + tail;
+    const locked = music === 1 && opening[i];
+    const first = shot === 'evidence' ? cadence.testimony : music === 2 || music === 'm15' ? 2.4 : 0.9;
+    const lead = locked ? locked[0] : i === 0 ? first : 0.14;
+    const tail = i === cues.length - 1 ? (closing ? 3.5 : 1.1) : reaction[shot] ?? 0.22;
+    const spoken = lead + VOICE_SECONDS[key] + tail;
+    // The gate broadside finishes independently of the dockmaster's delivery.
+    const length = locked ? locked[1] - elapsed : shot === 'fleet' ? Math.max(9.45, spoken) : spoken;
     const item = { shot, key, start: elapsed, lead, length };
     elapsed += length;
     return item;

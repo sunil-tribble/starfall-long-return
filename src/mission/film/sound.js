@@ -11,7 +11,7 @@ const power = ['drill', 'sap', 'fold'];
 // Ambiences crossfade instead of looping a seam. A camera crossing a hull
 // pans the take, while impacts remain fixed to the point of contact.
 const interiors = new Set(
-  'm9a m9b m10b m10c m11a m11b m11d m12a m12c m12d e12a m13b m13c m15b m16a m17b m18a m18b m18c e18b m20b m21a m22c m22d m24a m24b'.split(
+  'evidence m9a m9b m10b m10c m11a m11b m11d m12a m12c m12d e12a m13b m13c m15b m16a m17b m18a m18b m18c e18b m20b m21a m22c m22d m24a m24b'.split(
     ' ',
   ),
 );
@@ -91,6 +91,7 @@ export function shotSounds({ shot, length }, pair, choice) {
     case 'storm-orbit':
       bed('turbine', -15, 0.82);
       if (shot === 'storm-orbit') bed('gale', -20, 0.76);
+      else for (let i = 0; i < 3; i++) add('knuckle', 0.15 + 0.23 * i, -7, -0.37, 0.67 - 0.04 * i);
       add('hull', q(0.56), -16, 0.28, 0.94);
       break;
     case 'mine':
@@ -229,6 +230,11 @@ export function shotSounds({ shot, length }, pair, choice) {
       break;
     case 'm11d':
       cycle(1 / 1.6, (at, i) => add('relay', at, -16, 0.12, 1 + (i % 4) * 0.08, 0.14));
+      break;
+    case 'evidence':
+      add('contact', 0.38, -7, -0.2);
+      bed('reel', -13, 0.93, -0.19);
+      add('relay', length - 0.71, -10, -0.21);
       break;
     case 'm12a':
     case 'm12d':
@@ -408,8 +414,16 @@ export function scheduleFilm(ctx, plan, state, buffers, at, output = ctx.destina
     return a <= 0.74 ? x : Math.sign(x) * (0.74 + 0.21 * Math.tanh((a - 0.74) / 0.21));
   });
   ceiling.connect(master).connect(output);
+  // Leave bass and stereo motion intact. Pull the speech band out of
+  // the score and effects together only while a real voice is present.
+  const bed = ctx.createGain();
+  const space = ctx.createBiquadFilter();
+  space.type = 'peaking';
+  space.frequency.value = 2180;
+  space.Q.value = 0.62;
+  space.connect(bed).connect(ceiling);
   const end = at + plan.length;
-  function track(id, start, db, offset = 0, seconds = Infinity, rate = 1, pan = 0, rise = 0, tail = 0.01) {
+  function track(id, start, db, bus, offset = 0, seconds = Infinity, rate = 1, pan = 0, rise = 0, tail = 0.01) {
     const data = buffers.get(id);
     if (!data) return;
     const span = Math.min(seconds, (data.duration - offset) / rate, end - start);
@@ -431,21 +445,51 @@ export function scheduleFilm(ctx, plan, state, buffers, at, output = ctx.destina
         stereo.pan.setValueAtTime(pan[0], start);
         stereo.pan.linearRampToValueAtTime(pan[1], start + span * 0.77);
       } else stereo.pan.value = pan;
-      gain.connect(stereo).connect(ceiling);
-    } else gain.connect(ceiling);
+      gain.connect(stereo).connect(bus);
+    } else gain.connect(bus);
     source.start(start, offset);
     source.stop(stop);
     nodes.push(source);
   }
-  track(plan.music, at, -1.8, 0, plan.length, 1, 0, 0, 1.45);
+  // Play the flight recording alone in court. The score enters with Vale.
+  const opening = plan.shots[0];
+  const musicIn = opening.shot === 'evidence' ? opening.length : 0;
+  track(plan.music, at + musicIn, -1.8, space, 0, plan.length, 1, 0, musicIn ? 1.6 : 0, 1.45);
   for (const cue of plan.shots) {
     const base = at + cue.start;
-    track(cue.key, base + cue.lead, -0.8);
+    const speech = buffers.get(cue.key);
+    if (speech) {
+      const start = base + cue.lead;
+      const stop = start + speech.duration;
+      space.gain.setValueAtTime(0, start - 0.13);
+      space.gain.linearRampToValueAtTime(-4.8, start);
+      space.gain.setValueAtTime(-4.8, stop - 0.06);
+      space.gain.linearRampToValueAtTime(0, stop + 0.19);
+      // The two crossing broadsides can mask the control tower order even
+      // below the speech band. Let the last volley return to full level.
+      if (cue.shot === 'fleet') {
+        bed.gain.setValueAtTime(1, base);
+        bed.gain.linearRampToValueAtTime(0.62, start);
+        bed.gain.setValueAtTime(0.62, stop);
+        bed.gain.linearRampToValueAtTime(1, stop + 0.44);
+      }
+      let bus = ceiling;
+      if (cue.shot === 'evidence') {
+        // The very same take as the opening, through the recorder on the desk.
+        bus = ctx.createBiquadFilter();
+        bus.type = 'bandpass';
+        bus.frequency.value = 1450;
+        bus.Q.value = 0.51;
+        bus.connect(ceiling);
+      }
+      track(cue.key, start, bus === ceiling ? -0.8 : 1.7, bus);
+    }
     for (const fx of shotSounds(cue, state.factions, state.choice)) {
       track(
         effectsURL,
         base + fx.at,
         fx.db,
+        space,
         fx.offset,
         fx.seconds,
         fx.rate,
