@@ -3,8 +3,10 @@ import { bayInterceptions, bayLaunches, pose } from './beats.js';
 // the incoming salvo travelling down/right. The screen direction flips
 // only when the Ninth turns its batteries to protect the launch.
 import { label, hands, parts, seeded, smooth, ink, steel, iron, brass, silver, cream, white, signal, gold, orange } from './workshop.js';
+import { shipyard } from './hull-plating.js';
 import { moon, skiff } from './orrery.js';
 import { shieldShip, missile } from './interception.js';
+import { hitEffect, blowback, woundedCarrier, deflection } from './meridian-impact.js';
 import { interceptFx } from './intercept-fx.js';
 import { debrisField } from './fleet-foundry.js';
 import { mina } from './crew-mina.js';
@@ -16,7 +18,7 @@ const { sin, cos, PI } = Math;
 const axial = [0, 0, PI / 2];
 
 function dock(stage) {
-  const root = new T.Group(), b = parts(stage), rng = seeded(442);
+  const root = new T.Group(), b = parts(shipyard(stage, 'quay')), rng = seeded(442);
   // The drydock has separate pressure hulls, gantry rails, lamp bays and
   // articulated transfer bridges. Distinct window pitches give scale.
   for (const sign of hands) {
@@ -31,7 +33,14 @@ function dock(stage) {
       const x=(i-14)*.51;
       const y = -.41 + .18*rng();
       b.block(i%6 ? steel : orange,x,y,z,.48,.23,.65,.036);
-      b.block(i%4 ? silver : steel,x,y+.118,z,.41,.038,.58,.014);
+      b.block(i%4 ? (i%3 ? 0x77828a : steel) : iron,x,y+.118,z,.41,.038,.58,.006);
+      if (i%5===0 || i%5===1) {
+        b.block(ink,x,y+.139,z,.326,.011,.273);
+        for(let k=0;k<7;k++) b.block(steel,x,y+.147,z-.112+.037*k,.31,.011,.014);
+      } else {
+        b.block(iron,x-.102,y+.139,z,.084,.009,.46);
+        b.block(i%3 ? 0xca8443 : silver,x+.113,y+.139,z,.023,.009,.46);
+      }
       for (let j=0;j<7;j++) {
         b.block(rng()>.3 ? gold : ink, x-.186+j*.056,-.487,z-sign*.411,.038,.023,.015);
         b.block(rng()>.54 ? white : steel,x-.181+j*.056,-.69,z+sign*.427,.038,.022,.017);
@@ -40,6 +49,11 @@ function dock(stage) {
       const high=.51+rng()*.67;
       b.block(iron,x,high*.44-.13,z,.142,high+.28,.21,.032);
       b.block(steel,x,high-.19,z-sign*.31,.142,.096,.92,.019);
+      for (const edge of hands) {
+        b.block(ink,x+edge*.074,high-.2,z-sign*.28,.013,.046,.73);
+        b.block(steel,x+edge*.078,high-.21,z-sign*.28,.012,.011,.68);
+        b.block(0x864827,x+edge*.074,high*.39,z,.018,high*.48,.12);
+      }
       b.rod(silver,[x,high-.23,z-sign*.6],[x,.03,z],.034);
       b.block(signal,x,high-.121,z-sign*.7,.092,.04,.066);
       b.rod(ink,[x,high-.12,z],[x,high+.22,z],.01);
@@ -64,18 +78,32 @@ function dock(stage) {
 
 // A transport is a rescue tender stripped down to its two outriggers.
 // Its lit observation deck is the only warm window band on the flight line.
-function tender(stage) {
-  const root=new T.Group(), body=skiff(stage), b=parts(stage), bells=[];
+function tender(stage, id) {
+  const random = seeded(3121+id*109);
+  const shade = [0x7b2d23,0x855137,0x76291e,0x903425,0x823828,0x864932][id];
+  const root=new T.Group(), body=skiff(stage), b=parts(shipyard(stage, 'tender')), bells=[];
   body.scale.set(1.58,.9,.92);
   root.add(body);
   for (const s of hands) {
     const z=s*.213;
     for (const [x,l,r,c] of [[-.18,.73,.106,ink],[-.52,.106,.121,iron],[-.59,.028,.103,brass],[-.61,.025,.078,-0x9cdfff],[.19,.192,.109,steel]])
       b.tube(c,x,-.012,z,r,l,r,axial);
+    // The observation deck has shallow window wells. Steel mullions
+    // interrupt its light band at the pressure bulkheads.
+    b.block(iron,-.073,-.01,z+s*.103,.716,.031,.016,.004);
+    b.block(steel,-.073,.012,z+s*.105,.719,.009,.011,.003);
     for(let i=0;i<12;i++){
       const x=-.41+i*.061;
-      b.block(i===3||i===4||i===9 ? 0x893123:i%3 ? steel : iron,x,.063,z,.058,.081,.171,.014);
-      b.block(i%3 ? gold:white,x,-.009,z+s*.11,.034,.012,.008);
+      const plate = i===3 || i===4 || i===9 ? shade : (random()<.44 ? steel : iron);
+      b.block(plate,x,.063,z,.058,.081,.171,.011);
+      b.block(ink,x,-.009,z+s*.112,.053,.02,.006);
+      for (const j of hands)
+        b.block(random()<.18 ? iron : random()<.7 ? gold:white,x+j*.011,-.009,z+s*.116,.016,.009,.003);
+      if(i%4===1) b.block(steel,x+.031,-.017,z+s*.111,.006,.074,.016);
+      if(i===2 || i===8) {
+        b.tube(steel,x,-.012,z,.109,.012,.109,axial,32);
+        b.tube(ink,x+.008,-.012,z,.108,.004,.108,axial,32);
+      }
     }
     // Split the propulsion jacket into radiator leaves, inspection
     // strips and a recessed throat. Coolant manifolds join the hull.
@@ -89,13 +117,25 @@ function tender(stage) {
     }
     for(let i=0;i<9;i++){
       const x=-.37+i*.079;
-      b.block(i===2||i===3?0x943322:iron,x,.113,z,.075,.014,.123,.006);
+      b.block(i===2||i===3 ? shade : (random()>.72 ? steel : iron),x,.113,z,.075,.014,.123,.006);
       for (const sign of hands) {
         b.block(i%2?steel:ink,x,.121,z+sign*.042,.054,.004,.031,.002);
         b.rod(silver,[x,.06,z+sign*.11],[x,.106,z+sign*.077],.004);
       }
     }
-    b.hose(brass,[[-.45,.059,z],[-.45,.138,z-.052*s],[-.27,.161,z-.083*s],[-.17,.085,0]],.008,16);
+    // Protective shutters over the coolant bank, handholds between
+    // pressure collars and a relief pipe beside the coupling.
+    for (const x of [-.37,.025,.183]) {
+      b.block(ink,x,.122,z,.059,.006,.076);
+      for (let j=0;j<5;j++) b.block(steel,x-.023+.011*j,.128,z,.005,.006,.064);
+    }
+    for (const x of [-.22,.098]) {
+      b.block(random()<.55 ? 0x7f8178 : steel,x,.125,z,.041,.004,.09);
+      for (let k=0;k<=id%3;k++)
+        b.block(id<3 ? 0xd4944e : cream,x-.012+k*.011,.129,z,.005,.004,.057);
+    }
+    b.rod(0x916345,[-.438,-.049,z+s*.101],[.247,-.049,z+s*.101],.004);
+    b.hose(0x976233,[[-.45,.059,z],[-.45,.138,z-.052*s],[-.27,.161,z-.083*s],[-.17,.085,0]],.008,16);
     for(let k=0;k<4;k++) {
       const plume=stage.lamp(root,-.64-k*.091,-.012,z,false,.53);
       plume.material.color.setHex(k ? 0x1c9bff : 0xa4dfff);
@@ -114,11 +154,15 @@ function tender(stage) {
   return root;
 }
 
+// Build each hull from its berth so a seek to the climb preserves the
+// same repairs, lights and identification marks seen on the launch rail.
+const tenders = Array.from({length:6}, (_,i)=>stage=>tender(stage,i));
+
 function flight(stage, phase, step=0) {
   for(let i=0;i<6;i++) {
     const f=Math.max(0,phase-step*i);
     const advance=f*f*1.46;
-    const a=stage.put('evac'+i,tender,(i%3-1)*2.2+advance,.13+.047*sin(stage.t*1.32+i)+advance*.49,
+    const a=stage.put('evac'+i,tenders[i],(i%3-1)*2.2+advance,.13+.047*sin(stage.t*1.32+i)+advance*.49,
       i<3?-.76:.76,1.11,-.08,0,.061+.39*smooth(0,1.6,f));
     a.throttle(smooth(0,.45,f),stage.t+i);
   }
@@ -166,6 +210,23 @@ function airlock(stage) {
   return root;
 }
 
+// Sen sees the impact from two angles. The adult covers the child's
+// crown, then leaves her hand there until Mina looks back at the lens.
+function shelter(stage, close) {
+  const { t, q, put } = stage;
+  const age = close ? t + 4 : t;
+  const shock = close ? smooth(1.12, 1.46, t) * (1 - smooth(1.9, 3.61, t))
+    : smooth(1.46, 1.88, t) * (1 - smooth(2.24, 3.86, t));
+  const cover = smooth(1.03, 1.72, age) * (1 - smooth(6.65, 7.92, age));
+  const child = put('small', mina, .12, .01, -.42, .989, close ? -.87 + .86*q : -1.13 - 1.24*q,
+    .083*shock, -.06 + .17*shock);
+  child.watch(age);
+  const mother = put('civilian', s => officer(s, 'dock'), -.262, .012, -.492, .83, .49, -.025);
+  mother.act(age, .41 - .63*shock, .48 + .16*shock, .28 + .7*shock, .25 + .29*shock);
+  const crown = child.crown.getWorldPosition(new T.Vector3());
+  mother.shelter(crown.add(new T.Vector3(.078, .043, -.02)), cover);
+}
+
 // Sen's optical stream. Keep the child's movement in real space so the
 // countershot remains a new angle on the same two bodies.
 function lens(stage) {
@@ -189,7 +250,7 @@ function lens(stage) {
 // throughout the roll. Even the lit windows stay in the existing hull batch.
 function refit(b, s) {
   const rail = (c, x, y, z, w, h, d, r = 0) => b.block(c, x * s, y, z, w, h, d, r);
-  const random = seeded(273);
+  const random = seeded(273+s);
   const latch = [0, 0, Math.PI / 2];
   rail(ink, 0.565, -0.037, -0.05, 0.208, 0.21, 1.71, 0.044);
   for (const y of [-0.135, 0.054]) {
@@ -201,35 +262,84 @@ function refit(b, s) {
     const well = i === 3 || i === 8;
     rail(ink, 0.669, -0.04, z, 0.035, 0.166, 0.133, 0.006);
     if (well) {
-      for (const [x, radius, paint] of [[0.683, 0.063, steel], [0.693, 0.051, ink], [0.697, 0.029, iron]]) {
-        b.tube(paint, s * x, -0.04, z, radius, 0.013, radius, latch, 24);
+      // The original circular rescue doors keep their bronze dogs. A
+      // pressure bar and a pair of handles span the recessed inner leaf.
+      for (const [x, radius, paint] of [[.683,.065,steel],[.693,.053,ink],[.697,.041,iron]]) {
+        b.tube(paint, s*x, -.04, z, radius, .013, radius, latch, 32);
       }
-      for (let k = 0; k < 12; k++) {
-        const a = k * PI / 6;
-        rail(k < 3 ? gold : silver, 0.691, -0.04 + 0.056 * sin(a), z + 0.056 * cos(a), 0.004, 0.005, 0.005);
+      b.rim(0x744b2d, s*.701, -.04, z, .046, .003, [0, PI/2, 0], 2*PI, 32);
+      for (let k=0; k<12; k++) {
+        const a=k*PI/6;
+        rail(k<3 ? cream : steel, .699, -.04+.058*sin(a), z+.058*cos(a), .013,.006,.006);
+      }
+      rail(steel,.707,-.041,z,.012,.011,.083,.002);
+      for (const sign of hands) {
+        rail(0x976336,.713,-.041,z+sign*.029,.009,.025,.007,.002);
+        rail(ink,.705,-.041+sign*.02,z,.006,.005,.029);
       }
       continue;
     }
-    const y = -0.071 + 0.008 * random();
-    const tint = i === 6 ? 0x913c27 : i % 3 ? 0x47515a : 0x303842;
-    rail(tint, 0.691, y, z, 0.026, 0.091, 0.129, 0.008);
-    rail(ink, 0.705, y, z - 0.017, 0.006, 0.048, 0.062);
-    for (let k = 0; k < 5; k++) {
-      rail(steel, 0.708, y - 0.017 + k * 0.008, z - 0.017, 0.006, 0.003, 0.061);
-      rail(random() > 0.67 ? gold : random() > 0.68 ? white : steel,
-        0.688, 0.011, z - 0.048 + k * 0.023, 0.006, 0.007, 0.012);
+    // Leave the feed pipes open near the drives and the fracture repair.
+    const y = -.067+.006*random();
+    for (const edge of hands)
+      rail(steel,.688,-.037,z+edge*.064,.015,.157,.005);
+    rail(iron,.694,.033,z,.028,.016,.131,.003);
+    rail(ink,.692,.01,z,.005,.018,.116);
+    for (let k=0;k<7;k++) {
+      if (random()<.18) continue;
+      rail(random()>.35 ? gold : white, .696,.01,z-.049+k*.0163,.005,.005,.009);
     }
-    for (const edge of hands) {
-      rail(steel, 0.689, -0.037, z + edge * 0.064, 0.012, 0.157, 0.004);
-      rail(silver, 0.705, y + edge * 0.028, z + 0.039, 0.004, 0.005, 0.013);
+    if (i===1 || i===2 || i===9) {
+      for (let k=0;k<3;k++) {
+        const u=y-.021+.023*k;
+        b.rod(k===1 ? 0x694831 : steel, [s*.693,u,z-.065],[s*.693,u,z+.065],.008);
+        for (const edge of hands)
+          rail(k===1 ? brass : iron,.695,u,z+edge*.039,.021,.021,.008,.003);
+      }
+      rail(steel,.711,y,z+.031,.009,.092,.009,.002);
+    } else if (i===4 || i===5) {
+      if (i===5) continue;
+      // A single unpainted doubler straddles the old frame line.
+      rail(0x77756d,.701,y,z+.068,.022,.098,.259,.004);
+      rail(0x3a4140,.714,y+.002,z+.043,.01,.077,.173,.004);
+      for (const k of hands) {
+        rail(0x974c2b,.717,y,z+.066+k*.114,.014,.093,.02,.002);
+        for (let j=0;j<9;j++) rail(silver,.719,y+k*.035,z-.045+j*.028,.006,.005,.005);
+      }
+      for(let k=0;k<3;k++)
+        b.block(0xbd9a54,s*.721,y-.003,z+.071+k*.016,.004,.045,.008,0,[-.32,0,0]);
+      rail(cream,.721,y+.003,z-.018,.004,.01,.029);
+    } else {
+      const vent = i===0 || i===7 || i===10;
+      const tint = i===6 ? 0x85311f : i===11 ? 0x394348 : 0x515c62;
+      rail(tint,.691,y,z,.028,.094,.128,.005);
+      if (vent) {
+        rail(ink,.706,y,z,.006,.054,.092);
+        for (let k=0;k<6;k++)
+          rail(steel,.71,y-.021+k*.008,z,.006,.003,.088);
+      } else {
+        rail(ink,.705,y,z-.012,.007,.067,.073,.003);
+        rail(i===6 ? 0x73301e : iron,.709,y,z-.012,.006,.058,.065,.002);
+        rail(cream,.714,y+.013,z-.012,.003,.005,.032);
+        for (const edge of hands)
+          rail(silver,.712,y+edge*.02,z+.034,.006,.009,.022,.002);
+      }
     }
-    rail(iron, 0.693, 0.033, z, 0.026, 0.012, 0.131);
   }
+  for (const y of [-.168,-.147]) {
+    b.hose(y<-.15 ? 0x654230 : steel, [
+      [s*.512,y+.078,-.901],[s*.634,y,-.776],[s*.664,y,-.51],
+      [s*.664,y,.471],[s*.627,y,.764],[s*.506,y+.066,.936],
+    ],.008);
+  }
+  for (let k=0;k<8;k++) rail(iron,.661,-.15,-.57+.162*k,.057,.072,.02,.003);
   // Raked heat exchangers, maintenance ladders and a mast above the old fin.
   const tilt = new T.Euler(0.38, 0, -s * 0.26);
-  const fin = (color, x, y, z, w, h, d) => {
+  const fin = (color, x, y, z, w, h, d, cant=0) => {
     const v = new T.Vector3(x * s, y, z).applyEuler(tilt);
-    b.block(color, s * 0.307 + v.x, 0.171 + v.y, 0.857 + v.z, w, h, d, 0, [0.38, 0, -s * 0.26]);
+    const q = new T.Quaternion().setFromEuler(tilt);
+    if (cant) q.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),cant));
+    b.block(color,s*.307+v.x,.171+v.y,.857+v.z,w,h,d,0,q);
   };
   for (let row = 0; row < 3; row++) {
     const y = 0.014 + row * 0.085;
@@ -243,6 +353,17 @@ function refit(b, s) {
     fin(iron, 0.058, 0.009, z, 0.022, 0.578, 0.022);
     fin(brass, 0.069, 0.128, z, 0.008, 0.174, 0.008);
   }
+  // Ninth Fleet pennant. Painted on both sides, facing the viewer even
+  // after the roll reveals the opposite side of the radiator.
+  fin(0x60251c,.075,.268,0,.021,.094,.306);
+  fin(0x793125,.087,.268,-s*.031,.004,.087,.231);
+  fin(cream,.09,.268,s*.038,.003,.059,.011);
+  for (const sign of hands) {
+    fin(cream,.09,.268,-s*.014,.003,.07,.011,.57*sign);
+    fin(steel,.087,.266,.138*sign,.006,.091,.008);
+    fin(cream,.09,.266,s*(.091+.011*sign),.003,.081,.007);
+  }
+  for (let j=0;j<5;j++) fin(ink,.09,.245+j*.009,-s*.095,.004,.004,.044);
   b.rod(steel, [s * 0.414, 0.49, 1.025], [s * 0.477, 0.713, 1.116], 0.011, 0.003);
   rail(signal, 0.477, 0.713, 1.116, 0.009, 0.011, 0.009);
 }
@@ -260,10 +381,14 @@ function broadside(stage) {
     const [x, y, z, scale, yaw, pitch, roll] = bank(pose(at * p / t));
     const port = launchTube(i).multiplyScalar(scale)
       .applyEuler(new T.Euler(pitch, yaw, roll, 'YXZ')).add(new T.Vector3(x, y, z));
-    const { x: a, y: b, z: c } = port;
-    const wash = stage.put('blast-return', () => new T.PointLight(0xff803b, 0, 2, 2), a, b + 0.24, c);
+    const [u,v,w,r,yawNow,pitchNow,rollNow]=bank(stage.q);
+    const tube=launchTube(i).multiplyScalar(r)
+      .applyEuler(new T.Euler(pitchNow,yawNow,rollNow,'YXZ'));
+    const wash = stage.put('blast-return', () => new T.PointLight(0xff803b, 0, 2, 2),
+      u+tube.x,v+tube.y+.24,w+tube.z);
     wash.intensity = 6.5 * Math.exp(-11 * age);
-    strike(stage, i, a, b + 0.07, c, age * 5.6, [0.28, 0.22, 0.36][i]);
+    stage.put('muzzle'+i,st=>blowback(st,i),u+tube.x,v+tube.y,w+tube.z).fire(age);
+    stage.camera.rotateZ(.004*Math.exp(-10*age)*sin(62*t));
     const velocity = new T.Vector3(-5.8, 3.9 - i * 0.28, -1.9 + i * 0.21);
     port.addScaledVector(velocity, age);
     const salvo = stage.put('cover' + i, missile, port.x, port.y, port.z, 0.41);
@@ -274,16 +399,42 @@ function broadside(stage) {
 }
 
 function batteries(stage) {
-  const metal = { ...stage, skin: stage.enamel };
+  const metal = shipyard(stage, 'breakwater');
   const root = shieldShip(metal, 0.79), b = parts(metal), flares = [];
   const rng=seeded(219);
   for(const s of hands) {
     refit(b, s);
+    // The tie-downs follow shieldShip’s shutter pitch and rake. Long
+    // battered sections have flush steel straps over the outer hinge.
+    for (let j=0; j<18; j++) {
+      if (j%3===2) continue;
+      const z=(j-8.5)*.12+.13, x=.475-.088*Math.max(0,-z)**2;
+      const y=.141-.103*z*z+.022*cos(1.86*j);
+      const cap=(color,u,v,w,d)=>b.block(color,s*(x+cos(.43)*u+.019),y+.041-sin(.43)*u,z+v,
+        w,.007,d,.001,[0,0,-s*.43]);
+      if (j!==1 && j!==7 && j!==12) {
+        cap(iron,.062,-.008,.009,.064);
+        cap(steel,.062,.032,.013,.009);
+      }
+      if (j%3===0) {
+        cap(j===6 ? 0x9f3e22 : 0x3d484b,-.019,.031,.101,.018);
+        cap(iron,-.047,-.011,.031,.006);
+        cap(iron,-.047,-.024,.031,.005);
+      } else {
+        cap(ink,-.059,.026,.019,.013);
+        cap(ink,.058,.026,.019,.013);
+      }
+    }
     for (const i of bayLaunches.keys()) {
       const { x, y, z } = launchTube(i);
       b.block(iron, x * s, 0.139, z, 0.177, 0.206, 0.211, 0.027);
       b.tube(steel, x * s, y - 0.048, z, 0.091, 0.071, 0.084);
       b.tube(ink, x * s, y - 0.012, z, 0.073, 0.012);
+      for (let k=0;k<16;k++) {
+        const a=PI*k/8;
+        b.block(k%4 ? iron : 0x977c56, x*s+.082*sin(a), y-.033,z+.082*cos(a),
+          .018,.046,.011,.003,[0,a,0]);
+      }
       b.rim(brass, x * s, y - 0.004, z, 0.075, 0.005, [PI / 2, 0, 0]);
       for (const sign of hands) {
         b.block(steel, x * s + 0.082 * sign, y - 0.033, z, 0.012, 0.057, 0.156, 0.004);
@@ -327,11 +478,6 @@ function batteries(stage) {
   return root;
 }
 
-function portAtDistance(stage) {
-  stage.put('highline',dock,0,-2.68,-6.57,1.14);
-  stage.ship(1,stage.t,1.07,-.65,-5.23,4.73,1.81,.073,.12);
-}
-
 // The fleet is a set of actual cinematic hulls, even when it is only a few
 // pixels tall.  Their engine wakes preserve a readable direction of travel
 // through the wide cuts.  That is more useful than a cloud of anonymous dots
@@ -363,6 +509,59 @@ function screenFleet(stage, layout) {
   for (const [id, x, y, z, size, yaw, pitch, bank, drive] of layout) {
     const hull = stage.boat(id, stage.t, x, y, z, size, yaw, pitch, bank);
     wingWake(stage, id, hull, drive);
+  }
+}
+
+function carrier(t,q) {
+  const evade=smooth(.28,3.94,t);
+  const jolt=smooth(bayInterceptions[2],3.28,t);
+  const dive=smooth(bayInterceptions[3],4.06,t);
+  return [1.53-.27*q+.34*jolt,1.54+.79*evade-.22*jolt-.48*dive,-.1+.6*q,3.92,
+    1.74-.51*evade+.13*jolt,.16-.41*evade+.42*dive,.03-.76*evade+.21*jolt];
+}
+const cover = (t,q)=>[-1.56-4.2*t,1.49+.64*t,2.09-1.5*t,1.04,-3.44-.44*q,.12+.14*q,-.35+.28*q];
+
+// First contact grazes Breakwater. The others run from engine to bow
+// along Meridian's near ribs, measured on the normalized carrier mesh.
+const contacts=[[-.694,-.024,-.523],[-.05,.02,-.2],[-.065,-.027,.04],[-.083,-.045,.24]];
+function surfaceAt(i,t,q) {
+  const [x,y,z,r,yaw,pitch,bank]=(i ? carrier : cover)(t,q);
+  const rotation=new T.Quaternion().setFromEuler(new T.Euler(pitch,yaw,bank,'YXZ'));
+  const point=new T.Vector3(...contacts[i]);
+  if(i) point.y+=deflection(point.z,t);
+  point.multiplyScalar(r).applyQuaternion(rotation).add(new T.Vector3(x,y,z));
+  rotation.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),-PI/2));
+  return {point,rotation};
+}
+
+function protect(stage) {
+  const {t,p,q,put}=stage;
+  const bounce=put('shield-bounce',()=>new T.PointLight(0xff802d,0,2.7,2));
+  bounce.intensity=0;
+  for(const [i,at] of bayInterceptions.entries()){
+    const age=t-at;
+    if(age<(i===2 ? -.93 : -.4))continue;
+    // Aim at the socket's future position, freeze the ejection point,
+    // and track only the torn hull after contact. Retakes can seek here.
+    const origin=surfaceAt(i,at,pose(at*p/t)).point;
+    if(age<0){
+      const speed=i===2 ? new T.Vector3(5.5,-1.78,-1.6) : new T.Vector3(6.7+i*.72,-6.42+i*.73,-2.32);
+      const nose=origin.clone().addScaledVector(speed,age-.038);
+      const round=put('incoming'+i,missile,nose.x,nose.y,nose.z,.51);
+      round.fly(t+i);
+      round.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),speed.normalize());
+      if (!i) rocket(stage,7,origin.x,origin.y,origin.z,age,.43,true);
+      continue;
+    }
+    const {point,rotation}=surfaceAt(i,t,q);
+    const hit=put('wound'+i,st=>hitEffect(st,i),origin.x,origin.y,origin.z);
+    const flare=hit.detonate(age,point.clone().sub(origin),rotation);
+    bounce.position.copy(point);
+    bounce.position.z+=.56;
+    bounce.color.setHex(i===1 ? 0x63baff : 0xff7b37);
+    bounce.intensity=10*flare;
+    stage.camera.position.x+=.046*flare*sin(74*t);
+    stage.camera.rotateZ(.008*flare*sin(52*t));
   }
 }
 
@@ -446,10 +645,9 @@ export function exterior(stage,set,shot) {
       // The escort crosses behind them and catches a round in their place.
       put('ramp',airlock);
       put('highline',dock,0,-1.36,-5.34,1.2);
-      const mother=put('civilian',s=>officer(s,'dock'),-.36,.012,-.68,.83,.53,-.025);
-      mother.act(t,-.16+.41*q,.34,-.25+.61*q,.21);
-      const child=put('small',mina,.12,.01,-.42,.989,-1.13-1.24*q,0,-.06);
-      child.watch(t);
+      const strikeLight = smooth(1.39,1.55,t)*(1-smooth(1.6,2.24,t));
+      stage.light(0xffad76,1.75+4.8*strikeLight,2.03,-.59,.49,.46);
+      shelter(stage, false);
       stage.ship(1,t,1.27-q*2.76,2.28-q*.24,-6.12,9.26,1.37,.022,-.29+.55*q);
       travel([.53,.59,1.32,-.16,.807,-.57,.038,47],[.86,.9,2.48,-.21,.95,-.62,-.037,41]);
       stage.focus(2.14+1.09*q,1.38);
@@ -464,14 +662,8 @@ export function exterior(stage,set,shot) {
       put('ramp',airlock);
       put('highline',dock,0,-1.36,-5.34,1.2);
       const flash=Math.exp(-Math.max(0,t-1.2)*3.76)*smooth(1.07,1.21,t);
-      const flinch=smooth(1.12,1.48,t)*(1-smooth(1.9,3.6,t));
-      stage.light(0xffc990,2.74+flash*7,2.28,-.63,.33,.59);
-      const mother=put('civilian',s=>officer(s,'dock'),-.36,.012,-.68,.83,.53,-.025);
-      mother.act(t+4,.25-.53*q,.3+.18*flinch,.36+.78*flinch,.17+.23*flinch);
-      const child=put('small',mina,.12,.01,-.42,.989,-.87+.86*q,0,-.06);
-      child.watch(t+4);
-      child.rotation.x=.37*flinch;
-      child.rotation.z=.23*flinch;
+      stage.light(0xffc990,2.03+flash*6,2.28,-.63,.33,.59);
+      shelter(stage, true);
       const flare=put('airlock-flash',st=>{
         const view=new T.Group();
         view.spark=st.lamp(view,-.83,1.3,-1.65,true,3.68);
@@ -490,52 +682,26 @@ export function exterior(stage,set,shot) {
       break;
     }
     case 'b-counter':
-      set.orbit([.15,.52,.79],[-.31,.212,-1],[.19,-.73,-.66]);
+      set.orbit([.065,.16,.26],[-.72,.25,-1],[.08,-.956,-.3]);
+      put('bay-moon',moon).visible=false;
       stage.light(0xffb675, 2.79, 3.34, -0.72, -0.21, 0.42);
       stage.fill.intensity = 0.27;
-      portAtDistance(stage);
       ship(...bank(q));
-      stage.boat(0,t,3.74-3*q,1.34,-6.9,4.46,-1.7,.06,.41);
-      stage.boat(2,t,-6.1+3*q,2.41,-9.63,3.12,-1.27,-.16,-.26);
-      // A crossing pair stays in the far field. Their blue wakes make the
-      // counter-volley read as a coordinated screen instead of one ship.
-      screenFleet(stage, [
-        [3, 5.23 - t * 2.83, 1.24 + 0.35 * t, -3.56 + t * 0.81, 1.41, -1.23, -0.18, 0.17 - q * 0.86, 0.91],
-        [4, 6.74 - t * 2.83, 1.53 + 0.36 * t, -4.68 + t * 0.74, 1.23, -1.28, -0.21, -0.14 - q * 0.72, 0.87],
-        [5, 7.31 - t * 2.76, 0.94 + 0.42 * t, -4.22 + t * 0.85, 1.15, -1.27, -0.17, 0.29 - q * 0.65, 0.82],
-      ]);
-      shrapnel();
-      travel([-2.86,1.78,5.04,.24,.38,-.33,.18,37],[2.48,2.04,7.41,-.61,.61,-.29,-.24,35]);
+      travel([-2.13,1.78,5.32,.24,.38,-.33,.05,37],[1.48,2.04,6.32,-.61,.61,-.29,-.04,35]);
       broadside(stage);
-      rocket(stage,5,2.49,-.81,1.6,t-3.61,.66);
+      rocket(stage,5,5.69,-3.378,.672,t-4.01,.66);
       break;
     case 'b-sweep': {
-      set.orbit([.15,.52,.79],[-.31,.212,-1],[.19,-.73,-.66]);
-      stage.boat(2,t,-5.91+t*.69,2.56,-6.7,3.37,-1.34,-.03,.13);
-      stage.boat(0,t,1.56-t*1.41,2.95,-7.6,3.97,-1.76,.03,-.33);
-      port();flight(stage,0);flames();
-      // The carrier banks over the interception line as each missile
-      // breaks. Track the ship through the smoke instead of losing it.
-      const evade = smooth(0.28, 3.94, t);
-      stage.ship(1, t, 1.53 - q * 0.27, 1.54 + 0.79 * evade, -0.1 + 0.6 * q,
-        3.92, 1.74 - 0.51 * evade, 0.16 - 0.41 * evade, 0.03 - 0.76 * evade);
-      ship(-1.56-4.2*t,1.49+.64*t,2.09-1.5*t,1.04,-3.44-.44*q,.12+.14*q,-.35+.28*q);
-      // The escort continues the Breakwater's vector across the cut. A
-      // second, farther pair clears the frame before the final detonation.
-      screenFleet(stage, [
-        [3, 3.48 - 3.9 * t, 2.31 + 0.34 * t, -2.5, 1.39, -1.42, -0.1, -0.45, 0.93],
-        [4, 5.36 - 3.9 * t, 2.74 + 0.24 * t, -3.13, 1.16, -1.44, -0.12, -0.32, 0.88],
-        [5, 6.5 - 3.9 * t, 2.24 + 0.26 * t, -3.92, 1.21, -1.44, -0.13, -0.23, 0.87],
-      ]);
-      travel([-.82,1.83,6.63,-1.03,1.21,.62,.08,38],[-1.21,1.65,5.9,1.08,1.79,.61,-.18,38]);
-      for (const [i, at] of bayInterceptions.entries()) {
-        const age=t-at,x=-2.19+i*1.28,y=1.59+.28*cos(3*i);
-        rocket(stage,i,x,y,1.42,age,.59);
-        rocket(stage,i+4,x,y,1.42,age,.59,true);
-        const drift = Math.max(0, age);
-        strike(stage, i, x - 0.72 * drift, y - 0.31 * drift, 1.42 + 0.69 * drift,
-          age * 1.53, [0.71, 0.44, 0.53, 0.58][i]);
-      }
+      set.orbit([.065,.16,.26],[-.72,.25,-1],[.08,-.956,-.3]);
+      put('bay-moon',moon).visible=false;
+      stage.fill.intensity=.81;
+      stage.rim.intensity=3.57;
+      put('wounded-meridian',woundedCarrier,...carrier(t,q)).bend(t);
+      ship(...cover(t,q));
+      // Pan with the broadside round, then hold through the recoil.
+      const follow=.54*q+.46*smooth(1.54,2.59,t);
+      travel([-.82,1.83,6.63,-1.03,1.4,.62,.035,38],[-1.21,1.65,5.54,1.44,1.84,.61,-.03,32],follow);
+      protect(stage);
       break;
     }
     case 'b-launch': {
@@ -551,7 +717,7 @@ export function exterior(stage,set,shot) {
     case 'b-climb':
       shrapnel();
       ship(-1.9+q*4.64,-1.04+q*2.29,-1.12,1.19,-1.61,.05,.32+.41*q);
-      for(let i=0;i<6;i++)put('evac'+i,tender,(i%3-1)*2.5+t*1.3-3.23,(i<3?-1.22:.12)+t*.47,-4+i%3,.99,0,0,.3).throttle(1,t+i);
+      for(let i=0;i<6;i++)put('evac'+i,tenders[i],(i%3-1)*2.5+t*1.3-3.23,(i<3?-1.22:.12)+t*.47,-4+i%3,.99,0,0,.3).throttle(1,t+i);
       // Once the tenders clear the quay, the fleet fans around them. The
       // screen ships hold a wider, slower climb so the civilian formation
       // remains the visual priority.
@@ -565,7 +731,7 @@ export function exterior(stage,set,shot) {
     case 'b-handoff':
       port();flames();
       stage.ship(1,t,-1.83-1.15*q,1.83,.64,5.18,-1.52,-.02,.1);
-      for(let i=0;i<6;i++)put('evac'+i,tender,(i%3-1)*2.5+1.33+t*.83,(i<3?1.11:2.17)+t*.45,-1+i%3,1.08,0,0,.47).throttle(1,t+i);
+      for(let i=0;i<6;i++)put('evac'+i,tenders[i],(i%3-1)*2.5+1.33+t*.83,(i<3?1.11:2.17)+t*.45,-1+i%3,1.08,0,0,.47).throttle(1,t+i);
       travel([-2.79,4.9,9.7,0,.64,.04,.12,39],[4.46,8.02,15.18,1.23,1.33,-.1,-.08,41]);
       break;
   }

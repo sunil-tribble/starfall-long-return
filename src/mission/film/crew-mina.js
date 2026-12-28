@@ -1,11 +1,12 @@
 // Mina is a compact envoy chassis rather than a scaled human in a pressure
 // suit: smooth ceramic muscle shells expose the same dark service anatomy as
 // the adult cast without reading as a toy astronaut.
-import { group, mount, parts, hands, ink, steel, iron, silver, cream, orange, signal } from './workshop.js';
+import { group, mount, parts, hands, ink, steel, iron, silver, brass, orange, smooth } from './workshop.js';
 import { watchPerformance } from './motion.js';
 
 const T = globalThis.THREE;
 const { sin, cos, PI } = Math;
+const eggshell = 0x4e6d72, slate = 0x354f55, amber = -0xcb6720;
 const shellGeo = new T.SphereGeometry(1, 22, 14);
 const jointGeo = new T.SphereGeometry(1, 16, 10);
 const capsuleGeo = new T.CapsuleGeometry(1, 1, 10, 22);
@@ -14,16 +15,18 @@ const joint = (p, c, x, y, z, w, h, d, rot) => p.add(jointGeo, c, x, y, z, rot, 
 const capsule = (p, c, x, y, z, w, h, d, rot) => p.add(capsuleGeo, c, x, y, z, rot, w, h / 3, d);
 
 export function mina(stage) {
-  if (stage.enamel) stage = { ...stage, skin: stage.enamel };
+  // The character is cached across shots. Keep the director's live stage
+  // for watch() and bind just the material once.
+  const surface = { skin: stage.enamel ?? stage.skin };
   const root = new T.Group();
-  const lower = parts(stage);
+  const lower = parts(surface);
   for (const side of hands) {
     const x = side * 0.072;
     capsule(lower, ink, x, 0.19, 0, 0.041, 0.3, 0.044);
-    capsule(lower, cream, x, 0.202, 0.027, 0.029, 0.22, 0.019);
+    capsule(lower, slate, x, 0.202, 0.027, 0.029, 0.22, 0.019);
     joint(lower, iron, x, 0.352, 0.002, 0.052, 0.043, 0.05);
     lower.rim(silver, x, 0.352, 0.039, 0.034, 0.003, [PI / 2, 0, 0], PI * 1.6, 14);
-    shell(lower, cream, x, 0.046, 0.04, 0.062, 0.036, 0.103);
+    shell(lower, slate, x, 0.046, 0.04, 0.062, 0.036, 0.103);
     lower.rod(silver, [x * 0.79, 0.095, 0.039], [x * 0.78, 0.296, 0.044], 0.0035, 0.0024, 8);
   }
   lower.loft(
@@ -39,7 +42,7 @@ export function mina(stage) {
   lower.build(root);
 
   const torsoRoot = group(root, 0, 0.412, 0);
-  const torso = parts(stage);
+  const torso = parts(surface);
   torso.loft(
     ink,
     [
@@ -50,12 +53,35 @@ export function mina(stage) {
     ],
     22,
   );
-  shell(torso, cream, 0, 0.161, 0.059, 0.105, 0.113, 0.027);
-  joint(torso, silver, 0, 0.184, 0.088, 0.063, 0.052, 0.009);
-  torso.rim(orange, 0, 0.139, 0.094, 0.044, 0.003, [PI / 2, 0, 0], PI * 1.18, 15);
+  torso.loft(slate, [[0.08, 0.123, 0.076], [0.116, 0.142, 0.095],
+    [0.209, 0.151, 0.097], [0.249, 0.119, 0.079], [0.267, 0.097, 0.072]], 36);
+  torso.tube(iron, 0, 0.293, 0, 0.048, 0.097, 0.039, null, 36);
+  for (let i = 0; i < 9; i++)
+    torso.rim(i === 4 ? brass : steel, 0, 0.256 + i * 0.009, 0, 0.058 - i * 0.002, 0.004, [PI / 2, 0, 0], PI * 2, 32);
+  torso.rim(steel, 0, 0.17, 0.091, 0.047, 0.008);
+  torso.rim(ink, 0, 0.17, 0.096, 0.039, 0.005);
+  torso.rim(amber, 0, 0.17, 0.098, 0.031, 0.0018, null, PI * 1.34);
   for (const side of hands) {
+    torso.hose(iron, [[side * 0.036, 0.32, 0.01], [side * 0.065, 0.284, 0.032],
+      [side * 0.11, 0.228, 0.034], [side * 0.058, 0.172, 0.089]], 0.008);
+    torso.hose(steel, [[side * 0.039, 0.32, 0.024], [side * 0.074, 0.28, 0.039],
+      [side * 0.103, 0.228, 0.053], [side * 0.058, 0.172, 0.094]], 0.003);
+    torso.loft(eggshell, [[0.188, 0.05, 0.049, 0, side * 0.148], [0.205, 0.058, 0.058, 0, side * 0.148],
+      [0.251, 0.042, 0.046, 0, side * 0.144], [0.269, 0.005, 0.004, 0, side * 0.142]], 24);
     joint(torso, iron, side * 0.139, 0.209, 0.002, 0.053, 0.062, 0.051);
-    capsule(torso, cream, side * 0.183, 0.098, 0.019, 0.025, 0.166, 0.022, [0, 0, side * 0.1]);
+    capsule(torso, slate, side * 0.183, 0.098, 0.019, 0.025, 0.166, 0.022, [0, 0, side * 0.1]);
+    const x = side * 0.186;
+    for (let i = 0; i < 4; i++)
+      torso.rim(i === 1 ? brass : iron, x, 0.072 + i * 0.007, 0.025, 0.028, 0.003, [PI / 2, 0, 0], PI * 2, 18);
+    torso.loft(steel, [[-0.041, 0.021, 0.022, 0.044, x], [0.008, 0.035, 0.036, 0.032, x],
+      [0.059, 0.027, 0.027, 0.024, x]], 16);
+    torso.dome(iron, x, -0.054, 0.047, 0.025, 0.027, 0.031);
+    for (let digit = 0; digit < 4; digit++) {
+      const z = 0.026 + digit * 0.014;
+      torso.rod(steel, [x, -0.061, z], [x, -0.088, z], 0.007, 0.006);
+      torso.rod(iron, [x, -0.088, z], [x - 0.014 * side, -0.101, z], 0.0065, 0.005);
+    }
+    torso.rod(ink, [x, -0.051, 0.07], [x - 0.018 * side, -0.076, 0.085], 0.009, 0.007);
     torso.rod(silver, [side * 0.181, 0.034, 0.047], [side * 0.185, 0.174, 0.05], 0.004, 0.0025, 8);
     torso.hose(
       ink,
@@ -71,7 +97,7 @@ export function mina(stage) {
   torso.build(torsoRoot);
 
   const mantle = group(torsoRoot, 0, 0.166, -0.05);
-  const rear = parts(stage);
+  const rear = parts(surface);
   rear.loft(
     iron,
     [
@@ -97,18 +123,86 @@ export function mina(stage) {
   rear.build(mantle);
 
   const head = group(torsoRoot, 0, 0.307, 0);
-  const mask = parts(stage);
-  joint(mask, ink, 0, 0.105, 0.008, 0.105, 0.128, 0.086);
-  shell(mask, cream, 0, 0.126, -0.004, 0.111, 0.142, 0.091);
-  joint(mask, ink, 0, 0.109, 0.083, 0.072, 0.061, 0.014);
-  for (const side of hands) {
-    joint(mask, iron, side * 0.07, 0.115, 0.09, 0.034, 0.042, 0.018);
-    mask.rim(orange, side * 0.054, 0.116, 0.107, 0.018, 0.0025, [PI / 2, 0, side * 0.32], PI * 1.2, 13);
-    mask.rod(silver, [side * 0.101, 0.06, 0.023], [side * 0.112, 0.174, 0.014], 0.003, 0.002, 8);
-  }
-  mask.rim(signal, 0, 0.092, 0.102, 0.027, 0.0028, [PI / 2, 0, 0], PI * 0.92, 15);
-  mask.build(head);
+  root.crown = mount(head, new T.Object3D(), 0, 0.254, -0.015);
+  const mask = parts(surface);
+  // The rolled edges of the two ceramic pieces overlap a recessed,
+  // continuous smoked-glass band. A small chin leaves room to look up.
+  mask.loft(ink, [
+    [0.018, 0.042, 0.044], [0.057, 0.079, 0.076],
+    [0.089, 0.095, 0.086], [0.119, 0.1, 0.089],
+    [0.163, 0.101, 0.089], [0.194, 0.084, 0.068],
+  ], 48, 0.45);
+  mask.loft(eggshell, [
+    [0.154, 0.099, 0.089, 0.002], [0.16, 0.108, 0.102, 0.003],
+    [0.168, 0.11, 0.103, 0.002], [0.201, 0.106, 0.093, -0.006],
+    [0.225, 0.093, 0.08, -0.012], [0.244, 0.069, 0.06, -0.015],
+    [0.253, 0.039, 0.035, -0.015], [0.254, 0, 0, -0.015],
+  ], 56);
+  mask.loft(steel, [[0.157, 0.108, 0.103, 0.003], [0.162, 0.109, 0.104, 0.003]], 56);
+  mask.loft(slate, [
+    [0.011, 0.034, 0.04, 0.016], [0.024, 0.056, 0.056, 0.021],
+    [0.064, 0.087, 0.083, 0.011], [0.081, 0.094, 0.091, 0.005],
+    [0.087, 0.093, 0.091, 0.005], [0.093, 0.087, 0.08, 0.004],
+  ], 48);
+  mask.loft(iron, [[0.079, 0.095, 0.092, 0.005], [0.085, 0.095, 0.092, 0.005]], 48);
+  for (let i = 0; i < 4; i++)
+    mask.block(ink, 0, 0.041 + i * 0.008, 0.086 + i * 0.003, 0.033 + i * 0.006, 0.004, 0.008, 0.0015, [0.31, 0, 0]);
 
+  mask.loft(iron, [[0.192, 0.108, 0.097, -0.004], [0.195, 0.108, 0.097, -0.004]], 56);
+  mask.loft(steel, [[0.195, 0.108, 0.097, -0.004], [0.197, 0.108, 0.097, -0.004]], 56);
+  const optics = hands.map((s) => {
+    mask.rod(iron, [s * 0.036, 0.03, 0.058], [s * 0.036, 0.03, 0.078], 0.012, 0.009, 20);
+    mask.rod(steel, [s * 0.036, 0.03, 0.077], [s * 0.036, 0.03, 0.079], 0.006, 0.005, 12);
+    for (let i = 0; i < 5; i++) {
+      const yaw = s * (0.58 + 0.163 * i);
+      const a = sin(yaw), b = cos(yaw);
+      mask.rod(iron, [0.1 * a, 0.178, 0.084 * b], [0.111 * a, 0.178, 0.102 * b], 0.0036, 0.0031, 8);
+      mask.rod(steel, [0.11 * a, 0.178, 0.102 * b], [0.112 * a, 0.178, 0.103 * b], 0.0016, 0.0016, 6);
+    }
+    // The same milled grooves run over the crown into the rear service
+    // plate. Seen in reverse, they identify her before she turns.
+    for (const line of [0, 1]) {
+      const x = s * (0.023 + line * 0.008);
+      mask.hose(line ? steel : iron, [
+        [x, 0.161, 0.102], [x, 0.199, 0.085], [x, 0.226, 0.063],
+        [x, 0.247, 0.029], [x, 0.254, -0.016], [x, 0.246, -0.06],
+        [x, 0.214, -0.091], [x, 0.166, -0.099],
+      ], line ? 0.0016 : 0.0026, 32);
+    }
+    const axis = [0, PI / 2, 0];
+    for (const [radius, offset, color] of [
+      [0.052, 0.086, iron], [0.044, 0.097, slate], [0.037, 0.106, steel],
+      [0.031, 0.109, ink], [0.021, 0.113, brass], [0.018, 0.116, iron],
+    ]) {
+      mask.tube(color, offset * s, 0.122, -0.01, radius, 0.014, radius, [0, 0, PI / 2], 32);
+    }
+    mask.rim(silver, s * 0.115, 0.122, -0.01, 0.033, 0.0016, axis);
+    mask.rim(amber, s * 0.1235, 0.122, -0.01, 0.012, 0.0013, axis, PI * 1.55, 24);
+    for (let i = 0; i < 10; i++) {
+      const a = i * PI / 5;
+      mask.rod(ink, [s * 0.108, 0.122 + 0.04 * sin(a), -0.01 + 0.04 * cos(a)],
+        [s * 0.105, 0.122 + 0.04 * sin(a), -0.01 + 0.04 * cos(a)], 0.0021);
+    }
+    mask.hose(steel, [[s * 0.091, 0.114, -0.03], [s * 0.096, 0.084, 0.023],
+      [s * 0.069, 0.047, 0.05], [s * 0.036, 0.03, 0.07]], 0.006);
+    mask.hose(ink, [[s * 0.088, 0.104, -0.03], [s * 0.078, 0.048, -0.046],
+      [s * 0.041, 0.012, -0.023]], 0.01);
+    const x = s * 0.043;
+    const yaw = s * 0.38;
+    mask.rim(steel, x, 0.124, 0.082, 0.027, 0.003, [0, yaw, 0], 2 * PI, 36);
+    mask.rim(ink, x, 0.124, 0.083, 0.022, 0.004, [0, yaw, 0], 2 * PI, 36);
+    const bearing = group(head, x, 0.124, 0.081);
+    const lens = parts(surface);
+    lens.dome(ink, 0, 0, 0, 0.025, 0.025, 0.012);
+    lens.rim(brass, 0, 0, 0.009, 0.017, 0.0021);
+    lens.rim(amber, 0, 0, 0.011, 0.013, 0.0026);
+    lens.rim(orange, 0, 0, 0.012, 0.009, 0.0008);
+    lens.dome(ink, 0, 0, 0.012, 0.009, 0.009, 0.002);
+    lens.dome(-0x9bad9f, -0.004, 0.004, 0.015, 0.0026, 0.0026, 0.001);
+    const iris = lens.build(bearing);
+    return { bearing, iris, yaw };
+  });
+  mask.build(head);
   root.gripPoint = mount(torsoRoot, new T.Object3D(), 0.155, 0.122, -0.07);
   root.watch = (t, cue = stage.shot ?? '') => {
     const motion = watchPerformance(t, cue);
@@ -126,6 +220,20 @@ export function mina(stage) {
       0.15 * cos(t * 0.61) * (motion.active ? 0.9 + motion.head * 0.08 : 1),
       0.026 * sin(t * 0.73) - motion.accent * 0.34,
     );
+    // Sen's camera continues the earlier look on the same eight-second clock.
+    const impact = cue === 'b-eye' ? smooth(5.08, 5.22, t) - smooth(5.52, 6.31, t) : 0;
+    const turn = cue === 'b-eye' ? smooth(6.64, 7.05, t) : 0;
+    const blink = smooth(5.1, 5.2, t) - smooth(5.29, 5.5, t);
+    const glance = smooth(6.35, 6.5, t) - smooth(6.83, 7.14, t);
+    const duck = cue === 'b-truth' ? smooth(1.43, 1.62, t) - smooth(2.11, 2.77, t) : 0;
+    torsoRoot.rotation.x += 0.11 * duck;
+    head.rotation.z += 0.12 * duck - 0.105 * turn;
+    head.rotation.x += 0.19 * impact - 0.065 * turn + 0.16 * duck;
+    head.rotation.y += 0.43 * turn;
+    for (const { bearing, iris, yaw } of optics) {
+      bearing.rotation.set(-0.16 + 0.31 * impact, yaw * 0.55 + 0.16 * sin(t * 1.5) + 0.38 * glance + 0.13 * turn, 0);
+      iris.scale.y = 1 - 0.86 * blink;
+    }
     mantle.rotation.set(0.015 * cos(t * 1.33), 0.018 * sin(t * 1.04) + motion.transfer * 0.008, 0);
   };
   return root;

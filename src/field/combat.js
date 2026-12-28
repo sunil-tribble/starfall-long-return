@@ -318,7 +318,7 @@ export class BattleEffects {
     this.stream.smoke.sun.set(0, 1, 0);
     for (const lamp of this.lamps) lamp.intensity = lamp.userData.priority = 0;
   }
-  finish() {
+  finish(fallen) {
     this.stream.smoke.illuminate(this.lamps);
     for (const stream of Object.values(this.stream)) stream.flush();
     const tear = this.fragments.geometry.attributes.tear;
@@ -336,6 +336,15 @@ export class BattleEffects {
         }
         b.instanceMatrix.updateRange.count = b.count * 16;
         b.instanceMatrix.needsUpdate = true;
+      }
+    }
+    // A cut can uncover several offscreen wrecks at once. Three r147 uploads
+    // their shared hull buffers even with zero instances, so bind each on loss.
+    if (fallen?.size && fallen !== this.lastLoss) {
+      this.lastLoss = fallen;
+      for (const actor of fallen.values()) {
+        const hull = this.remains[frameSlot(actor)];
+        if (hull) hull.visible = true;
       }
     }
   }

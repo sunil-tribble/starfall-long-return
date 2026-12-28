@@ -3,6 +3,7 @@
 const T = globalThis.THREE;
 const { cos, sin, hypot, PI } = Math;
 const tau = 2 * PI;
+const circles = [];
 
 function finishMaterial(uniforms) {
   const mat = new T.MeshStandardMaterial({
@@ -55,31 +56,47 @@ function finishMaterial(uniforms) {
   return mat;
 }
 
-function landforms(site, links, faction, clear, height) {
-  const points = [],
-    colors = [],
-    indices = [],
-    bed = [],
-    response = [];
+function perimeter(site, faction, clear) {
+  // Keep the perimeter open at working faces, mines and causeways.
+  const fittings = [];
+  let mask = 0;
+  const small = site.kind === 10,
+    radius = small ? 2.25 : site.core ? 4.46 : 3.49;
+  const count = small ? 4 : faction === 0 ? 10 : 14;
+  for (let i = 0; i < count; i++) {
+    let seed = ((site.id * 16807) ^ (i * 16777619)) >>> 0;
+    const rand = () => (seed = (1664525 * seed + 1013904223) >>> 0) / 4294967296;
+    const a = ((i + 0.16 + rand() * 0.47) * tau) / count,
+      co = cos(a),
+      si = sin(a);
+    const r =
+      (radius * (0.87 + 0.16 * rand())) /
+      (faction === 0 ? Math.max(Math.abs(co), Math.abs(si), 0.72 * (Math.abs(co) + Math.abs(si))) : 1);
+    let x = site.x + co * r,
+      z = site.z + si * r;
+    if (faction === 0) {
+      x = (Math.floor(x / 0.91) + 0.5) * 0.91;
+      z = (Math.floor(z / 0.91) + 0.5) * 0.91;
+    }
+    if (!clear(x, z)) continue;
+    mask |= 1 << i;
+    fittings.push({ x, z, a, co, si, rand });
+  }
+  return { fittings, mask };
+}
+
+function landforms(site, links, faction, fittings, height) {
+  const sections = [];
+  let vertices = 0, indexCount = 0;
   const tint = new T.Color();
   let onRoute = 0;
   // A cross-section sweeps horizontally along a supply line or vertically
   // through a stack. Every ring shares a root so free fragments stay rigid.
   function ring(prev, n, x, z, base, color, glow, drift, point) {
-    const start = points.length / 3;
-    tint.setHex(color).convertSRGBToLinear();
-    for (let i = 0; i < n; i++) {
-      const a = (tau * i) / n;
-      const [dx, dy, dz] = point(cos(a), sin(a), i);
-      points.push(x + dx, base + dy, z + dz);
-      colors.push(tint.r, tint.g, tint.b);
-      bed.push(x, z, base, site.side);
-      response.push(glow, drift, onRoute);
-      if (prev >= 0) {
-        const j = (i + 1) % n;
-        indices.push(prev + i, start + i, prev + j, prev + j, start + i, start + j);
-      }
-    }
+    const start = vertices;
+    vertices += n;
+    if (prev >= 0) indexCount += 6 * n;
+    sections.push({ prev, n, x, z, base, color, glow, drift, point, onRoute, start });
     return start;
   }
   function stack(x, z, y, n, layers, angle = 0, drift = 0) {
@@ -160,27 +177,8 @@ function landforms(site, links, faction, clear, height) {
   onRoute = 1;
   for (const link of links) line(link);
   onRoute = 0;
-  // Keep the perimeter open at working faces, mines and causeways.
-  let seed;
-  const rand = () => (seed = (1664525 * seed + 1013904223) >>> 0) / 4294967296;
-  const small = site.kind === 10,
-    radius = small ? 2.25 : site.core ? 4.46 : 3.49;
-  const count = small ? 4 : faction === 0 ? 10 : 14;
-  for (let i = 0; i < count; i++) {
-    seed = ((site.id * 16807) ^ (i * 16777619)) >>> 0;
-    const a = ((i + 0.16 + rand() * 0.47) * tau) / count,
-      co = cos(a),
-      si = sin(a);
-    const r =
-      (radius * (0.87 + 0.16 * rand())) /
-      (faction === 0 ? Math.max(Math.abs(co), Math.abs(si), 0.72 * (Math.abs(co) + Math.abs(si))) : 1);
-    let x = site.x + co * r,
-      z = site.z + si * r;
-    if (faction === 0) {
-      x = (Math.floor(x / 0.91) + 0.5) * 0.91;
-      z = (Math.floor(z / 0.91) + 0.5) * 0.91;
-    }
-    if (!clear(x, z)) continue;
+  const small = site.kind === 10;
+  for (const { x, z, a, co, si, rand } of fittings) {
     const y = height(x, z),
       h = (small ? 0.43 : 0.84) * (0.53 + 0.76 * rand());
     if (faction === 2) {
@@ -361,15 +359,44 @@ function landforms(site, links, faction, clear, height) {
       }
     }
   }
+  // Each ring fixes its vertex and triangle counts. Write the finished
+  // buffers once, without growing and converting five arrays per mesh.
+  const points = new T.BufferAttribute(new Float32Array(vertices * 3), 3);
+  const colors = new T.BufferAttribute(new Float32Array(vertices * 3), 3);
+  const bed = new T.BufferAttribute(new Float32Array(vertices * 4), 4);
+  const response = new T.BufferAttribute(new Float32Array(vertices * 3), 3);
+  const indices = vertices > 65535 ? new Uint32Array(indexCount) : new Uint16Array(indexCount);
+  let index = 0;
+  for (const { prev, n, x, z, base, color, glow, drift, point, onRoute, start } of sections) {
+    tint.setHex(color).convertSRGBToLinear();
+    const circle = (circles[n] ??= Array.from({ length: n }, (_, i) => {
+      const a = (tau * i) / n;
+      return [cos(a), sin(a)];
+    }));
+    for (let i = 0; i < n; i++) {
+      const [dx, dy, dz] = point(circle[i][0], circle[i][1], i);
+      const v = start + i;
+      points.setXYZ(v, x + dx, base + dy, z + dz);
+      colors.setXYZ(v, tint.r, tint.g, tint.b);
+      bed.setXYZW(v, x, z, base, site.side);
+      response.setXYZ(v, glow, drift, onRoute);
+      if (prev >= 0) {
+        const j = (i + 1) % n;
+        indices[index++] = prev + i;
+        indices[index++] = start + i;
+        indices[index++] = prev + j;
+        indices[index++] = prev + j;
+        indices[index++] = start + i;
+        indices[index++] = start + j;
+      }
+    }
+  }
   const geo = new T.BufferGeometry();
-  for (const [name, values, n] of [
-    ['position', points, 3],
-    ['color', colors, 3],
-    ['bed', bed, 4],
-    ['response', response, 3],
-  ])
-    geo.setAttribute(name, new T.Float32BufferAttribute(values, n));
-  geo.setIndex(indices);
+  geo.setAttribute('position', points);
+  geo.setAttribute('color', colors);
+  geo.setAttribute('bed', bed);
+  geo.setAttribute('response', response);
+  geo.setIndex(new T.BufferAttribute(indices, 1));
   geo.computeVertexNormals();
   return geo;
 }
@@ -385,19 +412,6 @@ export function createRelief(scene, territory, size) {
     for (const site of sites) {
       const near = sites.filter((s) => s !== site && hypot(s.x - site.x, s.z - site.z) < 9);
       const routes = links.filter((link) => link.source === site);
-      const key = [
-        site.x,
-        site.z,
-        site.side,
-        site.kind,
-        site.core,
-        ...near.flatMap((s) => [s.x, s.z, s.kind]),
-        '/',
-        ...routes.flatMap((l) => [l.target.x, l.target.z]),
-      ].join(':');
-      keep.add(site.id);
-      const existing = meshes.get(site.id);
-      if (existing?.name === key) continue;
       function clear(x, z) {
         if (Math.min(x, z, size - x, size - z) < 0.64) return false;
         if (nodes.some((n) => hypot(x - n.x, z - n.z) < 1.82)) return false;
@@ -408,7 +422,22 @@ export function createRelief(scene, territory, size) {
           return Math.abs((x - site.x) * dz - (z - site.z) * dx) < 0.79 * hypot(dx, dz);
         });
       }
-      const geo = landforms(site, routes, factions[site.side], clear, scene.userData.surfaceHeight);
+      // A new neighbor matters only if it blocks a fitting. The mask names
+      // the occupied slots, each with its own stable seed.
+      const { fittings, mask } = perimeter(site, factions[site.side], clear);
+      const key = [
+        site.x,
+        site.z,
+        site.side,
+        site.kind,
+        site.core,
+        mask,
+        ...routes.flatMap((l) => [l.target.x, l.target.z, l.target.kind, l.mine]),
+      ].join(':');
+      keep.add(site.id);
+      const existing = meshes.get(site.id);
+      if (existing?.name === key) continue;
+      const geo = landforms(site, routes, factions[site.side], fittings, scene.userData.surfaceHeight);
       const mesh = new T.Mesh(geo, finishMaterial(territory.uniforms));
       mesh.receiveShadow = true;
       mesh.name = key;

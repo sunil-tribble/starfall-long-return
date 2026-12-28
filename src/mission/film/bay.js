@@ -1,148 +1,61 @@
 import { bayContact } from './beats.js';
+import { witnessConsole, contact } from './fire-control.js';
 import { exterior } from './batteries.js';
 // Bay Six interior coverage.  The orbital action is staged by the companion
 // exterior reel; this module owns the human-scale proof of what changed the
 // battle: a bad readout, Ivo's camera, Voss's plea, and Vale's hand on the
 // order that reverses the guns.
-import { smooth, parts, hands, ink, iron, steel, silver, brass, cyan, gold, signal } from './workshop.js';
+import { smooth, parts, hands } from './workshop.js';
 
 const T = globalThis.THREE;
-const { PI, sin } = Math;
+const { sin } = Math;
 
-function glow(color, strength = 1.2) {
-  return new T.MeshStandardMaterial({
-    color,
-    emissive: color,
-    emissiveIntensity: strength,
-    metalness: 0.18,
-    roughness: 0.24,
-    toneMapped: true,
-  });
-}
-
-function solid(stage, color, roughness = 0.24) {
-  return new T.MeshPhysicalMaterial({
-    color,
-    roughness,
-    metalness: 0.84,
-    clearcoat: 0.32,
-    clearcoatRoughness: 0.16,
-    envMap: stage.probe,
-    envMapIntensity: 1.06,
-  });
-}
-
-function mesh(parent, geometry, material, x = 0, y = 0, z = 0, rotation) {
-  const item = new T.Mesh(geometry, material);
-  item.position.set(x, y, z);
-  if (rotation) item.rotation.set(...rotation);
-  item.castShadow = item.receiveShadow = true;
-  parent.add(item);
-  return item;
-}
-
-// This is deliberately compact and low in frame. It never replaces an actor
-// close-up with an interface. The six inset wells are a physical, auditable
-// fact: when they wake, a viewer understands that six transports contain life.
-function witnessConsole(stage) {
+// The lining of the Serein ship contracts around Voss after the near hit.
+// Each arch has a solid carapace, tendons underneath and a luminous seam.
+function sereinCabin(stage) {
   const root = new T.Group();
-  root.name = 'Bay Six witness console';
-  const b = parts(stage);
-  const amber = glow(0xffaa58, 1.15);
-  const alive = glow(0x65dff3, 1.4);
-  const alarm = glow(0xff4e36, 1.35);
-  const dark = solid(stage, 0x0b121a, 0.22);
-  const lens = new T.MeshPhysicalMaterial({
-    color: 0x101d27,
-    roughness: 0.09,
-    metalness: 0.5,
-    clearcoat: 0.92,
-    clearcoatRoughness: 0.06,
-    envMap: stage.probe,
-    envMapIntensity: 1.42,
-  });
-  b.block(ink, 0, -0.14, 0, 0.78, 0.15, 0.48, 0.05);
-  b.block(iron, 0, -0.046, 0, 0.69, 0.065, 0.4, 0.028);
-  b.block(steel, 0, -0.005, 0, 0.61, 0.023, 0.34, 0.011);
+  root.name = 'Serein command bay';
+  const ribs = [];
   for (const side of hands) {
-    b.block(iron, side * 0.31, -0.018, 0.04, 0.11, 0.16, 0.36, 0.024, [0, side * 0.16, 0]);
-    b.rod(steel, [side * 0.23, -0.11, 0.16], [side * 0.39, 0.105, -0.1], 0.018, 0.01, 13);
-    b.hose(side > 0 ? brass : iron, [[side * 0.21, -0.02, 0.16], [side * 0.39, 0.075, 0.07], [side * 0.33, 0.125, -0.13]], 0.009, 14);
-  }
-  for (let i = 0; i < 9; i++) {
-    const x = -0.24 + i * 0.06;
-    b.block(i === 4 ? gold : steel, x, 0.024, 0.18, 0.024, 0.008, 0.09, 0.003);
-  }
-  b.block(iron, 0, 0.056, -0.04, 0.6, 0.09, 0.35, 0.018, [0.37, 0, 0]);
-  b.block(steel, 0, 0.079, -0.19, 0.59, 0.15, 0.064, 0.012);
-  b.block(ink, 0, 0.158, -0.155, 0.55, 0.045, 0.096, 0.009, [0.37, 0, 0]);
-  for (const side of hands) {
-    b.block(steel, side * 0.288, 0.109, -0.137, 0.042, 0.15, 0.178, 0.013, [0.37, 0, 0]);
-    for (let j = 0; j < 6; j++) {
-      b.block(brass, side * 0.288, 0.159 + 0.009 * j, -0.046 - j * 0.024, 0.031, 0.006, 0.007, 0.002);
+    const b = parts(stage);
+    for (let i = 0; i < 6; ++i) {
+      const reach = 0.74 + 0.122 * i;
+      const z = -2.22 - 0.22 * i;
+      const arch = (dx, dz) => [
+        [side * (reach * 0.63 + dx), -0.13, z + 0.32 + dz],
+        [side * (reach + dx), 0.51, z + 0.09 + dz],
+        [side * (reach * 0.93 + dx), 0.92, z - 0.07 + dz],
+        [side * (reach * 0.6 + dx), 1.16 + 0.10 * i, z + dz],
+        [side * (0.09 + dx), 1.4 + 0.12 * i, z + 0.09 + dz],
+      ];
+      b.hose(0x2c1527, arch(0, 0), 0.095, 32);
+      b.hose(0x713343, arch(-0.068, 0.04), 0.049, 32);
+      b.hose(0x391622, arch(0.065, 0.067), 0.034, 32);
+      b.hose(i % 2 ? 0xa65736 : 0x9c4742, arch(-0.097, 0.074), 0.016, 32);
+      b.hose(-0xb33617, arch(-0.106, 0.088), 0.0033, 36);
+      const ridge = new T.CatmullRomCurve3(arch(-0.014, 0.096).map((p) => new T.Vector3(...p)));
+      for (let j = 0; j < 22; ++j) {
+        const t = (j + 0.5) / 22;
+        const v = ridge.getPointAt(t);
+        const flare = 0.76 + 0.23 * sin(t * 14 + i);
+        const angle = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), ridge.getTangentAt(t));
+        b.dome(0x471e2a, v.x, v.y, v.z, 0.062 * flare, 0.076, 0.029, angle);
+        b.dome(j % 4 ? 0xa24e3d : -0xff5226, v.x, v.y, v.z + 0.028, 0.009, 0.028, 0.006, angle);
+      }
     }
+    ribs.push(b.build(root, 0.455));
   }
-  // Machine the switch collars into the inclined rail. The bright cores
-  // retract into their sockets when the command is acknowledged.
-  const wells = [];
-  for (let i = 0; i < 6; i++) {
-    const x = (i - 2.5) * 0.085;
-    b.rim(steel, x, 0.185, -0.151, 0.033, 0.004, [0.37 + PI / 2, 0, 0], PI * 2, 32);
-    b.rim(brass, x, 0.179, -0.154, 0.026, 0.003, [0.37 + PI / 2, 0, 0], PI * 2, 32);
-    mesh(root, new T.CylinderGeometry(0.029, 0.032, 0.031, 32), dark, x, 0.177, -0.156, [0.37, 0, 0]);
-    wells.push(mesh(root, new T.CylinderGeometry(0.018, 0.023, 0.022, 32), amber, x, 0.2, -0.148, [0.37, 0, 0]));
-  }
-  b.build(root);
-  mesh(root, new T.BoxGeometry(0.57, 0.015, 0.31), lens, 0, 0.105, -0.04, [0.37, 0, 0]);
-  const trace = mesh(root, new T.BoxGeometry(0.44, 0.008, 0.008), amber, 0, 0.13, -0.068, [0.37, 0, 0]);
-  const wave = wells.map((well, i) =>
-    mesh(root, new T.BoxGeometry(0.032, 0.002, 0.082), amber, well.position.x, 0.108, -0.013, [0.37, 0, 0]));
-  alive.color.setHex(0x00a6d8);
-  alive.emissive.setHex(0x00cbff);
-  alarm.color.setHex(0xcb1400);
-  alarm.emissive.setHex(0xff1600);
-  root.read = (time, state, press) => {
-    const pulse = 0.52 + 0.48 * sin(time * 3.7);
-    const material = state === 'contradiction' ? alarm : state === 'empty' ? amber : alive;
-    trace.material = material;
-    trace.scale.x = 0.7 + 0.24 * pulse;
-    wells.forEach((well, i) => {
-      wave[i].material = well.material = material;
-      wave[i].scale.z = 0.55 + 0.37 * sin(9 * time + 2 * i);
-      well.position.y = 0.206 - 0.018 * press;
-    });
+  root.breathe = (time, shock) => {
+    for (let i = 0; i < ribs.length; ++i) {
+      ribs[i].scale.x = 1 + 0.028 * sin(2.8 * time + i) - 0.085 * shock;
+      ribs[i].rotation.z = hands[i] * (0.033 * shock + 0.015 * sin(time * 4.1 + i));
+    }
   };
   return root;
 }
 
-// A Serein command bay is made of tensioned, grown conduits over a deliberately
-// industrial floor. It gives Voss a species-specific silhouette and a warm
-// eye light while leaving the frame around her head empty.
-function sereinCabin(stage) {
-  const root = new T.Group();
-  root.name = 'Serein command bay';
-  const b = parts(stage);
-  b.block(ink, 0, -0.16, -1.91, 4.7, 0.28, 1.46, 0.07);
-  b.block(iron, 0, -0.025, -1.92, 4.41, 0.055, 1.34, 0.026);
-  for (const side of hands) {
-    for (let i = 0; i < 4; i++) {
-      const x = side * (0.7 + i * 0.27);
-      b.hose(0x653044, [[x, -0.02, -1.78], [x + side * 0.07, 0.35 + i * 0.12, -1.99], [x + side * 0.02, 0.82 + i * 0.12, -2.24]], 0.045 - i * 0.005, 22);
-      b.rod(i % 2 ? brass : steel, [x, 0.02, -1.75], [x + side * 0.04, 0.65 + i * 0.1, -2.12], 0.013, 0.005, 12);
-    }
-    b.block(iron, side * 1.52, 0.42, -2.13, 0.16, 1.1, 0.27, 0.038, [0, side * 0.13, 0]);
-    b.block(side > 0 ? cyan : gold, side * 1.45, 0.52, -1.94, 0.015, 0.65, 0.019, 0.005, [0, side * 0.13, 0]);
-  }
-  b.loft(0x542a3d, [[-0.12, 1.0, 0.64], [0.16, 1.24, 0.88], [0.43, 1.15, 0.79], [0.61, 0.94, 0.58]], 52, 0.15);
-  b.rim(cyan, 0, 0.36, -1.83, 0.43, 0.013, [PI / 2, 0, 0], PI * 1.33, 44);
-  b.build(root);
-  const core = mesh(root, new T.SphereGeometry(0.1, 24, 16), glow(0xd97942, 1.35), 0, 0.18, -1.74);
-  root.breathe = (time) => core.scale.setScalar(0.9 + 0.11 * sin(time * 2.3));
-  return root;
-}
-
 function setBridge(stage, set, state) {
-  set.orbit([0.112, 0.23, 0.42], [-0.27, 0.11, -1], [-0.1, -0.8, -0.51]);
+  set.orbit([0.112, 0.23, 0.42], state === 'people' ? [-0.67, 0.105, -1] : [-0.27, 0.11, -1], [-0.1, -0.8, -0.51]);
   set.desk();
   stage.light(state === 'contradiction' ? 0xff8b4e : 0xffc795, state === 'contradiction' ? 2.2 : 1.72, 1.4, -0.78, 0.58, -0.18);
   stage.rim.color.setHex(0x69c9ff);
@@ -153,7 +66,7 @@ function setBridge(stage, set, state) {
   const time = stage.t - (cancel ? bayContact.cancel : bayContact.verify);
   const verified = time >= 0;
   const mode = cancel ? (verified ? 'cut' : 'contradiction') : state === 'contradiction' && !verified ? 'empty' : state;
-  panel.read(stage.t, mode, cancel || state === 'contradiction' ? smooth(-0.1, 0, time) - smooth(0.26, 0.46, time) : 0);
+  panel.read(mode, cancel || state === 'contradiction' ? contact(stage.t, cancel) : 0);
   return panel;
 }
 
@@ -183,9 +96,11 @@ function cancelOrVerify(stage, set, cancel) {
   const alarm = cancel ? smooth(3.16, 3.61, t) : 0;
   const actor = vale(stage, set, stage.q, 0.46 + 0.28 * (drive - release),
     -0.43 + 0.55 * release + 0.91 * look - 1.36 * alarm);
-  const target = panel.localToWorld(new T.Vector3(-0.037, 0.305 + 0.21 * (1 - drive) + 0.16 * release, -0.145));
+  const target = panel.keyFace();
+  target.addScaledVector(new T.Vector3(0, 0.21 * (1 - drive) + 0.16 * release, -0.24 * release)
+    .applyQuaternion(panel.quaternion), panel.scale.x);
   actor.position.z += 0.13 * (drive - release);
-  actor.touch(target, -0.99 * (1 - release) - 0.18 * (drive - release), 1 - smooth(at + 0.74, at + 1.66, t));
+  actor.press(target, -0.99 * (1 - release) - 0.18 * (drive - release), 1 - smooth(at + 0.74, at + 1.66, t));
   const wash = stage.put('bay-switch', () => new T.PointLight(0xff4227, 0, 1.25, 2), -0.33, 0.31, -1);
   wash.color.setHex(cancel && t >= at ? 0x5ceaff : 0xff3417);
   wash.intensity = (cancel ? 0.19 : 0.08) + 0.57 * Math.exp(-5 * Math.abs(t - at));
@@ -197,14 +112,14 @@ function cancelOrVerify(stage, set, cancel) {
     // the window, so the incoming light leads us back to the battlefield.
     const response = smooth(2.42, 2.79, t);
     const brace = smooth(3.06, 3.41, t);
-    const flinch = smooth(3.08, 3.34, t) - smooth(3.47, 4.07, t);
+    const flinch = smooth(3.08, 3.39, t) - 0.74 * smooth(3.62, 4.34, t);
     const gunner = set.crew('dock', 0.95 + 0.085 * flinch, -0.9 - 0.12 * flinch, -1.83 - 0.06 * flinch,
       -0.52 + 0.24 * brace, -0.1 - 0.68 * response + 1.06 * brace,
       0.46 - 0.53 * response + 0.58 * flinch, 0.66 - 0.29 * response, 0.15 + 0.32 * flinch, 0.96, 0.08 * flinch);
     // The fire crosses the window from port. Protect the optics on the first
     // flash, then lower the guard just far enough to see the next salvo.
-    const guard = smooth(3.06, 3.36, t) - 0.81 * smooth(3.58, 4.26, t);
-    gunner.touch(new T.Vector3(0.56 + 0.36 * guard, 0.11 + 0.47 * guard, -1.38 - 0.08 * guard),
+    const guard = smooth(3.07, 3.39, t) - 0.57 * smooth(3.91, 4.55, t);
+    gunner.touch(new T.Vector3(0.56 + 0.36 * guard, 0.11 + 0.42 * guard, -1.38 - 0.08 * guard),
       -0.66 * guard, guard);
     if (t >= 2.25) {
       const flash = stage.put('bay-return-fire', () => new T.PointLight(0xff762c, 0, 4, 2), -0.61, 0.92, -1.09);
@@ -217,17 +132,26 @@ function cancelOrVerify(stage, set, cancel) {
       stage.rim.intensity += 4.4 * salvo;
       const kick = 0.027 * (first * sin(29 * (t - 3.05)) + second * sin(23 * (t - 3.57)));
       stage.travel([-0.37, 0.64, 0.1, 0.47, 0.61 - kick, -1.74, 0.022 + kick, 27],
-        [0.41, 0.57, -0.35, 0.51, 0.61 - kick, -1.74, -0.027 + kick, 29], smooth(2.06, 4.57, t));
+        [0.41, 0.57, -0.35, 0.63, 0.63 - kick, -1.74, -0.027 + kick, 29], smooth(2.06, 4.57, t));
       stage.focus(2.19 - 0.86 * smooth(2.92, 3.5, t), 3.1);
       return;
     }
-    stage.travel([-0.82, 0.52, -0.57, -0.32, 0.262, -1.19, 0.057, 34],
-      [-0.23, 0.654, -0.87, 0.04, 0.737, -1.64, -0.013, 27], lift * 0.82 + 0.18 * stage.q);
-  } else {
-    stage.travel([0.71, 0.87, -0.19, -0.19, 0.436, -1.33, -0.036, 39],
-      [0.54, 0.76, -0.81, 0.044, 0.709, -1.61, 0.016, 28], lift * 0.72 + 0.28 * stage.q);
+    // Stay at the switch long enough to see only one battery disconnect.
+    // Cut on the wrist recoil, then follow Vale's look to the next gunner.
+    if (t < 1.0) {
+      stage.travel([-0.68, 0.63, -0.56, -0.351, 0.153, -1.107, 0.042, 32],
+        [-0.58, 0.558, -0.602, -0.351, 0.151, -1.105, 0.024, 31], smooth(-0.25, 1.21, t));
+      stage.focus(0.73 - 0.05 * drive, 3.2);
+    } else {
+      stage.travel([-0.53, 0.634, -0.756, 0.022, 0.762, -1.634, 0.024, 27],
+        [-0.19, 0.716, -0.93, 0.09, 0.776, -1.64, -0.017, 29], smooth(0.56, 2.87, t));
+      stage.focus(1.05 - 0.28 * smooth(1, 2.25, t), 4.2);
+    }
+    return;
   }
-  stage.focus(cancel ? 0.89 - 0.16 * lift : 1.53 - 0.69 * lift, 3.3);
+  stage.travel([0.71, 0.87, -0.19, -0.19, 0.436, -1.33, -0.036, 39],
+    [0.54, 0.76, -0.81, 0.044, 0.769, -1.61, 0.016, 28], lift * 0.72 + 0.28 * stage.q);
+  stage.focus(1.53 - 0.69 * lift, 3.3);
 }
 
 function sen(stage, set, q) {
@@ -239,14 +163,31 @@ function sen(stage, set, q) {
 function voss(stage, set, q) {
   set.orbit([0.11, 0.17, 0.28], [-0.29, 0.16, -1], [-0.11, -0.81, -0.48]);
   const cabin = stage.put('bay-serein-cabin', sereinCabin);
-  cabin.breathe(stage.t);
+  const t = stage.t;
+  const shock = smooth(0.32, 0.44, t) - smooth(0.48, 1.4, t);
+  const surge = smooth(2.82, 2.98, t) - smooth(3.02, 3.66, t);
+  cabin.breathe(t, shock + surge * 0.58);
+  const flare = stage.put('bay-rupture', () => new T.PointLight(0xff4322, 0, 3.3, 2),
+    1.31 - 0.68 * shock, 0.69 + shock * 0.29, -1.77);
+  flare.intensity = 0.36 + 5.1 * shock * shock + 2.1 * surge;
   stage.light(0xff9e66, 1.93, 1.67, -0.69, 0.55, -0.48);
   stage.rim.color.setHex(0x5bd2c4);
   stage.fill.color.setHex(0x573b5e);
   stage.fill.intensity = 0.108;
-  const actor = set.crew('voss', 0.055, -0.9, -1.67, -0.12, -0.22 + q * 0.29, 0.18, 0.45 + q * 0.22, 0.064);
+  const actor = set.crew('voss', 0.055, -0.9, -1.67, -0.12, -0.22 + q * 0.29, 0.18, 0.45 + q * 0.22, 0.064 + 0.14 * shock);
+  actor.position.x -= 0.067 * shock;
+  actor.position.y -= 0.057 * shock;
+  const stop = smooth(2.77, 3.12, t);
+  const settle = smooth(3.15, 3.56, t);
+  actor.touch(new T.Vector3(-0.327, 0.61 - 0.038 * settle, -1.206 - 0.035 * settle), 0, stop);
+  // Stand the fingers up and turn the palm out once the elbow has cleared
+  // the breastplate. The wrist solver retains the grip orientation by default.
+  const wrist = actor.gripPoint.parent;
+  const palm = new T.Quaternion().setFromEuler(new T.Euler(-0.1, 1.17, 0.19, 'YXZ'));
+  const inverse = wrist.parent.getWorldQuaternion(new T.Quaternion()).invert();
+  wrist.quaternion.slerp(inverse.multiply(palm), stop);
   actor.pulse(0.44 + q * 0.27);
-  return actor;
+  return shock * Math.sin(22 * (t - 0.46)) * 0.018;
 }
 
 export function direct(stage, set, shot, s) {
@@ -255,22 +196,34 @@ export function direct(stage, set, shot, s) {
     case 'b-order':
       setBridge(stage, set, 'empty');
       vale(stage, set, q, 0.26, -0.28);
-      travel([0.98, 0.66, -0.73, 0.12, 0.667, -1.59, 0.023, 27], [0.14, 0.561, -0.82, 0.047, 0.698, -1.67, -0.019, 30]);
+      travel([0.98, 0.66, -0.73, 0.12, 0.722, -1.59, 0.023, 27], [0.14, 0.561, -0.82, 0.047, 0.791, -1.67, -0.019, 30]);
       stage.focus(1.15, 2.9);
       break;
-    case 'b-pods':
-      setBridge(stage, set, 'people');
+    case 'b-pods': {
+      const panel = setBridge(stage, set, 'people');
+      const press = smooth(1.625, 1.73, stage.t) - smooth(1.98, 2.26, stage.t);
+      panel.position.x -= 0.135;
+      panel.position.z -= 0.176;
+      panel.read('people', press);
       sen(stage, set, q);
-      // Drop just far enough to keep Ivo's reaching forearm and all six lit
-      // wells in frame; his face remains the focus, not the hardware.
-      travel([-0.88, 0.7, -0.6, 0.04, 0.65, -1.5, 0.018, 32], [-0.3, 0.76, -0.76, 0.04, 0.62, -1.52, -0.015, 31]);
-      stage.focus(1.42, 2.75);
+      // The console comes alive under Ivo's falling fist. Carry the blue
+      // return onto the visor until his attention shifts to the other ship.
+      const flare = stage.put('bay-live-feed', () => new T.PointLight(0x1ddfff, 0, 1.6, 2), -0.464, 0.325, -1.151);
+      flare.intensity = smooth(1.625, 1.73, stage.t) * (4.8 - 4.32 * smooth(1.78, 2.38, stage.t));
+      // Hold Ivo on screen right. Voss looks back across the same axis.
+      const follow = 0.15 * q + 0.85 * smooth(1.74, 4.42, stage.t);
+      travel([0.59, 0.74, -0.44, -0.104, 0.529, -1.55, 0.018, 39],
+        [0.14, 0.76, -0.791, -0.036, 0.735, -1.52, -0.015, 31], follow);
+      stage.focus(1.31 - 0.54 * follow, 3.1);
       break;
-    case 'b-serein':
-      voss(stage, set, q);
-      travel([-0.86, 0.67, -0.72, 0.055, 0.674, -1.62, 0.024, 28], [-0.25, 0.62, -0.9, 0.055, 0.67, -1.66, -0.017, 28]);
-      stage.focus(1.22, 2.7);
+    }
+    case 'b-serein': {
+      const kick = voss(stage, set, q);
+      travel([-0.86, 0.67 + kick, -0.72, 0.178, 0.716, -1.62, 0.024 + kick, 31],
+        [-0.33, 0.645, -0.54, -0.126, 0.688, -1.54, -0.017, 31]);
+      stage.focus(1.22 - 0.39 * q, 2.5);
       break;
+    }
     case 'b-verify':
     case 'b-decide':
       cancelOrVerify(stage, set, shot === 'b-decide');

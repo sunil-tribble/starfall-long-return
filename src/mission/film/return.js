@@ -1,3 +1,5 @@
+import { materialize } from './armor.js';
+import { copySkin } from './officer.js';
 import { cadence } from './beats.js';
 import { smooth } from './workshop.js';
 import { gauntlet, mina } from './crew.js';
@@ -27,18 +29,12 @@ function outriders(stage) {
 }
 
 function warden(stage) {
-  const { scene, animations } = stage.dock.warden;
+  const { warden } = stage.dock;
+  const scene = copySkin(warden.scene);
   const actor = new globalThis.THREE.Group();
-  scene.traverse((m) => {
-    if (!m.isMesh) return;
-    m.castShadow = true;
-    m.material.envMap = stage.probe;
-    m.material.envMapIntensity = 1.02;
-    m.material.metalness = 0.63;
-    m.material.emissiveIntensity = 82;
-  });
+  materialize(scene, stage, { body: 0xb28062, edge: 0xff2510, wear: 0.75 });
   const mixer = new globalThis.THREE.AnimationMixer(scene);
-  mixer.clipAction(animations[0]).play();
+  mixer.clipAction(warden.animations[0]).play();
   actor.add(scene);
   actor.signal = (t) => mixer.setTime(0.37 * t);
   return actor;

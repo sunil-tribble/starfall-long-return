@@ -427,7 +427,7 @@ export class Field {
       this.fx.draw(replay, tick, this);
       this.projectWrecks(camera, this.world.visibility, tactical ? focal : Infinity, density);
     }
-    this.fx.finish();
+    this.fx.finish(this.motionPlate ? frame.fallen : undefined);
     for (let i = 0; i < this.condition.length; i++) {
       let count = this.bodies[i][0].count;
       if (!count && !this.bodies[i].some((b) => b.caster?.count > 0)) continue;

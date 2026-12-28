@@ -111,44 +111,92 @@ function createMap(size, factions, nodes) {
     topology = 0;
   const sites = [];
   const cuts = new Set();
-  let links = [];
+  let links = [],
+    stamps = [];
   // A capsule also covers the degenerate case of a single building.
-  function stamp(side, a, b, radius, progress, route) {
-    const dx = progress * (b.x - a.x),
-      dz = progress * (b.z - a.z);
-    const extent = (radius + 1.1) * (!route && factions[side] === 2 ? 1.16 : 1),
+  function stamp({ side, x: ax, z: az, dx, dz, radius, lane, faction }) {
+    const extent = (radius + 1.1) * (!lane && faction === 2 ? 1.16 : 1),
       inv = 1 / (dx * dx + dz * dz || 1);
     const lo = (x) => Math.max(0, Math.floor((x + border - extent) * density));
     const hi = (x) => Math.min(width, Math.ceil((x + border + extent) * density));
-    const i0 = lo(a.x + Math.min(0, dx)),
-      i1 = hi(a.x + Math.max(0, dx));
-    const j0 = lo(a.z + Math.min(0, dz)),
-      j1 = hi(a.z + Math.max(0, dz));
+    const i0 = lo(ax + Math.min(0, dx)),
+      i1 = hi(ax + Math.max(0, dx));
+    const j0 = lo(az + Math.min(0, dz)),
+      j1 = hi(az + Math.max(0, dz));
     for (let j = j0; j < j1; j++) {
-      const z = (j + 0.5) / density - border - a.z;
+      const z = (j + 0.5) / density - border - az;
       for (let i = i0; i < i1; i++) {
-        const x = (i + 0.5) / density - border - a.x;
+        const x = (i + 0.5) / density - border - ax;
         const k = 4 * (j * width + i) + side;
-        const t = clamp((x * dx + z * dz) * inv);
-        const u = Math.abs(x - dx * t),
-          v = Math.abs(z - dz * t);
-        const distance = Math.sqrt(u * u + v * v);
-        // Squared-off yards, long organic lobes and six-sided folds.
-        const d = route
-          ? distance
-          : factions[side] === 0
-            ? Math.max(u, v, 0.72 * (u + v))
-            : factions[side] === 2
-              ? Math.max(v, 0.866 * u + 0.5 * v)
-              : distance;
+        let d;
+        if (lane) {
+          const t = clamp((x * dx + z * dz) * inv);
+          const u = x - dx * t,
+            v = z - dz * t;
+          d = Math.sqrt(u * u + v * v);
+          data[k + lane] = Math.max(data[k + lane], Math.round(255 * clamp(1 - d / 1.04)));
+        } else {
+          // Squared-off yards, long organic lobes and six-sided folds.
+          const u = Math.abs(x),
+            v = Math.abs(z);
+          d =
+            faction === 0
+              ? Math.max(u, v, 0.72 * (u + v))
+              : faction === 2
+                ? Math.max(v, 0.866 * u + 0.5 * v)
+                : Math.sqrt(u * u + v * v);
+        }
         const field = Math.round(edge * (radius + 1 - d));
         if (field > data[k]) data[k] = Math.min(255, field);
-        if (route) {
-          const lane = k + (factions.length === 3 ? 3 - side : 2);
-          data[lane] = Math.max(data[lane], Math.round(255 * clamp(1 - distance / 1.04)));
-        }
       }
     }
+  }
+  function paint() {
+    // Each stamp takes per-channel maxima. If the old sequence survives
+    // intact, paint only the sites and routes inserted between its entries.
+    const next = [],
+      additions = [];
+    let retained = 0;
+    function mark(side, { x, z }, radius, target, progress) {
+      const dx = target ? progress * (target.x - x) : 0,
+        dz = target ? progress * (target.z - z) : 0;
+      // Byte offset from this side's claim to its supply channel, zero for a site.
+      const lane = target ? (factions.length === 3 ? 3 - side : 2) : 0;
+      const faction = factions[side];
+      const old = stamps[retained];
+      if (
+        old &&
+        old.side === side &&
+        old.x === x &&
+        old.z === z &&
+        old.dx === dx &&
+        old.dz === dz &&
+        old.radius === radius &&
+        old.lane === lane &&
+        old.faction === faction
+      ) {
+        next.push(old);
+        retained++;
+      } else {
+        const added = { side, x, z, dx, dz, radius, lane, faction };
+        next.push(added);
+        additions.push(added);
+      }
+    }
+    for (const s of sites) {
+      const radius = s.kind === 10 ? 0.68 + 2.04 * s.growth : (s.core ? 1.88 : 0.75) + 3.32 * s.growth;
+      mark(s.side, s, radius);
+    }
+    for (const { source, target, mine } of links) {
+      const growth = Math.min(source.growth, mine ? 1 : target.growth);
+      mark(source.side, source, 0.34 + 0.84 * growth, target, clamp(1.27 * growth));
+      if (mine && growth > 0.49) mark(source.side, target, (1.96 * (growth - 0.49)) / 0.51);
+    }
+    // A cut, transfer or changed footprint can expose weaker overlapping claims.
+    const extend = retained === stamps.length;
+    if (!extend) data.fill(0);
+    for (const entry of extend ? additions : next) stamp(entry);
+    stamps = next;
   }
   function update({ units, relays, time = 0 }) {
     let changed = false,
@@ -196,17 +244,7 @@ function createMap(size, factions, nodes) {
       topology++;
     }
     if (changed || rebuild) {
-      data.fill(0);
-      for (const s of sites) {
-        const radius = s.kind === 10 ? 0.68 + 2.04 * s.growth : (s.core ? 1.88 : 0.75) + 3.32 * s.growth;
-        stamp(s.side, s, s, radius, 0, false);
-      }
-      for (const { source, target, mine } of links) {
-        const growth = Math.min(source.growth, mine ? 1 : target.growth);
-        stamp(source.side, source, target, 0.34 + 0.84 * growth, clamp(1.27 * growth), true);
-        if (mine && growth > 0.49)
-          stamp(source.side, target, target, (1.96 * (growth - 0.49)) / 0.51, 0, false);
-      }
+      paint();
       version++;
     }
   }

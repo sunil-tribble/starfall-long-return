@@ -1,17 +1,19 @@
 // The command cast uses the licensed R-325 chassis instead of the old
 // rounded procedural envoy. Keep its own skeleton per officer: reusing the
 // source skeleton lets one actor's pose pull every other actor's skin.
-import { parts, ink, iron, steel, silver, brass, cyan, gold, signal } from './workshop.js';
-import { performance } from './motion.js';
+import { smooth, parts, ink, iron, steel, silver, brass, cyan, gold, signal } from './workshop.js';
+import { materialize } from './armor.js';
+import { bayContact } from './beats.js';
+import { acting, performance } from './motion.js';
 
 const T = globalThis.THREE;
 const { sin } = Math;
 
 const profile = {
-  dock: { body: 0xb5d3dd, edge: 0x38bcff, phase: 0.47, wear: 0.57 },
-  vale: { body: 0xffceb4, edge: 0xff1702, phase: 1.71, wear: 0.69 },
-  voss: { body: 0xc2c0d8, edge: 0xff9913, phase: 3.27, wear: 0.48 },
-  ana: { body: 0x8ca1ad, edge: 0x05c9ff, phase: 2.24, wear: 0.76 },
+  dock: { body: 0x668fa4, edge: 0x38bcff, phase: 0.47, wear: 0.57 },
+  vale: { body: 0xc36540, edge: 0xff1702, phase: 1.71, wear: 0.69 },
+  voss: { body: 0x8b7da9, edge: 0xff9913, phase: 3.27, wear: 0.48 },
+  ana: { body: 0xd8edf1, edge: 0x05c9ff, phase: 2.24, wear: 0.76 },
 };
 
 // The command cast shares the R-325 anatomy, while the silhouette carries
@@ -84,7 +86,6 @@ function identity(stage, role, head, spine) {
     // Ana's identifier is an intact three-lens recovery key. It reads on a
     // tight frame without replacing the rescued chassis' own face plates.
     witness.block(iron, 0, 0.074, surface - 0.007, 0.089, 0.015, 0.007, 0.003);
-    witness.rim(steel, 0, 0.055, surface, 0.043, 0.0023, undefined, Math.PI * 1.08, 18);
     // The split ceramic breathing manifold follows the cheek and ear
     // pivots, leaving the original lens and brow exposed in profile.
     for (const s of [-1, 1]) {
@@ -117,9 +118,17 @@ function identity(stage, role, head, spine) {
       for (let i = 0; i < 4; i++)
         witness.rod(steel, [x, 0.022 + i * 0.012, -0.059], [x * 1.15, 0.025 + i * 0.012, -0.064], 0.004);
     }
+    // The scanned face curves back 11 mm at the side lenses. Seat each
+    // ferrule along its own surface normal so it stays attached in profile.
+    for (const side of [-1, 0, 1]) {
+      const x = 0.031 * side, y = side ? 0.026 : 0.039;
+      const z = side ? 0.152 : 0.163, r = side ? 0.004 : 0.006;
+      const yaw = side * 0.49;
+      witness.rod(ink, [x - 0.005 * side, y, z - 0.009], [x, y, z], r + 0.004, r + 0.002, 24);
+      witness.rim(steel, x, y, z, r + 0.001, 0.001, [0, yaw, 0], Math.PI * 2, 24);
+      addPulse(crown, x, y, z + 0.0004, r, 0x279bc8).rotation.y = yaw;
+    }
     witness.build(crown);
-    for (const x of [-0.031, 0, 0.031])
-      addPulse(crown, x, 0.032 + (x ? -0.006 : 0.007), surface + 0.011, x ? 0.004 : 0.006, 0x279bc8);
     beacon(crown, 0, 0.033, surface + 0.015, 0x279bc8, 0.16);
     const key = parts(hard);
     key.rim(steel, 0, 0.073, surface - 0.006, 0.014, 0.0022, undefined, Math.PI * 2, 16);
@@ -148,7 +157,7 @@ function identity(stage, role, head, spine) {
   };
 }
 
-function copySkin(source) {
+export function copySkin(source) {
   const pairs = new Map();
   const duplicate = source.clone(true);
   const link = (original, copy) => {
@@ -157,8 +166,6 @@ function copySkin(source) {
   };
   link(source, duplicate);
   for (const [original, copy] of pairs) {
-    if (!copy.isMesh) continue;
-    copy.material = Array.isArray(copy.material) ? copy.material.map((m) => m.clone()) : copy.material.clone();
     if (!copy.isSkinnedMesh) continue;
     const bones = original.skeleton.bones.map((bone) => pairs.get(bone));
     copy.bind(
@@ -171,54 +178,6 @@ function copySkin(source) {
     copy.bindMode = original.bindMode;
   }
   return duplicate;
-}
-
-function materialize(skin, stage, spec) {
-  let index = 0;
-  skin.traverse((part) => {
-    if (!part.isMesh) return;
-    part.castShadow = part.receiveShadow = true;
-    const materials = Array.isArray(part.material) ? part.material : [part.material];
-    for (const material of materials) {
-      // The source maps retain their dense bolts, abrasion and panel seams.
-      // This layer only changes the fleet-specific alloy response.
-      material.color.setHex(spec.body).lerp(new T.Color(0x66727a), 0.08 + 0.055 * (index % 3));
-      material.metalness = 0.61;
-      material.roughness = spec.wear - 0.06 * (index % 4);
-      material.envMap = stage.probe;
-      material.envMapIntensity = 1.22;
-      // The source bakes ruby into both maps. Sample its red channel as a
-      // mask before applying the cast member's alloy, or blue lamps stay red.
-      material.onBeforeCompile = (shader) => {
-        shader.uniforms.opticTint = { value: new T.Color(spec.edge) };
-        shader.uniforms.pearl = { value: spec === profile.ana ? 1 : 0 };
-        shader.fragmentShader =
-          'uniform vec3 opticTint; uniform float pearl;\n' +
-          shader.fragmentShader
-            .replace(
-              '#include <map_fragment>',
-              `#include <map_fragment>
-           #ifdef USE_MAP
-            vec3 samplePaint=sampledDiffuseColor.rgb;
-            float glass = smoothstep(.011, .066, samplePaint.r - max(samplePaint.b,samplePaint.g)*1.6);
-            float paint = smoothstep(.012,.104,dot(samplePaint,vec3(.24,.67,.09)));
-            diffuseColor.rgb += vec3(.25,.39,.45)*paint*pearl;
-            diffuseColor.rgb = mix(diffuseColor.rgb,opticTint*.55,glass);
-            totalEmissiveRadiance = opticTint * glass * 1.5;
-           #endif`,
-            )
-            .replace(
-              '#include <emissivemap_fragment>',
-              `
-          #ifdef USE_EMISSIVEMAP
-            totalEmissiveRadiance += opticTint * texture2D(emissiveMap,vUv).r * 36.;
-          #endif`,
-            );
-      };
-      index++;
-      material.needsUpdate = true;
-    }
-  });
 }
 
 function bone(skin, name) {
@@ -246,6 +205,80 @@ function normalize(skin, head) {
   skin.position.z += 0.035 - point.z;
 }
 
+// The imported hand is a rigid wrist. These are the existing disconnected
+// R-325 right index plates, pins and UV seams in warden.glb. Bind each whole
+// piece to a hinge, preserving every source triangle, normal and texture.
+const indexPlates = {
+  Object_15: [[0, 541, 592], [0, 4213, 4353]],
+  Object_11: [[1, 4710, 4715], [1, 5175, 5202]],
+  Object_17: [[1, 198, 253], [1, 1260, 1363], [2, 268, 285], [2, 1445, 1492]],
+  Object_7: [[2, 557, 603], [2, 3356, 3490]],
+};
+
+function articulate(skin, hand) {
+  const pins = [[-0.7, 9.3, 5.1], [-2.65, 14.05, 6.2], [-5.7, 15.7, 7.1]].map((p) => new T.Vector3(...p));
+  const joints = [];
+  for (const [i, pin] of pins.entries()) {
+    const joint = new T.Bone();
+    joint.name = 'index-hinge-' + i;
+    joint.position.copy(pin);
+    if (i) joint.position.sub(pins[i - 1]);
+    (joints[i - 1] ?? hand).add(joint);
+    joints.push(joint);
+  }
+  skin.traverse((mesh) => {
+    const plates = indexPlates[mesh.name];
+    if (!mesh.isSkinnedMesh || !plates) return;
+    const { bones, boneInverses } = mesh.skeleton;
+    const inverse = boneInverses[bones.indexOf(hand)];
+    const offsets = pins.map(({ x, y, z }) => new T.Matrix4().makeTranslation(-x, -y, -z).multiply(inverse));
+    // Only the performing actor owns this skin index. A cached clone can
+    // return to any shot without changing the bind pose of another officer.
+    const source = mesh.geometry;
+    const indices = source.attributes.skinIndex.clone();
+    mesh.geometry = new T.BufferGeometry();
+    mesh.geometry.setIndex(source.index);
+    for (const [name, attribute] of Object.entries(source.attributes))
+      mesh.geometry.setAttribute(name, name === 'skinIndex' ? indices : attribute);
+    for (const [joint, start, end] of plates)
+      for (let i = start; i <= end; i++) indices.setX(i, bones.length + joint);
+    mesh.bind(new T.Skeleton(bones.concat(joints), boneInverses.concat(offsets)), mesh.bindMatrix);
+  });
+  const tip = new T.Object3D();
+  tip.name = 'switch contact';
+  tip.position.set(-7.8, 18.5, 8.7).sub(pins[2]);
+  joints[2].add(tip);
+  return { joints, tip };
+}
+
+// Solve a two-link arm in world space. A pole outside the ribs selects
+// the elbow branch even when the wrist passes the shoulder centreline.
+function reachWrist(upper, fore, hand, wrist, orientation, blend, side = -1) {
+  const centre = upper.getWorldPosition(new T.Vector3());
+  const elbow = fore.getWorldPosition(new T.Vector3());
+  const a = centre.distanceTo(elbow);
+  const b = elbow.distanceTo(hand.getWorldPosition(new T.Vector3()));
+  const axis = wrist.clone().sub(centre);
+  const length = Math.max(Math.abs(a - b) + 0.001, Math.min(axis.length(), a + b - 0.001));
+  axis.normalize();
+  const along = (a * a - b * b + length * length) / (2 * length);
+  const pole = new T.Vector3(side, -0.6, -0.5).projectOnPlane(axis).normalize();
+  elbow.copy(centre).addScaledVector(axis, along).addScaledVector(pole, Math.sqrt(a * a - along * along));
+  const swing = new T.Quaternion();
+  const pose = [upper, fore, hand].map((joint) => joint.quaternion.clone());
+  function aim(joint, child, point) {
+    const local = (v) => joint.parent.worldToLocal(v).sub(joint.position).normalize();
+    swing.setFromUnitVectors(local(child.getWorldPosition(new T.Vector3())), local(point));
+    joint.quaternion.premultiply(swing);
+  }
+  aim(upper, fore, elbow);
+  aim(fore, hand, wrist);
+  hand.quaternion.copy(hand.parent.getWorldQuaternion(swing).invert()).multiply(orientation);
+  // Blend the completed pose once. Repeatedly blending each CCD pass used
+  // to keep the wrist pinned almost to the last frame, then let it pop.
+  [upper, fore, hand].forEach((joint, i) => joint.quaternion.slerp(pose[i], 1 - blend));
+}
+
 export function officer(stage, role = 'dock') {
   const spec = profile[role] ?? profile.dock;
   const source = stage.dock?.warden;
@@ -261,65 +294,109 @@ export function officer(stage, role = 'dock') {
   const rightUpper = bone(skin, 'CC_Base_R_Upperarm_063');
   const rightFore = bone(skin, 'CC_Base_R_Forearm_064');
   const rightHand = bone(skin, 'CC_Base_R_Hand_068');
-  materialize(skin, stage, spec);
+  const waist = bone(skin, 'CC_Base_Spine01_035');
+  const collar = bone(skin, 'CC_Base_NeckTwist01_037');
+  const neck = bone(skin, 'CC_Base_NeckTwist02_038');
+  const rightShoulder = bone(skin, 'CC_Base_R_Clavicle_062');
+  const leftShoulder = bone(skin, 'CC_Base_L_Clavicle_049');
+  const leftHand = bone(skin, 'CC_Base_L_Hand_055');
+  const opticGain = materialize(skin, stage, spec);
   normalize(skin, head);
   const pulse = identity(stage, role, head, spine);
 
   root.tether = spine;
 
-  // Contact effects attach to the actual hand bone. Its offset points past
-  // the knuckles, clear of the face even when it acknowledges a cue.
+  // Keep the original wrist marker for props and shielding the face.
   const gripPoint = new T.Object3D();
   gripPoint.position.set(0, 0.022, 0.072);
   rightHand.add(gripPoint);
   root.gripPoint = gripPoint;
-  // Solve after breathing and shoulder animation. Both pivots are
-  // rotated in parent space to account for the rig's scaled bone axes.
-  const pivots = [rightFore, rightUpper];
-  const a = new T.Vector3(), b = new T.Vector3(), swing = new T.Quaternion(), restRotation = new T.Quaternion();
   root.touch = (target, twist, blend) => {
     if (blend <= 0) return;
-    rightFore.rotateY(twist);
-    for (let pass = 0; pass < 12; pass++) {
-      for (const joint of pivots) {
-        gripPoint.getWorldPosition(a);
-        joint.parent.worldToLocal(a).sub(joint.position).normalize();
-        joint.parent.worldToLocal(b.copy(target)).sub(joint.position).normalize();
-        swing.setFromUnitVectors(a, b).slerp(restRotation, 1 - blend);
-        joint.quaternion.premultiply(swing);
-      }
-    }
+    const orientation = rightHand.getWorldQuaternion(new T.Quaternion());
+    orientation.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), twist));
+    reachWrist(rightUpper, rightFore, rightHand, target.clone(), orientation, blend);
+  };
+  // The left arm comes around the outside of the child. A fixed world
+  // orientation lets the helmet turn under the hand as the adult ducks.
+  root.shelter = (wrist, blend) => {
+    if (blend <= 0) return;
+    const over = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), 1.36)
+      .multiply(new T.Quaternion().setFromEuler(new T.Euler(1.68, -0.41, 1.28, 'YXZ')));
+    reachWrist(leftUpper, leftFore, leftHand, wrist.clone(), over, blend, 1);
+  };
+  let finger;
+  let flex = 0;
+  root.press = (target, twist, blend) => {
+    if (blend <= 0) return;
+    finger ??= articulate(skin, rightHand);
+    const { joints, tip } = finger;
+    joints[0].rotation.z = (-0.32 + 0.46 * flex) * blend;
+    joints[1].rotation.z = (-0.28 + 0.39 * flex) * blend;
+    joints[2].rotation.z = (-0.18 + 0.24 * flex) * blend;
+    // Local +Y runs along the imported palm. Roll the thumb toward the
+    // inclined switch bank so the remaining knuckles clear its collars.
+    const orientation = new T.Quaternion().setFromEuler(new T.Euler(0, 0.35, -twist * 0.53, 'YXZ'));
+    orientation.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), Math.PI / 2));
+    orientation.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), 0.53));
+    const pad = rightHand.worldToLocal(tip.getWorldPosition(new T.Vector3()));
+    pad.multiply(rightHand.getWorldScale(new T.Vector3())).applyQuaternion(orientation);
+    reachWrist(rightUpper, rightFore, rightHand, target.clone().sub(pad), orientation, blend);
   };
   root.pulse = pulse;
 
   // The source clip walks off its mark. Anchor the legs in the loaded
   // stance and key the upper body from the absolute shot clock so a
   // repeat render, freeze or scrub cannot accumulate joint rotations.
-  const pose = [spine, head, rightUpper, rightFore, leftUpper, leftFore].map((bone) => [bone, bone.quaternion.clone()]);
+  const pose = [
+    waist, spine, collar, neck, head, rightShoulder, rightUpper, rightFore, rightHand, leftShoulder, leftUpper, leftFore, leftHand,
+  ].map((joint) => [joint, joint.quaternion.clone()]);
   root.act = (time, turn = 0, nod = 0, reach = 0, lean = 0, cue = '') => {
     const motion = performance(time, role, cue);
+    if (finger) for (const joint of finger.joints) joint.rotation.z = 0;
+    const action = acting(time, role, cue);
+    opticGain.value = action.focus;
+    const consoleReach = role === 'vale' && (cue === 'b-decide' || cue === 'b-verify');
+    const dt = time - (cue === 'b-decide' ? bayContact.cancel : bayContact.verify);
+    flex = smooth(-0.27, 0, dt) - smooth(0.28, 0.72, dt);
     const breath = sin(time * 1.12 + spec.phase);
     const bodyTurn = turn * motion.body;
     const headTurn = turn * motion.head;
-    const rightReach = reach * motion.hand;
-    const leftReach = reach * motion.support;
+    // Ease into a bent elbow beside the desk. Returning to the original
+    // extended arm would sweep the knuckles back through the switch bank.
+    const withdraw = consoleReach ? smooth(0.58, 1.32, dt) : 0;
+    const rightReach = reach * motion.hand * (1 - withdraw) + action.arm;
+    const leftReach = reach * motion.support + action.free;
     const leanResponse = motion.active ? 0.37 + motion.body * 0.38 : 1;
     const counterTurn = motion.active ? bodyTurn : 0;
     for (const [bone, neutral] of pose) bone.quaternion.copy(neutral);
-    spine.rotateX(lean * leanResponse + breath * 0.012 + motion.transfer * 0.006 * motion.weight);
-    spine.rotateY(bodyTurn * 0.17 + sin(time * 0.63 + spec.phase) * 0.012);
+    // Transfer weight through the lower spine, leaving both boots planted.
+    waist.rotateZ(action.shift * 0.7);
+    waist.rotateX(action.lean * 0.62);
+    spine.rotateX(action.lean * 0.38 + lean * leanResponse + breath * 0.012 + motion.transfer * 0.006 * motion.weight);
+    spine.rotateY(-action.shift * 0.64 + bodyTurn * 0.17 + sin(time * 0.63 + spec.phase) * 0.012);
     spine.rotateZ(motion.accent * 0.42 - (motion.active ? reach * 0.018 * motion.body : 0));
-    // Optics commit before the armored torso: a decision, then a weighted
-    // response. The right hand itself remains untouched for external IK.
-    head.rotateX(nod * 0.68 * motion.head + breath * 0.018);
-    head.rotateY(headTurn * 0.79 + sin(time * 1.27 + spec.phase) * 0.022);
-    head.rotateZ(-0.041 * headTurn - motion.accent * 0.33);
+    // Counter-rotate the collar as the body arrives under the new eyeline.
+    collar.rotateY(action.shift * 0.46 + action.gaze * 0.24);
+    collar.rotateX(action.pitch * 0.23 - action.lean * 0.36);
+    neck.rotateZ(action.cant * 0.44 - action.shift * 0.46);
+    neck.rotateY(action.gaze * 0.15);
+    neck.rotateX(action.pitch * 0.15);
+    head.rotateX(action.pitch * 0.62 + nod * 0.68 * motion.head + breath * 0.018);
+    head.rotateY(action.gaze * 0.61 + headTurn * 0.79 + sin(time * 1.27 + spec.phase) * 0.022);
+    head.rotateZ(action.cant * 0.56 - 0.041 * headTurn - motion.accent * 0.33);
+    rightShoulder.rotateX(-action.shift * 0.62 + action.arm * 0.34);
+    rightShoulder.rotateZ(-action.lean * 0.47 + action.arm * 0.18);
+    leftShoulder.rotateX(action.shift * 0.45 + action.free * 0.32);
+    leftShoulder.rotateZ(action.lean * 0.68 - action.free * 0.15);
+    rightHand.rotateY(-action.arm * 0.58);
+    leftHand.rotateZ(-action.free * 0.56);
     rightUpper.rotateX(0.09 + rightReach * 0.26 - motion.transfer * 0.014);
     rightUpper.rotateZ(0.23 - rightReach * 0.11 + counterTurn * 0.027);
-    rightFore.rotateX(0.14 + rightReach * 0.63 + motion.accent * 0.18);
+    rightFore.rotateX(0.14 + rightReach * 0.63 + action.arm * 0.64 + motion.accent * 0.18);
     leftUpper.rotateZ(-0.24 - leftReach * 0.19 - counterTurn * 0.034);
     leftUpper.rotateX(0.09 + breath * 0.012 + leftReach * 0.13);
-    leftFore.rotateX(0.16 + breath * 0.009 + leftReach * 0.24);
+    leftFore.rotateX(0.16 + breath * 0.009 + leftReach * 0.24 + action.free * 1.22);
   };
   root.act(0);
   return root;

@@ -486,6 +486,7 @@ export function studio(api) {
     shoot,
     skin,
     enamel,
+    grain,
     keel,
     feet,
     probe: dock.probe,

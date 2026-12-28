@@ -1,6 +1,7 @@
 import { loadModel } from '../../field/cargo.js';
 import { group, parts, ink, steel, iron, brass, hands } from './workshop.js';
-import { performance } from './motion.js';
+import { foundry } from './armor.js';
+import { acting, performance } from './motion.js';
 
 const T = globalThis.THREE;
 const { sin, cos, PI } = Math;
@@ -12,56 +13,9 @@ export function loadSen(mission) {
   return loadModel(new URL('./assets/sen.glb', import.meta.url).href).then(({ scene }) => scene);
 }
 
-function foundry(source, probe) {
-  const skin = source.clone();
-  skin.envMap = probe;
-  skin.envMapIntensity = 0.87;
-  skin.metalness = 0.81;
-  skin.roughness = 0.91;
-  skin.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <map_fragment>',
-        `
-      #include <map_fragment>
-      vec3 paint=diffuseColor.rgb;
-      // A second, finer sample breaks up broad highlights along the
-      // existing UV islands. Leave unpainted recesses dark and matte.
-      vec3 tooth=texture2D(map, vUv * 5.37).rgb;
-      float soot=(1.-smoothstep(.03,.38,paint.g)) * smoothstep(.03,.4,tooth.g);
-      float scuff=(tooth.r-.15)*smoothstep(.03,.25,paint.g);
-      paint *= 1. - .18*soot + .11*scuff;
-      float furnace=smoothstep(.41,.88,paint.r)*smoothstep(.105,.42,paint.g)*smoothstep(.19,.55,paint.r-paint.b);
-      float ceramic=smoothstep(.062,.28,paint.g)*(1.-smoothstep(.0,.073,paint.r-paint.b));
-      diffuseColor.rgb=mix(paint*vec3(.8,.87,.96),sqrt(paint)*vec3(1.,1.015,1.03),ceramic*.52);
-    `,
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-        roughnessFactor=clamp(roughnessFactor + .15*soot - .135*scuff, .19, 1.);`,
-      )
-      .replace(
-        '#include <metalnessmap_fragment>',
-        `
-      #include <metalnessmap_fragment>
-      metalnessFactor*=1.-.57*ceramic;
-    `,
-      )
-      .replace(
-        '#include <emissivemap_fragment>',
-        `
-      #include <emissivemap_fragment>
-      totalEmissiveRadiance+=furnace*vec3(1.76,.68,.14);
-    `,
-      );
-  };
-  return skin;
-}
-
 export function commander(stage, source) {
   const root = new T.Group();
-  const skin = foundry(source.getObjectByName('Heart').material, stage.probe);
+  const skin = foundry(source.getObjectByName('Heart').material, stage);
   const shell = (name, parent) => {
     const mesh = source.getObjectByName(name).clone();
     mesh.material = skin;
@@ -179,6 +133,8 @@ export function commander(stage, source) {
   root.gripPoint = root.arms[0].hand;
   root.act = (t, turn = 0, nod = 0, reach = 0, lean = 0, cue = '') => {
     const motion = performance(t, 'sen', cue);
+    const action = acting(t, 'sen', cue);
+    skin.userData.opticGain.value = action.focus;
     const pressure = sin(t * 1.2 + 1.7),
       yaw = sin(0.76 * t + motion.accent * 9.1);
     const bodyTurn = turn * motion.body;
@@ -186,26 +142,28 @@ export function commander(stage, source) {
     const bodyLean = motion.active ? lean * (0.48 + motion.body * 0.55) : lean;
     const counterTurn = motion.active ? bodyTurn : 0;
     trunk.rotation.set(
-      bodyLean * 0.88 + 0.012 * pressure + motion.transfer * 0.007 * motion.weight,
-      bodyTurn * 0.21 + 0.016 * yaw,
-      -0.026 * bodyLean + 0.008 * pressure + motion.accent * 0.18,
+      action.lean + bodyLean * 0.88 + 0.012 * pressure + motion.transfer * 0.007 * motion.weight,
+      -action.shift * 0.7 + bodyTurn * 0.21 + 0.016 * yaw,
+      action.shift * 0.73 - 0.026 * bodyLean + 0.008 * pressure + motion.accent * 0.18,
     );
     trunk.position.y = 1.082 + 0.004 * pressure - (motion.active ? Math.abs(reach) * 0.007 * motion.body : 0);
     lower.rotation.y = -0.026 * bodyTurn + motion.transfer * 0.008 * motion.weight;
     head.rotation.set(
-      0.012 + nod * 0.85 * motion.head + 0.015 * cos(0.93 * t),
-      headTurn * 0.78 + 0.024 * yaw,
-      -0.023 * headTurn + 0.009 * pressure - motion.accent * 0.22,
+      action.pitch - 0.48 * action.lean + 0.012 + nod * 0.85 * motion.head + 0.015 * cos(0.93 * t),
+      action.gaze + action.shift * 0.48 + headTurn * 0.78 + 0.024 * yaw,
+      action.cant - action.shift * 0.61 - 0.023 * headTurn + 0.009 * pressure - motion.accent * 0.22,
     );
     root.arms.forEach(({ shoulder, forearm }, i) => {
       const k = hands[i],
         primary = i === 0,
-        r = primary ? reach * motion.hand : reach * motion.support;
+        r = primary ? reach * motion.hand + action.arm : reach * motion.support + action.free;
+      shoulder.position.y = 0.343 + (primary ? action.arm : action.free) * 0.06;
+      shoulder.position.z = -0.054 + k * action.shift * 0.14;
       // The signal arm drives the existing grip point, so cards and cores
       // remain attached to the hand. The free arm counters the chest turn.
       shoulder.rotation.set(
         -0.05 - 0.49 * r + 0.018 * pressure + (primary ? -motion.transfer : motion.transfer) * 0.02,
-        k * (0.047 + motion.accent * 0.2),
+        k * (0.047 + action.shift * 0.39 + motion.accent * 0.2),
         k * (0.012 + 0.086 * r + counterTurn * 0.028),
       );
       forearm.rotation.set(
