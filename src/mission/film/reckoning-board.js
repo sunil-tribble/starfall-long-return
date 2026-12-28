@@ -22,7 +22,7 @@ export const boards = {
   m17: [
     ['r17-yard', frame(102), 'voss', (s) => s.history?.[16] === 'contract' ? 'The pilots you freed led us to the people who used Dad.' : 'The rebels used his key to track the stolen orders here.', 'm17a'],
     ['r17-patrol', frame(114), 'vale', 'The Open Hand is one faction of the Oruun. These are its ships.', 'm17a'],
-    ['r17-offer', frame(102), 'sen', 'They feed orders to our admirals inside the Choir.', 'm17b'],
+    ['r17-offer', frame(102), 'sen', 'The Open Hand gives the orders. The Choir carries them out.', 'm17b'],
     ['r17-lie', frame(120), 'voss', 'Every cockpit answers in my father’s copied voice.', 'm17c'],
     ['r17-reveal', frame(126), 'vale', 'The first six fleets obeyed. We cut the line to the gate.', 'm17d'],
     ['r17-order', frame(114), 'voss', 'Board their ships. Find out which future they chose.', 'm17d'],
