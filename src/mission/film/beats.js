@@ -22,12 +22,12 @@ export const cadence = {
   stagger: 0.187,
   // Leave the first half of the shot for Voss, then let all three knocks carry.
   taps: [0.54, 0.723, 0.908],
+  press: 0.83,
   strain: 0.884,
   tumble: 0.662,
   badge: 0.29,
   moon: (i) => 1.48 + i * 0.761,
   pass: (i) => 0.523 + 0.112 * i,
-  bite: 0.289,
 };
 
 // The gate is automated. Both fleets are protecting the evacuation.

@@ -3,6 +3,7 @@ import { lens } from './lens.js';
 import { coating, mount, lerp, smooth, seeded } from './workshop.js';
 
 const T = globalThis.THREE;
+const { sin, cos } = Math;
 const palettes = {
   morning: [0xffe3ad, 0x5896ae, 0x0c716f, 0x96d9bd, 0xffd4a1],
   storm: [0x878eac, 0x112035, 0x0e263a, 0x678ea2, 0xcac8ef],
@@ -245,22 +246,30 @@ export function studio(api) {
   uniforms.keel = { value: keel };
   uniforms.feet = { value: feet };
   uniforms.foundry = { value: 0 };
-  const skin = coating(dock.probe, field.fx.stream.hot.mesh.material.uniforms.turbulence);
+  const grain = field.fx.stream.hot.mesh.material.uniforms.turbulence;
+  const skin = coating(dock.probe, grain);
+  const enamel = coating(dock.probe, grain, true);
   // The probe is an edge cue, not a second sky painted over every surface.
   // Keeping it below the direct key separates metal, cloth and ceramic in
   // the close actor shots.
   skin.envMapIntensity = 0.47;
   const cache = new Map();
   const haze = new T.FogExp2(0x75859a, 0.018);
-  const aim = new T.Vector3();
+  const aim = new T.Vector3(),
+    cinemaSide = new T.Vector3(),
+    cinemaEye = new T.Vector3(),
+    cinemaUp = new T.Vector3(0, 1, 0);
   const lamp = new T.Object3D();
   scene.add(lamp);
-  key.target = lamp;
+  // Aim every directional source at the active composition. The old rim and
+  // fill stayed aimed at the world origin, so close dialogue coverage lost
+  // its cheek/shoulder separation whenever the camera moved down the table.
+  key.target = rim.target = fill.target = lamp;
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
   key.shadow.bias = -0.00028;
   key.shadow.radius = 1.18;
-  let skyDome, sea, motes;
+  let skyDome, sea, motes, focusPlane, focusRadius;
   function put(name, build, x = 0, y = 0, z = 0, size = 1, yaw = 0, pitch = 0, roll = 0) {
     if (!cache.has(name)) {
       const actor = build(stage);
@@ -283,6 +292,7 @@ export function studio(api) {
     stage.t = t;
     stage.p = p;
     stage.q = pose(p);
+    focusPlane = focusRadius = undefined;
     sky.visible = true;
     scene.fog = null;
     camera.fov = 36;
@@ -322,6 +332,14 @@ export function studio(api) {
     }[climate] ?? [0x899daa, 0.21, 0.015];
     fill.color.setHex(fillLight[0]);
     fill.intensity = fillLight[1];
+    rim.color.setHex(
+      {
+        lamps: 0x77e0df,
+        storm: 0x9cb8f2,
+        dusk: 0xffb38b,
+        salt: 0xf2cba8,
+      }[climate] ?? 0x9bd6ef,
+    );
     haze.density = fillLight[2];
     scene.fog = haze;
     if (water) {
@@ -343,8 +361,22 @@ export function studio(api) {
   function look(x, y, z, tx, ty, tz, roll = 0, fov = 36) {
     aim.set(tx, ty, tz);
     camera.position.set(x, y, z);
+    cinemaEye.subVectors(camera.position, aim);
+    const cameraDistance = cinemaEye.length();
+    cinemaEye.divideScalar(Math.max(cameraDistance, 0.001));
+    // The intimate cuts get a slow, body-held correction rather than a
+    // synthetic shake. It is only millimetres in stage space, enough for
+    // parallax over a visor or recorder without changing authored eyelines.
+    const intimate = /^(m9[cd]|m12[a-d]|m13[bc])$/.test(stage.shot);
+    if (intimate) {
+      cinemaSide.crossVectors(cinemaUp, cinemaEye).normalize();
+      const drift = 0.0055 + Math.min(0.007, cameraDistance * 0.0031);
+      camera.position.addScaledVector(cinemaSide, drift * sin(stage.t * 0.71 + cameraDistance * 2.3));
+      camera.position.y += drift * 0.47 * cos(stage.t * 0.53 + cameraDistance);
+      aim.addScaledVector(cinemaSide, drift * 0.18 * sin(stage.t * 0.43 + 1.7));
+    }
     camera.lookAt(aim);
-    camera.rotateZ(roll);
+    camera.rotateZ(roll + (intimate ? 0.004 * sin(stage.t * 0.59 + x * 3.1) : 0));
     camera.fov = fov;
     // A title card occupies the left portion in landscape and the lower
     // portion in portrait. Move the lens, keeping parallax and horizon level.
@@ -361,6 +393,17 @@ export function studio(api) {
     const r = Math.max(0.5, camera.position.distanceTo(aim));
     lamp.position.copy(aim);
     key.position.copy(aim).addScaledVector(stage.sun, r * 3);
+    cinemaSide.set(stage.sun.z, 0.24, -stage.sun.x).normalize();
+    rim.position
+      .copy(aim)
+      .addScaledVector(stage.sun, -r * 1.46)
+      .addScaledVector(cinemaSide, r * 1.82)
+      .addScaledVector(cinemaUp, r * 0.82);
+    fill.position
+      .copy(aim)
+      .addScaledVector(cinemaEye, r * 1.55)
+      .addScaledVector(cinemaSide, -r * 0.61)
+      .addScaledVector(cinemaUp, r * 0.46);
     const shadow = key.shadow.camera;
     const w = r * 0.92;
     Object.assign(shadow, { left: -w, right: w, top: w, bottom: -w, near: 0.01, far: r * 6 });
@@ -371,18 +414,30 @@ export function studio(api) {
   function travel(from, to, q = stage.q) {
     look(...from.map((v, i) => lerp(v, to[i], q)));
   }
+  // A shot may deliberately pull away from the subject after framing. Keep
+  // that optical intent local to the stage instead of coupling lens policy to
+  // a named scene or letting a hard distance threshold pop the aperture.
+  function focus(plane, radius) {
+    focusPlane = Number.isFinite(plane) && plane > 0 ? plane : undefined;
+    focusRadius = Number.isFinite(radius) && radius >= 0 ? radius : undefined;
+  }
   function shoot() {
     const d = camera.position.distanceTo(aim);
-    optics.shoot(d, d < 1.86 ? 5.4 : d < 4 ? 3.7 : 1.3, stage.t);
+    const closeCoverage = /^(m9[cd]|m12[a-d]|m13[bc])$/.test(stage.shot);
+    const focalDistance = focusPlane ?? d * (closeCoverage ? 0.988 + 0.008 * sin(stage.t * 0.57) : 1);
+    const aperture = focusRadius ?? (d < 1.86 ? 5.8 : d < 4 ? 3.9 : 1.3);
+    optics.shoot(focalDistance, aperture, stage.t);
   }
   function dispose() {
     optics.dispose();
     key.shadow.dispose();
+    enamel.dispose();
   }
   const stage = {
     ...api,
     shoot,
     skin,
+    enamel,
     keel,
     feet,
     probe: dock.probe,
@@ -394,6 +449,7 @@ export function studio(api) {
     light: sun,
     look,
     travel,
+    focus,
     dispose,
   };
   return stage;

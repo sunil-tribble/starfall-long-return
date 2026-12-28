@@ -42,8 +42,11 @@ const flesh = [0x281318, 0x65262b, 0x903233, 0x622125, 0x291019];
 const hide = [0x1a1012, 0x4d2927, 0x6c3932, 0x30191c, 0x130c10];
 const shell = [0x20141a, 0x503333, 0x38272a, 0x241e24, 0x121016, 0x795343];
 const black = [0x442326, 0x302027, 0x18131a, 0x221d23, 0x0e0c10, 0x69453a];
-const horn = [0x341c1b, 0x6f372b, 0x9a6647, 0xd4a26f, 0xc6945f, 0xefce9c];
-const ivory = [0x45201c, 0x98603e, 0xe6b982, 0xe3c29e];
+// Burnt marrow keeps the claws readable without pulling the Clade back toward
+// pale fantasy bone. The remaining hot edge is deliberately oxide, matching
+// the dark-red gnarled architecture rather than competing with team lights.
+const horn = [0x17080c, 0x3a1218, 0x67211f, 0x8f3326, 0x5c1b1b, 0xb4452f];
+const ivory = [0x240d0e, 0x56241d, 0x98402d, 0xc56a43];
 const sinew = [0x21080c, 0x661115, 0xad2822, 0x762023, 0x290c0d];
 const pit = [0x310a0b, 0x0d0306, 0x070207, 0x23080a, 0x411114];
 
@@ -1732,6 +1735,90 @@ export function build(kind, detail = true, side = 0) {
     }
   }
 
+  // These fixed, hooked buttresses make the Clade read as a deliberate
+  // biopunk installation rather than a soft coral pile. They do not sit in
+  // Reservoir, so depletion still removes only the harvestable body while the
+  // black-red cradle, its veins and its silhouette remain in the field.
+  function nocturneCuirass() {
+    const crown = organ(root, 'Nocturne Cuirass');
+    const count = kind === 6 ? 5 : kind === 'outpost' ? 3 : kind === 10 ? 4 : kind === 'gas' ? 5 : 4;
+    const radius = kind === 6 ? 348 : kind === 'outpost' ? 282 : kind === 10 ? 302 : kind === 'gas' ? 337 : 316;
+    const high = kind === 6 ? 705 : kind === 'outpost' ? 488 : kind === 10 ? 464 : kind === 'gas' ? 432 : 386;
+    const width = kind === 6 ? 76 : kind === 'outpost' ? 64 : 58;
+    for (let i = 0; i < count; ++i) {
+      const a = (tau * i) / count + (kind === 10 ? PI / count : 0.18),
+        axis = lateral(a),
+        p = (r, y, w = 0) => radial(a, r, y, w),
+        flare = i % 2 ? -1 : 1;
+      // The root turns inward before it rises, creating a ribbed, hooked
+      // crown that keeps an open negative space around the existing Core.
+      grow(
+        crown,
+        [
+          [...p(radius, -38, flare * width * 0.56), width * 0.76, width * 0.61],
+          [...p(radius * 0.98, 42, flare * width * 0.8), width, width * 0.74],
+          [...p(radius * 0.82, high * 0.31, flare * width * 0.59), width * 0.79, width * 0.63],
+          [...p(radius * 0.61, high * 0.59, flare * width * 0.29), width * 0.56, width * 0.44],
+          [...p(radius * 0.39, high * 0.82, flare * width * 0.08), width * 0.28, width * 0.23],
+          [...p(radius * 0.31, high, 0), 2.2, 2.2],
+        ],
+        shell,
+        'shell',
+        { axis, n: D(15, 6), m: D(13, 6), lobes: 7, depth: 0.15, twist: 0.92, bands: 7 },
+      );
+      cord(
+        crown,
+        [
+          p(radius * 1.01, 4, flare * width * 0.76),
+          p(radius * 0.91, high * 0.24, flare * width * 0.91),
+          p(radius * 0.69, high * 0.51, flare * width * 0.52),
+          p(radius * 0.45, high * 0.77, flare * width * 0.14),
+        ],
+        D(9.2, 5.1),
+        sinew,
+        'blood',
+        D(14, 5),
+      );
+      barb(
+        crown,
+        [
+          [...p(radius * 0.92, 28, -flare * width * 0.45), width * 0.55, width * 0.4],
+          [...p(radius * 0.86, high * 0.36, -flare * width * 0.68), width * 0.47, width * 0.32],
+          [...p(radius * 0.66, high * 0.63, -flare * width * 0.33), width * 0.26, width * 0.19],
+          [...p(radius * 0.43, high * 0.87, 0), 2.1, 2.1],
+        ],
+        true,
+        axis,
+        0.84,
+      );
+      if (detail || i % 2 === 0)
+        bulb(
+          crown,
+          p(radius * 0.7, high * 0.57, flare * width * 0.27),
+          [D(19, 13), D(31, 20), D(16, 11)],
+          sinew,
+          'womb',
+          axis,
+          0.78,
+        );
+    }
+    // A low black throat and a small clutch of visible red organs keep the
+    // silhouette sinister at tactical scale without consuming the deposit.
+    bulb(crown, [0, high * 0.27, 0], [D(92, 62), D(34, 24), D(92, 62)], hide, 'shell', X, 0.83);
+    for (let i = 0; i < count; ++i) {
+      const a = (tau * i) / count + 0.18;
+      bulb(
+        crown,
+        radial(a, radius * 0.32, high * 0.35),
+        [D(15, 10), D(22, 15), D(15, 10)],
+        sinew,
+        'womb',
+        lateral(a),
+        0.64,
+      );
+    }
+  }
+
   if (extraction) {
     const reservoir = organ(root, 'Reservoir', 'pulse');
     if (kind === 'minerals') minerals(reservoir);
@@ -1740,5 +1827,6 @@ export function build(kind, detail = true, side = 0) {
   else if (kind === 'outpost') outpost();
   else if (kind === 10) spire();
   else throw new Error('Unknown Serein site: ' + kind);
+  nocturneCuirass();
   return root;
 }

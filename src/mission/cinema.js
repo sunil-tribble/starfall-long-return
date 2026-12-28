@@ -1,7 +1,8 @@
 import { exchange, mounts } from './film/salvo.js';
 import { odyssey, locations } from './film/odyssey.js';
 import { orbit, escort } from '../field/orbit.js';
-import { createFerry } from './ferries.js';
+import { registration } from './film/orrery.js';
+import { modelSlot } from '../armada/catalog.js';
 import { HOME, ENEMY } from './state.js';
 import { height } from '../field/terrain.js';
 
@@ -296,7 +297,7 @@ function lensGlow() {
   return map;
 }
 
-function flight(field, dock, optics, preview, crewAssets) {
+function flight(field, dock, optics, preview) {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(36, 1, 0.026, 120);
   const { mesh, expose } = background();
@@ -326,8 +327,8 @@ function flight(field, dock, optics, preview, crewAssets) {
     parent.add(sprite);
     return sprite;
   }
-  function carrier(side) {
-    const rig = field.roster[13 * 2 + side];
+  function vessel(side, kind = 13, close = true) {
+    const rig = field.roster[modelSlot(kind, side)];
     const outer = new T.Group(),
       root = new T.Group();
     root.scale.setScalar(1 / rig.unit.span);
@@ -336,17 +337,41 @@ function flight(field, dock, optics, preview, crewAssets) {
     // A cinematic cut can follow combat. Borrow the ship's mesh buffers
     // without inheriting damage, recoil or transforms from a living unit.
     const state = new T.InstancedBufferAttribute(new Float32Array([0.5, 0, 0, 0.68]), 4);
-    for (const { geo, mat } of rig.parts) {
+    const layers = rig.select(close ? Infinity : 0);
+    for (const [i, geo] of layers.entries()) {
+      const { mat } = rig.parts[i];
       const view = new T.BufferGeometry();
       view.setIndex(geo.index);
       view.attributes = { ...geo.attributes, surfaceState: state };
       root.add(new T.InstancedMesh(view, mat, 1));
     }
     const clock = rig.parts[0].mat.userData.clock;
-    const wing = escort(field, side);
-    wing.position.y = -0.174 + root.position.y;
-    outer.add(wing);
-    const jets = rig.jets?.map((p) => lamp(root, p.x, p.y, p.z - 0.043, side, 1.22)) ?? [];
+    let wing;
+    if (kind === 13) {
+      wing = escort(field, side);
+      wing.position.y = -0.174 + root.position.y;
+      outer.add(wing);
+      if (!side) registration(root, rig);
+    }
+    // Pick the aft outboard sockets from this yard's actual hull. Long
+    // fins extend beyond the bell, so favor emissive vertices at the stern.
+    const { position, glow } = layers[0].attributes;
+    const jets = [];
+    for (const sign of [-1, 1]) {
+      let min = Infinity, index = 0;
+      for (let i = 0; i < position.count; i += 2) {
+        const cross = position.getX(i) * sign / rig.unit.span;
+        const deck = (position.getY(i) - rig.high * 0.43) / rig.unit.span;
+        if (cross < 0.009) continue;
+        const score = position.getZ(i) / rig.unit.span + 2.1 * ((cross - 0.092) ** 2 + deck ** 2)
+          - 0.071 * (glow.getX(i) + glow.getY(i) + glow.getZ(i));
+        if (score < min) { min = score; index = i; }
+      }
+      const tip = new T.Vector3().fromBufferAttribute(position, index);
+      const flare = lamp(root, tip.x, tip.y, tip.z - rig.unit.span * 0.014, side, rig.unit.span * 0.32);
+      flare.material.color.setHex([0xff953b, 0xff5143, 0x66c9ff][rig.unit.faction]);
+      jets.push(flare);
+    }
     scene.add(outer);
     function fly(t, x, y, z, size, yaw, pitch, roll) {
       outer.visible = true;
@@ -354,33 +379,21 @@ function flight(field, dock, optics, preview, crewAssets) {
       outer.rotation.set(pitch, yaw, roll, 'YXZ');
       outer.scale.setScalar(size);
       clock.value = t * 20;
-      wing.fly(t);
+      wing?.fly(t);
       for (const jet of jets) jet.material.opacity = 0.89 + 0.089 * sin(t * 15);
     }
     // The other flybys never fire and need no hull scan.
     let sockets;
     return { outer, fly, get sockets() { return (sockets ??= mounts(rig, root, side)); } };
   }
-  function ferry(i) {
-    const red = i % 2;
-    const { body, plume, identify, wakes, detail, span } = createFerry(field, red ? 0xf73219 : 0x0487ff);
-    identify(Math.floor(i / 2));
-    plume.vector.value = 1;
-    plume.power.value = 0.88;
-    for (const { x, y, z } of wakes) lamp(body, x, y, z, red, 0.95);
-    scene.add(body);
-    return { body, plume, detail, span };
-  }
   const buoys = [];
+  // Every convoy slot now addresses an actual member of the Ninth Fleet.
+  // Meridian leads, screened by line ships and faster pickets.
   function boat(i, t, x, y, z, size, yaw = PI, pitch = 0, roll = 0) {
-    const { body, plume, detail, span } = (fleet[i] ??= ferry(i));
-    body.visible = true;
-    body.position.set(x, y, z);
-    body.rotation.set(pitch, yaw, roll, 'YXZ');
-    body.scale.setScalar(size / span);
-    detail(i < 2);
-    plume.clock.value = t + i;
-    return body;
+    const kind = i === 1 || i === 10 ? 13 : i % 4 < 2 || i === 11 ? 9 : 11;
+    const member = fleet[i] ??= vessel(0, kind, i < 2 || i >= 10);
+    member.fly(t, x, y, z, size, yaw, pitch, roll);
+    return member.outer;
   }
   let gate, belt, rope, series, battle;
   function portal(t, open, scale, x = 0, y = 0, z = 0) {
@@ -403,7 +416,7 @@ function flight(field, dock, optics, preview, crewAssets) {
     belt.rotation.z = ice ? -0.32 : 0.12;
   }
   function ship(side, ...pose) {
-    (stations[side] ??= carrier(side)).fly(...pose);
+    (stations[side] ??= vessel(side)).fly(...pose);
   }
   const ocean = [0.023, 0.276, 0.43],
     blue = [0.042, 0.53, 0.92],
@@ -415,7 +428,7 @@ function flight(field, dock, optics, preview, crewAssets) {
     if (belt) belt.visible = false;
     if (rope) rope.visible = false;
     for (const buoy of buoys) buoy.visible = false;
-    fleet.forEach(({ body }) => (body.visible = false));
+    fleet.forEach(({ outer }) => (outer.visible = false));
     stations.forEach(({ outer }) => (outer.visible = false));
     key.color.setHex(0xffe6c5);
     key.intensity = shot === 'after' ? 1.74 : 2.8;
@@ -610,7 +623,6 @@ function flight(field, dock, optics, preview, crewAssets) {
           boat,
           lamp,
           rocks,
-          crewAssets,
         });
         series.act(shot, t, p, s);
     }
@@ -666,12 +678,12 @@ const spaceShots = new Set([
   'coda',
 ]);
 
-export function createCinema({ field, dock, optics, s, leaveOrbit, drawGround, crewAssets }) {
+export function createCinema({ field, dock, optics, s, leaveOrbit, drawGround }) {
   let space, signal;
   function draw(shot, t, length) {
     const p = Math.max(0, Math.min(1, t / length));
     if (spaceShots.has(shot) || (s.mission > 6 && !locations[shot])) {
-      space ??= flight(field, dock, optics, !drawGround, crewAssets);
+      space ??= flight(field, dock, optics, !drawGround);
       space.render(shot, t, p, s);
       return;
     }

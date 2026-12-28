@@ -1,7 +1,6 @@
 import { suit } from './crew.js';
-import { crewInstance } from './crew-assets.js';
 import { page, paperBoat } from './keepsakes.js';
-import { terminal, recorder } from './instruments.js';
+import { terminal, tacticalMemory } from './instruments.js';
 import { bridge, worktop, shore, rushes, jetty } from './quay.js';
 import { ring } from './orrery.js';
 
@@ -35,21 +34,17 @@ export function blocking(stage) {
     actor.act(stage.t, turn, nod, reach, lean);
     return actor;
   }
-  // The authored Blender people are used as actual staged extras, rather than
-  // a dormant model library.  They share the live shot clock and same ground
-  // placement contract as hero suits, so an establishing crowd remains alive
-  // without adding a separate playback system.
-  function authored(id, name, x, y, z, scale = 1, yaw = 0, turn = 0, nod = 0, reach = 0, lean = 0, roll = 0) {
-    if (!stage.crewAssets) return null;
-    const actor = put(id, () => crewInstance(stage.crewAssets, name), x, y, z, scale, yaw, 0, roll);
-    actor.act(stage.t, turn, nod, reach, lean);
-    return actor;
+  // The extras share the same joint contract as the leads. A separate cache
+  // key gives each soldier an independent pose in the same shot.
+  function formation(id, x, y, z, scale, yaw, turn, nod, reach) {
+    const actor = put(id, () => suit(stage, 'dock'), x, y, z, scale, yaw);
+    actor.act(stage.t + x, turn, nod, reach);
   }
   function screen(mode, x, y, z, scale = 1, yaw = 0, pitch = 0, roll = 0) {
     put(mode, () => terminal(stage, mode), x, y, z, scale, yaw, pitch, roll).read(stage.t, stage.q);
   }
-  function reel(green, ...pose) {
-    put(green ? 'greenReel' : 'reel', () => recorder(stage, green), ...pose).play(stage.t);
+  function reconstruction(green, ...pose) {
+    put(green ? 'recoveredCore' : 'reconstruction', () => tacticalMemory(stage, green), ...pose).play(stage.t);
   }
   function seaLevel(x = 0, z = 0, t = stage.t) {
     return (
@@ -91,9 +86,9 @@ export function blocking(stage) {
     desk,
     letter,
     crew,
-    authored,
+    formation,
     screen,
-    reel,
+    reconstruction,
     seaLevel,
     boat,
     reeds,

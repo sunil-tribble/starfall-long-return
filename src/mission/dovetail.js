@@ -23,11 +23,11 @@ const loads = [1250, 2550, 3970];
 
 export const missions = {
   7: {
-    title: 'First Foundations',
+    title: 'The Grave of Fleets',
     place: 'Reedbank Delta',
-    operation: 'Settlement',
+    operation: 'Fortification',
     duration: 1140,
-    goal: 'Build and defend two outposts with a Spire at each. Raise a town hall and deliver construction supplies.',
+    goal: 'Build and defend two outposts with a Spire at each. Raise a command nexus and deliver construction supplies.',
     waves: [
       [65, { Causeway: scouts }],
       [155, { North: patrol }],
@@ -45,7 +45,7 @@ export const missions = {
     guards: [...fort, [10, 31, 31], [3, 28, 31], [5, 31, 34], [5, 32, 31], [2, 40, 46], [1, 12, 27]],
   },
   8: {
-    title: 'High Water',
+    title: 'Breach Below',
     place: 'The Spillways',
     operation: 'Flood control',
     duration: 1140,
@@ -83,7 +83,7 @@ export const missions = {
     ],
   },
   9: {
-    title: 'The Missing Shift',
+    title: 'Dead Reckoning',
     place: 'Bell Cut',
     operation: 'Crew rescue',
     duration: 1200,
@@ -118,11 +118,11 @@ export const missions = {
     ],
   },
   10: {
-    title: 'The Bread Run',
+    title: 'Nine Minutes of Air',
     place: 'Sawgrass Reach',
-    operation: 'Ration convoys',
+    operation: 'Oxygen convoys',
     duration: 1200,
-    goal: 'Mine supplies and send troops to the loading yard. Escort a grain hauler to each of the three settlements.',
+    goal: 'Mine supplies and send troops to the loading yard. Escort a oxygen convoy to each of the three garrisons.',
     waves: [
       [60, { Causeway: scouts }],
       [148, { East: patrol }],
@@ -155,7 +155,7 @@ export const missions = {
     ],
   },
   11: {
-    title: 'The Third Wire',
+    title: 'The Third Nerve',
     place: 'Lantern Grid',
     operation: 'Grid recovery',
     duration: 1200,
@@ -192,9 +192,9 @@ export const missions = {
     ],
   },
   12: {
-    title: 'On the Record',
-    place: 'Assembly Quay',
-    operation: 'Public hearing',
+    title: 'Court of the Living',
+    place: 'Tribunal Spire',
+    operation: 'Court martial',
     duration: 1200,
     goal: 'Protect Assembly Hall while you secure three witness statements. Destroy the jammer and defeat both censor ships.',
     waves: [
@@ -283,7 +283,7 @@ export function init(s) {
   switch (s.mission) {
     case 7:
       o.sites = [point(17, 42, 'North', 5), point(30.5, 51, 'East', 5)];
-      o.hall = { ...point(29, 34, 'Town hall'), build: true, buildKind: 6 };
+      o.hall = { ...point(29, 34, 'Command nexus'), build: true, buildKind: 6 };
       break;
     case 8:
       o.sites = [lock(s, 14, 22, 'North', 900), lock(s, 43, 49, 'East', 900)];
@@ -332,7 +332,7 @@ function next(s, text) {
 const built = (s, site, kind) =>
   s.units.some((u) => !u.side && u.kind === kind && !u.building && inside(u, site));
 
-// Keep the two construction checks live even after the town hall is commissioned.
+// Keep the two construction checks live even after the command nexus is commissioned.
 // Rebuilding either loss restores the delivery network without losing prior loads.
 function settlement(s, o) {
   for (const site of o.sites) {
@@ -344,12 +344,12 @@ function settlement(s, o) {
     else if (spire && !site.spire) note(s, site.label + ' Spire lost. Replace it inside the ring.');
   }
   const hall = built(s, o.hall, 6);
-  if (o.hall.done && !hall) note(s, 'Town hall lost. Rebuild the outpost at the town site.');
+  if (o.hall.done && !hall) note(s, 'Command nexus lost. Rebuild the outpost at the nexus site.');
   o.hall.done = hall;
   if (o.stage === 1 && o.sites.every((site) => site.base))
     next(s, 'Both districts online. Fortify each with a Spire.');
   if (o.stage === 2 && o.sites.every((site) => site.done))
-    next(s, 'Clear the town site and raise an outpost for the Hall.');
+    next(s, 'Clear the nexus site and raise an outpost for command.');
   return (
     o.hall.done &&
     o.sites.every((site) => site.done) &&
@@ -463,7 +463,7 @@ function convoy(s, o) {
     u.convoy = o.stage;
     o.carrier = u.id;
     o.survivors = 1;
-    note(s, 'Grain hauler leaving for ' + destination.label + '.');
+    note(s, 'Oxygen carrier leaving for ' + destination.label + '.');
   }
   const truck = find(s, o.carrier);
   if (!truck) {
@@ -481,7 +481,7 @@ function convoy(s, o) {
     o.carrier = null;
     o.survivors = 0;
     if (o.stage === 3) return true;
-    next(s, 'Rations delivered. ' + heavy.name + ' joins your army.');
+    next(s, 'Oxygen delivered. ' + heavy.name + ' joins your army.');
   } else if (!truck.order) {
     truck.order = { type: 'move', x: destination.x, z: destination.z, pace: 0.245 };
   }
@@ -588,7 +588,7 @@ export function markers(s) {
       if (to.done) return [to];
       if (!truck) return [{ ...yard, progress: Math.min(1, s.delivered.minerals / loads[o.stage - 1]) }, to];
       return [
-        { ...point(truck.x, truck.z, 'Grain hauler', 1.5), id: truck.id, convoy: truck.convoy, ally: true },
+        { ...point(truck.x, truck.z, 'Oxygen carrier', 1.5), id: truck.id, convoy: truck.convoy, ally: true },
         to,
       ];
     }
@@ -611,7 +611,7 @@ export function goalText(s) {
     case 7:
       if (o.stage === 1) return 'Outposts · ' + o.sites.filter((site) => site.base).length + '/2';
       if (o.stage === 2 || total < 2) return 'Fortified · ' + total + '/2';
-      if (!o.hall.done) return 'Raise the town hall';
+      if (!o.hall.done) return 'Raise the command nexus';
       return (
         'M ' +
         Math.min(s.delivered.minerals, freight.minerals) +
@@ -631,7 +631,7 @@ export function goalText(s) {
       if (!o.shop.done) return 'Raise repair outpost';
       return 'Crews safe · ' + total + '/3';
     case 10: {
-      if (s.result === 'victory') return 'Settlements fed · 3/3';
+      if (s.result === 'victory') return 'Garrisons supplied · 3/3';
       if (o.carrier) return 'Escort · ' + destinations[o.stage - 1].label;
       const quota = loads[o.stage - 1];
       return 'Load ' + o.stage + ' · ' + Math.min(quota, s.delivered.minerals) + '/' + quota + ' M';
@@ -658,7 +658,7 @@ export function guidance(s) {
       if (!o.sites.every((site) => site.spire))
         return 'Place a Spire inside each outpost ring. Keep both outposts and Spires operational. Replace any you lose.';
       if (!o.hall.done)
-        return 'Clear the town site and build a third outpost inside its ring. Hold both districts while you build.';
+        return 'Clear the nexus site and build a third outpost inside its ring. Hold both districts while you build.';
       return 'Deliver 4,700 minerals and 1,300 gas across all bases. Earlier loads count and you can spend them. Keep the Hall and both districts standing.';
     case 8:
       if (o.stage === 1)

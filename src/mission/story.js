@@ -10,9 +10,9 @@ export const chapters = [
   {
     title: 'Last Light',
     place: 'Ember Rift',
-    operation: 'Evacuation',
+    operation: 'Fleet extraction',
     brief:
-      'The last ferries are loading at Ember Rift. One of them is a harbor tug with a hundred people on deck. The targeting system reads zero. Keep the blue light on until all six boats are clear.',
+      'The admirals of the Cairn Combine have been dead for nine years. Tonight they ordered the Ninth Fleet to fire on itself. Six ships still answer to you. Hold Ember Rift until they reach orbit.',
     goal: 'Defend your Citadel for 20 minutes or destroy the red Citadel.',
     film: [
       ['orbit', 'count'],
@@ -30,14 +30,14 @@ export const chapters = [
       [1010, 'bus'],
       [1150, 'whole'],
     ],
-    heading: 'Clear skies',
+    heading: 'Six against the dead',
   },
   {
-    title: 'Dead Air',
+    title: 'The Seventh Voice',
     place: 'Dovetail Ice',
     operation: 'Signal recovery',
     brief:
-      'The fleet is holding below the orbital gate. On the emergency band, someone is whistling the three notes that used to call the dockhands home.',
+      'Captain Voss holds the ice with the last of the Serein houses. Her battleship knows the Ninth Fleet challenge. The only survivor who could have taught it to her is serving on your bridge.',
     goal:
       'Hold each marked relay with troops for ' +
       CAPTURE_SECONDS +
@@ -54,14 +54,14 @@ export const chapters = [
       [102, 'belong'],
       [183, 'ice'],
     ],
-    heading: 'Open channel',
+    heading: 'The silent flagship',
   },
   {
-    title: 'The Long Haul',
+    title: 'Mutineers',
     place: 'Marlow Salt',
     operation: 'Refueling',
     brief:
-      'The beacon has been erasing Vespra civilians from the passenger count. To go back for them, the fleet will need another tank of fuel.',
+      'The war dead see an empty battleship. You hear 312 people hammering on the hull. To turn the fleet around against orders, you need enough propellant to outrun your own escorts.',
     goal:
       'Build an Outpost inside the east ring. Keep it standing and bank ' +
       FUEL.minerals +
@@ -80,14 +80,14 @@ export const chapters = [
       [135, 'skiff'],
       [217, 'bank'],
     ],
-    heading: 'Full tanks',
+    heading: 'Desertion',
   },
   {
-    title: 'Safe Passage',
+    title: 'The Last Ancestors',
     place: 'The Narrows',
     operation: 'Convoy escort',
     brief:
-      'Three transports are bringing the missing passengers down from the heights. The last name on the manifest belongs to the man who wrote the harbor song.',
+      'The Clade keep their history in living nervous tissue. Three carriers are moving the last memories of three blood houses through the Narrows. Oren Voss is aboard one of them.',
     goal: 'Keep the Citadel standing and escort at least one transport to extraction. The convoy moves on its own after 60 seconds.',
     film: [
       ['storm-orbit', 'list'],
@@ -101,14 +101,14 @@ export const chapters = [
       [76, 'heard'],
       [160, 'cargo'],
     ],
-    heading: 'Made the crossing',
+    heading: 'Inherited memory',
   },
   {
-    title: 'The Witness',
+    title: 'Vale’s Warrant',
     place: 'Cinder Array',
     operation: 'Blackout',
     brief:
-      'Somebody is jamming the harbor frequency. In the comms room, Ivo unfolds the original order that classified every unregistered ship as a decoy.',
+      'A signal from the Oruun has split the Senate. Half the captains want the fleet back under human command. The other half want Vale to explain what she did at Carthis. Get her testimony through.',
     goal: 'Destroy all three marked jammers in any order. Protect your Citadel.',
     film: [
       ['ash-orbit', 'silence'],
@@ -120,14 +120,14 @@ export const chapters = [
       [0, 'jammers'],
       [136, 'seats'],
     ],
-    heading: 'On the record',
+    heading: 'The first defection',
   },
   {
-    title: 'A Sky for Two',
+    title: 'The Meridian Breach',
     place: 'Meridian Gate',
     operation: 'Breakthrough',
     brief:
-      'The crews have abandoned the station. Its automatic defenses are still following the last order they received. The storm will reach the ring in twelve minutes.',
+      'There is one road through the dying stars. The Oruun who guarded it are gone. The guns they left behind will accept orders only from the dead. A storm will close the breach in twelve minutes.',
     goal: 'Destroy both marked shield relays, then bring down the red Citadel. Your own Citadel must survive.',
     film: [
       ['dawn-orbit', 'red'],
@@ -142,7 +142,7 @@ export const chapters = [
       [311, 'day'],
       [590, 'late'],
     ],
-    heading: 'The last boat home',
+    heading: 'Through the killing line',
   },
   ...Array.from({ length: 18 }, (_, i) => {
     const m = i + 7;
@@ -183,11 +183,11 @@ export function dispatches(s) {
 // Each choice is recorded in the simulation checkpoint. Rewards can fire only once.
 export const decision = {
   at: 215,
-  title: 'One more crossing',
+  title: 'Triage under fire',
   cue: 'tug',
   routes: [
-    ['rescue', 'Send the tug', 'Restore the Citadel, add 25% hull and bring the hospital crew to the ice.'],
-    ['salvage', 'Take the supplies', 'Gain 280 minerals and 90 gas. The hospital ferry will be left behind.'],
+    ['rescue', 'Launch the rescue wing', 'Restore the Citadel, add 25% hull and bring the surgeons to the ice.'],
+    ['salvage', 'Strip the cruiser', 'Gain 280 minerals and 90 gas. Abandon the surgical cruiser.'],
   ],
 };
 export const decisions = {
@@ -195,7 +195,7 @@ export const decisions = {
   1: decision,
   3: {
     at: 85,
-    title: 'The price of a seat',
+    title: 'A breach in the line',
     cue: 'share',
     routes: [
       ['share', 'Seal their suits', 'Two soldiers join now. Voss will send another pair to escort the convoy.'],
@@ -204,12 +204,12 @@ export const decisions = {
   },
   5: {
     at: 60,
-    title: 'The second page',
+    title: 'A treason charge',
     cue: 'paper',
     routes: [
       [
         'name',
-        'Broadcast both pages',
+        'Transmit the warrant',
         'Name Vale publicly. Two interceptor pilots defect and return for the final assault.',
       ],
       ['redact', 'Protect Vale', 'Withhold the signature. Command releases 150 minerals and 300 gas.'],
@@ -223,7 +223,7 @@ export const decisions = {
       [
         'merge',
         'Pair the ships',
-        'Send both fleets together. Harbor crews restore your Citadel and add a Spire.',
+        'Send both fleets together. Coalition crews restore your Citadel and add a Spire.',
       ],
       ['breach', 'Blue ships first', 'Let the blue fleet leave first. Heavy armor joins your assault at the beacon.'],
     ],
@@ -255,7 +255,7 @@ export function choose(s, first) {
     case 'salvage':
       s.minerals += 280;
       s.gas += 90;
-      return note(s, 'Tug salvaged. +280 minerals and +90 gas.');
+      return note(s, 'Cruiser stripped. +280 minerals and +90 gas.');
     case 'share':
       squad(s, 5);
       return note(s, 'Two Vespra volunteers joined the front line.');
@@ -277,7 +277,7 @@ export function choose(s, first) {
           for (let z = 49 - r; z <= 49 + r; z++) {
             if (Math.max(Math.abs(x - 10), Math.abs(z - 49)) !== r || placement(s, 10, x, z)) continue;
             spawn(s, 10, 0, x, z);
-            return note(s, 'Citadel restored. Harbor crews built an extra Spire.');
+            return note(s, 'Citadel restored. Coalition crews built an extra Spire.');
           }
       s.minerals += 155;
       s.gas += 35;
@@ -335,49 +335,49 @@ export function ending(s) {
       return 'The last transport went quiet on the causeway. Send your army ahead of the convoy to clear the bends.';
     if (s.failure === 'timeout')
       return 'The storm closed over ' + chapters[s.mission].place + '. ' + chapters[s.mission].goal;
-    return 'The beacon went dark. Vale has ordered the remaining ferries back to the inner harbor. Keep a reserve near the Citadel.';
+    return 'The beacon went dark. The Ninth has lost its last corridor to orbit. Keep a reserve near the Citadel.';
   }
   if (s.mission > 6) return lastPage(s);
   switch (s.mission) {
     case 2:
-      return 'The receivers print two passenger counts for the same boat. The harbor lists 312 names. The orbital gate lists zero. On the radio, somebody starts knocking.';
+      return 'Both dishes lock on the Meridian. The ship reports 312 lives. The Choir reports none. Someone on the other side of the hull is knocking in perfect time with your own pulse.';
     case 3:
       return s.choice === 'share'
-        ? 'Two soldiers bring their families aboard. Their friends will be waiting at the first bend to help with the convoy.'
-        : 'The pumps run dry with every tank full. On the gantry, two volunteers in torn suits watch the fleet leave.';
+        ? 'Two survivors of the Red Houses swear a blood debt. Their kin will be waiting at the first bend.'
+        : 'The Ninth can make the crossing. On the gantry two soldiers with torn seals watch the last interceptor lift off.';
     case 4:
       return s.objective.survivors === 3
-        ? 'All three transports made it. Ivo finds Oren tapping on the window with his wedding ring. There’s a spare tank for the crossing. +100 gas next mission.'
+        ? 'All three transports made it. Oren is still conscious. The Clade surrender their launch reserves in payment. +100 gas next mission.'
         : s.objective.survivors +
             ' of 3 transports survived the crossing. Voss is still at the ramp, counting everyone who comes down.';
     case 5:
       return s.choice === 'name'
-        ? 'Both pages reach the fleet. The patrol leaders resign over an open channel. Two interceptor pilots volunteer to fly with Vale at the gate.'
-        : 'The passenger rolls reach orbit. Ivo folds the page with Vale’s signature into the breast pocket of his coat.';
+        ? 'Vale’s confession reaches the Senate. Three patrol leaders renounce the Choir. Two interceptor pilots volunteer to fly with Vale at the gate.'
+        : 'The Senate receives the casualty feed. Only Ivo keeps the key that could convict Vale.';
     case 6:
       return (
         (s.history[1] === 'rescue'
-          ? 'The hospital crew turned the arrivals hall into a ward. '
+          ? 'The surgical cruiser takes the wounded aboard. '
           : s.history[1] === 'salvage'
-            ? 'Ivo left the harbor radio on all night. The hospital ferry never called again. '
-            : 'The arrivals hall filled with voices. ') +
+            ? 'The last distress call from the surgical cruiser cuts off mid-word. '
+            : 'Six captains report in. ') +
         (s.history[4] === 'all'
-          ? 'Oren played the old harbor call on a pipe above the door. '
-          : 'Voss pinned the list of missing passengers beside the door. ') +
+          ? 'Oren recognizes the signal beyond the gate. '
+          : 'Voss sends a final challenge into the dark. ') +
         (s.choice === 'merge'
-          ? 'The paired crews took the same name for their new port. Dovetail.'
-          : 'The first blue ships back at sea carried timber to rebuild the red pier.')
+          ? 'Two fleets emerge together among the ruins of a thousand identical fleets.'
+          : 'The Combine take the breach first. Beyond it, a thousand wrecks wear the same scars.')
       );
     default:
       return (
         (s.time < DURATION
-          ? 'Vespra’s command fell. The blockade is broken. '
-          : 'All scheduled ferries reached orbit. ') +
+          ? 'The censor fleet breaks formation. Your crews are free of the blockade. '
+          : 'All six ships reach orbit. ') +
         (s.choice === 'rescue'
-          ? 'Dockmaster Sen reports every patient accounted for. They carried the last one aboard by hand.'
+          ? 'Sen clears the casualty deck by hand. One of the survivors is carrying a fragment of an Oruun gate.'
           : s.choice === 'salvage'
-            ? 'Out in the channel, the hospital ship is still calling.'
-            : 'The harbor is clear for a final crossing.')
+            ? 'The surgeons are still on the emergency band when the fleet jumps.'
+            : 'Then the dead order you to turn back.')
       );
   }
 }

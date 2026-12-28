@@ -37,16 +37,35 @@ const up = new T.Vector3(0, 1, 0);
 
 // Use the same reflection probe as the hulls. Negative paint indices are
 // little lamps. Pack their output and the surface response with each vertex.
-export function coating(probe, grain) {
+export function coating(probe, grain, carapace = false) {
   const mat = new T.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.43,
-    metalness: 0.44,
+    // Geometry carries its material family in `finish`.  Keep the material
+    // itself neutral: giving every painted surface a fallback metalness was
+    // what made cloth, paper, and ceramic read as the same tin casting.
+    roughness: 0.56,
+    metalness: 0,
     envMap: probe,
     envMapIntensity: 0.66,
   });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.weathering = grain;
+    if (carapace) {
+      // Thin bright sources from the hangar roof roll along lacquer and
+      // exposed tendons. Work in world reflection space, locked to the set.
+      shader.fragmentShader = shader.fragmentShader.replace('#include <output_fragment>', `
+        vec3 sight = normalize(vViewPosition);
+        vec3 ref = inverseTransformDirection(reflect(-sight, normal), viewMatrix);
+        float grazing = pow(1.-clamp(dot(normal,sight),0.,1.),3.);
+        float tubes = abs(ref.y-.6-.19*ref.z);
+        float shine = exp(-24.*tubes) + .32*exp(-86.*abs(tubes-.078));
+        float baffle = smoothstep(.07,.125,abs(sin(7.*atan(ref.x,ref.z))));
+        vec3 streak = vec3(.28,.5,.68)*shine*baffle
+                    + vec3(.75,.15,.045)*exp(-47.*abs(ref.y+.19-.11*ref.x))*max(0.,-ref.x);
+        outgoingLight += (1.-skin.x)*(.27+.68*metal)*((.45+grazing)*streak+vec3(.032,.062,.095)*grazing);
+        outgoingLight = mix(outgoingLight,2.4*diffuseColor.rgb,skin.x);
+        #include <output_fragment>`);
+    }
     shader.vertexShader =
       `
       attribute vec2 finish;
@@ -74,20 +93,31 @@ export function coating(probe, grain) {
       vec2 plane=local.xy+local.z*vec2(-.61,.76);
       vec2 n=texture2D(weathering,plane*1.65).rg;
       vec2 m=texture2D(weathering,plane*7.7+.29*n.r).rg;
+      vec2 fine=texture2D(weathering,plane*31.7+vec2(7.3,2.1)).rg;
+      float metal=smoothstep(.08,.48,skin.y);
       float pit=smoothstep(.69,.86,n.g)*smoothstep(.47,.8,m.g);
-      float coat=clamp(.73+.38*n.r+.19*m.r-.28*pit,.62,1.18);
-      float dry=1.-smoothstep(.079,.18,skin.y);
+      float coat=clamp(.78+.29*n.r+.12*m.r-.24*pit,.64,1.15);
       float seam=texture2D(weathering,plane*14.3+vec2(1.2*m.y,.56*n.x)).r;
-      float scratch=smoothstep(.591,.774,seam)*smoothstep(.453,.665,m.y);
-      diffuseColor.rgb*=mix(coat,1.,skin.x)*(1.-.24*dry*seam);
-      diffuseColor.rgb+=vec3(.119,.064,.031)*scratch*dry;
+      float brushed=.5+.5*sin((local.x*.74-local.z*.39)*91.+fine.r*9.);
+      float scratch=smoothstep(.63,.79,seam)*smoothstep(.38,.71,fine.g)*brushed;
+      float chalk=smoothstep(.78,.95,fine.r)*smoothstep(.14,.61,n.g);
+      // Metals keep directional abrasion and oxide in their recesses.  The
+      // non-metal branch is a much quieter fibre/grit breakup, so a close
+      // suit reads as layered fabric and enamel rather than a single alloy.
+      diffuseColor.rgb*=mix(coat*(.91+.13*fine.g),1.,skin.x);
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.55,.38,.24),scratch*.24*metal);
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.79,.86,.87),chalk*.11*(1.-metal));
     `,
         )
         .replace(
           '#include <roughnessmap_fragment>',
           `
       #include <roughnessmap_fragment>
-      roughnessFactor=clamp(.71+.123*dry-.47*skin.y+.23*(m.g-.5)+.16*pit,.13,.78);
+      roughnessFactor=clamp(
+        mix(.52+.19*(fine.g-.5)+.12*pit+.09*seam,
+            .31+.17*(m.g-.5)+.18*pit+.12*scratch,
+            metal),
+        .17,.83);
     `,
         )
         .replace(
@@ -105,6 +135,7 @@ export function coating(probe, grain) {
     `,
         );
   };
+  mat.customProgramCacheKey = () => carapace ? 'exoframe' : 'deck';
   return mat;
 }
 
@@ -155,7 +186,7 @@ export function parts(stage) {
     tint.setHex(paint).convertSRGBToLinear();
     const spec =
       metal ??
-      (paint === brass ? 0.85 : paint === steel || paint === silver ? 0.67 : paint === iron ? 0.53 : 0.24);
+      (paint === brass ? 0.85 : paint === steel || paint === silver ? 0.67 : paint === iron ? 0.53 : 0);
     if (rotation?.isQuaternion) quat.copy(rotation);
     else if (rotation) quat.setFromEuler(axes.set(...rotation));
     else quat.identity();

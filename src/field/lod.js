@@ -2,44 +2,79 @@
 // Each tier limits movement to 0.65 projected pixels on the largest unit
 // in the batch. Keep the cache and the tier thresholds together.
 const tiers = [[38, 36], [64, 56], [88, 68], [106, 88], [160, 128]];
+// The authored near/far switch remains at the rig cutoff. This intermediate
+// mesh only contracts the authored near surface after its features are below
+// 0.65 pixels, so it cannot turn that authored switch into a visible pop.
+// Index-only levels share the source attributes, so they keep one existing
+// corner. Each cluster selects a corner only when it remains subpixel-close
+// to every source point; otherwise that cluster stays native.
+const unitTiers = [[230, 192]];
+// One far view avoids multiplying column draws across several low-value
+// subtiers. Its 156px proof bound is tighter at every smaller projection.
+const unitFarTiers = [[156, 128]];
 
 // Overlap mesh preparation with district loading. Yield between rigs so
 // loading and input can advance. The first live camera cut must not trigger
 // a fresh edge-contraction pass for each newly visible side.
 export async function prepareDetails(selectors, prepareDepth) {
   for (const [slot, select] of selectors.entries()) {
-    for (const [span] of tiers) prepareDepth(slot, select(span));
+    for (const [span] of select.tiers ?? tiers) prepareDepth(slot, select(span));
     prepareDepth(slot, select(Infinity));
     if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
     else await new Promise((resolve) => setTimeout(resolve, 0));
   }
 }
 
-export function detailLevels(parts, span) {
+export function detailLevels(parts, span, schedule = tiers, indexOnly = false) {
   const levels = new Map([[0, parts.map(({ geo }) => geo)]]);
-  return (pixels) => {
-    let resolution = 0;
-    for (const [limit, level] of tiers)
+  const select = (pixels) => {
+    let resolution = 0,
+      cutoff = Infinity;
+    for (const [limit, level] of schedule)
       if (pixels <= limit) {
         resolution = level;
+        cutoff = limit;
         break;
       }
     if (!levels.has(resolution))
       levels.set(
         resolution,
         parts.map(({ geo, mat }) =>
-          mat.name === 'Glow' || mat.transparent ? geo : contract(geo, span, resolution),
+          mat.name === 'Glow' || mat.transparent ? geo : contract(geo, span, resolution, indexOnly, cutoff),
         ),
       );
     return levels.get(resolution);
   };
+  select.tiers = schedule;
+  return select;
 }
 
-function contract(geo, span, resolution) {
-  const { position, gaitBone, _drive, _iris, _pulsepath } = geo.attributes;
+// Armada rigs already provide a deliberately authored silhouette tier. Keep
+// that cutoff intact, but contract each source independently on either side
+// so repeated columns do not redraw subpixel near-surface detail.
+export function unitDetailLevels(parts, span, select) {
+  const full = select(Infinity);
+  const far = select(0);
+  const fullDetail = detailLevels(parts, span, unitTiers, true);
+  const farDetail = detailLevels(far.map((geo, i) => ({ geo, mat: parts[i].mat })), span, unitFarTiers, true);
+  const detail = (pixels) => {
+    const native = select(pixels);
+    if (native !== full) return farDetail(pixels);
+    return pixels > unitTiers.at(-1)[0] ? full : fullDetail(pixels);
+  };
+  // `select(160)` is the authored full mesh. Prepare the exact 156px cut
+  // instead so the far 128-resolution source is ready before its first use.
+  detail.tiers = [...unitFarTiers, ...unitTiers];
+  return detail;
+}
+
+function contract(geo, span, resolution, indexOnly, pixels) {
+  const { position, gaitBone, joint, _drive, _iris, _pulsepath } = geo.attributes;
   if (_pulsepath) return geo;
   const p = position.array,
     bones = gaitBone?.array,
+    joints = joint?.array,
+    jointSize = joint?.itemSize ?? 0,
     index = geo.index.array;
   // A single material can cover both the housing and a rotating instrument.
   // Only its rigid housing can move without changing the authored pivot.
@@ -60,6 +95,12 @@ function contract(geo, span, resolution) {
   const weld = new Int32Array(2 ** (32 - shift));
   const mask = weld.length - 1;
   const scale = 1023 / span;
+  function sameJoint(a, b) {
+    if (bones && bones[a] !== bones[b]) return false;
+    for (let n = 0; n < jointSize; n++)
+      if (joints[jointSize * a + n] !== joints[jointSize * b + n]) return false;
+    return true;
+  }
   for (let v = 0; v < parent.length; v++) {
     const i = v * 3;
     parent[v] = v;
@@ -70,7 +111,7 @@ function contract(geo, span, resolution) {
     while (weld[key]) {
       const first = weld[key] - 1,
         j = first * 3;
-      if (p[i] === p[j] && p[i + 1] === p[j + 1] && p[i + 2] === p[j + 2] && bones?.[v] === bones?.[first]) {
+      if (p[i] === p[j] && p[i + 1] === p[j + 1] && p[i + 2] === p[j + 2] && sameJoint(v, first)) {
         parent[v] = first;
         break;
       }
@@ -110,7 +151,7 @@ function contract(geo, span, resolution) {
   function join(u, v) {
     const a = root(u),
       b = root(v);
-    if (a === b || (bones && bones[a] !== bones[b])) return;
+    if (a === b || !sameJoint(a, b)) return;
     const i = a * 3,
       j = b * 3;
     const x = Math.min(low[i], low[j]),
@@ -140,6 +181,54 @@ function contract(geo, span, resolution) {
     join(a, b);
     join(b, c);
     join(c, a);
+  }
+  if (indexOnly) {
+    // A midpoint is not an indexed source row. Pick the closest source row
+    // to each cluster center, and only collapse it when its farthest possible
+    // member remains below the same 0.65px screen-error ceiling.
+    const closest = new Int32Array(position.count).fill(-1);
+    const centerDistance = new Float64Array(position.count).fill(Infinity);
+    for (let v = 0; v < parent.length; v++) {
+      const r = root(v), i = 3 * r, j = 3 * v;
+      const d2 =
+        (p[j] - (low[i] + high[i]) / 2) ** 2 +
+        (p[j + 1] - (low[i + 1] + high[i + 1]) / 2) ** 2 +
+        (p[j + 2] - (low[i + 2] + high[i + 2]) / 2) ** 2;
+      if (d2 < centerDistance[r]) {
+        centerDistance[r] = d2;
+        closest[r] = v;
+      }
+    }
+    const representative = new Int32Array(position.count).fill(-1);
+    const error = (0.649 * span) / pixels;
+    for (let r = 0; r < parent.length; r++) {
+      if (root(r) !== r || closest[r] < 0) continue;
+      const v = closest[r], i = 3 * r, j = 3 * v;
+      const dx = Math.max(Math.abs(p[j] - low[i]), Math.abs(p[j] - high[i]));
+      const dy = Math.max(Math.abs(p[j + 1] - low[i + 1]), Math.abs(p[j + 1] - high[i + 1]));
+      const dz = Math.max(Math.abs(p[j + 2] - low[i + 2]), Math.abs(p[j + 2] - high[i + 2]));
+      if (dx * dx + dy * dy + dz * dz < error * error) representative[r] = v;
+    }
+    const source = (v) => {
+      const r = root(v);
+      return representative[r] >= 0 ? representative[r] : v;
+    };
+    const keep = new index.constructor(index.length);
+    let n = 0;
+    for (let i = 0; i < index.length; i += 3) {
+      const a = source(index[i]),
+        b = source(index[i + 1]),
+        c = source(index[i + 2]);
+      if (a === b || b === c || c === a) continue;
+      keep[n++] = a;
+      keep[n++] = b;
+      keep[n++] = c;
+    }
+    if (!n || n === index.length) return geo;
+    const mesh = new globalThis.THREE.BufferGeometry();
+    mesh.attributes = geo.attributes;
+    mesh.setIndex(new globalThis.THREE.BufferAttribute(keep.subarray(0, n), 1));
+    return mesh;
   }
   // Reuse the half-full weld table for both directions of the packing
   // map. Draw surviving corners in the original order, numbering each on

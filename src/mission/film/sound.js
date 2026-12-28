@@ -7,18 +7,18 @@ const engine = ['turbine', 'muscle', 'harmonic'];
 const weapon = ['shell', 'burst', 'lance', 'blast'];
 const armor = ['scrape', 'peel', 'crack', 'implode'];
 const power = ['drill', 'sap', 'fold'];
+const projectionShots = new Set('evidence m12a m12b m12c m12d m14b m14c'.split(' '));
+const glassSurfaceShots = new Set('m7b m11a m13b m13c m16a m18a m18b m18c m23b m24a'.split(' '));
 
 // Ambiences crossfade instead of looping a seam. A camera crossing a hull
 // pans the take, while impacts remain fixed to the point of contact.
 const interiors = new Set(
-  'evidence m9a m9b m9d m10b m10c m11a m11b m11d m12a m12b m12c m12d e12a m13b m13c m15b m16a m17b m18a m18b m18c e18b m20b m21a m22c m22d m24a m24b'.split(
+  'evidence m9a m9b m10b m10c m11a m11b m11d m12a m12b m12c m12d e12a m13b m13c m15b m16a m17b m18a m18b m18c e18b m20b m21a m22c m22d m24a m24b'.split(
     ' ',
   ),
 );
 const piers = new Set(
-  'm7a m7b m8a m8b m10a m19a m19b m19c m20a m21c m21d m22a m23a m23b m23c m24c e24a e24b e24c e24d'.split(
-    ' ',
-  ),
+  'm7a m7b m8a m8b m10a m19a m19b m19c m20a m21c m21d m22a m23a m23b m23c m24c e24a e24b e24c e24d'.split(' '),
 );
 const orbits = new Set(
   'orbit ice-orbit storm-orbit rust-orbit ash-orbit dawn-orbit fleet after passage homebound coda e12b e12c e12d m13a m13d m14a m14b m14c m15a m15c m16b m16c m17a m17c e18a e18c e18d'.split(
@@ -50,7 +50,8 @@ export function shotSounds({ shot, length }, pair, choice) {
   }
   const home = pair[0],
     other = pair[1];
-  if (interiors.has(shot)) bed('interior', -19, 0.91);
+  if (dialogueSpace(shot) === 'helmet') bed('bath', shot === 'm9c' ? -12 : -15, 0.84);
+  else if (interiors.has(shot)) bed('interior', -19, 0.91);
   else if (piers.has(shot)) bed('tide', -15, 0.88);
   else if (orbits.has(shot)) bed('ring', -18, 0.69);
   else {
@@ -182,7 +183,6 @@ export function shotSounds({ shot, length }, pair, choice) {
       add('timber', 0.3, -20, 0.41);
       break;
     case 'm7b':
-      add('vellum', q(0.08), -18, -0.2, 0.7);
       add('bubble', q(0.67), -12, 0.26);
       break;
     case 'm8a':
@@ -192,36 +192,16 @@ export function shotSounds({ shot, length }, pair, choice) {
       if (shot === 'm8a') add('bath', 0.17, -16, [-0.16, 0.28]);
       else add('foldgate', q(0.22), -11, 0, 0.81);
       break;
-    case 'm9a':
-    case 'm9b':
-      cycle(tau / cadence.stamp, (at, i) =>
-        add('puncture', at, shot === 'm9a' ? -12 : -18, 0.2, 1 - 0.02 * i),
-      );
-      if (shot === 'm9a') add('vellum', 0.1, -11, [-0.12, 0.22], 0.66);
-      break;
     case 'm9d':
-      bed('bath', -17);
+      add('knuckle', q(cadence.press), -15, -0.16, 0.69);
       add('cloth', q(0.58), -16, -0.16, 0.85);
       add('hull', q(cadence.strain), -8, -0.24, 0.69);
+      add('relay', q(cadence.strain + 0.015), -14, 0.27, 0.86);
       break;
     case 'm9c':
-      bed('bath', -14);
+      add('bubble', q(0.21), -17, [0.46, 0.38], 0.84);
       add('cloth', 0.04, -15, 0.2);
       cadence.taps.forEach((at, i) => add('knuckle', q(at), -3.5, 0.13, 1 - 0.094 * i));
-      break;
-    case 'm10a':
-      add('rope', 0.17, -13, -0.4);
-      add('cloth', q(0.33), -15);
-      break;
-    case 'm10b':
-    case 'm10c': {
-      const span = shot === 'm10c' ? q(cadence.tumble) : length;
-      add('coin', 0, -14, [-0.39, 0.19], clips.coin[1] / span, span);
-      if (shot === 'm10c') add('knuckle', span, -13, 0.21, 1.88);
-      break;
-    }
-    case 'm11a':
-      add('nib', 0.13, -9, [-0.27, 0.28], 0.61);
       break;
     case 'm11b':
       for (let i = 0; i < 3; i++)
@@ -237,22 +217,9 @@ export function shotSounds({ shot, length }, pair, choice) {
     case 'm11d':
       cycle(1 / 1.6, (at, i) => add('relay', at, -16, 0.12, 1 + (i % 4) * 0.08, 0.14));
       break;
-    case 'evidence':
-      add('contact', 0.38, -7, -0.2);
-      bed('reel', -13, 0.93, -0.19);
-      add('relay', length - 0.71, -10, -0.21);
-      break;
-    case 'm12a':
-    case 'm12d':
     case 'm14b':
     case 'm14c':
-      bed('reel', -15, 0.93);
-      add('contact', 0.108, -17, 0.23);
       if (shot.startsWith('m14')) add('hull', q(0.28), -15, -0.57, 0.79);
-      break;
-    case 'm12b':
-    case 'm12c':
-      add('cloth', q(0.42), -20, shot === 'm12c' ? -0.14 : 0.14, 0.82);
       break;
     case 'm13d':
       add('helmet', 0.02, -13, -0.13, 0.68);
@@ -264,7 +231,6 @@ export function shotSounds({ shot, length }, pair, choice) {
     case 'm18b':
     case 'm18c':
     case 'm24a':
-      add('vellum', q(0.08), -15, -0.08, 0.67);
       if (shot === 'm18c') add('cloth', q(0.49), -17, 0.27);
       break;
     case 'e12a':
@@ -367,12 +333,6 @@ export function shotSounds({ shot, length }, pair, choice) {
       add('gale', 0, -17, 0.43);
       sweep(0.55, -1, -17);
       break;
-    case 'm23b':
-      for (let j = 0; j < 3; j++) {
-        add('vellum', q(0.048 * j), -17, -0.41 + j * 0.37, 1.34 - 0.1 * j);
-        add('knuckle', q(cadence.pass(j)), -17, -0.41 + j * 0.37, 1.7 - j * 0.12);
-      }
-      break;
     case 'm23c':
       sweep(0.21, 1, -18);
       add('rope', q(0.45), -19, 0.27);
@@ -402,15 +362,62 @@ export function shotSounds({ shot, length }, pair, choice) {
       }
       break;
     case 'e24c':
-      add('relay', 0.18, -18, -0.14);
-      add('gale', q(0.2), -22);
       break;
     case 'e24d':
-      add('bubble', q(cadence.bite), -9, 0.32, 0.91);
-      add('rope', q(0.36), -18, 0.18);
       break;
   }
   return cues;
+}
+
+// Direct consonants stay centred. Early reflections depend on the dimensions
+// of the set; the denser tail falls away before the next line. Both tracks
+// return to the same master so skipping the film also stops its reverberation.
+function dialogueSpace(shot) {
+  if (shot === 'm9c' || shot === 'm9d') return 'helmet';
+  if (shot === 'evidence' || shot.startsWith('m12')) return 'court';
+  return interiors.has(shot) ? 'cabin' : null;
+}
+
+function room(ctx, place, master) {
+  // Delay to the walls in ms, diffuse decay time in seconds, wall return.
+  const [walls, decay, level] = {
+    helmet: [[1.6, 3.1, 6.3], 0.068, 0.071],
+    court: [[15, 24, 33, 48, 59], 0.59, 0.115],
+    cabin: [[6.8, 12, 19, 25], 0.24, 0.074],
+  }[place];
+  const hz = ctx.sampleRate;
+  const ir = ctx.createBuffer(2, Math.ceil(decay * hz), hz);
+  let seed = 42731;
+  for (let channel = 0; channel < 2; channel++) {
+    const side = ir.getChannelData(channel);
+    walls.forEach((ms, i) => {
+      const near = i % 2 === channel;
+      side[Math.round(((ms + (near ? 0 : 0.48)) * hz) / 1000)] = (level * (near ? 1 : 0.65)) / (1 + i * 0.31);
+    });
+    const onset = Math.floor((walls[1] * hz) / 1000);
+    const gain = level * Math.sqrt(48 / (side.length - onset));
+    for (let i = onset; i < side.length; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      side[i] += (seed / 2147483648 - 1) * gain * Math.exp((-6.91 * (i - onset)) / (side.length - onset));
+    }
+  }
+  const wall = ctx.createConvolver(),
+    tone = ctx.createBiquadFilter(),
+    input = ctx.createGain();
+  wall.normalize = false;
+  wall.buffer = ir;
+  tone.type = 'lowpass';
+  tone.frequency.value = place === 'helmet' ? 2500 : 4800;
+  if (place === 'helmet') {
+    const link = ctx.createBiquadFilter();
+    link.type = 'peaking';
+    link.frequency.value = 820;
+    link.Q.value = 1.54;
+    link.gain.value = 2.3;
+    input.connect(link).connect(master);
+  } else input.connect(master);
+  input.connect(tone).connect(wall).connect(master);
+  return input;
 }
 
 // Build the graph once per screening. All tracks use one sample clock, even
@@ -435,6 +442,7 @@ export function scheduleFilm(ctx, plan, state, buffers, at, output = ctx.destina
   space.Q.value = 0.62;
   space.connect(bed).connect(ceiling);
   const end = at + plan.length;
+  const rooms = new Map();
   function track(id, start, db, bus, offset = 0, seconds = Infinity, rate = 1, pan = 0, rise = 0, tail = 0.01) {
     const data = buffers.get(id);
     if (!data) return;
@@ -463,6 +471,100 @@ export function scheduleFilm(ctx, plan, state, buffers, at, output = ctx.destina
     source.stop(stop);
     nodes.push(source);
   }
+  function spectral(start, seconds, db, pan, partials, glide = 1, floor = 80) {
+    const stop = Math.min(start + seconds, end);
+    if (stop - start < 0.015) return;
+    const mix = ctx.createGain(),
+      envelope = ctx.createGain(),
+      filter = ctx.createBiquadFilter(),
+      stereo = ctx.createStereoPanner();
+    const span = stop - start,
+      level = 10 ** (db / 20),
+      attack = Math.min(0.052, span * 0.24),
+      release = Math.min(0.14, span * 0.32),
+      hold = Math.max(start + attack, stop - release),
+      [from, to] = Array.isArray(pan) ? pan : [pan, pan];
+    mix.gain.value = 1 / Math.sqrt(partials.length);
+    envelope.gain.setValueAtTime(0, start);
+    envelope.gain.linearRampToValueAtTime(level, start + attack);
+    envelope.gain.setValueAtTime(level, hold);
+    envelope.gain.linearRampToValueAtTime(0, stop);
+    filter.type = 'highpass';
+    filter.frequency.value = floor;
+    filter.Q.value = 0.707;
+    stereo.pan.setValueAtTime(from, start);
+    stereo.pan.linearRampToValueAtTime(to, start + span * 0.82);
+    mix.connect(envelope).connect(filter).connect(stereo).connect(space);
+    partials.forEach((hz, i) => {
+      const source = ctx.createOscillator();
+      source.type = i ? 'sine' : 'triangle';
+      source.frequency.setValueAtTime(hz, start);
+      source.frequency.exponentialRampToValueAtTime(hz * glide, stop);
+      source.detune.value = (i - (partials.length - 1) / 2) * 4.7;
+      source.connect(mix);
+      source.start(start);
+      source.stop(stop);
+      nodes.push(source);
+    });
+  }
+  function futureCue(cue, base) {
+    const q = (point) => screenTime(point, cue.length);
+    if (projectionShots.has(cue.shot)) {
+      // A low rotating triad puts the Meridian replay in the room; its short
+      // high doublet follows the hovering pickup without masking testimony.
+      const first = cue.shot === 'evidence' ? 0.38 : 0.108;
+      const core = cue.shot.startsWith('m14') ? [146, 219, 328] : [196, 294, 441];
+      for (let at = first, i = 0; at < cue.length; at += 1.36, i++) {
+        const span = Math.min(0.78, cue.length - at);
+        spectral(base + at, span, -32, [-0.34 + 0.07 * (i % 2), 0.31 - 0.08 * (i % 2)], core, i % 2 ? 0.972 : 1.034);
+        if (i % 2 === 0) spectral(base + at + 0.14, Math.min(0.26, cue.length - at - 0.14), -37, [0.18, -0.21], [734, 1101], 1.12);
+      }
+      if (cue.shot === 'evidence' || cue.shot.startsWith('m12'))
+        spectral(base + first + 0.04, Math.min(1.22, cue.length - first - 0.04), -38, [-0.16, 0.17], [518, 1036], 0.91);
+      return;
+    }
+    if (cue.shot === 'm9a' || cue.shot === 'm9b') {
+      const first = cue.shot === 'm9b' ? q(0.436) : 0.04;
+      const period = tau / cadence.stamp;
+      for (let at = first, i = 0; at < cue.length; at += period, i++)
+        spectral(base + at, Math.min(0.12, cue.length - at), cue.shot === 'm9a' ? -28 : -34, [-0.57, 0.5], [880, 1320], 1.14 + 0.018 * i);
+      spectral(base + first + 0.04, Math.min(q(0.75) - first, cue.length - first - 0.04), -39, [-0.72, 0.72], [222, 444], 3.7);
+      return;
+    }
+    if (cue.shot === 'm10a') {
+      // Sealed O2 cells answer in a small pressure chord as they move ashore.
+      for (let i = 0; i < 3; i++) {
+        const at = q(0.17 + i * 0.19);
+        spectral(base + at, Math.min(0.36, cue.length - at), -31, [-0.46 + i * 0.31, -0.19 + i * 0.31], [96, 192, 384], 1.035);
+      }
+      return;
+    }
+    if (cue.shot === 'm10b' || cue.shot === 'm10c') {
+      const cap = cue.shot === 'm10c' ? q(cadence.tumble) : q(0.72);
+      for (let i = 0; i < 6; i++) {
+        const at = 0.06 + ((cap - 0.12) * i) / 6;
+        spectral(base + at, Math.min(0.26, cue.length - at), -33, [-0.46 + 0.18 * (i % 3), -0.34 + 0.18 * (i % 3)], [104 + 13 * i, 208 + 26 * i, 416 + 52 * i], 1.06);
+      }
+      if (cue.shot === 'm10c') spectral(base + cap, Math.min(0.46, cue.length - cap), -26, [-0.1, 0.27], [128, 256, 512], 1.56);
+      return;
+    }
+    if (cue.shot === 'e24c' || cue.shot === 'e24d') {
+      // The returning escort rises; the looming carrier descends. Both cross
+      // the shore late in the shot, leaving the human-scale tide intact.
+      const descent = q(cue.shot === 'e24c' ? 0.42 : 0.48);
+      const span = cue.length - descent;
+      const glide = cue.shot === 'e24c' ? 1.27 : 0.71;
+      spectral(base + descent, span, cue.shot === 'e24c' ? -24 : -20, [-0.78, 0.58], [48, 96, 192], glide, 32);
+      spectral(base + descent + span * 0.34, Math.min(0.92, span * 0.48), -31, [0.29, -0.34], [192, 288], glide, 58);
+      return;
+    }
+    if (!glassSurfaceShots.has(cue.shot)) return;
+    const passes = cue.shot === 'm23b' ? 3 : 1;
+    for (let i = 0; i < passes; i++) {
+      const at = cue.shot === 'm23b' ? q(cadence.pass(i)) : q(0.08);
+      spectral(base + at, Math.min(0.42, cue.length - at), -31 - 2 * i, [-0.31 + 0.31 * i, 0.24 - 0.2 * i], [684, 1026, 1539], 1.18 - 0.04 * i);
+    }
+  }
   // Play the flight recording alone in court. The score enters with Vale.
   const opening = plan.shots[0];
   const musicIn = opening.shot === 'evidence' ? opening.length : 0;
@@ -485,16 +587,20 @@ export function scheduleFilm(ctx, plan, state, buffers, at, output = ctx.destina
         bed.gain.setValueAtTime(0.62, stop);
         bed.gain.linearRampToValueAtTime(1, stop + 0.44);
       }
-      let bus = ceiling;
+      const place = dialogueSpace(cue.shot);
+      if (place && !rooms.has(place)) rooms.set(place, room(ctx, place, ceiling));
+      const target = rooms.get(place) ?? ceiling;
+      let bus = target;
       if (cue.shot === 'evidence') {
-        // The very same take as the opening, through the recorder on the desk.
+        // The recovered call remains intelligible while its tactical replay
+        // gives it a clean projected edge rather than a period-media filter.
         bus = ctx.createBiquadFilter();
-        bus.type = 'bandpass';
-        bus.frequency.value = 1450;
-        bus.Q.value = 0.51;
-        bus.connect(ceiling);
+        bus.type = 'highpass';
+        bus.frequency.value = 175;
+        bus.Q.value = 0.707;
+        bus.connect(target);
       }
-      track(cue.key, start, bus === ceiling ? -0.8 : 1.7, bus);
+      track(cue.key, start, bus === target ? -0.8 : -0.45, bus);
     }
     for (const fx of shotSounds(cue, state.factions, state.choice)) {
       track(
@@ -510,10 +616,12 @@ export function scheduleFilm(ctx, plan, state, buffers, at, output = ctx.destina
         fx.rise > 0.05 ? 0.41 : 0.085,
       );
     }
+    futureCue(cue, base);
   }
   return {
     gain: master,
     stop(when) {
+      master.gain.setValueAtTime(0, when);
       for (const src of nodes) src.stop(when);
     },
   };

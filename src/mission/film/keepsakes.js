@@ -1,100 +1,42 @@
-import {
-  parts,
-  mount,
-  group,
-  paint,
-  tau,
-  smooth,
-  hands,
-  ink,
-  iron,
-  silver,
-  brass,
-  white,
-  seeded,
-} from './workshop.js';
+import { parts, mount, group, paint, tau, hands, ink, iron, steel, silver, brass, seeded } from './workshop.js';
 const T = globalThis.THREE;
 const { sin, cos, PI } = Math;
+const graphite = 0x151d25,
+  tungsten = 0x606b70,
+  ochre = 0xb77d3c,
+  ember = -0xf07130,
+  cyan = -0x54e7ff,
+  amber = -0xffbd50;
 
-const linen = '#f3e4bd',
-  navy = '#143344',
-  earth = '#a33f2c',
-  sea = '#166e9e';
-function card(heading, code, color) {
-  return paint(1024, 512, (g) => {
-    const rnd = seeded(7481);
-    g.fillStyle = linen;
-    g.fillRect(0, 0, 1024, 512);
-    g.fillStyle = color;
-    g.fillRect(0, 0, 1024, 135);
-    g.fillRect(0, 377, 1024, 135);
-    g.fillStyle = linen;
-    g.font = 'bold 58px monospace';
-    g.fillText(heading, 48, 86);
-    g.fillText(code, 710, 463);
-    g.fillStyle = color;
-    g.fillRect(18, 148, 988, 6);
-    g.fillRect(18, 360, 988, 6);
-    g.fillStyle = navy;
-    g.font = 'bold 110px monospace';
-    g.fillText(code, 48, 293);
-    for (let i = 0; i < 32; i++) {
-      g.fillRect(568 + i * 12, 197, 2 + 8 * rnd(), 115);
-    }
-    for (let i = 0; i < 28; i++) g.fillRect(465, 16 + i * 18, 2.6, 8);
-    for (let i = 0; i < 34000; i++) {
-      g.fillStyle = rnd() > 0.5 ? '#19130818' : '#fff8e12b';
-      g.fillRect(rnd() * 1024, rnd() * 512, 1.4, 1.6);
-    }
-  });
-}
-
-// Origami triangles are double-sided physical folds. UVs follow each face
-// across its crease, so the same coupon survives the cut to Mina's desk.
-export function paperBoat() {
-  const root = new T.Group();
-  for (const sign of hands) {
-    const geom = new T.BufferGeometry();
-    const p = [],
-      u = [];
-    function face(a, b, c, ua, ub, uc) {
-      p.push(...a, ...b, ...c);
-      u.push(...ua, ...ub, ...uc);
-    }
-    const toe = [-0.5, 0.234, 0],
-      stern = [0.5, 0.234, 0];
-    const rim = [0, 0.145, 0.191 * sign],
-      keel = [0, -0.026, 0.096 * sign];
-    const left = [-0.285, 0.003, 0.045 * sign],
-      right = [0.285, 0.003, 0.045 * sign];
-    face(toe, left, rim, [0, 0.88], [0.216, 0.014], [0.51, 0.584]);
-    face(left, keel, rim, [0.216, 0.014], [0.51, 0], [0.51, 0.584]);
-    face(rim, keel, right, [0.51, 0.584], [0.51, 0], [0.78, 0.014]);
-    face(right, stern, rim, [0.78, 0.014], [1, 0.88], [0.51, 0.584]);
-    const tip = [0.005, 0.352, 0],
-      a = [-0.312, 0.02, 0],
-      b = [0.312, 0.02, 0];
-    const fold = [0.006, 0.07, 0.093 * sign];
-    face(a, fold, tip, [0.13, 0.91], [0.42, 0.22], [0.57, 0.72]);
-    face(tip, fold, b, [0.57, 0.72], [0.42, 0.22], [0.92, 0.93]);
-    face(a, left, keel, [0, 0], [1, 0], [0, 1]);
-    face(b, keel, right, [0, 0], [1, 0], [0, 1]);
-    face(a, keel, b, [0, 0], [0.48, 0.67], [1, 0]);
-    geom.setAttribute('position', new T.Float32BufferAttribute(p, 3));
-    geom.setAttribute('uv', new T.Float32BufferAttribute(u, 2));
-    geom.computeVertexNormals();
-    const mat = new T.MeshStandardMaterial({
-      side: T.DoubleSide,
-      roughness: 0.77,
-      map: card('HARBOR  /  ONE MEAL', 'R-06', sign === 1 ? sea : earth),
-    });
-    const hull = mount(root, new T.Mesh(geom, mat));
-    hull.castShadow = hull.receiveShadow = true;
+// The legacy export name remains at the call sites, but the object is now the
+// fleet's palm-sized autonomous rescue skiff. Its long axis preserves every
+// water, desk and launch mark without retaining the old folded silhouette.
+export function paperBoat(stage) {
+  const root = new T.Group(),
+    b = parts(stage);
+  b.block(graphite, 0, 0.105, 0, 0.93, 0.14, 0.29, 0.038);
+  b.block(tungsten, 0, 0.158, 0, 0.72, 0.07, 0.22, 0.024);
+  b.block(ink, 0, 0.193, 0, 0.48, 0.04, 0.148, 0.012);
+  b.block(ochre, 0.106, 0.219, 0, 0.174, 0.026, 0.106, 0.007);
+  b.block(amber, 0.108, 0.237, 0.079, 0.104, 0.009, 0.008, 0.002);
+  b.block(amber, 0.108, 0.237, -0.079, 0.104, 0.009, 0.008, 0.002);
+  for (const side of hands) {
+    b.block(tungsten, side * 0.254, 0.099, 0, 0.176, 0.095, 0.365, 0.019, [0, 0, -side * 0.11]);
+    b.block(graphite, side * 0.291, 0.125, 0, 0.126, 0.052, 0.296, 0.012, [0, 0, -side * 0.16]);
+    b.block(cyan, side * 0.325, 0.135, 0.112, 0.061, 0.011, 0.01, 0.002);
+    b.block(cyan, side * 0.325, 0.135, -0.112, 0.061, 0.011, 0.01, 0.002);
+    b.tube(iron, side * 0.387, 0.108, 0, 0.071, 0.113, 0.061, [0, 0, PI / 2], 10);
+    b.tube(amber, side * 0.454, 0.108, 0, 0.042, 0.012, 0.042, [0, 0, PI / 2], 10);
+    b.rod(steel, [side * 0.199, 0.19, 0.112], [side * 0.424, 0.116, 0.148], 0.012, 0.008, 6);
+    b.rod(steel, [side * 0.199, 0.19, -0.112], [side * 0.424, 0.116, -0.148], 0.012, 0.008, 6);
   }
+  b.block(tungsten, -0.402, 0.1, 0, 0.09, 0.138, 0.23, 0.016);
+  b.block(ember, -0.455, 0.1, 0, 0.016, 0.049, 0.086, 0.003);
+  b.build(root);
   return root;
 }
 
-export function whistle(stage) {
+function legacyWhistle(stage) {
   const root = new T.Group(),
     b = parts(stage),
     along = [0, 0, PI / 2];
@@ -148,6 +90,42 @@ export function whistle(stage) {
   return root;
 }
 
+// Phase locator: the old audio role remains, but its visible body is a fleet
+// oscillator with recessed ports and a shielded data lead.
+export function whistle(stage) {
+  const root = new T.Group(),
+    b = parts(stage);
+  b.block(graphite, -0.12, 0, 0, 0.95, 0.146, 0.136, 0.029);
+  b.block(tungsten, -0.12, 0, 0.078, 0.772, 0.079, 0.021, 0.007);
+  b.block(ink, -0.12, 0, 0.096, 0.583, 0.041, 0.011, 0.003);
+  for (const x of [-0.33, -0.1, 0.134]) {
+    b.tube(ink, x, 0, 0.078, 0.046, 0.024, 0.046, [PI / 2, 0, 0], 10);
+    b.rim(tungsten, x, 0, 0.096, 0.061, 0.009, [0, 0, 0], tau, 12);
+    b.block(x === -0.1 ? amber : cyan, x, 0.043, 0.104, 0.039, 0.009, 0.006, 0.002);
+  }
+  for (const side of hands) {
+    b.rod(steel, [-0.465, side * 0.061, 0.022], [0.275, side * 0.061, 0.022], 0.009, 0.006, 6);
+    b.block(ochre, 0.294, side * 0.061, 0.035, 0.052, 0.015, 0.018, 0.004);
+  }
+  b.block(tungsten, 0.387, 0, 0, 0.094, 0.177, 0.149, 0.019);
+  b.block(ember, 0.438, 0, 0.088, 0.013, 0.052, 0.008, 0.002);
+  b.tube(iron, -0.555, 0, 0, 0.081, 0.116, 0.063, [0, 0, PI / 2], 10);
+  for (const side of hands)
+    b.hose(
+      steel,
+      [
+        [-0.606, 0, side * 0.02],
+        [-0.83, -0.127, side * 0.03],
+        [-1.34, -0.151, side * 0.052],
+        [-1.87, 0.079, side * 0.034],
+      ],
+      0.012,
+      10,
+    );
+  b.build(root);
+  return root;
+}
+
 export function drops(stage) {
   const n = 36;
   const geo = new T.SphereGeometry(1, 21, 16);
@@ -191,7 +169,7 @@ export function drops(stage) {
   return swarm;
 }
 
-export function boots(stage) {
+function legacyBoots(stage) {
   const root = new T.Group();
   for (const side of hands) {
     const shoe = group(root, side * 0.166, 0, -side * 0.14),
@@ -292,7 +270,33 @@ export function boots(stage) {
   return root;
 }
 
-export function minnow(stage) {
+export function boots(stage) {
+  const root = new T.Group();
+  for (const side of hands) {
+    const boot = group(root, side * 0.166, 0, -side * 0.14),
+      b = parts(stage);
+    boot.rotation.y = 0.31 * side;
+    b.block(graphite, 0, 0.082, 0.054, 0.252, 0.136, 0.423, 0.037);
+    b.block(tungsten, 0, 0.137, 0.126, 0.204, 0.064, 0.231, 0.019);
+    b.block(ink, 0, 0.045, 0.022, 0.276, 0.058, 0.432, 0.018);
+    b.block(ochre, 0, 0.171, 0.244, 0.155, 0.017, 0.012, 0.004);
+    b.block(amber, 0.069, 0.174, 0.253, 0.041, 0.011, 0.008, 0.002);
+    b.block(amber, -0.069, 0.174, 0.253, 0.041, 0.011, 0.008, 0.002);
+    b.tube(iron, 0, 0.456, -0.041, 0.118, 0.038, 0.126, null, 12);
+    b.rim(tungsten, 0, 0.475, -0.041, 0.112, 0.009, [PI / 2, 0, 0], tau, 16);
+    for (const k of hands) {
+      b.block(tungsten, k * 0.128, 0.259, 0.073, 0.033, 0.174, 0.112, 0.011, [0, 0, -k * 0.19]);
+      b.block(graphite, k * 0.133, 0.331, 0.121, 0.04, 0.112, 0.055, 0.009, [0, 0, -k * 0.12]);
+      b.rod(steel, [k * 0.099, 0.084, 0.218], [k * 0.102, 0.405, 0.196], 0.006, 0.004, 6);
+      b.block(cyan, k * 0.14, 0.344, 0.155, 0.009, 0.059, 0.007, 0.002);
+    }
+    for (let j = 0; j < 5; j++) b.block(iron, 0, 0.072, -0.152 + j * 0.071, 0.183, 0.024, 0.012, 0.003);
+    b.build(boot);
+  }
+  return root;
+}
+
+function legacyMinnow(stage) {
   const root = new T.Group(),
     b = parts(stage);
   b.dome(silver, 0, 0, 0, 0.096, 0.033, 0.021);
@@ -309,7 +313,27 @@ export function minnow(stage) {
   return root;
 }
 
-export function loaf(stage) {
+export function minnow(stage) {
+  const root = new T.Group(),
+    b = parts(stage);
+  b.block(graphite, 0, 0, 0, 0.179, 0.062, 0.083, 0.018);
+  b.block(tungsten, 0.034, 0.018, 0, 0.108, 0.032, 0.096, 0.01);
+  b.block(cyan, 0.079, 0.021, 0, 0.029, 0.01, 0.048, 0.002);
+  for (const side of hands) {
+    b.block(iron, -0.051, 0, side * 0.071, 0.102, 0.011, 0.051, 0.003, [0, side * 0.42, 0]);
+    b.block(ochre, -0.099, 0, side * 0.102, 0.052, 0.006, 0.039, 0.002, [0, side * 0.66, 0]);
+    b.block(amber, 0.055, 0.004, side * 0.047, 0.01, 0.01, 0.014, 0.002);
+  }
+  const drone = b.build(root);
+  drone.scale.setScalar(0.59);
+  root.swim = (t) => {
+    drone.position.set(0.021 * cos(t * 3), 0.006 + 0.011 * sin(t * 5.1), 0.029 * sin(t * 2));
+    drone.rotation.set(-0.167 * cos(t * 4), t * 2.74 + 0.091 * sin(t * 13), 0.119 * cos(t * 7));
+  };
+  return root;
+}
+
+function legacyLoaf(stage) {
   const root = new T.Group();
   const flour = paint(512, 512, (g) => {
     const rnd = seeded(944);
@@ -347,7 +371,26 @@ export function loaf(stage) {
   return root;
 }
 
-export function weddingBand(stage) {
+// The small desk objects retain their footprint but now read as emergency
+// oxygen cells, with a valve pair and live capacity strip instead of food.
+export function loaf(stage) {
+  const root = new T.Group(),
+    b = parts(stage);
+  b.tube(graphite, 0, 0.105, 0, 0.118, 0.45, 0.103, [0, 0, PI / 2], 12);
+  b.tube(tungsten, 0, 0.105, 0, 0.101, 0.397, 0.094, [0, 0, PI / 2], 12);
+  b.block(ink, 0, 0.106, 0.106, 0.29, 0.084, 0.018, 0.006);
+  b.block(ochre, 0, 0.151, 0.119, 0.196, 0.014, 0.008, 0.003);
+  b.block(amber, 0.058, 0.128, 0.125, 0.041, 0.008, 0.006, 0.002);
+  for (const side of hands) {
+    b.tube(iron, side * 0.232, 0.105, 0, 0.099, 0.057, 0.083, [0, 0, PI / 2], 10);
+    b.tube(cyan, side * 0.267, 0.105, 0, 0.067, 0.012, 0.067, [0, 0, PI / 2], 10);
+    b.block(tungsten, side * 0.166, 0.073, -0.064, 0.04, 0.089, 0.097, 0.012);
+  }
+  b.build(root);
+  return root;
+}
+
+function legacyWeddingBand(stage) {
   const root = new T.Group();
   const metal = new T.MeshStandardMaterial({
     color: 0xffad44,
@@ -380,149 +423,208 @@ export function weddingBand(stage) {
   return root;
 }
 
+// A spent command band: segmented, blackened and carrying one faint diagnostic
+// sector rather than a decorative wedding-metal read.
+export function weddingBand(stage) {
+  const root = new T.Group(),
+    b = parts(stage),
+    segments = 10;
+  // Faceted links stop the fallen band reading as jewelry under the desk key.
+  // Its diameter remains the prior ring's footprint, so the tumble blocking holds.
+  for (let i = 0; i < segments; i++) {
+    const a = (i * tau) / segments,
+      x = 0.112 * cos(a),
+      z = 0.112 * sin(a),
+      turn = [0, PI / 2 - a, 0];
+    b.block(i % 3 ? graphite : tungsten, x, 0, z, 0.091, 0.043, 0.039, 0.008, turn);
+    b.block(iron, 0.091 * cos(a), 0.023, 0.091 * sin(a), 0.048, 0.008, 0.018, 0.003, turn);
+    if (i === 1 || i === 6)
+      b.block(i === 1 ? ember : ochre, 0.112 * cos(a), 0.027, 0.112 * sin(a), 0.035, 0.009, 0.009, 0.002, turn);
+  }
+  b.rim(ink, 0, 0, 0, 0.083, 0.009, [PI / 2, 0, 0], tau, segments);
+  b.build(root);
+  return root;
+}
+
 const sheets = {
   ledger: [
-    'BELL CUT',
-    'NIGHT SHIFT',
-    'DOCK  04 / TIME RECORD',
+    'NINTH FLEET  /  COMBAT MEDICAL',
+    'BIOSIGNAL REGISTER',
+    'DEAD RECKONING  /  DEPTH SCAN 041',
     [
-      '19:00   O. VOSS      IN',
-      '19:05   L. SAHN      IN',
-      '19:07   A. SEN       IN',
-      '19:12   T. REVAN     IN',
-      '19:14   K. NENE      IN',
+      'STRIKE TEAM     DEAD RECKONING',
+      'ANA SEN         LOST  /  DEPTH 041',
+      'LAST PULSE      03:14:08',
+      'IFF GHOST       CONTACT RETAINED',
     ],
   ],
   filter: [
-    'HARBOR',
-    'LIVE TEST',
-    'CLASSIFICATION ORDER',
-    ['EAST PIER     /    LIVE', 'MATCH ONLY BLUE HULLS', 'REJECT OTHERS AS DECOYS'],
+    'NINTH FLEET  /  IFF CONTROL',
+    'PREDICTED TREASON',
+    'AUTO-RETASK ORDER  /  ACTIVE',
+    ['MERIDIAN        FRIEND  /  FLAGSHIP', 'TREASON MODEL   97.2% CONFIDENCE', 'IFF TURN        ARMED ON TRIGGER', 'ESCORTS         REASSIGN TO FOE'],
   ],
-  medical: ['REEDBANK', 'DISCHARGE', 'A. SEN     /   RECOVERY', []],
-  market: ['REEDBANK', 'PROVISIONS', 'MINA  /  HOUSEHOLD', []],
+  medical: ['NINTH FLEET  /  MEDICAL', 'RECOVERY PROTOCOL', 'SEN  /  TRIAGE CHANNEL 07', ['OXYGEN RESERVE  64%', 'NEURAL LINK     VERIFIED', 'FIELD TEAM      EN ROUTE', 'CLEARANCE       NINTH FLEET']],
+  market: ['FLEET COMMAND  /  SEALED', 'KILL ORDER', 'SIGNED  /  MINA SEN  /  ADMIRAL  /  +20 Y', ['SUBJECT         MERIDIAN COMMAND', 'AUTHORITY       NINTH FLEET', 'PREDICTION      TREASON CONFIRMED', 'SIGNATURE       MINA SEN  /  +20 Y']],
   roster: [
-    'NACRE',
-    'PASSENGERS',
-    'HARBOR FERRY    /    06',
-    ['I. SEN       DOCKMASTER', 'N. VOSS       MUSIC TUTOR', 'S. VALE       DECEASED'],
+    'NINTH FLEET  /  FLAGSHIP',
+    'KILL ORDER',
+    'MERIDIAN  /  SENTENCE IN ADVANCE',
+    ['VALE            KILLED TOMORROW', 'SEN             ACCOMPLICE', 'VOSS            MUTINY  +06 H', 'ISSUED BY       THE CHOIR'],
   ],
   charter: [
-    'TIDE ENGINE',
-    'LICENSE',
-    'VOICE CLEARANCE',
-    ['OREN VOSS', 'HARBOR CALL     03', 'TRANSFER COMPLETE'],
+    'NINTH FLEET  /  COMMAND',
+    'AUTHORITY KEY',
+    'MERIDIAN  /  COMMAND LINK 03',
+    ['COMMANDER       OREN VOSS', 'KEYSPACE        FLEET RELAY 03', 'TRANSFER        COMPLETE', 'IFF PROFILE     NINTH FLEET'],
   ],
-  pass: ['UNION QUAY', 'PASSAGE', 'GUILD OFFER', ['LAST DEPARTURE', 'FIRST HARBOR', 'ADMIT ONE']],
+  pass: ['NINTH FLEET  /  TRANSIT', 'ACCESS VECTOR', 'FLEET GATE  /  CLEARANCE 01', ['ROUTE           LAST VECTOR', 'DESTINATION     MERIDIAN', 'CLEARANCE       ONE OPERATOR', 'GATE            ARMED']],
   ticket: [
-    'TIDE ENGINE',
-    'BOARDING',
-    'FINAL CROSSING   /  01',
-    ['NERA VOSS', 'FIRST HARBOR    /    01', 'ADMIT ONE'],
+    'NINTH FLEET  /  COMMAND',
+    'VOTE TOKEN',
+    'MERIDIAN  /  FINAL COMMAND',
+    ['VOSS            VERIFIED', 'DECISION        ONE COMMAND', 'COMMAND BUS     READY', 'ISSUED          NINTH FLEET'],
   ],
   memorial: [
-    'LIFEBOAT',
-    'NO. 06',
-    'EMBER RIFT    /   FIRE',
-    ['VALE', 'C. ARRI', 'Y. LEE', 'R. DAHL', 'M. QUAY'],
+    'NINTH FLEET  /  HONOR ROLL',
+    'FALLEN CREW',
+    'MERIDIAN  /  INCIDENT ARCHIVE',
+    ['VALE            KIA', 'C. ARRI         KIA', 'Y. LEE          KIA', 'R. DAHL         KIA'],
   ],
 };
 
 function printPage(id) {
-  const [masthead, title, code, rows] = sheets[id];
-  return paint(768, 980, (g, w, h) => {
-    const rnd = seeded(203);
-    g.fillStyle = linen;
+  const [masthead, title, code, rows] = sheets[id] ?? sheets.filter;
+  const danger = ['ledger', 'filter', 'market', 'roster'].includes(id),
+    accent = danger ? '#ff9d55' : '#67e8ff',
+    hot = danger ? '#ff5b3a' : '#f4b95f';
+  return paint(1024, 1280, (g, w, h) => {
+    const rnd = seeded(1301 + id.length * 97);
+    g.fillStyle = '#030a10';
     g.fillRect(0, 0, w, h);
-    g.fillStyle = id === 'ticket' || id === 'pass' || id === 'ledger' ? earth : navy;
-    g.fillRect(0, 0, w, 156);
-    g.fillStyle = linen;
-    g.font = '28px monospace';
-    g.fillText(masthead, 42, 46);
-    g.font = 'bold 83px monospace';
-    g.fillText(title, 38, 132, 673);
-    g.font = 'bold 38px monospace';
-    g.fillStyle = navy;
-    g.fillText(code, 45, 221);
-    g.lineWidth = 2;
-    g.strokeStyle = navy;
-    g.strokeRect(47, 266, 666, 476);
-    for (let i = 0; i < 5; i++) {
-      const y = 273 + 95 * i;
-      g.fillStyle = i % 2 ? '#c8cdbb68' : '#fff4d74c';
-      g.fillRect(49, y, 661, 89);
-      g.fillStyle = id === 'roster' && i === 2 ? earth : navy;
-      g.font = 'bold 40px monospace';
-      g.fillText(rows[i] ?? '', 70, y + 56, 620);
+    g.fillStyle = '#071923';
+    g.fillRect(35, 39, w - 70, h - 78);
+    g.strokeStyle = accent;
+    g.lineWidth = 5;
+    g.strokeRect(35, 39, w - 70, h - 78);
+    for (let y = 178; y < h - 112; y += 72) {
+      g.strokeStyle = danger ? '#ff714414' : '#66ddff18';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(55, y);
+      g.lineTo(w - 55, y);
+      g.stroke();
     }
-    if (id === 'medical') {
-      for (let i = 0; i < 3; i++) {
-        const y = 352 + 143 * i;
-        g.lineWidth = 8;
-        g.strokeStyle = [navy, sea, earth][i];
-        g.fillStyle = g.strokeStyle;
-        g.beginPath();
-        g.moveTo(123, y);
-        g.lineTo(329, y);
-        g.lineTo(380, y - 37);
-        g.lineTo(599, y - 37);
-        g.stroke();
-        for (const [x, v] of [
-          [120, y],
-          [612, y - 37],
-        ]) {
-          g.beginPath();
-          g.arc(x, v, 15, 0, tau);
-          g.stroke();
-        }
-        g.font = 'italic 37px Georgia';
-        g.fillText(['Power', 'Phone', '?'][i], 179, y - 18);
-      }
+    g.fillStyle = '#0d2733';
+    g.fillRect(55, 58, w - 110, 129);
+    g.fillStyle = accent;
+    g.font = "600 30px 'Arial Narrow',monospace";
+    g.fillText(masthead, 77, 105);
+    g.fillStyle = '#edfaff';
+    g.font = "700 71px 'Arial Narrow',monospace";
+    g.fillText(title, 74, 161, 866);
+    g.fillStyle = hot;
+    g.font = "600 30px 'Arial Narrow',monospace";
+    g.fillText(code, 77, 237, 866);
+    for (let i = 0; i < 4; i++) {
+      const y = 302 + i * 150;
+      g.fillStyle = i % 2 ? '#0a2531' : '#061d29';
+      g.fillRect(66, y, w - 132, 116);
+      g.strokeStyle = i === 1 && danger ? '#ff653f' : accent;
+      g.lineWidth = 2;
+      g.strokeRect(66, y, w - 132, 116);
+      g.fillStyle = '#8defff';
+      g.font = "600 35px 'Arial Narrow',monospace";
+      g.fillText(String(i + 1).padStart(2, '0'), 93, y + 47);
+      g.fillStyle = '#edfaff';
+      g.font = "700 35px 'Arial Narrow',monospace";
+      g.fillText(rows[i] ?? '', 161, y + 47, 748);
+      g.fillStyle = i === 1 && danger ? '#ff8051' : '#5ce7ff';
+      g.fillRect(162, y + 68, 554 - i * 41, 8);
+      g.fillStyle = '#336577';
+      for (let p = 0; p < 13; p++) g.fillRect(161 + p * 48, y + 91, 28 + (p % 3) * 7, 4);
     }
-    if (id === 'market') {
-      g.fillStyle = navy;
-      g.rotate(-0.05);
-      g.font = 'italic 58px Georgia';
-      ['milk', 'two pears', '1 litre of seawater'].forEach((line, i) => g.fillText(line, 74, 399 + i * 122));
+    g.fillStyle = '#061923';
+    g.fillRect(55, 960, w - 110, 180);
+    g.strokeStyle = hot;
+    g.lineWidth = 3;
+    g.strokeRect(55, 960, w - 110, 180);
+    g.fillStyle = hot;
+    g.font = "700 49px 'Arial Narrow',monospace";
+    g.fillText(
+      danger ? (id === 'ledger' ? 'TRACK LOST' : id === 'market' ? 'EXECUTE' : id === 'roster' ? 'FORECAST' : 'TARGETING') : 'VERIFIED',
+      82,
+      1036,
+    );
+    g.fillStyle = '#73efff';
+    g.font = "600 28px 'Arial Narrow',monospace";
+    g.fillText('N9 / IFF / LIVE DATA', 83, 1092);
+    for (let i = 0; i < 24; i++) {
+      const x = 603 + i * 13;
+      g.fillStyle = i % 4 === 0 ? hot : accent;
+      g.fillRect(x, 1064 - rnd() * 32, 7, 44 + rnd() * 39);
     }
-    g.font = 'bold 33px monospace';
-    g.fillStyle = navy;
-    g.fillText('06     812 · 22 · 041', 50, 876);
-    for (let i = 0; i < 77; i++) g.fillRect(51 + i * 4.1, 889, 1 + 2 * rnd(), 43);
-    g.save();
-    g.translate(528, 848);
-    g.rotate(-0.112);
-    g.strokeStyle = earth;
-    g.lineWidth = 6;
-    g.strokeRect(-114, -46, 245, 82);
-    g.fillStyle = earth;
-    g.font = 'bold 44px monospace';
-    g.fillText(id === 'ledger' ? 'ON SHIFT' : 'FILED', -91, 13);
-    g.restore();
-    if (id === 'filter' || id === 'charter') {
-      g.font = 'italic 64px Georgia';
-      g.fillStyle = navy;
-      g.fillText(id === 'filter' ? 'Sera Vale' : 'Oren Voss', 248, 684);
-    }
-    for (let i = 0; i < 27000; i++) {
-      g.fillStyle = rnd() > 0.5 ? '#2d181319' : '#fffbe22c';
-      g.fillRect(rnd() * w, rnd() * h, 1.4, 1.6);
+    g.strokeStyle = accent;
+    g.lineWidth = 4;
+    for (const side of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(w * 0.5, 1148);
+      g.lineTo(w * 0.5 + side * 194, 1148);
+      g.lineTo(w * 0.5 + side * 232, 1193);
+      g.lineTo(w * 0.5 + side * 378, 1193);
+      g.stroke();
     }
   });
 }
 
 export function page(id) {
-  const root = new T.Group();
-  const geo = new T.PlaneGeometry(0.785, 1, 32, 12),
-    p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i),
-      y = p.getY(i);
-    p.setZ(i, 0.096 * x * x + 0.0015 * sin(y * 34 + x * 9) + 0.012 * (1 - Math.exp(-Math.abs(x) * 46)));
+  const root = new T.Group(),
+    danger = ['ledger', 'filter', 'market', 'roster'].includes(id),
+    accent = danger ? 0xff7848 : 0x4eeaff,
+    shell = new T.MeshStandardMaterial({ color: graphite, metalness: 0.78, roughness: 0.28 }),
+    rim = new T.MeshStandardMaterial({ color: tungsten, metalness: 0.9, roughness: 0.23 }),
+    display = new T.MeshBasicMaterial({ map: printPage(id), side: T.DoubleSide, toneMapped: false }),
+    holo = new T.MeshBasicMaterial({
+      color: accent,
+      transparent: true,
+      opacity: 0.08,
+      blending: T.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    });
+  const chassis = mount(root, new T.Mesh(new T.BoxGeometry(0.816, 1.035, 0.071, 3, 3, 2), shell), 0, 0, -0.034);
+  chassis.castShadow = chassis.receiveShadow = true;
+  const bezel = mount(root, new T.Mesh(new T.BoxGeometry(0.785, 1.005, 0.031, 3, 3, 1), rim), 0, 0, 0.006);
+  bezel.castShadow = bezel.receiveShadow = true;
+  const screen = mount(root, new T.Mesh(new T.PlaneGeometry(0.703, 0.907), display), 0, 0, 0.038);
+  screen.castShadow = screen.receiveShadow = true;
+  const floating = mount(root, new T.Mesh(new T.PlaneGeometry(0.624, 0.816), holo), 0, 0.021, 0.061);
+  floating.renderOrder = 1;
+  const trace = new T.MeshStandardMaterial({
+    color: accent,
+    emissive: accent,
+    emissiveIntensity: 0.85,
+    metalness: 0.42,
+    roughness: 0.24,
+  });
+  for (const side of hands) {
+    for (const [x, y, w, h, a] of [
+      [side * 0.267, 0.244, 0.13, 0.006, -side * 0.45],
+      [side * 0.235, -0.271, 0.108, 0.006, side * 0.52],
+      [side * 0.285, -0.007, 0.008, 0.392, 0],
+    ]) {
+      const line = mount(root, new T.Mesh(new T.BoxGeometry(w, h, 0.007), trace), x, y, 0.067);
+      line.rotation.z = a;
+      line.renderOrder = 2;
+    }
+    for (const y of [-0.361, 0.361]) {
+      const cap = mount(root, new T.Mesh(new T.BoxGeometry(0.063, 0.014, 0.012), trace), side * 0.353, y, 0.055);
+      cap.renderOrder = 2;
+    }
   }
-  geo.computeVertexNormals();
-  const material = new T.MeshStandardMaterial({ map: printPage(id), roughness: 0.85, side: T.DoubleSide });
-  const item = mount(root, new T.Mesh(geo, material));
-  item.castShadow = item.receiveShadow = true;
+  for (const y of [-0.456, 0.456]) {
+    const edge = mount(root, new T.Mesh(new T.BoxGeometry(0.704, 0.035, 0.048), rim), 0, y, 0.029);
+    edge.castShadow = edge.receiveShadow = true;
+  }
   return root;
 }

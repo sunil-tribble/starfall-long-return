@@ -14,11 +14,11 @@ const stationNames = [
   ['Marrow Bloom', 'Vapor Maw', 'Broodwing'],
   ['Prism Well', 'Fold Condenser', 'Passage Ark'],
 ];
-const stationRoles = ['Mineral extractor', 'Gas refinery', 'Evacuation ferry'];
+const stationRoles = ['Mineral extractor', 'Gas refinery', 'Extraction frigate'];
 const stationTraits = [
   'Supplies minerals until the exposed core is exhausted.',
   'Concentrates gas for collection by workers.',
-  'Carries evacuees out of the landing zone.',
+  'Breaks through the blockade to extract stranded crews.',
 ];
 export const modelKind = (u) => (u.kind === 6 && !u.core ? 'outpost' : u.kind);
 // Keep the paired replay slots stable. The third fleet occupies a separate bank.

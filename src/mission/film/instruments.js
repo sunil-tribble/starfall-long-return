@@ -1,13 +1,14 @@
+import { build as airframe } from '../../../tools/shipyard/armada/cairn-air.js';
 import { clearanceLevel } from '../voices/index.js';
 import { cadence } from './beats.js';
 import {
   parts,
+  group,
   mount,
   label,
   paint,
   hands,
   tau,
-  seeded,
   ink,
   steel,
   iron,
@@ -25,46 +26,140 @@ const T = globalThis.THREE;
 const { sin, cos, PI } = Math;
 const front = [PI / 2, 0, 0];
 
-function screws(b, w, h, z, r = 0.011) {
-  for (const k of hands)
-    for (const j of hands) {
-      b.tube(silver, w * k, h * j, z, r, r * 0.43, undefined, front, 8);
-      b.block(ink, w * k, h * j, z + r * 0.23, 0.98 * r, 0.21 * r, 0.11 * r, 0, [0, 0, k * 0.39]);
+// The projection uses a real ship from the fleet. Collapse its static tactical
+// hull into a single beam pass, keeping edges and depth as it turns in space.
+function projection(parent, kind, span, hue) {
+  const source = airframe(kind, true);
+  source.updateMatrixWorld(true);
+  const bounds = new T.Box3().setFromObject(source);
+  const centre = bounds.getCenter(new T.Vector3());
+  const size = bounds.getSize(new T.Vector3());
+  const points = [], indices = [];
+  const temp = new T.Vector3();
+  source.traverse(obj => {
+    if (!obj.isMesh) return;
+    const geo = obj.geometry, p = geo.attributes.position, base = points.length/3;
+    for(let i=0;i<p.count;i++){
+      temp.fromBufferAttribute(p,i).applyMatrix4(obj.matrixWorld).sub(centre);
+      points.push(temp.x,temp.y,temp.z);
     }
+    for(let i=0;i<(geo.index?.count ?? p.count);i++) indices.push(base+(geo.index ? geo.index.getX(i) : i));
+  });
+  const hull = new T.BufferGeometry();
+  hull.setAttribute('position', new T.Float32BufferAttribute(points,3));
+  hull.setIndex(indices);
+  hull.computeVertexNormals();
+  const mat = new T.ShaderMaterial({
+    uniforms:{ beam:{value:new T.Color(hue)}, clock:{value:0} },
+    vertexShader:`varying vec3 n,view;
+      void main(){n=normalMatrix*normal; vec4 v=modelViewMatrix*vec4(position,1.);
+        view=-v.xyz;gl_Position=projectionMatrix*v;}`,
+    fragmentShader:`varying vec3 n,view;
+      uniform vec3 beam;uniform float clock;
+      void main(){
+        float rim=pow(1.-abs(dot(normalize(n),normalize(view))),2.);
+        float wash=.6+.38*max(0.,dot(normalize(n),normalize(vec3(.35,.9,.55))));
+        float band=pow(max(0.,cos(view.x*22.+clock*3.)),32.);
+        float raster=.85+.15*sin(gl_FragCoord.y*2.1+clock*4.);
+        gl_FragColor=vec4(beam*raster*(.045+wash*wash*.37+rim*1.5+band*.69),1.);
+        #include <tonemapping_fragment>
+        #include <encodings_fragment>
+      }`,
+  });
+  const model = new T.Mesh(hull,mat);
+  model.scale.setScalar(span/Math.max(size.x,size.y,size.z));
+  parent.add(model);
+  model.scan=t=>{mat.uniforms.clock.value=t; model.rotation.set(-.41,1.38+.34*sin(.76*t),.11+.12*sin(.5*t));};
+  return model;
 }
 
-export function punch(stage) {
-  const root = new T.Group(),
-    b = parts(stage);
-  b.block(iron, 0, 0.142, -0.591, 1.14, 0.283, 0.261, 0.052);
-  for (const k of hands) {
-    b.block(teal, k * 0.533, 0.374, -0.346, 0.141, 0.746, 0.731, 0.027);
-    b.block(steel, k * 0.533, 0.503, -0.078, 0.151, 0.387, 0.118, 0.018);
-    b.block(brass, k * 0.533, 0.337, -0.01, 0.138, 0.062, 0.059);
+function plot(parent, w, h, color, draw, x, y, z) {
+  const map = paint(2048,1024,(g)=>{
+    g.scale(2,2);
+    g.fillStyle = color; g.strokeStyle = color;
+    draw(g);
+  });
+  const surface = new T.MeshBasicMaterial({map,transparent:true,side:T.DoubleSide,toneMapped:false,depthWrite:false});
+  return mount(parent,new T.Mesh(new T.PlaneGeometry(w,h),surface),x,y,z);
+}
+
+function fieldGrid(g, primary, subtitle, tint, data) {
+  const glow=g.createRadialGradient(495,240,8,495,240,536);
+  glow.addColorStop(0,'#0c3655e3');glow.addColorStop(1,'#050918ef');
+  g.fillStyle=glow;
+  g.beginPath();g.moveTo(0,53);g.lineTo(56,0);g.lineTo(900,0);g.lineTo(1024,112);
+  g.lineTo(1024,454);g.lineTo(966,512);g.lineTo(36,512);g.lineTo(0,479);g.closePath();g.fill();g.clip();
+  g.strokeStyle=tint; g.lineWidth=3;g.stroke();
+  g.fillStyle=tint;g.globalAlpha=.3;
+  for(let x=0;x<1024;x+=16) for(let y=0;y<512;y+=16) g.fillRect(x,y,1.4,1.4);
+  g.lineWidth=1;
+  for(let j=0;j<9;j++){
+    g.beginPath();g.ellipse(523,247,140+26*j,47+14*j,-.28,0,tau);g.stroke();
   }
-  b.block(teal, 0, 0.539, -0.332, 1.124, 0.454, 0.612, 0.088);
-  b.block(iron, 0, 0.323, -0.31, 1.029, 0.083, 0.509, 0.016);
-  b.block(ink, 0, 0.431, -0.04, 0.706, 0.148, 0.116, 0.011);
-  b.block(cream, 0, 0.431, 0.02, 0.661, 0.123, 0.008);
-  b.tube(iron, -0.35, 0.623, -0.01, 0.126, 0.062, 0.126, front);
-  b.tube(cream, -0.35, 0.623, 0.024, 0.103, 0.017, 0.106, front);
-  for (let j = 0; j < 12; j++) {
-    const a = (tau * j) / 12;
-    b.block(iron, -0.35 + 0.083 * cos(a), 0.623 + 0.083 * sin(a), 0.035, 0.018, 0.005, 0.007, 0, [0, 0, a]);
+  g.fillRect(50,84,909,1.2);g.fillRect(49,411,934,1.2);
+  g.globalAlpha=1;
+  g.font='600 21px monospace';g.fillText('IX   /   '+subtitle,77,54);
+  g.fillStyle='#d5faff';g.font='700 30px monospace'; g.fillText(primary,97,455);
+  for(let y=0;y<25;y++){
+    g.fillStyle=y%6?tint:'#ecffff';
+    g.fillRect(35,103+12*y,y%6?6:18,2);
+    g.fillRect(985,103+12*y,y%6?6:18,2);
   }
-  b.block(red, -0.324, 0.645, 0.04, 0.091, 0.009, 0.008, 0, [0, 0, 0.711]);
-  b.block(iron, 0.305, 0.624, -0.013, 0.242, 0.101, 0.106, 0.019);
-  for (let j = 0; j < 3; j++)
-    b.tube(j === 1 ? signal : gold, 0.226 + j * 0.08, 0.626, 0.054, 0.025, 0.034, 0.021, front);
-  for (const k of hands) b.block(brass, k * 0.402, 0.021, 0.198, 0.039, 0.011, 0.886, 0.004);
+  g.font='17px monospace';g.fillText(data,730,466);
+  for(let j=0;j<33;j++)g.fillRect(715+j*5,28,1+((j*17)%3),28);
+}
+
+function socket(stage, root, c) {
+  const b=parts(stage);
+  for(let j=0;j<4;j++) {
+    b.tube([ink,steel,iron,ink][j],0,-.293+.018*j,0,.354-j*.019,.018,.333-j*.019,null,12);
+  }
+  b.rim(c,0,-.226,0,.247,.0025,front);
+  for(let j=0;j<64;j++){
+    const a=tau*j/64;
+    b.block(j%4?steel:c,.315*cos(a),-.259,.315*sin(a),.023,.014,.009,0,[0,-a,0]);
+  }
+  for(const k of hands) {
+    for(let j=0;j<3;j++){
+      const x=k*(.327+j*.034);
+      b.block([steel,iron,ink][j],x,-.222,.05,.032,.054,.322-.042*j,.005,[0,-.12*k,k*.24]);
+      b.block(j===1?c:silver,x,-.193,.089,.004,.004,.082);
+    }
+    b.rod(ink,[k*.367,-.249,.006],[k*.475,-.097,-.06],.028,.012,6);
+    b.rod(c,[k*.365,-.222,.029],[k*.445,-.11,-.01],.0027,.001);
+  }
   b.build(root);
-  label(root, 'BELL CUT  /  04', 0, 0.434, 0.026, 0.592, 0.093, '#1c3031', 68);
-  const die = parts(stage);
-  die.tube(silver, 0.158, 0.265, -0.144, 0.074, 0.324);
-  die.block(iron, 0.158, 0.092, -0.144, 0.356, 0.096, 0.182, 0.011);
-  die.block(red, 0.158, 0.031, -0.144, 0.328, 0.043, 0.157, 0.005);
-  const head = die.build(root);
-  root.punch = (t) => (head.position.y = 0.112 - 0.106 * Math.pow(Math.max(0, cos(t * cadence.stamp)), 4));
+}
+
+// Military telemetry console. The retinal beam at the foot of the projection
+// crosses the ID tag on the same clock as the recognition sweep in the mix.
+export function scanner(stage) {
+  const root = new T.Group(), array=group(root,0,.315,-.126);
+  socket(stage,array,cyan);
+  plot(array,1.14,.57,'#a3f3ff',g=>{
+    fieldGrid(g,'STRIKE TEAM   /   09','DEAD RECKONING','#63d8fc','CARTHIS     07.16');
+    const names=['J. KAI', 'A. SEN', 'E. VEL', 'S. DAS'];
+    names.forEach((name,i)=>{
+      const y=141+i*73;
+      g.fillStyle=i===1?'#ff614f':'#6599ab';
+      g.fillRect(96,y-24,6,33);
+      g.font='bold 27px monospace';g.fillText(name,126,y);
+      g.fillText(i===1?'PULSE':'LOST',808,y);
+      g.fillRect(310,y,112,1);
+      if(i!==1){g.fillRect(424,y,301,1);return;}
+      g.lineWidth=3;g.strokeStyle='#ff6353';g.beginPath();
+      for(let j=0;j<344;j++){
+        const k=j%111;
+        g.lineTo(420+j,y+8*Math.sin(j*.23)*Math.exp(-.0008*(k-35)**2)-52*Math.exp(-.13*(k-59)**2)+22*Math.exp(-.09*(k-64)**2));
+      }
+      g.stroke();
+    });
+  },0,.071,0);
+  const b=parts(stage);
+  b.block(cyan,0,0,0,.875,.002,.006);
+  for(const k of hands) b.block(steel,k*.456,0,0,.042,.016,.065,.003);
+  const beam=b.build(root);
+  root.scan=t=>{beam.position.set(0,.068,.32+.318*cos(t*cadence.stamp));};
   return root;
 }
 
@@ -108,30 +203,6 @@ export function porthole(stage) {
     b.block(ink, x, y, 0.08, 0.018, 0.003, 0.002, 0, [0, 0, a]);
   }
   b.build(root);
-  const pane = new T.Mesh(
-    new T.CircleGeometry(0.357, 56),
-    new T.MeshStandardMaterial({
-      color: 0xa6e8ff,
-      transparent: true,
-      opacity: 0.141,
-      depthWrite: false,
-      metalness: 0.58,
-      roughness: 0.24,
-      envMap: stage.probe,
-      envMapIntensity: 2.4,
-    }),
-  );
-  root.add(pane);
-  // Condensation catches small highlights even in the shadow of the seal.
-  const rain = parts(stage),
-    rng = seeded(351);
-  for (let i = 0; i < 48; i++) {
-    const a = rng() * tau,
-      r = 0.348 * Math.sqrt(rng()),
-      w = rng() ** 3 * 0.0043 + 0.0009;
-    rain.dome(0x9fbfce, r * cos(a), r * sin(a), 0.002, w, w * 1.24, w);
-  }
-  rain.build(root);
   return root;
 }
 
@@ -147,118 +218,77 @@ export function pen(stage) {
   return root;
 }
 
-export function recorder(stage, green = false) {
-  const root = new T.Group(),
-    b = parts(stage),
-    spindles = [];
-  b.block(iron, 0, 0, 0, 0.927, 0.591, 0.251, 0.069);
-  b.block(green ? teal : 0x7e3921, 0, 0, 0.021, 0.94, 0.597, 0.114, 0.023);
-  b.block(silver, 0, 0, 0.109, 0.891, 0.557, 0.087, 0.043);
-  b.block(ink, 0, 0.051, 0.149, 0.824, 0.379, 0.047, 0.028);
-  b.block(iron, 0, -0.196, 0.134, 0.744, 0.115, 0.067, 0.011);
-  b.block(green ? 0x00bd41 : red, 0, -0.243, 0.164, 0.819, green ? 0.047 : 0.03, 0.013);
-  if (green) {
-    for (const k of hands) b.block(0x07c853, k * 0.429, 0.019, 0.155, 0.026, 0.386, 0.012);
-  }
-  for (const k of hands) {
-    b.tube(0x613826, k * 0.205, 0.068, 0.19, 0.153, 0.054, k > 0 ? 0.14 : 0.16, front, 38);
-    // Oxide layers and winding guides show through the rotating cutouts.
-    b.tube(ink, k * 0.205, 0.068, 0.221, 0.177, 0.01, 0.179, front, 76);
-    const roll = k < 0 ? 0.148 : 0.104;
-    b.tube(0x492a1d, k * 0.205, 0.068, 0.227, roll, 0.003, roll, front, 88);
-    for (let j = 0; j < 12; j++) {
-      b.rim(j % 3 ? 0x38241e : 0x765443, k * 0.205, 0.068, 0.228, roll - j * 0.004, 0.0007);
+export function tacticalMemory(stage, green = false) {
+  const root = new T.Group();
+  const tint=green?'#72ffae':'#5bd4ff';
+  socket(stage,root,green?-0x36ef82:cyan);
+  plot(root,.976,.488,tint,g=>{
+    fieldGrid(g, green?'WAR DEAD   /   06':'FIRE CONTROL   /   03',green?'CAIRN   /   BLACK CORE':'NINTH FLEET   /   EMBER RIFT',tint, green?'CLONE   ·   0081':'S. VALE    /    CDR');
+    g.font='bold 17px monospace'; g.fillStyle='#ff6046';
+    g.fillText(green?'SILENT':'HOSTILE',84,170);
+    g.fillRect(85,179,65,3);
+    g.fillStyle=tint;
+    g.fillText('TRACK  017',795,351);
+    g.globalAlpha=.66;
+    for (let j=0;j<62;j++){
+      g.fillRect(80+(j*327)%868,92+(j*131)%302,2,2);
     }
-    for (const [x, y, r] of [
-      [0.188, -0.091, 0.026],
-      [0.071, -0.091, 0.032],
-    ]) {
-      b.tube(silver, k * x, y, 0.189, r, 0.043, r, front);
-      b.tube(ink, k * x, y, 0.215, r * 0.56, 0.012, r * 0.56, front);
+  },0,.018,-.018);
+  const target=projection(root,green?5:3,.53,green?0x4fffb0:0x2cd5ff);
+  target.position.set(.012,.045,.069);
+  const lock=plot(root,.79,.395,tint,g=>{
+    g.translate(512,229);
+    g.strokeStyle=green?'#21ffac':'#ff5036';g.fillStyle=g.strokeStyle;
+    g.lineWidth=5;
+    for(let j=0;j<4;j++){
+      g.beginPath();g.arc(0,0,151,.12,.45);g.stroke();
+      g.beginPath();g.arc(0,0,151,1.12,1.46);g.stroke();
+      g.fillRect(138,-1,49,3);g.rotate(PI/2);
     }
-    const hub = parts(stage);
-    hub.rim(silver, 0, 0, 0.019, 0.155, 0.009);
-    hub.rim(steel, 0, 0, 0.018, 0.119, 0.007);
-    hub.tube(cream, 0, 0, 0.013, 0.052, 0.023, 0.052, front);
-    hub.tube(ink, 0, 0, 0.036, 0.021, 0.03, 0.021, front, 6);
-    for (let j = 0; j < 3; j++) {
-      const a = (tau * j) / 3;
-      hub.block(cream, 0.094 * cos(a), 0.094 * sin(a), 0.017, 0.126, 0.048, 0.019, 0.004, [0, 0, a]);
-    }
-    hub.rim(brass, 0, 0, 0.056, 0.031, 0.002);
-    hub.tube(ink, 0, 0, 0.058, 0.013, 0.005, 0.013, front, 12);
-    for (let j = 0; j < 36; j++) {
-      const a = j * tau / 36;
-      hub.block(j % 6 ? ink : brass, 0.136 * cos(a), 0.136 * sin(a), 0.024,
-        j % 6 ? 0.008 : 0.017, 0.003, 0.004, 0, [0, 0, a]);
-    }
-    spindles.push(hub.build(root, k * 0.205, 0.069, 0.231));
+  },0,.007,.184);
+  const b=parts(stage);
+  for(let j=0;j<clearanceLevel.length;j++) {
+    const h=.003+.048*(clearanceLevel[j]/100)**3;
+    b.block(green?-0x47ff92:cyan,(j/clearanceLevel.length-.5)*.722,0,0,.0027,h,.001);
   }
-  b.rod(0x392721, [-0.191, -0.119, 0.203], [0.191, -0.119, 0.203], 0.005);
-  b.block(steel, 0, -0.089, 0.185, 0.082, 0.062, 0.064, 0.009);
-  for (let j = 0; j < 4; j++) {
-    b.block(j === 0 ? red : cream, -0.279 + j * 0.061, -0.186, 0.182, 0.056, 0.059, 0.027, 0.008);
-  }
-  for (let j = 0; j < 16; j++)
-    b.block(j < 4 ? gold : steel, 0.004 + j * 0.019, -0.183, 0.176, 0.012, 0.043, 0.012);
-  b.tube(signal, -0.388, -0.181, 0.172, 0.021, 0.029, 0.022, front);
-  screws(b, 0.409, 0.234, 0.156);
-  b.build(root);
-  if (!green) {
-    // The hearing's evidence number survives the cut to the burning pier.
-    const strip = parts(stage);
-    strip.block(0xc8ac76, 0, 0.276, 0.158, 0.593, 0.052, 0.011);
-    strip.build(root);
-    label(root, 'EXHIBIT 03   /   EAST PIER', 0, 0.276, 0.165, 0.549, 0.053, '#231d17', 66);
-  }
-  label(root, green ? 'SALVAGE   /   06' : 'EAST PIER  /  03', -0.19, -0.221, 0.19, 0.326, 0.029, '#ccd4ce');
-  label(root, '−24    −12    −6    0   +3', 0.15, -0.218, 0.191, 0.282, 0.029, '#e1dccb');
-  for (let i = 0; i < 4; i++) {
-    label(root, ['■', '◀◀', '▶', '▶▶'][i], -0.279 + i * 0.061, -0.186, 0.198, 0.083, 0.037, '#151a23', 51);
-  }
-  const meter = parts(stage);
-  for (let j = 0; j < 10; j++) meter.block(j > 6 ? signal : gold, 0.019 * j, 0, 0, 0.012, 0.04, 0.012);
-  const pulses = meter.build(root, 0.079, -0.184, 0.185);
-  const glow = stage.lamp(root, -0.388, -0.181, 0.191, true, 0.167);
-  root.play = (t) => {
-    const evidence = stage.shot === 'evidence';
-    const stopped = stage.shot.startsWith('m12');
-    const end = clearanceLevel.length / 24;
-    const time = evidence ? Math.min(end, Math.max(0, t - cadence.testimony)) : stopped ? end : t;
-    spindles[0].rotation.z = -2.02 * time;
-    spindles[1].rotation.z = -2.88 * time;
-    const level = evidence || stopped
-      ? (clearanceLevel[Math.floor(time * 24)] ?? 0) / 100
-      : Math.abs(cos(t * 7.1) * sin(2.1 * t));
-    pulses.scale.x = 0.04 + 0.96 * level;
-    glow.material.opacity = 0.28 + 0.71 * level;
+  b.build(root,0,-.106,.108);
+  const head=parts(stage);
+  head.block(signal,0,0,0,.0028,.067,.004);
+  const cursor=head.build(root,0,-.106,.116);
+  const glow=stage.lamp(root,0,-.201,.137,false,.214);
+  root.play = t=>{
+    const duration=clearanceLevel.length/24;
+    const time=green?t:stage.shot==='evidence'?Math.max(0,Math.min(duration,t-cadence.testimony)):duration;
+    const phase=green?(time/duration)%1:time/duration;
+    target.scan(time);
+    cursor.position.x=(phase-.5)*.72;
+    lock.rotation.z=time*.24;
+    lock.scale.setScalar(1.39-.52*phase);
+    glow.material.opacity=.19+.68*(clearanceLevel[Math.floor(phase*clearanceLevel.length)]??0)/100;
   };
   return root;
 }
 
-export function microphone(stage) {
-  const root = new T.Group(),
-    b = parts(stage);
-  b.tube(iron, 0, 0.03, 0, 0.127, 0.06, 0.109);
-  b.tube(brass, 0, 0.064, 0, 0.084, 0.021, 0.071);
-  b.tube(steel, 0, 0.197, 0, 0.023, 0.258);
-  b.block(iron, 0, 0.403, 0, 0.136, 0.224, 0.092, 0.044);
-  b.block(silver, 0, 0.399, 0, 0.154, 0.241, 0.101, 0.042);
-  for (let j = -5; j <= 5; j++)
-    b.block(ink, 0, 0.397 + j * 0.017, 0.052, 0.106 - 0.0022 * j * j, 0.009, 0.009, 0.002);
-  b.block(brass, 0, 0.392, 0.061, 0.018, 0.189, 0.016, 0.004);
-  b.block(signal, 0, 0.28, 0.024, 0.051, 0.014, 0.029);
-  b.hose(
-    ink,
-    [
-      [0, 0.03, -0.061],
-      [0.247, 0.02, -0.216],
-      [0.162, 0.018, -0.441],
-      [0.307, 0.018, -0.616],
-    ],
-    0.013,
-  );
-  b.build(root);
+export function pickup(stage) {
+  const root = new T.Group(), base=parts(stage);
+  base.tube(ink,0,.025,0,.099,.05,.073,null,8);
+  base.tube(steel,0,.049,0,.072,.013,.06,null,8);
+  base.rim(cyan,0,.057,0,.051,.0023,front);
+  for (const k of hands) {
+    base.rod(iron,[.071*k,.024,0],[.106*k,.154,0],.019,.01,5);
+    base.rod(cyan,[.068*k,.045,0],[.088*k,.133,0],.002);
+  }
+  base.build(root);
+  const b=parts(stage);
+  b.tube(steel,0,.0,0,.012,.136,.058,null,6);
+  b.tube(iron,0,.103,0,.058,.058,.002,null,6);
+  b.tube(signal,0,.071,0,.053,.003,.052,null,6);
+  for(let j=0;j<6;j++){
+    const a=j*tau/6;
+    b.rod(cyan,[.021*cos(a),-.027,.021*sin(a)],[.049*cos(a),.055,.049*sin(a)],.0015,.0007);
+  }
+  const pod=b.build(root);
+  root.track=t=>{pod.position.y=.25+.013*sin(t*2.1);pod.rotation.y=.23*t;};
   return root;
 }
 
@@ -339,12 +369,12 @@ export function keys(stage) {
 }
 
 const modes = {
-  refuse: ['EAST PIER   /      HARBOR', 'CLASSIFICATION', '#f47651'],
-  call: ['HARBOR   /   CALL    03', 'REPLY', '#71fbd9'],
-  listen: ['EAST PIER   /    AUDIO', 'CHANNEL  01', '#e4bd70'],
+  refuse: ['CHOIR   /   KILL AUTH', 'CLASSIFICATION', '#f47651'],
+  call: ['IX FLEET  /  CALL    03', 'REPLY', '#71fbd9'],
+  listen: ['MERIDIAN  /  AUDIO', 'CHANNEL  01', '#e4bd70'],
   watch: ['NACRE   /   RELAY    05', 'RETURN', '#ff9b53'],
   sonar: ['SHELF    /    DEPTH', 'METRES', '#7deedf'],
-  forecast: ['TIDE ENGINE  /  MODEL', 'YEARS', '#54d7ff'],
+  forecast: ['ORUUN   /  PROJECTION', 'YEARS', '#54d7ff'],
 };
 function display(mode) {
   const [name, title, tint] = modes[mode];
@@ -385,8 +415,8 @@ function display(mode) {
         const j = i + Math.floor(t * 1.6),
           h = 129 + i * 49;
         g.fillStyle = j % 4 ? tint : '#76cfd2';
-        g.fillText('PIER  ' + (12 + j) + '    ' + (j % 4 ? 'RED' : 'BLUE'), 74, h);
-        g.fillText(j % 4 ? 'REJECT' : 'CLEAR', 521, h);
+        g.fillText('WING  ' + (12 + j) + '    ' + (j % 4 ? 'RED' : 'BLUE'), 74, h);
+        g.fillText(j % 4 ? 'ENGAGE' : 'CLEAR', 521, h);
       }
     } else if (mode === 'forecast') {
       g.font = 'bold 152px monospace';
@@ -441,30 +471,14 @@ function display(mode) {
 export function terminal(stage, mode) {
   const root = new T.Group(),
     b = parts(stage);
-  b.block(iron, 0, 0, 0, 1.35, 0.668, 0.376, 0.084);
-  b.block(steel, 0, 0, 0.101, 1.331, 0.65, 0.157, 0.043);
-  b.block(ink, -0.127, 0, 0.17, 0.997, 0.542, 0.104, 0.041);
-  b.block(iron, 0.498, 0, 0.18, 0.239, 0.556, 0.081, 0.026);
+  socket(stage,root,cyan);
   for (const k of hands) {
-    b.tube(ink, 0.496, 0.173 * k, 0.239, 0.082, 0.055, 0.081, front);
-    b.tube(brass, 0.496, 0.173 * k, 0.268, 0.067, 0.039, 0.061, front);
-    b.block(cream, 0.486, 0.173 * k + 0.031, 0.29, 0.01, 0.04, 0.012, 0, [0, 0, 0.46 * k]);
+    b.block(iron,k*.53,0,.18,.016,.44,.034,.004);
+    b.rod(steel,[k*.53,-.212,.18],[k*.389,-.31,.069],.015,.009,6);
+    for(let j=0;j<13;j++) b.block(j%4?steel:cyan,k*.536,j*.022-.135,.21,.019,.004,.008);
   }
-  for (let j = 0; j < 4; j++)
-    b.block(j === 1 ? signal : gold, 0.428 + j * 0.046, 0, 0.226, 0.026, 0.042, 0.016, 0.004);
-  b.hose(
-    ink,
-    [
-      [0.618, -0.161, 0],
-      [0.89, -0.19, -0.031],
-      [1.14, -0.08, 0.036],
-      [1.68, -0.318, 0],
-    ],
-    0.023,
-  );
-  screws(b, 0.621, 0.279, 0.184);
   b.build(root);
-  const lcd = mount(root, display(mode), -0.126, 0, 0.225);
-  root.read = lcd.read;
+  const lcd=mount(root,display(mode),0,0,.2);
+  root.read=lcd.read;
   return root;
 }

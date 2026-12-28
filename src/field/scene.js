@@ -11,7 +11,7 @@ import { siteRotation, siteVertex, emitCitadel } from './citadel.js';
 import { BattleEffects } from './combat.js';
 import { wreckDetail } from './salvage.js';
 import { poseWindow, unitMotion, plateHeat } from './motion.js';
-import { columnDetail, prepareDetails } from './lod.js';
+import { columnDetail, prepareDetails, unitDetailLevels } from './lod.js';
 import { skyProbe } from './armor.js';
 import { height, landscape, clearPitch } from './terrain.js';
 const T = globalThis.THREE;
@@ -177,7 +177,7 @@ export class Field {
       const state = this.condition[slot];
       for (const pixels of [0, Infinity])
         for (const geo of rig.select(pixels)) geo.setAttribute('surfaceState', state);
-      return rig.select;
+      return rig.armada ? unitDetailLevels(rig.parts, rig.unit.span, rig.select) : rig.select;
     });
     this.projected = new Float32Array(roster.length);
     this.columns = this.bodies.map((bodies, i) =>

@@ -1,10 +1,11 @@
 import { cadence } from './beats.js';
-import { smooth } from './workshop.js';
-import { gauntlet, suit } from './crew.js';
+import { smooth, parts, ink, iron, steel, brass, gold } from './workshop.js';
+import { diveGlove, flood } from './depths.js';
+import { suit } from './crew.js';
 import { boots, minnow, drops, loaf, weddingBand, whistle } from './keepsakes.js';
 import { crate, coffee, rainGlass } from './quay.js';
-import { punch, porthole, pen, wireRun, microphone, badge } from './instruments.js';
-import { ghost, barnacles, moon } from './orrery.js';
+import { scanner, porthole, pen, wireRun, pickup, badge } from './instruments.js';
+import { flagship, moon } from './orrery.js';
 
 const { PI, sin, cos } = Math;
 
@@ -22,14 +23,40 @@ function queue(stage) {
   return root;
 }
 
+// The two reverse angles see beyond the end of the window. The archive
+// cabinets return along both walls, at the same height as the evidence desk.
+function archive(stage) {
+  const root = new globalThis.THREE.Group(),
+    b = parts(stage);
+  for (const side of [-1, 1]) {
+    b.block(ink, side * 2.72, 0.46, 0, 0.2, 4.6, 5.5);
+    for (let i = 0; i < 8; i++) {
+      const z = i * 0.56 - 2.14;
+      b.block(steel, side * 2.6, 0.44, z, 0.048, 3.87, 0.044);
+      for (let j = 0; j < 9; j++) {
+        const y = 0.217 * j - 0.32;
+        b.block(iron, side * 2.59, y, z + 0.28, 0.082, 0.21, 0.51);
+        b.block(brass, side * 2.54, y, z + 0.28, 0.031, 0.029, 0.154);
+        if ((i + 2 * j) % 5 === 0) b.block(gold, side * 2.54, y, z + 0.48, 0.012, 0.012, 0.018);
+      }
+    }
+  }
+  b.build(root);
+  return root;
+}
+
 export function salt(stage, set, shot) {
   const { t, q, put, travel, air, boat, particles, light } = stage;
-  const { harbor, pier, desk, letter, crew, reel, screen, orbit, engine, nacre } = set;
+  const { harbor, pier, desk, letter, crew, reconstruction, screen, orbit, engine, nacre } = set;
   function hearing() {
     air('storm', false);
     desk();
+    put('archive', archive);
     put('hearing-window', rainGlass, 0, 0.65, -2.57).play(t);
-    light(0xffa065, 1.32, 2.65, -0.84, 1.1, -0.39);
+    light(0xffaf6a, 1.48, 0.37, -0.87, 0.44, -0.74);
+    stage.rim.color.setHex(0x5d9bff);
+    stage.fill.color.setHex(0xaccbec);
+    stage.fill.intensity = 0.063;
   }
   switch (shot) {
     case 'm7a':
@@ -71,7 +98,7 @@ export function salt(stage, set, shot) {
       break;
     case 'm9a': {
       desk('dusk');
-      put('clock', punch).punch(t);
+      put('bioscan', scanner).scan(t);
       const advance = smooth(0, 0.94, q);
       letter('ledger', 0, 0.147 + 0.57 * advance, 0.92, 0, 0.015);
       put('brass', whistle, -0.72, 0.042, 0.32, 0.39, -0.51, -PI / 2);
@@ -81,39 +108,71 @@ export function salt(stage, set, shot) {
       );
       break;
     }
-    case 'm9b':
+    case 'm9b': {
       desk('dusk');
-      put('clock', punch).punch(t);
+      // Give the interruption a face. The insert lands in the silence
+      // between Sen's false start and the name he finally manages to read.
+      const lookDown = smooth(0.12, 0.38, q);
+      if (q < 0.436) {
+        put('hearing-window', rainGlass, 0, 0.65, -2.57).play(t);
+        light(0xffab63, 1.53, 0.64, 0.74, 0.57, -0.47);
+        stage.fill.intensity = 0.11;
+        crew(
+          'sen',
+          0.376,
+          -0.9,
+          -1.731,
+          -0.32,
+          0.47 - 0.47 * lookDown,
+          0.04 + 0.48 * lookDown,
+          0.24 + 0.44 * lookDown,
+          0.078 + 0.071 * lookDown,
+        );
+        travel(
+          [-0.369, 0.737, -0.524, 0.263, 0.709, -1.606, -0.018, 25],
+          [0.103, 0.561, -0.707, 0.309, 0.672, -1.507, 0.015, 27],
+          q / 0.436,
+        );
+        break;
+      }
+      put('bioscan', scanner).scan(t);
       letter('ledger', 0, 0.72, 0.92, -0.056, 0.015);
       put('brass', whistle, -0.378, 0.058, 0.72, 0.412, 0.14, -PI / 2);
       travel(
         [-0.212, 0.897, 1.12, 0, 0.028, 0.701, -0.11, 36],
         [0.013, 0.638, 0.801, 0.027, 0.033, 0.689, 0.034, 31],
+        smooth(0.436, 0.97, q),
       );
       break;
+    }
     case 'm9c': {
       air('lamps', false);
-      light(0xc5edff, 2.64, 1.15, 0.62, 0.21, 0.88);
+      light(0x76dfff, 1.21 + 0.25 * sin(t * 2.28), 2.4, 0.67, 0.81, -0.13);
+      stage.fill.intensity = 0.082;
+      stage.rim.color.setHex(0x4ec3f2);
       put('seal', porthole);
       crew('dock', -0.119, -1.635, -0.41, 0.27, 0.2 + 0.14 * q, 0.09, 0.35);
-      const tap = cadence.taps.reduce((peak, at) => Math.max(peak, Math.exp(-970 * (q - at) ** 2)), 0);
+      const knock = (at) => Math.exp(-970 * (q - at) ** 2);
+      // Stay in contact after the third knock for the reverse.
+      const impulse = Math.max(...cadence.taps.map(knock));
+      const tap = q >= cadence.taps.at(-1) ? 1 : impulse;
       const lift = smooth(0.15, 0.51, q);
       const fingers = put(
         'hand',
-        gauntlet,
+        diveGlove,
         0.084,
         -0.316 + 0.199 * lift,
-        -0.082 + 0.061 * tap,
-        1.28,
-        -0.013,
-        0,
+        -0.113 + 0.044 * tap,
+        1.22,
+        PI - 0.015,
+        -0.146,
         -0.09,
       );
-      fingers.grip(0.062, 0.236 * tap);
-      put('bubbles', drops, 0, -0.088, 0.042, 0.312).drift(t, 1.1);
+      fingers.grip(0.04, -0.135 * tap);
+      put('flood', flood).flow(t, 0, impulse);
       travel(
         [-0.192, 0.04, 0.892, 0.011, 0, 0, 0.047, 41],
-        [0.153, -0.045, 0.463, 0.064, -0.007, -0.031, -0.033, 36],
+        [0.051, -0.034, 0.503, 0.029, -0.002, -0.031, -0.033, 36],
       );
       break;
     }
@@ -122,24 +181,55 @@ export function salt(stage, set, shot) {
       // Sen answers by laying his glove against hers as he says her name.
       air('lamps', false);
       put('seal', porthole);
-      const lean = smooth(0.12, 0.78, q);
+      // He catches sight of the hand, recoils, then recognizes the signal.
+      const catchBreath = smooth(0.04, 0.14, q) - smooth(0.23, 0.41, q);
+      const lean = smooth(0.29, 0.74, q);
       const reach = smooth(0.39, 0.76, q);
-      const press = smooth(0.68, 0.83, q);
-      crew('sen', 0.055, -1.615, -0.58 + 0.15 * lean, 0.1, -0.45 + 0.31 * lean,
-        0.27 - 0.22 * lean, 0.14 + 0.56 * reach, 0.075);
+      const press = smooth(0.68, cadence.press, q);
+      crew(
+        'sen',
+        0.116 - 0.084 * lean,
+        -1.642 + 0.029 * catchBreath,
+        -0.55 + 0.14 * lean - 0.09 * catchBreath,
+        0.21 - 0.18 * lean,
+        -0.73 + 0.59 * lean,
+        0.29 - 0.26 * lean - 0.3 * catchBreath + 0.11 * press,
+        0.14 + 0.56 * reach,
+        0.035 + 0.09 * lean - 0.12 * catchBreath,
+        1,
+        -0.044 + 0.09 * catchBreath,
+      );
       // The hull groans under pressure. Power dips, then the alarm light comes on.
       const hit = q - cadence.strain;
       const tremor = hit < 0 ? 0 : 0.011 * Math.exp(-38 * hit) * sin(219 * hit);
       const alarm = smooth(0.012, 0.045, hit);
       const power = 1 - smooth(-0.001, 0.011, hit);
-      light(hit < 0.012 ? 0x89e7ff : 0xff411c, 2.21 * power + 4.6 * alarm, 0.7 + 0.7 * power, -0.62, 0.4, 0.38);
-      put('hand', gauntlet, -0.098, -0.137, 0.048, 1.18, 0.04, -0.031, -0.063).grip(0.05);
-      put('reply', gauntlet, 0.025 - 0.117 * reach, -0.365 + 0.228 * reach, -0.14 + 0.092 * press,
-        1.26, PI - 0.04, -0.013, 0.22 - 0.26 * reach).grip(0.53 - 0.49 * reach);
-      put('bubbles', drops, 0, -0.088, 0.042, 0.312).drift(t, 0.59);
+      light(
+        hit < 0.012 ? 0x89e7ff : 0xff411c,
+        1.53 * power + 3.3 * alarm,
+        0.52 + 1.5 * power,
+        -0.87,
+        0.46,
+        0.045,
+      );
+      put('hand', diveGlove, -0.098, -0.137, 0.07, 1.22, 0.04, -0.146, -0.063).grip(0.05, -0.125);
+      put(
+        'reply',
+        diveGlove,
+        0.025 - 0.117 * reach,
+        -0.365 + 0.228 * reach,
+        -0.163 + 0.092 * press,
+        1.26,
+        PI - 0.04,
+        -0.146,
+        0.22 - 0.26 * reach,
+      ).grip(0.53 - 0.49 * reach, -0.128 * press);
+      put('flood', flood).flow(t, 1, 0, alarm, hit);
+      stage.fill.intensity = 0.078;
+      stage.rim.color.setHex(0x6ecaf3);
       travel(
         [0.199, -0.018, 0.415, 0.011, -0.01, -0.35, -0.033, 33],
-        [-0.117 + tremor, 0.038, 0.421, -0.008, 0.012, -0.255, 0.011 + tremor, 35],
+        [-0.084 + tremor, 0.038, 0.457, 0.006, 0.012, -0.14, 0.011 + tremor, 35],
       );
       break;
     }
@@ -248,8 +338,8 @@ export function salt(stage, set, shot) {
       break;
     case 'evidence':
       hearing();
-      reel(false, -0.414, 0.181, -0.691, 0.571, 0.088, -0.24);
-      put('mic', microphone, 0.263, 0.007, -0.942, 1.13);
+      reconstruction(false, -0.414, 0.181, -0.691, 0.571, 0.088, -0.24);
+      put('mic', pickup, 0.263, 0.007, -0.942, 1.13).track(t);
       letter('filter', -0.096, -0.079, 0.57, 0.144);
       travel(
         [0.061, 0.376, 0.242, -0.407, 0.18, -0.68, 0.027, 31],
@@ -258,13 +348,16 @@ export function salt(stage, set, shot) {
       break;
     case 'm12a':
       hearing();
-      crew('vale', 0.098, -0.9, -1.689, 0.042, -0.429 + 0.598 * q, 0.388 - 0.254 * q, 0.64 - 0.52 * q, 0.085);
-      reel(false, -0.414, 0.181, -0.691, 0.571, 0.088, -0.24);
-      put('mic', microphone, 0.263, 0.007, -0.942, 1.13);
+      // Place both witnesses before cutting in. The machine, between them,
+      // is the one thing neither can talk over.
+      crew('vale', 0.098, -0.9, -1.689, 0.29, -0.579 + 1.318 * q, 0.388 - 0.268 * q, 0.64 - 0.42 * q, 0.067);
+      crew('sen', 1.183, -0.9, -1.851, -0.76, 0.06 - 0.18 * q, 0.25 - 0.087 * q, 0.19);
+      reconstruction(false, -0.414, 0.181, -0.691, 0.571, 0.088, -0.24);
+      put('mic', pickup, 0.263, 0.007, -0.942, 1.13).track(t);
       letter('filter', -0.096, -0.079, 0.57, 0.144);
       travel(
-        [-0.933, 0.477, 0.77, 0.041, 0.536, -1.316, -0.036, 36],
-        [0.41, 0.833, -0.25, 0.108, 0.733, -1.52, 0.032, 31],
+        [-0.66, 0.574, 1.06, 0.407, 0.466, -1.204, -0.027, 32],
+        [-0.084, 0.652, 0.846, 0.489, 0.542, -1.303, 0.003, 31],
       );
       break;
     case 'm12b':
@@ -273,31 +366,41 @@ export function salt(stage, set, shot) {
       // missing question and hold the reverse on Vale through her answer.
       const question = shot === 'm12b';
       const turn = smooth(0.24, 0.73, q);
+      const recoil = question ? 0 : smooth(0.07, 0.24, q) - smooth(0.45, 0.81, q);
       hearing();
       letter('filter', -0.096, -0.079, 0.57, 0.144);
       put('stylus', pen, 0.507, 0.051, -0.168, 0.91, 0, PI / 2, -0.15);
-      reel(false, -0.414, 0.181, -0.691, 0.571, 0.088, -0.24);
-      put('mic', microphone, 0.263, 0.007, -0.942, 1.13);
-      crew('vale', 0.098, -0.9, -1.689, 0.12, question ? 0.32 : 0.32 - 0.41 * turn,
-        question ? 0.12 : 0.12 + 0.31 * turn, 0.22, 0.067);
-      crew('sen', 1.129, -0.9, -1.026, -1.14, 0.23 - 0.67 * turn, 0.163, 0.19);
+      reconstruction(false, -0.414, 0.181, -0.691, 0.571, 0.088, -0.24);
+      put('mic', pickup, 0.263, 0.007, -0.942, 1.13).track(t);
+      crew(
+        'vale',
+        0.098,
+        -0.9,
+        -1.689,
+        0.29,
+        question ? 0.739 : 0.739 - 1.18 * turn,
+        question ? 0.12 : 0.12 + 0.33 * turn - 0.18 * recoil,
+        0.22 + 0.41 * recoil,
+        0.067 - 0.14 * recoil,
+      );
+      crew('sen', 1.183, -0.9, -1.851, -0.76, question ? -0.12 - 0.52 * turn : -0.64, 0.163, 0.19);
       if (question) {
         travel(
-          [0.204, 0.676, 0.402, 1.072, 0.688, -1.003, -0.015, 23],
-          [0.181, 0.654, -0.129, 1.023, 0.72, -1.03, 0.01, 25],
+          [-0.082, 0.731, -0.992, 0.997, 0.672, -1.946, -0.014, 24],
+          [0.362, 0.709, -1.082, 1.077, 0.714, -1.88, 0.004, 26],
         );
       } else {
         travel(
-          [0.802, 0.443, -0.742, 0.164, 0.683, -1.543, 0.022, 32],
-          [0.416, 0.657, -0.986, 0.106, 0.696, -1.508, -0.011, 31],
+          [1.867, 0.748, -1.029, 0.232, 0.681, -1.643, 0.012, 24],
+          [0.576, 0.716, -0.937, 0.134, 0.706, -1.56, -0.009, 30],
         );
       }
       break;
     }
     case 'm12d':
       hearing();
-      reel(false, -0.414, 0.181, -0.691, 0.571, 0.088, -0.24);
-      put('mic', microphone, 0.263, 0.007, -0.942, 1.13);
+      reconstruction(false, -0.414, 0.181, -0.691, 0.571, 0.088, -0.24);
+      put('mic', pickup, 0.263, 0.007, -0.942, 1.13).track(t);
       crew('vale', 0.098, -0.9, -1.689, 0.042, 0.47, 0.21, 0.23);
       crew('voss', -0.916, -0.9, -1.711, 0.638, 0.59 - 0.66 * q, 0.22, 0.42 * q);
       travel(
@@ -309,7 +412,8 @@ export function salt(stage, set, shot) {
       desk('dusk');
       letter('filter', -0.061, -0.159, 0.689, 0.117);
       const fall = smooth(0, cadence.badge, q);
-      const bounce = 0.102 * Math.abs(sin(18 * (q - cadence.badge))) * Math.exp(-8 * Math.max(0, q - 0.29)) * fall;
+      const bounce =
+        0.102 * Math.abs(sin(18 * (q - cadence.badge))) * Math.exp(-8 * Math.max(0, q - 0.29)) * fall;
       put(
         'badge',
         badge,
@@ -327,35 +431,37 @@ export function salt(stage, set, shot) {
       break;
     }
     case 'e12b':
-      orbit();
-      nacre(-3.08, 1, -13.2, 5.89, 0.61, 0.41, 0.21);
-      put('moon', moon, 9.4, 1.3, -32, 9.93).signal(0.26);
-      put('ghost', ghost, 0.91 - 0.34 * q, 0.32, -0.13, 0.993, 0.72, 0.117, 0.142);
-      boat(1, t, -3.41 + 2.59 * q, -0.873, -2.07 * q + 2.18, 2.18, 2.7, -0.149, 0.134);
-      travel(
-        [0.41, 0.344, 7.82, 0, 0, -1, 0.078, 38],
-        [-0.877, 0.461, 5.27, 0.54, 0.271, -0.467, -0.048, 33],
-      );
+      orbit([0.119, 0.365, 0.563], [-0.43, 0.17, -1]);
+      light(0xffca91, 3.74, 2.16, -0.59, 0.47, -0.48);
+      nacre(-5.48, 0.25, -17.2, 4.87, 0.83, 0.41, 0.21);
+      put('moon', moon, 9.4, 1.3, -32, 9.93).signal(0.18);
+      put('ghost', flagship, 1.08 - 0.31 * q, 0.44, -0.47, 1, -0.74 - 0.22 * q, 0.17, -0.24);
+      boat(1, t, -3.13 + 1.91 * q, -0.577, 2.18 - 1.83 * q, 2.18, 2.04, -0.062, -0.126);
+      travel([0.41, 0.344, 7.82, 0, 0, -1, 0.078, 38], [-0.877, 0.461, 5.61, 0.09, 0.098, -0.467, -0.048, 33]);
       break;
     case 'e12c':
-      orbit();
-      nacre(-4.6, 1, -12.9, 5.96, 0.61, 0.47, 0.31);
-      put('ghost', ghost, 0, 0, 0, 1, 1.31 + 0.18 * q, 0.067, 0.23 + 0.39 * q);
+      orbit([0.119, 0.365, 0.563], [-0.43, 0.17, -1]);
+      light(0xffd1ac, 2.9, 2.41, -0.59, 0.47, -0.48);
+      put('moon', moon, 9.4, 1.3, -32, 9.93).signal(0.18);
+      put('ghost', flagship, 0, 0, 0, 1, -0.961 - q * 0.31, 0.171, -0.237);
       travel(
-        [1.17, 1.73, 2.13, 0.041, 0.021, 0, 0.119, 34],
-        [-0.76, 0.48, 1.5, 0.256, 0.033, 0.021, -0.091, 33],
+        [-1.047, 1.417, 3.651, -0.061, 0.023, 0.03, 0.103, 32],
+        [0.408, 0.283, 2.517, 0.083, -0.038, 0.082, -0.064, 35],
       );
       break;
-    case 'e12d':
-      orbit([0.119, 0.365, 0.563]);
-      light(0xffdc9a, 3.28, 1.91, 0.28, -0.53, 0.48);
-      put('ghost', ghost, 0, 0, 0, 1, PI / 2, 0, -0.487);
-      put('shells', barnacles, 0, 0, 0, 1, PI / 2, 0, -0.487);
-      put('droplets', drops, 0, -0.381, 0.151, 0.266).drift(t, 0.45);
+    case 'e12d': {
+      orbit([0.119, 0.365, 0.563], [-0.43, 0.17, -1]);
+      light(0xffd8a1, 2.18, 1.51, 0.73 - 1.14 * q, 0.69, 0.32);
+      const wreck = put('ghost', flagship, 0, 0, 0, 1, -1.27 - 0.18 * q, 0.171, -0.237);
+      // Focus on the hull's own identifier. The three carriers mount
+      // this plate on different decks and at different rakes.
+      const plate = wreck.getObjectByName('Starboard');
+      const frame = (x, y, z) => plate.localToWorld(new globalThis.THREE.Vector3(x, y, z)).toArray();
       travel(
-        [-0.393, -1.118, 1.221, -0.221, -0.168, 0.071, 0.14, 32],
-        [0.264, -0.484, 0.314, 0.093, -0.203, 0.116, -0.13, 29],
+        [...frame(-0.283, 0.113, 0.628), ...frame(-0.053, 0.011, 0), -0.059, 31],
+        [...frame(0.075, -0.039, 0.437), ...frame(0.009, -0.002, 0), 0.089, 30],
       );
       break;
+    }
   }
 }

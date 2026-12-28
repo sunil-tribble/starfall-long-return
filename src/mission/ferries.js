@@ -1,7 +1,7 @@
 import { DT } from './state.js';
 import { harborModel } from '../armada/models.js';
-// The civilian flight schedule and every pose are on the mission clock, including
-// on a fresh load mid-flight. Ferries never enter the controllable unit batches.
+// The extraction schedule and every pose are on the mission clock, including
+// on a fresh load mid-flight. Escaping ships never enter the controllable unit batches.
 export const departures = [300, 480, 600, 850, 1060, 1200];
 
 const T = globalThis.THREE;

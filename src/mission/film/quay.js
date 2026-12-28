@@ -10,13 +10,8 @@ import {
   steel,
   iron,
   silver,
-  cream,
-  clay,
-  brass,
   indigo,
   red,
-  teal,
-  white,
   gold,
   cyan,
   signal,
@@ -24,50 +19,40 @@ import {
 const T = globalThis.THREE;
 const { sin, cos, PI } = Math;
 
-// A slatted jetty in the foreground. Keep the front edge and centre lane
-// clear for the camera to get down to the surface of the water.
+// The drowned garrison's boarding apron. Keep the centre lane clear for the
+// camera, but give it a hard military silhouette instead of a wooden pier.
 export function jetty(stage) {
   const root = new T.Group(),
     b = parts(stage),
     rng = seeded(893);
-  for (let i = 0; i < 30; i++) {
-    const z = i * 0.31 - 5.9;
-    b.block(
-      [0x623c31, 0x734636, 0x8a5338, 0x5b3a2f][Math.floor(4 * rng())],
-      0,
-      -0.061,
-      z,
-      4.9,
-      0.122,
-      0.298,
-      0.008,
-    );
-    for (const k of hands)
-      for (const x of [1.02, 2.21]) {
-        b.tube(steel, x * k, 0.001, z, 0.018, 0.006, 0.015, undefined, 8);
-      }
+  b.block(ink, 0, -0.172, -1.36, 4.98, 0.284, 9.44, 0.079);
+  b.block(iron, 0, -0.026, -1.36, 4.88, 0.071, 9.33, 0.027);
+  for (let i = 0; i < 18; i++) {
+    const z = i * 0.514 - 5.73,
+      shade = i % 3 ? steel : silver;
+    b.block(shade, 0, 0.012, z, 4.51, 0.031, 0.463, 0.025);
+    b.block(ink, 0, 0.031, z, 4.14, 0.018, 0.388, 0.013);
+    b.block(cyan, 0, 0.043, z - 0.198, 1.24, 0.009, 0.012, 0.005);
+    b.block(i % 5 === 1 ? signal : cyan, (rng() - 0.5) * 3.54, 0.042, z + 0.151, 0.046, 0.01, 0.05, 0.006);
+    for (const k of hands) {
+      b.block(steel, k * 2.03, 0.043, z, 0.12, 0.027, 0.38, 0.016);
+      b.block(k > 0 ? cyan : gold, k * 2.04, 0.059, z, 0.036, 0.011, 0.137, 0.006);
+    }
   }
   for (const k of hands) {
-    b.block(iron, k * 2.27, -0.19, -1.56, 0.25, 0.22, 9.22);
+    b.block(iron, k * 2.28, -0.182, -1.56, 0.31, 0.235, 9.22, 0.034);
     for (let i = 0; i < 6; i++) {
       const z = i * 1.81 - 5.81;
-      b.tube(0x60392b, k * 2.42, -0.55, z, 0.146, 2.35, 0.124);
-      b.tube(iron, k * 2.42, 0.524, z, 0.137, 0.149);
-      b.tube(cream, k * 2.42, 0.532, z, 0.139, 0.031);
-      b.tube(steel, k * 2.42, 0.632, z, 0.145, 0.042, 0.133);
-      if (i)
-        b.hose(
-          0x987052,
-          [
-            [k * 2.42, 0.41, z],
-            [k * 2.418, 0.18, z - 0.91],
-            [k * 2.42, 0.41, z - 1.81],
-          ],
-          0.026,
-        );
+      b.block(iron, k * 2.39, -0.66, z, 0.306, 1.12, 0.338, 0.047);
+      b.tube(steel, k * 2.39, -0.08, z, 0.126, 0.19, 0.096);
+      b.tube(k > 0 ? cyan : gold, k * 2.39, 0.035, z, 0.101, 0.039, 0.087);
+      b.rod(steel, [k * 2.32, 0.14, z], [k * 2.32, 0.48, z - 0.68], 0.025, 0.016);
+      b.rod(steel, [k * 2.32, 0.14, z], [k * 2.32, 0.48, z + 0.68], 0.025, 0.016);
+      if (i % 2 === 0) stage.lamp(root, k * 2.18, 0.52, z, k > 0, 1.19);
     }
   }
   b.build(root);
+  label(root, 'N9 // GARRISON ACCESS', -1.32, 0.071, -5.89, 1.03, 0.108, '#79dfff', 43);
   return root;
 }
 
@@ -75,69 +60,56 @@ export function shore(stage) {
   const root = new T.Group(),
     b = parts(stage),
     rng = seeded(186);
-  const winds = [];
-  // Layered jetties and dwellings. Lit window rows are part of the same
-  // batch as their cottages. A row of tide mills turns above the parapet.
+  const arrays = [];
+  // Ember Rift is the dry spine of a drowned Ninth Fleet garrison: armoured
+  // modules, sensor towers, and IFF beacons—not a civilian waterfront.
   for (let i = 0; i < 39; i++) {
-    const x = ((i % 13) - 6) * 4.8 + 1.5 * rng(),
-      z = -19 - Math.floor(i / 13) * 8 - 3 * rng();
-    const y = 0.7 + rng() * 0.71,
-      w = 2.8 + rng(),
-      h = 1.7 + rng() * 1.4 + Math.floor(i / 13) * 1.62;
-    const tint = [cream, teal, 0x7ba78d, 0xd59361, 0xcbd4bd][i % 5];
-    b.block(iron, x, y - 0.13, z, 4.72, 0.24, 5.1);
-    b.block(tint, x, y + h * 0.5, z, w, h, 3.52);
-    for (const side of hands) {
-      b.rod(0x653e2e, [x + side * 1.61, -3, z + 2.13], [x + side * 1.61, y + 0.4, z + 2.13], 0.13);
-      b.block(i % 3 ? clay : steel, x + side * w * 0.25, y + h + 0.39, z, w * 0.66, 0.145, 4, 0, [
-        0,
-        0,
-        -0.49 * side,
-      ]);
-      b.block(iron, x + side * 0.78, y + 0.91, z + 1.756, 0.84, 1, 0.04);
-      for (let j = 0; j < 3; j++)
-        b.block(
-          (i + j) % 4 ? gold : cyan,
-          x + side * 0.78 - 0.26 + j * 0.259,
-          y + 0.96,
-          z + 1.78,
-          0.183,
-          0.66,
-          0.051,
-        );
+    const row = Math.floor(i / 13),
+      x = ((i % 13) - 6) * 4.79 + 0.76 * (rng() - 0.5),
+      z = -18.6 - row * 8.1 - 1.8 * rng(),
+      y = 0.52 + row * 0.42,
+      w = 2.66 + 0.55 * rng(),
+      h = 1.61 + rng() * 1.1 + row * 1.37,
+      d = 2.7 + 0.33 * rng();
+    b.block(ink, x, y - 0.16, z, 4.67, 0.31, 4.85, 0.052);
+    b.block(iron, x, y + h * 0.5, z, w, h, d, 0.075);
+    b.block(steel, x, y + h + 0.082, z, w + 0.28, 0.16, d + 0.25, 0.039);
+    b.block(ink, x, y + h * 0.63, z + d * 0.508, w * 0.72, h * 0.39, 0.028, 0.008);
+    for (let j = 0; j < 4; j++) {
+      const light = (i + j) % 7 === 0 ? signal : j % 3 ? cyan : gold;
+      b.block(light, x - w * 0.25 + j * (w / 6), y + h * 0.63, z + d * 0.526, w * 0.095, h * 0.23, 0.017, 0.004);
     }
-    b.tube(iron, x + 0.71, y + h + 0.72, z, 0.106, 1.29, 0.086);
-    b.tube(silver, x + 0.71, y + h + 1.36, z, 0.129, 0.09);
-    b.block(iron, x, y + h + 0.056, z, w + 0.25, 0.18, 3.88);
+    for (const side of hands) {
+      b.block(steel, x + side * (w * 0.49 + 0.08), y + h * 0.49, z, 0.092, h * 0.94, d * 0.86, 0.025);
+      b.block(side > 0 ? cyan : gold, x + side * (w * 0.5 + 0.094), y + h * 0.7, z + d * 0.26, 0.022, h * 0.31, 0.033);
+    }
+    b.tube(iron, x, y + h + 0.59, z - d * 0.16, 0.114, 1.05, 0.082);
+    b.tube(i % 4 ? cyan : signal, x, y + h + 1.11, z - d * 0.16, 0.082, 0.076, 0.064);
+    if (i % 4 === 1) stage.lamp(root, x + 0.64, y + h + 0.4, z + d * 0.53, i % 8 === 1, 1.2);
     if (i % 5 === 2) {
-      const rotor = group(root, x, y + h + 2.83, z + 0.64);
+      const array = group(root, x, y + h + 1.49, z - d * 0.1);
       const f = parts(stage);
-      b.tube(iron, x, y + h + 1.4, z + 0.43, 0.151, 2.92, 0.076);
-      for (let j = 0; j < 7; j++) {
-        const a = (tau * j) / 7;
-        f.rod(steel, [0, 0, 0], [cos(a) * 1.77, sin(a) * 1.77, 0], 0.036, 0.014);
-        f.block(j % 2 ? clay : brass, 1.26 * cos(a), 1.26 * sin(a), 0, 1.17, 0.338, 0.041, 0, [
-          0.32,
-          0.032,
-          a,
-        ]);
-      }
-      f.rim(cream, 0, 0, 0, 1.61, 0.037);
-      f.tube(iron, 0, 0, 0, 0.21, 0.39, 0.16, [PI / 2, 0, 0]);
-      f.build(rotor);
-      winds.push(rotor);
+      f.tube(iron, 0, -0.38, 0, 0.096, 0.81, 0.07);
+      f.rim(cyan, 0, 0, 0, 0.37, 0.025, [PI / 2, 0, 0], tau * 0.76, 20);
+      f.rim(steel, 0, 0, 0, 0.56, 0.023, [PI / 2, 0, 0], tau * 0.41, 20);
+      f.block(iron, 0.21, 0.03, 0, 0.41, 0.036, 0.14, 0.021, [0, 0.19, 0]);
+      f.block(gold, -0.17, -0.02, 0.02, 0.28, 0.022, 0.066, 0.009, [0, -0.31, 0]);
+      f.build(array);
+      arrays.push(array);
     }
   }
   for (let i = 0; i < 20; i++) {
     const x = i * 2.4 - 23,
       z = -13 - 0.55 * rng();
-    b.tube(0x472e26, x, 0.11, z, 0.17, 3.11, 0.141);
-    b.tube(iron, x, 1.44, z, 0.163, 0.29);
-    b.tube(i % 2 ? gold : cyan, x, 1.41, z, 0.172, 0.087);
-    if (i % 4 === 1) stage.lamp(root, x, 1.41, z + 0.13, i % 2, 1.45);
+    b.block(iron, x, 0.73, z, 0.28, 1.5, 0.27, 0.047);
+    b.tube(steel, x, 1.59, z, 0.099, 0.31, 0.078);
+    b.tube(i % 3 ? cyan : signal, x, 1.78, z, 0.091, 0.074, 0.074);
+    if (i % 4 === 1) stage.lamp(root, x, 1.79, z + 0.13, i % 2, 1.36);
   }
   b.build(root);
-  root.tide = (t) => winds.forEach((m, i) => (m.rotation.z = i * 0.541 + t * (0.42 + i * 0.029)));
+  label(root, 'EMBER RIFT // NINTH FLEET GARRISON', -8.9, 3.86, -19.88, 2.96, 0.24, '#78dfff', 45);
+  label(root, 'MERIDIAN // IFF / DEGRADED', 8.6, 4.63, -27.66, 2.24, 0.18, '#ffb866', 43);
+  root.tide = (t) => arrays.forEach((m, i) => (m.rotation.y = i * 0.541 + t * (0.42 + i * 0.029)));
   return root;
 }
 
@@ -167,75 +139,101 @@ export function rushes(stage) {
 export function crate(stage) {
   const root = new T.Group(),
     b = parts(stage);
-  b.block(0xa5642e, 0, 0.505, 0, 1.41, 0.974, 0.897, 0.061);
+  // Sealed Ninth Fleet field case; its identification is an active IFF tile,
+  // not a painted civilian shipping label.
+  b.block(ink, 0, 0.505, 0, 1.41, 0.974, 0.897, 0.074);
+  b.block(iron, 0, 0.505, 0, 1.32, 0.838, 0.81, 0.046);
   for (const side of hands) {
-    b.block(0x88502a, 0, 0.49, 0.451 * side, 1.3, 0.762, 0.019);
-    for (let i = 0; i < 5; i++) b.block(0xb87838, 0, 0.189 + i * 0.151, 0.462 * side, 1.26, 0.139, 0.028);
-    b.block(iron, 0.523 * side, 0.51, 0, 0.095, 0.996, 0.963);
-    for (const y of [0.128, 0.902]) b.block(steel, 0.522 * side, y, 0, 0.102, 0.061, 0.979);
+    b.block(steel, 0, 0.505, 0.421 * side, 1.19, 0.69, 0.034, 0.015);
+    for (let i = 0; i < 5; i++) {
+      b.block(iron, 0, 0.212 + i * 0.142, 0.441 * side, 1.12, 0.05, 0.019, 0.005);
+      b.block(i === 3 ? signal : cyan, -0.39 + i * 0.19, 0.214 + i * 0.142, 0.458 * side, 0.084, 0.012, 0.011, 0.003);
+    }
+    b.block(iron, 0.579 * side, 0.51, 0, 0.126, 0.954, 0.921, 0.032);
+    b.block(side > 0 ? cyan : gold, 0.625 * side, 0.51, 0, 0.019, 0.691, 0.027, 0.006);
   }
-  b.block(cream, 0, 0.49, 0.48, 0.686, 0.281, 0.009);
+  b.block(steel, 0, 0.998, 0, 1.15, 0.075, 0.73, 0.021);
+  b.block(cyan, 0, 0.885, 0.458, 0.71, 0.092, 0.012, 0.005);
+  b.block(ink, 0, 0.885, 0.467, 0.593, 0.06, 0.009, 0.003);
   b.build(root);
-  label(root, 'FLOUR  /  40', 0, 0.512, 0.488, 0.62, 0.134, '#382e22', 66);
+  label(root, 'MERIDIAN // IFF 06', 0, 0.892, 0.475, 0.55, 0.09, '#7fe5ff', 43);
   return root;
 }
 
-// Front face looking out at the estuary or the distant colony ring. Sills
-// cross the frame behind the actor instead of across their visor.
+// The MERIDIAN command bridge. Its frames sit behind the actor's visor and
+// leave a deep forward aperture for the drowned garrison beyond.
 export function bridge(stage) {
   const root = new T.Group(),
     b = parts(stage);
-  b.block(ink, 0, -0.15, 0, 12, 0.23, 8);
-  b.block(ink, 0, 3.34, 0, 12, 0.21, 8);
+  b.block(ink, 0, -0.14, 0, 12, 0.26, 8, 0.062);
+  b.block(ink, 0, 3.38, 0, 12, 0.22, 8, 0.062);
+  b.block(iron, 0, 0.06, -2.53, 11.76, 0.12, 0.34, 0.024);
+  b.block(iron, 0, 3.16, -2.53, 11.76, 0.15, 0.34, 0.024);
+  b.block(cyan, 0, 0.134, -2.315, 10.9, 0.018, 0.025, 0.008);
+  b.block(gold, 0, 3.055, -2.315, 9.4, 0.017, 0.024, 0.008);
   for (let i = -3; i <= 3; i++) {
     const x = i * 1.85;
-    b.block(iron, x, 0.368, -2.26, 1.838, 0.856, 0.64, 0.064);
-    b.block(steel, x, 0.761, -2.197, 1.833, 0.112, 0.649, 0.022);
-    b.block(iron, x, 2.956, -2.48, 1.838, 0.615, 0.66, 0.056);
-    b.block(steel, x, 2.67, -2.36, 1.832, 0.096, 0.59, 0.023);
-    b.block(white, x, 2.609, -2.27, 1.336, 0.021, 0.09);
-    b.block(iron, x + 0.923, 1.694, -2.49, 0.153, 2.22, 0.373, 0.029, [-0.118, 0, 0]);
-    b.block(brass, x + 0.923, 1.694, -2.28, 0.121, 2.22, 0.042, 0.019, [-0.118, 0, 0]);
-    for (let j = 0; j < 5; j++) b.block(steel, x, 0.167 + 0.085 * j, -1.939, 1.346, 0.026, 0.029);
-    for (let j = 0; j < 11; j++)
-      b.block(
-        [silver, cyan, steel, brass, gold][(j + i + 4) % 5],
-        x - 0.719 + j * 0.146,
-        0.82,
-        -2.067,
-        0.117,
-        0.022,
-        0.143,
-      );
+    b.block(iron, x, 0.365, -2.28, 1.73, 0.54, 0.56, 0.057, [-0.052, 0, 0]);
+    b.block(steel, x, 0.638, -2.175, 1.72, 0.08, 0.54, 0.021, [-0.052, 0, 0]);
+    b.block(iron, x, 2.98, -2.49, 1.73, 0.47, 0.6, 0.052, [0.044, 0, 0]);
+    b.block(steel, x, 2.75, -2.355, 1.72, 0.074, 0.54, 0.02, [0.044, 0, 0]);
+    b.block(i % 2 ? cyan : gold, x, 2.67, -2.266, 1.14, 0.017, 0.018, 0.007);
+    b.block(iron, x + 0.922, 1.695, -2.51, 0.143, 2.34, 0.31, 0.027, [-0.11, 0, 0]);
+    b.block(x < 0 ? cyan : gold, x + 0.913, 1.695, -2.314, 0.026, 2.02, 0.021, 0.008, [-0.11, 0, 0]);
+    b.block(steel, x - 0.922, 1.695, -2.51, 0.118, 2.34, 0.22, 0.023, [0.11, 0, 0]);
+    for (let j = 0; j < 6; j++) {
+      b.block(steel, x - 0.59 + j * 0.236, 0.211, -1.948, 0.155, 0.024, 0.029);
+      b.block((i + j) % 5 === 0 ? signal : cyan, x - 0.59 + j * 0.236, 0.826, -2.122, 0.092, 0.019, 0.033);
+    }
+  }
+  for (const side of hands) {
+    b.block(iron, side * 5.67, 1.64, -2.45, 0.32, 3.06, 0.76, 0.048, [0, 0, -0.085 * side]);
+    b.block(side > 0 ? cyan : gold, side * 5.52, 1.63, -2.155, 0.019, 2.27, 0.022, 0.006, [0, 0, -0.085 * side]);
+    b.block(steel, side * 5.28, 2.66, -1.85, 0.46, 0.035, 0.71, 0.028, [0, 0.22 * side, 0]);
   }
   // A cutaway ceiling is outside the lens. Exclude its silhouette so
   // it cannot wipe across the table during a close focus pull.
   b.build(root).castShadow = false;
+  const id = label(root, 'MERIDIAN // N9 // IFF: AMBIGUOUS', -1.88, 2.13, -2.238, 1.75, 0.14, '#77e7ff', 39);
+  id.renderOrder = 2;
+  const track = label(root, 'TRACK  04 / 07 / 11  •  RIFT ARRAY', 1.88, 1.91, -2.237, 1.55, 0.12, '#ffc26e', 36);
+  track.renderOrder = 2;
   return root;
 }
 
 export function worktop(stage) {
   const root = new T.Group(),
     b = parts(stage);
-  b.block(0x352523, 0, -0.153, 0, 4.96, 0.287, 2.84, 0.037);
-  b.block(0x734536, 0, -0.035, 0, 4.918, 0.071, 2.817, 0.016);
+  // Keep the existing prop plane at y=0, but replace the timber desk with a
+  // milled graphite command slab and its protected sensor channels.
+  b.block(ink, 0, -0.174, 0, 4.98, 0.314, 2.84, 0.081);
+  b.block(iron, 0, -0.048, 0, 4.88, 0.078, 2.75, 0.034);
+  b.block(steel, 0, -0.012, 0, 4.69, 0.025, 2.55, 0.018);
+  b.block(ink, 0, 0.004, 0, 4.35, 0.018, 2.23, 0.013);
   for (const k of hands) {
-    b.block(brass, 0, -0.021, 1.32 * k, 4.926, 0.044, 0.027, 0.006);
-    b.block(iron, 2.37 * k, -0.012, 0, 0.159, 0.034, 2.82, 0.006);
-    for (let j = 0; j < 14; j++) b.tube(steel, k * 2.37, 0.006, j * 0.196 - 1.276, 0.019, 0.009, 0.014);
+    b.block(k > 0 ? cyan : gold, 0, 0.018, 1.265 * k, 4.47, 0.011, 0.021, 0.006);
+    b.block(iron, 2.29 * k, -0.011, 0, 0.19, 0.051, 2.64, 0.011);
+    b.block(steel, 2.15 * k, 0.017, 0, 0.076, 0.016, 2.26, 0.009);
+    for (let j = 0; j < 9; j++) {
+      const z = j * 0.248 - 0.99;
+      b.block(j % 4 === 0 ? gold : cyan, k * 1.914, 0.021, z, 0.35, 0.011, 0.034, 0.007);
+      b.block(steel, k * 1.914, 0.006, z + 0.066, 0.43, 0.008, 0.014, 0.005);
+    }
   }
-  // Inlaid work mat and engraved distance marks.
-  b.block(0x204245, 0, -0.011, 0, 2.83, 0.035, 1.798, 0.012);
-  for (let j = -33; j <= 33; j++)
-    b.block(
-      j % 5 ? 0x607773 : brass,
-      j * 0.041,
-      0.007,
-      0.806,
-      j % 5 ? 0.002 : 0.004,
-      0.001,
-      j % 5 ? 0.019 : 0.046,
-    );
+  // Leave the central field dark for the staged key props; information lives
+  // in recessed edge screens so it reads as a bridge, not office furniture.
+  b.block(iron, 0, 0.012, -1.017, 2.76, 0.019, 0.198, 0.018);
+  b.block(ink, 0, 0.026, -1.016, 2.48, 0.012, 0.122, 0.008);
+  for (let j = -8; j <= 8; j++) {
+    const x = j * 0.137;
+    b.block(j % 5 === 0 ? signal : cyan, x, 0.034, -1.035, j % 5 === 0 ? 0.036 : 0.023, 0.008, 0.073, 0.004);
+  }
+  for (const k of hands) {
+    b.block(iron, k * 1.36, 0.011, -0.51, 0.89, 0.018, 0.54, 0.019);
+    b.block(ink, k * 1.36, 0.025, -0.51, 0.71, 0.01, 0.39, 0.009);
+    for (let j = 0; j < 5; j++)
+      b.block(j === 3 ? signal : cyan, k * (1.68 - j * 0.15), 0.033, -0.51 + j * 0.067, 0.079, 0.006, 0.024, 0.004);
+  }
   b.build(root);
   return root;
 }
@@ -243,12 +241,23 @@ export function worktop(stage) {
 export function coffee(stage) {
   const root = new T.Group(),
     b = parts(stage);
-  b.tube(cream, 0, 0.068, 0, 0.085, 0.132, 0.092);
-  b.tube(iron, 0, 0.134, 0, 0.089, 0.004, 0.088);
-  b.tube(0x3e2418, 0, 0.138, 0, 0.084, 0.002);
-  b.rim(steel, 0, 0.14, 0, 0.091, 0.005, [PI / 2, 0, 0]);
-  b.rim(cream, 0.103, 0.071, 0, 0.043, 0.011);
-  b.tube(teal, 0, 0.06, 0, 0.089, 0.028, 0.091);
+  // A sealed field tumbler: coffee remains visible through the pressure lid,
+  // but the object reads as issued bridge hardware rather than crockery.
+  b.loft(iron, [
+    [0.006, 0.071, 0.071],
+    [0.019, 0.091, 0.091],
+    [0.043, 0.096, 0.096],
+    [0.112, 0.087, 0.087],
+    [0.132, 0.091, 0.091],
+  ], 18, 0.72);
+  b.tube(ink, 0, 0.122, 0, 0.078, 0.029, 0.076, undefined, 18);
+  b.tube(0x25160f, 0, 0.139, 0, 0.069, 0.002, 0.067, undefined, 18);
+  b.rim(cyan, 0, 0.126, 0, 0.087, 0.006, [PI / 2, 0, 0], tau * 0.84, 20);
+  b.rim(steel, 0, 0.144, 0, 0.079, 0.006, [PI / 2, 0, 0], tau * 0.82, 20);
+  b.block(gold, 0, 0.078, 0.094, 0.063, 0.032, 0.011, 0.005);
+  b.block(cyan, 0, 0.068, 0.097, 0.047, 0.014, 0.012, 0.003);
+  b.rod(steel, [0.076, 0.047, 0], [0.13, 0.096, 0], 0.011, 0.008, 8);
+  b.rod(steel, [0.13, 0.096, 0], [0.077, 0.128, 0], 0.011, 0.008, 8);
   b.build(root);
   return root;
 }
@@ -256,20 +265,24 @@ export function coffee(stage) {
 export function cleat(stage) {
   const root = new T.Group(),
     b = parts(stage);
-  b.block(iron, 0, 0.026, 0, 0.68, 0.052, 0.294, 0.021);
+  // Magnetic mooring lock in place of a rope cleat. It still gives the close
+  // shot a readable tether point, but belongs to the garrison's hardware.
+  b.block(ink, 0, 0.03, 0, 0.78, 0.06, 0.36, 0.029);
+  b.block(iron, 0, 0.071, 0, 0.67, 0.051, 0.282, 0.018);
   for (const k of hands) {
-    b.tube(steel, k * 0.149, 0.096, 0, 0.074, 0.121, 0.068);
-    b.rod(iron, [0, 0.161, 0], [k * 0.407, 0.177, 0], 0.078, 0.052, 16);
-    b.block(brass, k * 0.33, 0.177, 0, 0.022, 0.114, 0.107, 0.018, [0, 0, 0.05 * k]);
+    b.tube(steel, k * 0.18, 0.105, 0, 0.073, 0.123, 0.058, undefined, 12);
+    b.rod(iron, [0, 0.154, 0], [k * 0.39, 0.177, 0], 0.068, 0.046, 12);
+    b.block(k > 0 ? cyan : gold, k * 0.305, 0.17, 0, 0.051, 0.072, 0.097, 0.015, [0, 0, 0.09 * k]);
+    b.block(steel, k * 0.41, 0.116, 0, 0.1, 0.047, 0.19, 0.017);
   }
   const strand = [];
-  for (let i = 0; i <= 151; i++) {
-    const a = (3 * tau * i) / 151;
-    strand.push([0.274 * cos(a), 0.055 + 0.0043 * a + 0.009 * sin(a), 0.119 * sin(2 * a)]);
+  for (let i = 0; i <= 36; i++) {
+    const a = (2 * tau * i) / 36;
+    strand.push([0.27 * cos(a), 0.073 + 0.005 * i, 0.105 * sin(2 * a)]);
   }
-  b.hose(0xb27e48, strand, 0.016, 171);
+  b.hose(steel, strand, 0.013, 44);
   b.hose(
-    0xbb834e,
+    iron,
     [
       [-0.18, 0.074, -0.066],
       [-0.48, 0.061, -0.153],
@@ -277,10 +290,10 @@ export function cleat(stage) {
       [-1.5, 0.032, -0.49],
       [-2.3, 0.05, -1.68],
     ],
-    0.026,
+    0.021,
   );
   b.hose(
-    0x795232,
+    cyan,
     [
       [-0.21, 0.132, 0.04],
       [-0.51, 0.066, 0.181],
@@ -288,7 +301,7 @@ export function cleat(stage) {
       [-0.611, 0.032, 0.561],
       [-1.7, 0.028, 0.564],
     ],
-    0.022,
+    0.009,
   );
   b.build(root);
   return root;
@@ -297,54 +310,30 @@ export function cleat(stage) {
 export function bell(stage) {
   const root = new T.Group(),
     b = parts(stage);
-  b.loft(
-    brass,
-    [
-      [0.004, 0.488, 0.488],
-      [0.024, 0.516, 0.516],
-      [0.08, 0.523, 0.523],
-      [0.119, 0.46, 0.46],
-      [0.262, 0.382, 0.382],
-      [0.542, 0.34, 0.34],
-      [0.697, 0.317, 0.317],
-      [0.773, 0.241, 0.241],
-      [0.821, 0.121, 0.121],
-      [0.824, 0.01, 0.01],
-    ],
-    48,
-    0.86,
-  );
-  b.rim(0xe9c182, 0, 0.081, 0, 0.51, 0.019, [PI / 2, 0, 0]);
-  for (const y of [0.489, 0.532]) b.rim(0xae6c2d, 0, y, 0, 0.349, 0.012, [PI / 2, 0, 0]);
-  b.tube(0x452713, 0, 0.017, 0, 0.463, 0.049);
-  b.tube(iron, 0, 0.843, 0, 0.089, 0.327);
-  b.build(root, 0, -0.959, 0);
-  const c = parts(stage);
-  c.rod(steel, [0, 0, 0], [0, -0.988, 0], 0.026);
-  c.dome(brass, 0, -1.007, 0, 0.112, 0.112, 0.112);
-  c.hose(
-    0xad7d4b,
-    [
-      [0, -1.08, 0],
-      [0.018, -1.32, 0.019],
-      [-0.042, -1.471, 0],
-      [-0.073, -1.49, 0.002],
-    ],
-    0.023,
-  );
-  const pendulum = c.build(root);
-  root.ring = (t) => (pendulum.rotation.z = 0.23 * sin(t * cadence.bell - cadence.clapper));
-  return root;
-}
-
-export function float(stage) {
-  const root = new T.Group(),
-    b = parts(stage);
-  b.dome(red, 0, 0, 0, 0.088, 0.11, 0.088);
-  b.tube(cream, 0, 0.012, 0, 0.089, 0.074);
-  b.tube(ink, 0, 0.091, 0, 0.015, 0.127);
-  b.tube(signal, 0, 0.163, 0, 0.017, 0.051);
+  // The old bell becomes a hard-edged fleet alert core. Its moving inner
+  // gimbal gives the same beat without importing any analogue signal prop.
+  b.block(ink, 0, -0.36, 0, 1.08, 0.19, 0.72, 0.061);
+  b.block(iron, 0, -0.19, 0, 0.84, 0.16, 0.57, 0.047);
+  b.block(steel, 0, 0.1, 0, 0.72, 0.45, 0.43, 0.077);
+  b.block(ink, 0, 0.14, 0.231, 0.52, 0.27, 0.024, 0.008);
+  for (const k of hands) {
+    b.block(iron, k * 0.39, 0.3, 0, 0.088, 0.64, 0.21, 0.022, [0, 0, -0.12 * k]);
+    b.block(k > 0 ? cyan : signal, k * 0.345, 0.38, 0.13, 0.026, 0.36, 0.018, 0.007, [0, 0, -0.12 * k]);
+  }
+  b.tube(iron, 0, 0.58, 0, 0.125, 0.51, 0.094, undefined, 14);
+  b.tube(gold, 0, 0.87, 0, 0.093, 0.04, 0.078, undefined, 14);
   b.build(root);
+  const c = parts(stage);
+  const core = group(root, 0, 0.42, 0);
+  c.rim(cyan, 0, 0, 0, 0.31, 0.027, [PI / 2, 0, 0], tau * 0.71, 24);
+  c.rim(steel, 0, 0, 0, 0.2, 0.024, [PI / 2, 0, 0], tau * 0.58, 24);
+  c.dome(signal, 0, 0, 0, 0.091, 0.091, 0.091);
+  c.rod(silver, [-0.34, 0, 0], [0.34, 0, 0], 0.018, 0.013, 8);
+  c.build(core);
+  root.ring = (t) => {
+    core.rotation.z = 0.31 * sin(t * cadence.bell - cadence.clapper);
+    core.rotation.y = t * 1.7;
+  };
   return root;
 }
 
@@ -352,19 +341,20 @@ export function pierLights(stage) {
   const root = new T.Group(),
     b = parts(stage);
   for (const k of hands) {
-    b.tube(steel, k * 0.92, 1, 0, 0.057, 2.23);
-    b.tube(cream, k * 0.92, 1.626, 0, 0.067, 0.392);
-    b.tube(iron, k * 0.92, 2.1, 0, 0.166, 0.257, 0.131);
-    b.tube(k > 0 ? -0x0865ff : -0xff1508, k * 0.92, 2.36, 0, 0.138, 0.351, 0.137);
-    b.tube(iron, k * 0.92, 2.56, 0, 0.142, 0.047, 0.148);
-    b.tube(k > 0 ? indigo : red, k * 0.92, 2.61, 0, 0.191, 0.081, 0.106);
+    b.block(iron, k * 0.92, 1.02, 0, 0.19, 2.1, 0.21, 0.038);
+    b.tube(steel, k * 0.92, 1.63, 0, 0.061, 0.76, 0.048, undefined, 12);
+    b.tube(iron, k * 0.92, 2.1, 0, 0.17, 0.244, 0.127, undefined, 12);
+    b.tube(k > 0 ? cyan : signal, k * 0.92, 2.32, 0, 0.136, 0.26, 0.111, undefined, 16);
+    b.tube(iron, k * 0.92, 2.51, 0, 0.144, 0.054, 0.134, undefined, 12);
+    b.tube(k > 0 ? indigo : red, k * 0.92, 2.57, 0, 0.183, 0.073, 0.096, undefined, 14);
     for (let j = 0; j < 6; j++) {
       const a = (tau * j) / 6;
-      b.tube(iron, k * 0.92 + 0.143 * cos(a), 2.36, 0.143 * sin(a), 0.011, 0.339, 0.011, undefined, 6);
+      b.tube(steel, k * 0.92 + 0.143 * cos(a), 2.32, 0.143 * sin(a), 0.011, 0.292, 0.011, undefined, 6);
     }
-    stage.lamp(root, k * 0.92, 2.36, 0.153, k < 0, 1.55);
+    stage.lamp(root, k * 0.92, 2.32, 0.153, k < 0, 1.58);
   }
-  b.block(0x754738, 0, 2.01, 0, 2.02, 0.15, 0.16, 0.024);
+  b.block(iron, 0, 2.01, 0, 2.02, 0.15, 0.16, 0.024);
+  b.block(cyan, 0, 2.102, 0.093, 1.45, 0.012, 0.02, 0.006);
   b.build(root);
   return root;
 }

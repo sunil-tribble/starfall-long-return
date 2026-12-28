@@ -13,24 +13,26 @@ const mix = (a,b,t) => plus(a,sub(b,a),t);
 const frac = x => x-floor(x);
 const hash = a => frac(sin(dot(a,[137.941,46.71,201.337]))*10441.24);
 const linear = n => [16,8,0].map(s => pow((n >> s & 255) / 255,2.2));
-const dark = linear(0x212129), shine = linear(0x5b5b66), light = linear(0xffefcd);
-const prism = [0xb7aadf,0x7094bf,0xa5e2ed,0xfdd694,0xe59b87,0xc59bba,0xa396d6,0xd4caf5,0xfff0cc].map(linear);
-const bloom = [0xe8b16c,0xffebbe,0xe7a392,0xb897c7,0xa0ccff,0x8cbbd3,0x9db8fb,0xe28eca,0xffbe87].map(linear);
+// Fold crystal should read as a vein caught inside black stone, never as a
+// white plastic shell.  Reserve the high values for the etched gold seams.
+const dark = linear(0x080a12), shine = linear(0x283042), light = linear(0xd9ae62);
+const prism = [0x41265e,0x173858,0x23697a,0x9a5d25,0x70384c,0x482568,0x236b78,0x63508a,0xc18a39].map(linear);
+const bloom = [0x8d4d32,0xbd8c49,0x75404d,0x633d79,0x39809a,0x31576f,0x4c6d9c,0x7c3d76,0xbe7131].map(linear);
 function spectral(x,palette = prism) {
   const v = frac(x)*palette.length, i = floor(v);
   return mix(palette[i%palette.length],palette[(i+1)%palette.length],v-i);
 }
 const finishes = {
   stone: [0.64,0.42], shade: [0.48,0.52], ash:[0.51,0.53],
-  opal:[0.29,0.29,0xffe8c9,0.046], crystal:[0.22,0.32,0xd1c3f1,0.05,0.73],
-  gold:[0.26,0.57,0xff8412,0.94], ice:[0.26,0.34,0xffe5c4,0.45],
-  fire:[0.21,0.22,0xff9c32,2.0], arc:[0.24,0.15,0xffdca6,0.76], spectral:[0.37,0.09,0xffdbb1,0.14],
+  opal:[0.32,0.48,0x7d5e9f,0.018], crystal:[0.27,0.49,0x6791a8,0.022,0.68],
+  gold:[0.24,0.69,0xc46e16,0.72], ice:[0.28,0.44,0x537b9a,0.22],
+  fire:[0.23,0.42,0xbe6019,1.12], arc:[0.27,0.31,0x916a45,0.31], spectral:[0.41,0.21,0x9c7044,0.075],
   shell:[0.54,0.35], flesh:[0.64,0.24], nerve:[0.42,0.22,0xb47dd6,0.063],
-  petal:[0.43,0.21,0xd7a891,0.033,0.68], sail:[0.27,0.20,0xffbb6a,0.106,0.47],
-  field:[0.19,0.24,0x9686bd,0.06,0.48], lens:[0.18,0.35,0xd8ccd4,0.11,0.67],
+  petal:[0.48,0.31,0x77587f,0.014,0.66], sail:[0.31,0.30,0x946438,0.044,0.42],
+  field:[0.24,0.35,0x4c557e,0.022,0.42], lens:[0.23,0.51,0x58758b,0.035,0.62],
 };
-const primaries = {gold: 0xff9f36, fire:0xffdf9d, ice:0xfff1de, arc:0xffdda4,
-  flesh:0x261e38, shell:0x362d50, nerve:0xa289ca};
+const primaries = {gold: 0xc47a23, fire:0xcf7830, ice:0x5f87a0, arc:0xa47a45,
+  flesh:0x151527, shell:0x24263c, nerve:0x684d91};
 const tones = Object.fromEntries(Object.entries(primaries).map(([k,v])=>[k,linear(v)]));
 function surfaceColor(m,p,k=1) {
   const [x,y,z] = p;
@@ -39,12 +41,14 @@ function surfaceColor(m,p,k=1) {
   if (m==='stone'||m==='shade'||m==='ash') {
     const q = 0.115 + 0.12*sin(band*5.9) + 0.055*sin(band*123.4) + 0.138*hash(p);
     c = mix(dark,shine,q);
-    k *= m==='shade' ? 0.34 : m==='ash' ? 2.12 : 1;
+    // Ash is a broken charcoal face, not a white fill light.  Brightness is
+    // carried by the gold filaments and crystal seams instead.
+    k *= m==='shade' ? 0.31 : m==='ash' ? 0.82 : 1;
   } else if(m==='crystal'||m==='opal'||m==='lens'||m==='petal') {
     const w = 0.53*band+sin(3.63*y+6.5*x-0.6*z)*0.18+0.065*sin(21*band);
     const r = sin(w*19);
-    c = mix(spectral(w, m==='petal'?bloom:prism),light,0.15+0.17*r);
-    k *= (0.547+0.218*sin(band*10.5+x*2.9)+0.086*sin(76*band))*(m==='petal'?0.73:1);
+    c = mix(dark,mix(spectral(w, m==='petal'?bloom:prism),light,0.07+0.10*r),0.76);
+    k *= (0.31+0.132*sin(band*10.5+x*2.9)+0.052*sin(76*band))*(m==='petal'?0.63:1);
   } else if(m==='sail'||m==='field') {
     c = mix(spectral(0.43*band+sin(5*y+3*x)*0.13,bloom),m==='sail' ? linear(0xe1a464) : linear(0x646792),0.55);
   }
@@ -224,7 +228,8 @@ function makeStudio(detail,{span,width,depth}) {
 
 const obsidian=['stone','shade','shade','stone','opal','stone'];
 const brightEdge=['stone','opal','shade','stone','ash','stone'];
-const nacre=['opal','crystal','opal','opal','crystal','opal'];
+// Crystal is a seam inside the armor now; broad load-bearing faces stay basalt.
+const nacre=['stone','opal','shade','stone','opal','ash'];
 const midnight=['shade','stone','shade','shade','stone','stone'];
 // The Fold speaker wears the same crest, turned face-on.
 export function votaryCrown() {
@@ -282,206 +287,99 @@ function crown({root:g,line,membrane,detail}) {
   }
 }
 
+// The line adept is an armored reliquary, not a person wearing a floral
+// costume: a low, predatory shogun walker with an empty mask and a ritual
+// cutting arm.  The four legacy joint names/pivots stay intact so field poses
+// continue to drive the same shoulders and hips.
 function votary(S) {
-  const {root:g,rig,tube,blade,line,membrane,facet,detail}=S;
-  const tendon=(p,r=0.006,m='nerve',k=1)=>{ if(detail) line(g,m,p,r,0.05,4,k); };
-  // The backward-leaning shins carry the weight on three spreading claws.
+  const {root:g,rig,blade,tube,line,facet,detail}=S;
+  const armor=['stone','shade','stone','opal','ash','shade'];
+  const lacquer=['stone','gold','shade','stone','opal','ash'];
+  const crystal=['shade','opal','crystal','stone','opal','ash'];
+  const edge=detail?0.0062:0.023;
+  const plate=(parent,points,normal=SIDE,skin=armor,edges=[[1,'gold'],[5,'ice',0.52]],steps=6)=>
+    blade(parent,points,normal,{skin,steps,edges,r:detail?0.006:0.017,k:0.92});
+
+  // Reverse-jointed, armored legs put the weight visibly under the temple.
   for(const s of [-1,1]) {
-    const parent=rig(s<0?'legL':'legR',[0.176*s,1.68,-0.29]);
-    const leg=(m,qs,k=1,res=5)=>tube(parent,m,qs,detail?16:5,res,X,k);
-    const limb=(s===-1 ? [
-      [-0.127,1.77,-0.31,0.126,0.14],[-0.19,1.54,-0.20,0.168,0.187],
-      [-0.26,1.3,-0.054,0.13,0.149],[-0.29,1.132,-0.027,0.115,0.136],
-      [-0.316,1.00,-0.247,0.122,0.116],[-0.353,0.863,-0.55,0.091,0.086],
-      [-0.39,0.708,-0.849,0.078,0.073],[-0.401,0.622,-0.952,0.069,0.084],
-      [-0.402,0.442,-1.026,0.049,0.055],[-0.4,0.228,-1.133,0.076,0.079],
-      [-0.4,0.086,-1.181,0.114,0.153],[-0.4,0.014,-1.181,0.127,0.181]
-    ]:[
-      [0.128,1.746,-0.315,0.139,0.137],[0.167,1.523,-0.019,0.169,0.177],
-      [0.23,1.32,0.282,0.155,0.139],[0.256,1.19,0.46,0.108,0.125],
-      [0.284,1.01,0.54,0.118,0.121],[0.321,0.84,0.59,0.078,0.081],
-      [0.36,0.613,0.692,0.066,0.068],[0.39,0.363,0.855,0.051,0.058],
-      [0.41,0.234,0.982,0.072,0.093],[0.41,0.105,1.061,0.137,0.152],
-      [0.41,0.019,1.061,0.142,0.176]
-    ]).map(([x,y,z,r,d])=>[x*1.3,y,z,r*1.47,d*1.38]);
-    leg('flesh',limb);
-    if(detail) {
-      const thigh=limb.slice(0,4).map(([x,y,z,r],i)=>[x+s*r*0.64,y+0.043,z-0.015,[0.044,0.074,0.056,0.018][i]]);
-      leg('shell',thigh,0.76);
-      for(let j=0;j<5;j++) {
-        const q=limb.slice(0,8).map(([x,y,z,r,d],i)=>{
-          const theta=(j-2)*0.56+i*0.14;
-          return [x+s*cos(theta)*r*0.985,y+0.021*sin(theta+i),z+sin(theta)*d*0.87];
-        });
-        line(parent,j%2?'shell':'nerve',q,0.0065,0.02,5,0.37);
-      }
-      const shank=limb.slice(3,10).map(([x,y,z,r],i)=>[x-s*r*0.69,y-0.001,z-r*0.29,[0.017,0.059,0.039,0.022,0.022,0.017,0.008][i]]);
-      leg('shell',shank,0.65);
+    const leg=rig(s<0?'legL':'legR',[0.176*s,1.68,-0.29]);
+    const outer=[s,0,0], front=[0,0,1];
+    plate(leg,[
+      [s*.165,1.83,-.30,.17,.15],[s*.335,1.61,-.15,.26,.22,-.12],
+      [s*.39,1.30,-.40,.30,.25,-.18],[s*.31,1.12,-.70,.20,.18,-.11]
+    ],outer,lacquer,[[1,'gold'],[5,'opal',.62]],7);
+    plate(leg,[
+      [s*.30,1.14,-.69,.19,.17],[s*.43,.84,-.92,.23,.20,.14],
+      [s*.39,.45,-1.07,.17,.16,.18],[s*.32,.17,-1.00,.13,.11]
+    ],outer,armor,[[1,'gold'],[5,'ice',.46]],7);
+    // A second, offset shin reads as a hinged armored cleaver rather than a tube limb.
+    plate(leg,[
+      [s*.17,1.44,-.46,.07,.08],[s*.24,1.04,-.75,.16,.14,-.08],
+      [s*.24,.57,-1.02,.13,.13,.12],[s*.20,.20,-1.11,.03,.025]
+    ],outer,crystal,[[1,'gold',.71]],5);
+    tube(leg,'shell',[
+      [s*.13,1.77,-.26,.075,.065],[s*.19,1.40,-.43,.12,.10],
+      [s*.27,1.08,-.73,.09,.08],[s*.32,.64,-1.0,.056,.052]
+    ],detail?8:4,3,front,.72);
+    for(const j of [-1,0,1]) {
+      plate(leg,[
+        [s*(.32+j*.065),.20,-1.04,.06,.05],[s*(.37+j*.09),.10,-1.22,.13,.10,-.08*j],
+        [s*(.40+j*.10),.024,-1.47,.03,.015]
+      ],Y,j===0?lacquer:armor,[[1,'gold',.52]],4);
     }
-    // A tapered opal plate follows the outside of each thigh.
-    const greave=limb.slice(0,6).map(([x,y,z,r],i)=>[x+s*r*0.79,y,z,
-      [0.045,0.159,0.171,0.134,0.091,0.009][i],[0.08,0.123,0.159,0.133,0.083,0.009][i]]);
-    blade(parent,greave,[s,0,0],{skin:nacre,edges:[[0,'gold'],[5,'ice']],steps:4,r:0.007});
-    const foot=limb.at(-1);
-    for(let j=-1;j<=1;j++) {
-      const x=foot[0]+j*0.162,z=foot[2]+0.039*s;
-      const claw=blade(parent,[
-        [x,0.259-abs(j)*0.038,z,0.016,0.017],
-        [x+j*0.023,0.159,z+0.073*s,0.085,0.068],
-        [x+j*0.047,0.054,z+(0.2-abs(j)*0.129)*s,0.105,0.073],
-        [x+j*0.067,0.009,z+(0.371-abs(j)*0.195)*s,0.074,0.007]
-      ],Y,{skin:['opal','ash','stone','stone','ash','crystal'],edges:[[1,'gold',0.47],[5,'ice',0.56]],r:0.0034,steps:6,k:0.54});
-      if(detail) {
-        for(const edge of [0,1,5]) line(parent,'shell',claw.map(row=>row[edge]),0.0042,0.03);
-        line(parent,'nerve',[[foot[0]+j*0.04,0.354,foot[2]-s*0.065],
-          [x*0.967,0.196,z+0.029*s],[x+j*0.013,0.129,z+0.031*s]],0.0094,0.015,3);
-      }
-    }
-    blade(parent,[[foot[0],0.235,foot[2]-s*0.019,0.013,0.011],
-      [foot[0],0.068,foot[2]-s*0.125,0.067,0.047],[foot[0],0.003,foot[2]-s*0.24,0.02,0.003]],Y,
-      {skin:brightEdge,steps:3,edges:[]});
+    line(leg,'gold',[[s*.35,1.62,-.11],[s*.46,1.24,-.43],[s*.43,.83,-.91],[s*.36,.27,-1.16]],edge,.08,3,.85);
   }
-  tube(g,'flesh',[[0,1.54,-0.29,0.096,0.078],[0,1.718,-0.292,0.218,0.167],
-    [0,1.89,-0.228,0.18,0.118],[0,2.02,-0.102,0.218,0.153],
-    [0,2.179,0.042,0.285,0.166],[0,2.252,0.113,0.233,0.124],
-    [0,2.324,0.157,0.075,0.083],[0,2.453,0.171,0.041,0.051]]
-    .map(([x,y,z,r,d])=>[x,y,z,r*1.64,d*1.29]),19,5,X);
+
+  // The torso is a stack of offset shrine plates surrounding an unlit void.
+  plate(g,[[-.33,1.45,-.49,.18,.16],[0,1.66,-.25,.48,.32],[0,2.08,-.05,.52,.36],[0,2.39,.12,.27,.21],[0,2.57,.19,.06,.05]],Y,lacquer,[[1,'gold'],[5,'ice',.52]],9);
+  plate(g,[[.32,1.48,-.48,.12,.12],[.48,1.80,-.13,.27,.25],[.51,2.15,.09,.33,.29],[.36,2.43,.17,.16,.14],[.08,2.62,.20,.02,.02]],SIDE,armor,[[1,'gold'],[5,'opal',.48]],7);
+  plate(g,[[-.32,1.48,-.48,.12,.12],[-.48,1.80,-.13,.27,.25],[-.51,2.15,.09,.33,.29],[-.36,2.43,.17,.16,.14],[-.08,2.62,.20,.02,.02]],SIDE,armor,[[1,'gold'],[5,'opal',.48]],7);
   for(const s of [-1,1]) {
-    tube(g,'shell',[[s*0.042,1.879,-0.096,0.009],[s*0.116,2.058,0.072,0.043],
-      [s*0.116,2.168,0.158,0.085],[s*0.121,2.25,0.154,0.052],[s*0.092,2.307,0.12,0.003]],12,4,X,0.64);
-    for(let j=0;j<5;j++) tendon([[s*0.054,1.686+j*0.043,-0.141+j*0.022],
-      [s*(0.121+j*0.018),1.822+j*0.052,-0.158+j*0.025],
-      [s*(0.132+j*0.025),1.921+j*0.077,-0.201+j*0.034]],0.012,'shell',0.93);
-    if(detail) {
-      // Interlaced cords meet at a narrow breastbone, then open into the mantle.
-      for(let j=-2;j<=2;j++) {
-        const path=[[s*(0.037+j*0.008),1.933,-0.074],[s*(0.079+j*0.012),2.056,0.073],
-          [s*(0.127+j*0.021),2.148+j*0.016,0.234-0.007*j*j],[s*(0.133+j*0.037),2.218+j*0.017,0.229-0.007*j*j],
-          [s*(0.042+j*0.011),2.319,0.189],[s*(0.013+j*0.004),2.404,0.172]];
-        tendon(path,j===0?0.012:0.006,j%2?'nerve':'shell',0.61);
-        tendon([[s*0.022,1.771,-0.458],[s*(0.041+j*0.019),1.938,-0.352],
-          [s*(0.094+j*0.034),2.078,-0.204],[s*(0.165+j*0.032),2.208,-0.109],
-          [s*0.107,2.284,0.047]],0.009,j%2?'shell':'nerve',0.47);
-      }
-    }
-    // A pair of cupped pauldrons frames the dark center of the chest.
-    blade(g,[[s*0.112,1.634,-0.243,0.066,0.068],[s*0.293,1.896,-0.105,0.212,0.179],
-      [s*0.452,2.158,0.013,0.358,0.256],[s*0.581,2.313,-0.194,0.319,0.198],
-      [s*0.809,2.462,-0.732,0.048,0.072]],[s,0,0],
-      {skin:['crystal','opal','ash','stone','opal','crystal'],steps:6,edges:[[0,'gold'],[4,'ice']],r:0.011});
-    // Split cloak. A translucent inner edge peeks out from under the basalt.
-    const cloak=(outline,crown,breakAt)=>{
-      const front=outline.map(([x,y,z])=>[(x*2.34-0.222)*s,y,z]);
-      // Translate the inner hem without rotating the tip. Its rear edge
-      // anchors the portrait's normalization, including the tiny ice rim.
-      const inside=outline.map(([x,y,z,k])=>[(x-k+min(0.43,(x-0.22)*0.88))*s,y-k*0.7,z-k*0.1]);
-      const high=[s*(crown[0]*2.34-0.222),crown[1],crown[2]];
-      const low=[s*(crown[0]-0.23),crown[1]-0.16,crown[2]];
-      for(let j=0;j<front.length;j++) {
-        const a=front[j],b=front[(j+1)%front.length], c=inside[j], d=inside[(j+1)%front.length];
-        const out=unit(sub(mix(a,b,0.5),mix(high,low,0.5)));
-        const bottom=j>=breakAt;
-        facet(g,j===2?'shade':j===1?'opal':'stone',high,a,b,12,0.73,[s,0,0]);
-        facet(g,'shade',low,c,d,6,0.89,[-s,0,0]);
-        facet(g,bottom||j===1||j===2?'opal':'stone',a,b,c,7,0.91,out);
-        facet(g,bottom?'opal':'ash',b,d,c,7,0.82,out);
-        line(g,bottom?'gold':'ice',[a,b],detail?0.0045:0.025,detail?0.91:0.48);
-        if(detail) {
-          if(bottom) line(g,'ice',[c,d],0.003,0.84);
-          const m=j===2?'gold':j%2?'ash':'shade';
-          line(g,m,[a,mix(a,high,0.27),mix(a,high,0.77)],0.0024);
-        }
-      }
-    };
-    cloak([[0.222,2.19,0.115,0.04],[0.397,2.434,-0.218,0.106],
-      [0.673,2.988,-1.292,0.097],[0.744,2.817,-1.461,0.121],
-      [0.774,1.911,-1.692,0.144],[0.687,2.074,-1.218,0.173],
-      [0.529,2.294,-0.659,0.185],[0.416,2.277,-0.231,0.123]],
-      [0.747,2.518,-0.951],4);
-    cloak([[0.259,2.128,0.056,0.047],[0.438,2.069,-0.28,0.063],
-      [0.668,1.912,-0.791,0.142],[0.736,1.221,-1.476,0.12],
-      [0.744,1.011,-1.622,0.066],[0.676,1.198,-1.224,0.109],
-      [0.512,1.464,-0.497,0.205],[0.428,1.86,-0.171,0.125]],
-      [0.764,1.683,-0.698],4);
-    // Inner collar joins the shoulder to the split outer mantle.
-    blade(g,[[s*0.18,2.18,0.044,0.094,0.112],[s*0.49,2.31,-0.421,0.234,0.152],
-      [s*0.734,2.435,-1.013,0.272,0.179],[s*1.138,2.146,-1.549,0.014,0.019]],Y,
-      {skin:brightEdge,steps:6,edges:[[1,'gold'],[5,'ice',0.66]]});
+    // Stepped pauldrons make the shoulder line a deliberate sharp silhouette.
+    plate(g,[
+      [s*.24,2.10,-.03,.17,.16],[s*.53,2.29,-.18,.35,.29,-.08],
+      [s*.71,2.45,-.48,.32,.25],[s*.83,2.30,-.83,.055,.05]
+    ],[s,0,0],lacquer,[[1,'gold'],[5,'opal',.54]],8);
+    plate(g,[
+      [s*.35,1.88,-.24,.10,.10],[s*.66,1.96,-.52,.31,.22],[s*.86,1.81,-.86,.26,.16],
+      [s*1.08,1.49,-1.15,.025,.02]
+    ],[s,0,0],armor,[[1,'gold',.82]],6);
   }
-  const hand=rig('armR',[0.213,2.18,0.064]);
-  // The projecting beam counts towards the model's longest axis. Tuck
-  // the elbow and focus back together so the torso fills its field slot.
-  hand.scale.z=0.78;
-  hand.position.z=hand.userData.pivot[2]*(1-hand.scale.z);
-  const arm=[[0.201,2.217,0.057,0.084,0.102],[0.242,2.128,0.223,0.114,0.112],
-    [0.24,1.981,0.424,0.079,0.073],[0.207,1.882,0.572,0.078,0.089],
-    [0.175,1.937,0.783,0.081,0.093],[0.127,2.047,1.019,0.083,0.079],
-    [0.085,2.184,1.362,0.037,0.042],[0.06,2.345,1.724,0.033,0.037],
-    [0.04,2.423,1.881,0.089,0.055],[0.015,2.428,2.022,0.068,0.043]]
-    .map(([x,y,z,r,d])=>[x,y,z,r*1.72,d*1.57]);
-  tube(hand,'shell',arm,14,5,X,0.76);
-  // Carry the shoulder's split prism motif down the casting arm.
-  for(const side of [-1,1]) {
-    blade(hand,[[0.208+side*0.076,1.87,0.504,0.025,0.041],
-      [0.166+side*0.127,1.935,0.821,0.113,0.083],
-      [0.122+side*0.134,2.102,1.144,0.096,0.09],
-      [0.083+side*0.069,2.265,1.526,0.015,0.012]],[side,0,0],
-      {skin:brightEdge,edges:[[1,'gold',0.87],[5,'ice',0.54]],steps:5});
+  // A thin, faceted black mask faces down the spear line; its gold cracks are eyes,
+  // not a humanoid face.
+  const mask=rig('pulse',[0,2.64,.24]);
+  const brow=[0,2.83,.28], chin=[0,2.47,.49];
+  for(const s of [-1,1]) {
+    const temple=[s*.27,2.69,.24], cheek=[s*.18,2.49,.44], horn=[s*.39,3.05,-.02];
+    facet(mask,'stone',brow,temple,cheek,8,.94,[0,0,1]);
+    facet(mask,'shade',brow,cheek,chin,7,.78,[0,0,1]);
+    facet(mask,'opal',brow,horn,temple,6,.54,[0,0,1]);
+    line(mask,'gold',[temple,[s*.14,2.69,.40],chin],edge*.74,.09,3,.85);
+    plate(mask,[[s*.17,2.77,.15,.055,.055],[s*.38,3.03,-.03,.13,.10],[s*.52,3.37,-.19,.018,.015]],SIDE,crystal,[[1,'gold',.5]],5);
   }
-  if(detail) {
-    for(let j=-1;j<=1;j++)
-      line(hand,'nerve',arm.slice(1).map(([x,y,z,r])=>[x-r*(j===0?0.98:0.73),y+r*0.79*j,z]),0.005,0.13,5,0.65);
-  }
-  for(let j=0;j<4;j++) {
-    const x=-0.056+j*0.048;
-    const finger=[[x,2.421,1.948,0.027],[x,2.451-j*0.017,2.082,0.022],
-      [x+0.012,2.459-j*0.022,2.156+j*0.017,0.021],
-      [x,2.406-j*0.041,2.337-j*0.059,0.013],
-      [x-0.004,2.399-j*0.058,2.406-j*0.095,0.002]].map(([x,y,z,r])=>[x,y,z,r*1.38]);
-    tube(hand,'shell',finger,8,4);
-    if(detail) {
-      const tip=finger.slice(2).map(([x,y,z,r],i)=>[x-0.009,y+r*0.46,z,r*(i===1?0.94:0.52)]);
-      tube(hand,'shade',tip,7,3,X,0.68,true);
-      line(hand,'gold',tip.map(([x,y,z,r])=>[x-r*0.79,y+r*0.57,z]),0.0034,0.17,3);
-      line(hand,'nerve',finger.slice(0,3).map(([x,y,z,r])=>[x-0.005,y+r,z]),0.004,0.11,4,0.61);
-    }
-  }
-  tube(hand,'shell',[[-0.024,2.417,1.898,0.026],[-0.072,2.369,1.981,0.032],
-    [-0.076,2.347,2.055,0.024],[-0.082,2.258,2.078,0.006]],8,4);
-  const other=rig('armL',[-0.188,2.17,-0.036]);
-  tube(other,'flesh',[[-0.195,2.235,0.036,0.11],[-0.304,2.071,-0.153,0.12],
-    [-0.312,1.903,-0.465,0.085],[-0.244,1.815,-0.729,0.073],[-0.161,1.776,-1.031,0.037],
-    [-0.147,1.731,-1.102,0.064],[-0.136,1.683,-1.176,0.052]].map(([x,y,z,r])=>[x,y,z,r*1.58]),14,5);
-  for(let j=-2;j<=2;j++) {
-    const x=-0.149+j*0.03;
-    const finger=[[x,1.724,-1.132,0.016],[x+j*0.008,1.658,-1.217,0.018],
-      [x+j*0.014,1.601+j*0.017,-1.281+0.007*j*j,0.013],[x+j*0.018,1.537+j*0.026,-1.291,0.003]].map(([x,y,z,r])=>[x,y,z,r*1.33]);
-    tube(other,'shell',finger,7,3);
-    if(detail) line(other,'nerve',finger.map(([x,y,z,r])=>[x+r*0.86,y,z]),0.0032,0.1,3,0.72);
-  }
-  blade(g,[[0.14,1.515,-0.964,0.007,0.008],[0.236,1.528,-0.391,0.244,0.15],
-    [0.287,1.573,0.149,0.28,0.19],[0.255,1.586,0.976,0.004,0.003]],SIDE,
-    {skin:brightEdge,steps:5,edges:[1,[5,'gold']]});
-  crown(S);
-  {
-    const center=[0,2.37,2.891], top=[0.037,2.933,2.969],bottom=[0.001,1.764,2.85];
-    for(let i=0;i<8;i++) {
-      const rim=a=>[0.361*cos(TAU*a/8),2.391+0.006*cos(TAU*a/8),2.89+0.298*sin(TAU*a/8)];
-      const p=rim(i),q=rim(i+1);
-      facet(hand,'crystal',top,p,q,13,0.42,sub(p,center));
-      facet(hand,'opal',bottom,q,p,13,0.72,sub(p,center));
-      if(detail) line(hand,i%3===0?'gold':'ice',[top,p,bottom],0.0035);
-      line(hand,'fire',[p,q],detail?0.005:0.028,0.96);
-    }
-    line(hand,'fire',[[0,2.39,2.255],[0,2.39,2.892],[0,2.39,3.45]],detail?0.038:0.077,0.02);
-    if(detail) {
-      const contour=(u,v)=>[0.373*cos(TAU*u),2.39+v*0.011,2.89+0.309*sin(TAU*u)];
-      membrane(hand,'fire',contour,33,2,()=>0.74);
-      for(const s of [-1,1]) {
-        line(hand,'fire',[[0,2.39,2.255],[s*0.124,2.39,2.782],[s*0.136,2.39,2.95],[0,2.391,3.39]],0.011,0.02);
-        line(hand,'gold',[[0,2.391,2.238],[s*0.059,2.391,2.584],[s*0.111,2.391,2.89],[0,2.39,3.37]],0.009,0.02);
-      }
-    }
+  plate(mask,[[0,2.78,.17,.09,.075],[0,3.10,.05,.17,.15],[0,3.50,-.12,.024,.018]],Y,lacquer,[[1,'gold'],[5,'ice',.48]],7);
+
+  // Both named arm rigs now carry asymmetrical ritual weapons, retaining their
+  // pivots for attack animation instead of growing a static statue around them.
+  const spear=rig('armR',[.213,2.18,.064]);
+  plate(spear,[[.22,2.20,.02,.12,.12],[.39,2.02,.26,.21,.17], [.28,1.86,.74,.17,.14], [.08,1.99,1.22,.045,.035]],SIDE,lacquer,[[1,'gold'],[5,'ice',.55]],8);
+  plate(spear,[[.07,1.96,.92,.065,.055],[.02,2.10,1.43,.14,.11],[-.02,2.24,1.98,.075,.055],[-.03,2.34,2.65,.012,.008]],SIDE,armor,[[1,'gold']],7);
+  for(const s of [-1,1]) plate(spear,[[s*.045,2.18,1.85,.025,.025],[s*.17,2.37,2.18,.12,.09],[s*.11,2.45,2.86,.012,.008]],SIDE,crystal,[[1,'gold',.5]],5);
+  line(spear,'fire',[[0,2.27,1.55],[0,2.37,2.23],[0,2.43,3.10]],detail?.018:.044,.04,3,.88);
+
+  const guard=rig('armL',[-.188,2.17,-.036]);
+  plate(guard,[[-.19,2.20,-.03,.12,.11],[-.42,2.01,-.30,.22,.19],[-.58,1.82,-.72,.19,.15],[-.74,1.67,-1.13,.036,.028]],SIDE,armor,[[1,'gold'],[5,'opal',.51]],8);
+  plate(guard,[[-.60,1.88,-.58,.13,.11],[-.88,1.76,-.93,.31,.19],[-1.10,1.58,-1.22,.28,.16],[-1.34,1.35,-1.49,.018,.012]],SIDE,lacquer,[[1,'gold']],7);
+  tube(guard,'shell',[[-.20,2.15,-.03,.07],[-.42,1.99,-.31,.10],[-.61,1.79,-.74,.064],[-.92,1.61,-1.06,.026]],detail?7:4,3,Y,.72);
+  line(guard,'gold',[[-.29,2.05,-.17],[-.58,1.84,-.65],[-.93,1.66,-1.10],[-1.30,1.38,-1.45]],edge,.06,3,.84);
+
+  // Rear banner blades make the crown a fractured military standard, not petals.
+  for(const s of [-1,1]) for(const j of [0,1,2]) {
+    const spread=s*(.32+j*.19);
+    plate(g,[
+      [s*.18,2.42,-.08,.055,.05],[spread,2.71,-.48,.16,.12,.07*j],
+      [spread+s*.12,3.12,-.83,.12,.09],[spread+s*.17,3.58,-1.10,.015,.011]
+    ],[s,0,0],j===1?crystal:armor,[[1,'gold',.62]],6);
   }
 }
 export const views = [[-1.184,0.092],[-1.12,0.132],[-1.25,0.136],[-1.084,0.145],[-1.111,0.132],[-1.151,0.082]];
@@ -495,9 +393,59 @@ const proportions = [
   {span:1.48, width:1.1,  depth:1.2},
   {span:1.28, width:1.21, depth:1.39},
 ];
+
+// The individual frames keep their original articulation, but their static
+// shells now share a military Fold vocabulary: black shrine blades, clipped
+// gold sutures and crystal only where a seam needs to catch the light.
+function foldArmature(S,index) {
+  if(index===0) return;
+  const {root:g,blade,line,detail}=S;
+  const stone=['stone','shade','stone','opal','ash','shade'];
+  const seal=['shade','gold','stone','shade','opal','ash'];
+  const jewel=['stone','opal','crystal','shade','opal','ash'];
+  const plate=(points,normal=SIDE,skin=stone,edges=[[1,'gold'],[5,'ice',.5]],steps=6)=>
+    blade(g,points,normal,{skin,steps,edges,r:detail?0.005:0.016,k:.86});
+  const stitch=(points,m='gold')=>line(g,m,points,detail?.0048:.018,.08,3,.8);
+  if(index===1) {
+    // Parallax: split reconnaissance shrine, not a white paper dart.
+    plate([[-.04,.58,-2.68,.055,.035],[-.02,1.33,-1.55,.22,.15],[-.06,2.13,-.56,.28,.24],[-.11,2.84,.55,.16,.12],[-.14,3.54,1.66,.018,.014]],SIDE,seal,[[1,'gold'],[5,'opal',.58]],8);
+    plate([[.12,1.31,-1.74,.045,.036],[.29,2.04,-.55,.22,.17],[.37,2.68,.61,.24,.18],[.29,3.44,1.79,.018,.014]],SIDE,jewel,[[1,'gold',.72]],7);
+    plate([[.04,1.28,-1.42,.05,.04],[-.43,1.60,-.72,.28,.19],[-.69,1.97,-.02,.29,.20],[-.89,2.18,.71,.018,.014]],Y,stone,[[1,'gold']],6);
+    stitch([[-.02,.91,-2.32],[.05,1.67,-1.26],[.09,2.48,-.14],[.03,3.19,.88]]);
+  } else if(index===2) {
+    // Weft: a crossed reliquary spine gives the two jaws a single hard silhouette.
+    plate([[-.02,.68,-1.38,.05,.04],[-.28,1.51,-.88,.19,.16],[-.37,2.39,-.13,.25,.20],[-.19,3.43,.57,.022,.018]],SIDE,seal,[[1,'gold'],[5,'opal',.48]],7);
+    plate([[.03,.93,1.82,.045,.035],[.28,1.52,1.11,.19,.16],[.34,2.34,.34,.25,.20],[.17,3.29,-.31,.022,.018]],SIDE,jewel,[[1,'gold',.75]],7);
+    for(const s of [-1,1]) plate([[s*.13,1.41,.07,.035,.03],[s*.58,1.83,.21,.19,.13],[s*.73,2.17,.43,.12,.08],[s*.92,2.55,.73,.014,.011]],[s,0,0],stone,[[1,'gold',.62]],5);
+    stitch([[0,1.06,-1.15],[0,1.84,-.56],[0,2.63,.10],[0,3.30,.55]],'ice');
+  } else if(index===3) {
+    // Fulcrum: an armored pagoda canopy above the existing articulated tripod.
+    for(const s of [-1,1]) {
+      plate([[s*.07,2.14,-.08,.05,.05],[s*.47,2.54,-.39,.25,.21],[s*.68,3.11,-.56,.22,.18],[s*.88,3.76,-.78,.018,.014]],[s,0,0],s>0?seal:jewel,[[1,'gold'],[5,'ice',.5]],7);
+      plate([[s*.18,2.42,.06,.04,.04],[s*.64,2.92,.22,.22,.17],[s*.92,3.46,.40,.15,.11],[s*1.08,4.02,.57,.017,.012]],[s,0,0],stone,[[1,'gold',.66]],6);
+    }
+    stitch([[0,2.36,-.05],[0,2.92,.02],[0,3.51,.15],[0,4.08,.28]]);
+  } else if(index===4) {
+    // Stillhouse: dorsal banners turn the exposed sail into an armored bastion.
+    for(const s of [-1,1]) {
+      plate([[s*.16,.74,-1.82,.045,.04],[s*.59,1.25,-1.08,.24,.20],[s*.69,1.94,-.16,.25,.20],[s*.42,2.87,.75,.018,.014]],[s,0,0],seal,[[1,'gold'],[5,'opal',.47]],7);
+      plate([[s*.14,.75,.18,.04,.035],[s*.52,1.29,.79,.22,.17],[s*.57,2.00,1.52,.22,.18],[s*.38,3.05,2.19,.016,.012]],[s,0,0],jewel,[[1,'gold',.66]],6);
+    }
+    stitch([[0,.77,-2.18],[0,1.19,-1.05],[0,1.67,.05],[0,2.27,1.12]],'gold');
+  } else if(index===5) {
+    // Far Chord: broken shrine blades ring the projector's firing aperture.
+    for(const s of [-1,1]) for(const j of [0]) {
+      const x=s*(.22+j*.28);
+      plate([[x,.68,-1.88,.05,.04],[x+s*.16,1.54,-1.30,.19,.16],[x+s*.22,2.51,-.67,.22,.18],[x+s*.17,3.62,-.27,.018,.014]],[s,0,0],j===0?seal:stone,[[1,'gold'],[5,'opal',.46]],5);
+    }
+    plate([[0,.79,-2.26,.08,.06],[0,1.82,-1.46,.27,.21],[0,2.93,-.66,.24,.19],[0,4.05,-.18,.018,.014]],Y,jewel,[[1,'gold'],[5,'ice',.45]],5);
+    stitch([[0,.91,-2.06],[0,1.76,-1.36],[0,2.61,-.73],[0,3.55,-.31]],'gold');
+  }
+}
 export function build(index,detail=true) {
   const S=makeStudio(detail,proportions[index]);
   [votary,parallax,weft,fulcrum,stillhouse,farChord][index](S);
+  foldArmature(S,index);
   return S.finish();
 }
 // Circular cleavages form the revolving bearing, pilot bowl and stepped rims.

@@ -1,7 +1,6 @@
 import { effectCounts, effectText, territoryFor } from './territory.js';
 import { campaignOnly } from '../field/cargo.js';
 import { design, factions, mobile, portrait, installations } from '../armada/catalog.js';
-import { loadCrewAssets } from './film/crew-assets.js';
 import { adjutantFor, commandLink, director } from './adjutant.js';
 import { commandZoom } from './controls.js';
 import { Field } from '../field/scene.js';
@@ -76,8 +75,8 @@ function backdrop() {
   else siege.play().catch(() => {}); // The poster stays up when autoplay is disabled.
 }
 if (mission === 1) {
-  siege.poster = 'src/mission/ember-rift.jpg?v=9df656f9882c';
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) siege.src = 'src/mission/ember-rift.mp4?v=cd62b6b7cd41';
+  siege.poster = 'src/mission/ember-rift.jpg?v=f5538211b5cc';
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) siege.src = 'src/mission/ember-rift.mp4?v=4ec66b846ee3';
   const menuAudio = $('menuAudio');
   menuAudio.hidden = !siege.src;
   menuAudio.onclick = () => {
@@ -87,7 +86,7 @@ if (mission === 1) {
     menuAudio.querySelector('use').setAttribute('href', siege.muted ? '#mute' : '#audio');
     backdrop();
   };
-  prologue.src = 'src/mission/last-light.mp4?v=f5dcd16206b2';
+  prologue.src = 'src/mission/last-light.mp4?v=479cc9b6de49';
   backdrop();
 }
 $('trailer').hidden = mission !== 1 && !!ledger.cleared[mission];
@@ -109,7 +108,7 @@ trailer.onclose = () => {
 const actIndex = (m) => Math.floor((m - 1) / 6);
 const numerals = ['I', 'II', 'III', 'IV'];
 const actName = (i) => numerals[i] + '  /  ' + acts[i];
-const codas = ['The last boat home', 'The sentence', 'The forecast', 'Home'];
+const codas = ['The killing line', 'Judgment', 'The cost of victory', 'Home'];
 
 function briefing(s) {
   document.title = 'Starfall · ' + chapter.title;
@@ -222,7 +221,7 @@ async function boot() {
   const optics = new Optics();
   window.addEventListener('resize', () => field.resize());
   const dock = { probe: skyProbe(field.renderer, true) };
-  let crewAssets, waiting = false, loadingLabel = 'Loading fleet…';
+  let waiting = false, loadingLabel = 'Loading fleet…';
   const launchLabel = $('launch').firstElementChild;
   function progress(loaded, total) {
     loadingLabel = loaded === total ? 'Preparing terrain…' : 'Loading fleet · ' + loaded + ' / ' + total;
@@ -230,7 +229,6 @@ async function boot() {
     if (waiting) $('skip').textContent = loadingLabel;
   }
   const preparation = Promise.all([
-    loadCrewAssets({ probe: dock.probe }),
     field.init(SIZE, { ...terrain, nodes: s.nodes, factions: s.factions }, progress),
     loadHarbor(pair[0]),
   ]);
@@ -445,7 +443,7 @@ async function boot() {
     function inspect(k) {
       kind = k;
       const unit = design(k, draft[side]);
-      let description = k === 'ferry' ? 'Last Light · ' + departures.length + ' departures' : 'Resource site';
+      let description = k === 'ferry' ? 'Ninth Fleet · ' + departures.length + ' ships to orbit' : 'Resource site';
       if (!unit.facility) {
         const role = k === 'outpost' ? 6 : k;
         const { hp, range, supply } = stats({ kind: role, faction: unit.faction });
@@ -943,7 +941,6 @@ async function boot() {
   function liveFilm() {
     if (!status.ready) return;
     drawFilm = createCinema({
-      crewAssets,
       field,
       dock,
       optics,
@@ -1002,7 +999,7 @@ async function boot() {
 
   function orbit() {
     // Later chapters use their own establishing shot as the backdrop.
-    drawFilm ??= createCinema({ field, dock, optics, s, crewAssets });
+    drawFilm ??= createCinema({ field, dock, optics, s });
     const position = 0.46 + 0.18 * Math.sin(elapsed * 0.12);
     drawFilm(chapter.film[0][0], position * 7, 7);
   }
@@ -1024,7 +1021,7 @@ async function boot() {
     if (speaking && currentLine !== cue.key) {
       currentLine = cue.key;
       subtitle($('caption'), cue.key);
-      if (cue.shot === 'evidence') $('caption').querySelector('b').textContent += ' · Flight recorder';
+      if (cue.shot === 'evidence') $('caption').querySelector('b').textContent += ' · Weapons telemetry';
     }
     if (!recordedFilm) drawFilm(cue.shot, local, cue.length);
   }
@@ -1060,7 +1057,7 @@ async function boot() {
     if (ferries) {
       ferries((tick - 1) * DT);
       const evac = departures.filter((t) => t <= s.time).length;
-      const label = 'Ferries ' + evac + ' / ' + departures.length;
+      const label = 'In orbit ' + evac + ' / ' + departures.length;
       if ($('evac').textContent !== label) $('evac').textContent = label;
     }
     receive();
@@ -1202,7 +1199,7 @@ async function boot() {
     };
   }
   frame(performance.now());
-  [crewAssets, , field.harbor] = await preparation;
+  [, field.harbor] = await preparation;
   last = performance.now();
   status.ready = true;
   $('explore').disabled = $('launch').disabled = $('resume').disabled = false;

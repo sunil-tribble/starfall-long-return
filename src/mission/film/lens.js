@@ -142,6 +142,16 @@ export function lens({ scene, camera, field, key }) {
         c=mix(c,c/(1.+.17*c),.84*highlights);
         c=mix(c,vec3(dot(c,vec3(.24,.69,.07))),.055*highlights);
         c+=grain*(.012-.006*l);
+        // Keep the lens treatment physical rather than conspicuous: a tiny
+        // edge separation and negative-film vignette hold bright practicals
+        // together and keep an intimate faceplate from floating in a flat
+        // digital frame.
+        vec2 lens=v-.5;
+        float edge=smoothstep(.16,.49,dot(lens,lens));
+        vec2 fringe=lens*pixel*(.38+1.9*edge);
+        vec3 split=vec3(texture2D(source,v+fringe).r,c.g,texture2D(source,v-fringe).b);
+        c=mix(c,split,.075*edge);
+        c*=1.-.115*edge*edge;
         gl_FragColor=vec4(c,1.);
       }`,
   });

@@ -1,3 +1,5 @@
+import { dressSerein } from './serein-regalia.js';
+
 // Serein Clade · mobile brood. All lengths are in sculpt coordinates.
 // Y up, teeth and claws point down +Z. The outer cuticle, contractile
 // tissue and weathered bone each carry their own scale of relief.
@@ -1072,4 +1074,4 @@ function workshop(detail,number) {
   return [lancet,hem,suture,pruner,vaultback,castanet][number]();
 }
 export const views=[[-1.086,.105],[-1.17,.103],[-.13,.083],[-.73,.103],[-.38,.118],[-.035,.101]];
-export function build(index,detail=true){return workshop(detail,index)}
+export function build(index,detail=true){return dressSerein(workshop(detail,index),index,detail)}

@@ -1,3 +1,5 @@
+import { dressSerein } from './serein-regalia.js';
+
 // Serein Clade / predator air fleet. Coordinates follow the long axis of the animal (+Z).
 const T = globalThis.THREE;
 const {sin, cos, pow, abs, sqrt, PI, max, min, floor, exp} = Math;
@@ -439,7 +441,7 @@ export const views=[[.967,.066],[-.478,.04],[-.317,.076],[-.583,.038],[-.549,.12
 export function build(index,detail=true) {
   const a=atelier(detail);
   [shearfin,glassveil,cradlewing,bellkite,nursery,choirwhale][index](a);
-  return a.finish();
+  return dressSerein(a.finish(),index,detail,true);
 }
 
 function glassveil(a) {

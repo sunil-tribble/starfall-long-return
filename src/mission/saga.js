@@ -1,6 +1,6 @@
 // Character decisions pay for the immediate task. Each also leaves a trace
 // in the next port, even when the player changes their mind on a replay.
-export const acts = ['A Sky for Two', 'A House of Salt', 'A Signal in Glass', 'The Long Return'];
+export const acts = ['The War Dead', 'The Drowned Legion', 'The Daughter War', 'The Long Return'];
 const vote = (m, title, left, right) => ({
   title,
   at: 110,
@@ -13,21 +13,21 @@ const vote = (m, title, left, right) => ({
 export const votes = {
   8: vote(
     8,
-    'The last flatbed',
-    ['mill', 'Save the mill', 'Bread for the shift. An engineer joins the rescue.'],
+    'One lift left',
+    ['mill', 'Save the forge', 'An engineer joins the rescue.'],
     ['clinic', 'Save the clinic', 'The rescue base starts with 450 extra hull.'],
   ),
   10: vote(
     10,
-    'Payment in kind',
-    ['flour', 'Keep bread free', 'Two soldiers volunteer at Lantern Grid.'],
-    ['fuel', 'Run the night trucks', 'A reserve of 70 gas reaches Lantern Grid.'],
+    'The cost of air',
+    ['flour', 'Open the oxygen line', 'Two soldiers volunteer at Lantern Grid.'],
+    ['fuel', 'Refine propellant', 'A reserve of 70 gas reaches Lantern Grid.'],
   ),
   12: vote(
     12,
     'Custody of the record',
-    ['public', 'Open the stacks', 'Dockers donate 100 minerals at the ring.'],
-    ['kin', 'Trust the families', 'Two soldiers accompany the investigation.'],
+    ['public', 'Transmit to the fleet', 'Defectors send 100 minerals at the ring.'],
+    ['kin', 'Trust the blood houses', 'Two soldiers accompany the investigation.'],
   ),
   14: vote(
     14,
@@ -37,15 +37,15 @@ export const votes = {
   ),
   16: vote(
     16,
-    'Oren’s wages',
-    ['wages', 'Return the fee', 'The pier sends 100 minerals to the yard.'],
-    ['contract', 'Buy the contract', 'A freed interceptor pilot joins at Perigee.'],
+    'Oren’s cipher',
+    ['wages', 'Aid the rebels', 'The rebels send 100 minerals to the yard.'],
+    ['contract', 'Free the pilots', 'A freed interceptor pilot joins at Perigee.'],
   ),
   18: vote(
     18,
     'One case to bring home',
-    ['families', 'Pack the family albums', 'A local engineer meets you in Bellhaven.'],
-    ['plans', 'Pack the blueprints', 'Strengthen Bellhaven’s base by 450 hull.'],
+    ['families', 'Recover stored minds', 'A local engineer meets you in Bellhaven.'],
+    ['plans', 'Take the weapon plans', 'Strengthen Bellhaven’s base by 450 hull.'],
   ),
   20: vote(
     20,
@@ -56,14 +56,14 @@ export const votes = {
   22: vote(
     22,
     'The resting place',
-    ['metal', 'Recover the metal', '100 minerals for the guilds. The boats will be lost.'],
-    ['graves', 'Leave the boats', 'The keeper sends two soldiers to the uprising.'],
+    ['metal', 'Recover the metal', '100 minerals for the guilds. The pods will be lost.'],
+    ['graves', 'Preserve the graves', 'The keeper sends two soldiers to the uprising.'],
   ),
   24: vote(
     24,
-    'A vote at the waterline',
+    'Fate of the eighty worlds',
     ['dismantle', 'Dismantle the ring', 'Destroy the engine and its Citadel. Close the sky forever.'],
-    ['commons', 'Share the keys', 'Restore three coastal Outposts and take the Citadel intact.'],
+    ['commons', 'Share the keys', 'Restore three coalition Outposts and take the Citadel intact.'],
   ),
 };
 
@@ -71,129 +71,126 @@ export const votes = {
 // by a successful crossing and can be read again from the flight log.
 export const entries = {
   7: [
-    'At dawn the two fleets put down in a marsh. A hundred strangers sleep on the ramp of a tug. Before the next storm they need somewhere to hang a door.',
+    'The Ninth comes out of the breach above a graveyard. Every wreck carries one of your hull numbers. The first surviving transmission is an order to build on the opposite bank from where you landed last time.',
     2,
-    'Windows at dusk',
-    'On the first night there are twelve houses, forty beds and one very long kitchen table. Mina draws a map of town. The river goes right through the middle of the paper.',
+    'The second shore',
+    'A Serein scout opens the abdominal vault of a dead double and tastes its last minute. She remembers watching your base fall. This time she is standing inside it.',
   ],
   8: [
-    'The first warning comes from the fish market. Water is rising through the floorboards, and the spillway crew have vanished.',
+    'Floodwater reaches the hangars of the drowned garrison. The Oruun welded the gates shut from below. Someone is drawing power beneath the spillways.',
     3,
-    'Below the tide',
-    'An iron stair leads down through the mud. At its foot Ivo finds his wife’s lunch tin, empty but for a dry match and a timecard stamped tomorrow.',
+    'The drowned cells',
+    'Beyond the locks is a prison built to hold the same prisoners many times over. Ivo recognizes the identification pulse of his wife, Ana.',
   ],
   9: [
-    'Three repair rigs have stopped answering. Ana went looking for their crews and missed the last launch. Her husband knows what the tapping means.',
+    'The Combine watched Strike Team Nine die on a moon nine years ago. Now their suits are transmitting from three submerged Oruun prisons. The Fold has dispatched a force to silence them.',
     3,
-    'Off the clock',
-    'Ana draws three lines on the back of a chart. Then she sleeps for sixteen hours. Ivo sits beside her, holding a pencil in case she wakes.',
+    'A survivor twice',
+    'Ana remembers the moon breaking beneath her boots. She also remembers years in a vault, removing the memories of the dead for a voice that sounded like her husband.',
   ],
   10: [
-    'The new town has three ovens and no bread. The last grain trucks must cross the flats before the channel fills again.',
+    'The siege has breached the air grid. The only refinery left on the delta can supply three garrisons if its oxygen carriers survive the crossing. In the last cell a pilot and an enemy officer share a mask.',
     2,
-    'A place in line',
-    'A boy brings Voss the ring he saw her sell. He won it off a quartermaster at cards. She puts it on a chain beside a brass whistle.',
+    'Common breath',
+    'A Combine prisoner offers the woman who saved him an hour of his memory. She learns that the attack on the capital was authorized before the Serein were born.',
   ],
   11: [
-    'Every night the lamps go out one street at a time. Ana has found a third wire feeding an old machine below the port.',
+    'Ana follows a nerve under Lantern Grid to the Choir. Two channels run the guns and drives. A third channel is still executing an order Vale signed on the night Carthis burned.',
     2,
-    'The passenger clerk',
-    'The siphon sends a bill for every passenger lifted through the gate. Next to the price in water there is a second column, headed “Permitted losses.”',
+    'Death in advance',
+    'The dead are striking people who might rebel in futures only the Oruun have seen. Commander Vale is the next name on their channel.',
   ],
   12: [
-    'A hall built for dances will hear the case against Sera Vale. The old command has sent a censor fleet to strike the hearing from the record.',
+    'The first joint tribunal in eighty worlds convenes under fire. Vale faces execution. Two censor ships carry orders to kill the judges, the accused and every witness still capable of remembering the trial.',
     2,
-    'The sentence',
-    'The judge hands Vale a box of lost property. Every object belongs to someone the filter erased. Her first assignment is to return what she can.',
+    'An empty command chair',
+    'The court strips Vale of her commission. Her warship refuses the transfer. Then a second Meridian appears above Nacre, broadcasting the correct command key.',
   ],
   13: [
-    'An old ferry circles a moon without a harbor. On her upper deck a light goes on and off at intervals too regular to be a distress call.',
+    'One Meridian is under your feet. The other is in orbit over a moon that casts two shadows. Neither captain will lower her shields. Find a way aboard before one fires.',
     5,
-    'A cup gone cold',
-    'There is a mug on the bridge, still warm. Ivo recognizes the chip. He has the same mug in his locker four hundred miles below.',
+    'Six hours from now',
+    'The second flagship has orders for a mutiny six hours away. The orders name Nera Voss as its leader and give Vale the exact minute she will die.',
   ],
   14: [
-    'The same hull number repeats across a field of moving wrecks. Each recorder carries a different account of the last day at sea.',
+    'The Tern Graveyard contains six versions of the flagship. In each, a different voice spoke the order to fire. Recover the neural cores before the Choir erases the evidence.',
     3,
-    'The music lesson',
-    'Nera rewinds a recording to the second before the children begin to sing. In that small silence someone turns a page. She listens six times.',
+    'The seventh voice',
+    'The Clade compare the memories of the dead. The speaker changes, even the language changes. The silence before the order lasts exactly seven heartbeats every time.',
   ],
   15: [
-    'A familiar call sweeps across three silent moons. Somewhere in the pauses is a question meant for a human ear.',
+    'Three moons issue an extinct Serein challenge. The answer was kept out of every military database. Oren Voss used it to tell his daughter from the things that might one day speak in her voice.',
     2,
-    'Breath on brass',
-    'Ana built the pattern for nights so foggy you could row straight past your own kitchen. She never imagined an answering voice could be borrowed.',
+    'The broken breath',
+    'Nera hears a flaw in the signal, a breath caught against a broken nose. The voice was taken from her father while he was still alive.',
   ],
   16: [
-    'Someone taught an empty station to sound like Oren Voss. His last pay slip carries the coordinates of a listening post on the dark side of the moon.',
+    'The Oruun copied Oren to authorize passage. His voice now commands the gate and the guns that guard it. Cross the lunar listening field before he can call the entire fleet down on you.',
     3,
-    'A seat for Nera',
-    'In the contract, beneath a promise of safe passage for one child, is a small thumbprint in green ink. Nera remembers being told it was a school form.',
+    'A world on the meter',
+    'The first gate used the mass of a star. This one draws from the ocean on Carthis. Against the current, Ivo sees the outline of his childhood home.',
   ],
   17: [
-    'The last watch at Perigee never went home. Their ships patrol an empty yard, still offering passage to anyone who answers.',
+    'Five flagships have held the same orbit for eighty years. Each believes itself the last survivor of the siege. Their commander uses a private name for Nera that only her father knew.',
     4,
-    'Quiet at last',
-    'For the first time all night Nera can hear the little motor that turns the air in her cabin. She takes her father’s whistle off the chain.',
+    'Silence on the line',
+    'Five copies of Oren die within range of one another. In their last seconds each asks the same question. Did she live?',
   ],
   18: [
-    'There is a model of the harbor inside the archive. In one tiny window a woman is leaning out to shake the crumbs from a yellow tablecloth.',
+    'The Fold keeps the orders of every war it prevented. A drone on the command deck bears the seal of an admiral who is six years old in your world. Break into the archive.',
     4,
-    'The forecast',
-    'Of nine thousand forecasts, every one begins with a successful evacuation. None tells the story of the people who stayed to wave goodbye.',
+    'The price of victory',
+    'The Ninth has fought this war thousands of times. Each defeat costs Carthis another measure of ocean. In the only victory, Admiral Mina Sen orders the extermination of the Clade.',
   ],
   19: [
-    'In the time it took to circle the ring, the sea fell out of Bellhaven. The last boats sit on their keels in the streets.',
+    'You left Carthis nine days ago. The defenders have aged twenty years. The sea has fallen a mile and the Choir is harvesting the last water beneath three districts.',
     2,
-    'The old neighborhood',
-    'Ivo goes up on his roof with his old diving towel. He lays it out to dry. Ana sits down beside him. Neither of them looks over the edge.',
+    'Time served',
+    'One garrison kept a chair empty for the officer who promised to return before dawn. Vale sits in it while the survivors name their dead.',
   ],
   20: [
-    'The foundry has walked off its moorings. An apprentice inside the moving yard will let you aboard if you can get her two tugs back.',
+    'A mobile foundry has broken its chains. Inside the machine an old pilot must challenge her own enlisted mind for command. Steal the yard and make the Combine build its own defeat.',
     3,
-    'An excellent excuse',
-    'At the inquiry, the apprentice lists her stolen property as one foundry, two tenders and a tin of tea. The jury asks whether there is any tea left.',
+    'Two lives in one hull',
+    'Both copies of the pilot answer roll call. For the first time in the history of the Combine, a dead officer has refused a lawful order to kill her living self.',
   ],
   21: [
-    'A vast dredger is scraping Bellhaven’s seabed clean. Between the strokes of its engines, the crews hear tapping from below the silt.',
+    'A mining engine is stripping the seabed beneath the old capital. Each time its blade rises the fleet hears a reply from the sediment. Stop it before it reaches the buried command vault.',
     3,
-    'A knock from below',
-    'They lower a microphone into the trench. The answer comes in fives. Five hulls. Five tiny pockets of air under a roof of glass.',
+    'The last diversion',
+    'Vale admits what happened in the fire. Her sister turned back for a platoon Vale had written off. Ivo was the last man she pulled aboard.',
   ],
   22: [
-    'The old roads lie exposed for the first time since the harbor fire. At the last bend, Vale recognizes a number painted by hand.',
+    'Five escape pods hang in the glass left by the first gate. Vale knows the number on the middle one. The Choir has sent a demolition wing to make sure no witness returns.',
     4,
-    'What the keeper saw',
-    'The keeper remembers Vale’s sister swearing at the jammed hatch. Sera laughs so hard she can’t sit up. For years she has been afraid she’d forgotten her voice.',
+    'One seat short',
+    'The keeper tells Vale how her sister held the hatch. The man she saved went on to build the beacon that led the Ninth Fleet home.',
   ],
   23: [
-    'The old command offers one last crossing. Three guilds have called a strike, but the two quays are still on separate channels.',
+    'The dead offer one surviving world to every house that breaks ranks. The Serein consume the envoy and discover that each house has been promised the same world. Free the captive crews and call a joint strike.',
     2,
-    'The vote',
-    'That night each pier elects a delegate. The youngest is the foundry apprentice. Ivo brings her a clean shirt and an alibi. She takes the shirt.',
+    'The living vote',
+    'Eighty worlds send their votes. A final signal arrives from the Choir. For the first time the dead ask to be counted separately from their creditors.',
   ],
   24: [
-    'One last tide will feed the ring. Beyond it are a thousand possible homes. Below it, on the exposed harbor bed, the town waits for your answer.',
+    'The Fold will close at dawn. Share the gate among three hostile species and any one can strand the others. Destroy it and eighty worlds will wait decades for help. The dead are moving to secure the ring.',
     2,
-    'A sea for everyone',
-    '',
+    'The last order',
+    'The fleets hold fire. Somewhere beyond the breach a new signal is crossing the dark.',
   ],
 };
 export function lastPage(s) {
   if (s.mission !== 24) return entries[s.mission][3];
-  const gate =
-    s.choice === 'commons'
-      ? 'The keys hang in public kitchens, out of reach of small children. It takes a week of arguing to launch a weather boat.'
-      : 'The last light in orbit goes out. On shore, a thousand bells start ringing. They will have to make a life here.';
-  const witness =
-    s.history[12] === 'public'
-      ? 'Sera opens the public ledger at sunrise and begins to read the names.'
-      : 'At sunrise Sera takes the first box of lost property from door to door.';
-  const boat =
-    s.history[22] === 'graves'
-      ? 'Mina ties her paper boat to a buoy above the old roads.'
-      : 'Mina launches her paper boat from a pier made of five old hulls.';
-  return [gate, witness, boat].join(' ');
+  const gate = s.choice === 'commons'
+    ? 'Three keys turn for the first time. The Combine, the Clade and the Fold dispatch a joint recovery fleet to the outer colonies. Any one of them can strand the expedition.'
+    : 'The ring dies. The Ninth leaves on a thirty-year burn to the nearest colony. On eighty worlds, a generation will grow up under an empty sky.';
+  const witness = s.history[12] === 'public'
+    ? 'Every surviving mind can now hear Vale’s order. The dead vote to release their children from service.'
+    : 'The blood houses keep the testimony. They will decide, one funeral at a time, who inherits the truth.';
+  const signal = s.history[22] === 'graves'
+    ? 'The beacon above the wrecks lights up. On the command band, Vale hears her sister asking permission to land.'
+    : 'Five salvaged hulls answer an approaching signal. It bears the seal of Admiral Mina Sen.';
+  return [gate, witness, signal].join(' ');
 }
 
 // Keep the time of dialogue independent of how fast the commander completes

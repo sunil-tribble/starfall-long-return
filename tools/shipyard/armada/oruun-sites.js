@@ -678,6 +678,71 @@ function citadel(S) {
   orbit(S, g, [0, 212, 0], 183, 0.083, 0, 0, tau, 'light', 4);
   orbit(S, g, [0, 232, 0], 154, -0.037, 0, 0, tau, 'gold', 2.3);
 }
+// Thick, split obsidian is deliberately kept in the fixed structure group:
+// its gold sutures frame the Fold without riding the turret pivots or the
+// resource Reservoir. At a distance the angled black crown is the Oruun
+// silhouette; up close, each seam remains a separately modeled crack.
+function obsidianWarCrown(S, kind) {
+  const { root: g, detail, group, spire, wire } = S;
+  const crown = group('Obsidian War Crown');
+  const count = kind === 6 ? 6 : kind === 'outpost' ? 4 : kind === 10 ? 5 : kind === 'gas' ? 5 : 4;
+  const radius = kind === 6 ? 344 : kind === 'outpost' ? 294 : kind === 10 ? 306 : kind === 'gas' ? 328 : 314;
+  const high = kind === 6 ? 716 : kind === 'outpost' ? 486 : kind === 10 ? 455 : kind === 'gas' ? 426 : 376;
+  const wide = kind === 6 ? 98 : kind === 'outpost' ? 82 : 72;
+  const obsidian = ['dark', 'dark', 'ash', 'dark', 'slate', 'dark', 'opal'];
+  for (let i = 0; i < count; ++i) {
+    const a = (tau * i) / count + (kind === 10 ? PI / count : 0.1),
+      lean = i % 2 ? -1 : 1;
+    spire(
+      crown,
+      a,
+      [
+        [-wide * 0.27, -42, radius + 2, wide, wide * 0.82, -11, lean * 0.08],
+        [-wide * 0.15, 42, radius + 17, wide * 0.98, wide * 0.9, 18, lean * 0.16],
+        [wide * 0.18, high * 0.38, radius * 0.77, wide * 0.76, wide * 0.63, -33, lean * 0.28],
+        [wide * 0.31, high * 0.68, radius * 0.43, wide * 0.49, wide * 0.4, 21, lean * 0.46],
+        [wide * 0.18, high * 0.89, radius * 0.17, wide * 0.23, wide * 0.2, -18, lean * 0.32],
+        [0, high, 0, 4, 5, 0],
+      ],
+      obsidian,
+      2,
+      [
+        [0, 'gold', 3.15],
+        [3, 'gold', 2.34],
+        [5, 'light', 1.36],
+      ],
+    );
+    // A broken secondary shard makes each support read as a crystal grown
+    // through a plated Japanese sci-fi buttress, rather than a smooth tower.
+    spire(
+      crown,
+      a + lean * 0.115,
+      [
+        [wide * 0.46, -24, radius * 0.94, wide * 0.35, wide * 0.29],
+        [wide * 0.65, high * 0.26, radius * 0.83, wide * 0.28, wide * 0.25, -16],
+        [wide * 0.39, high * 0.51, radius * 0.61, wide * 0.17, wide * 0.14, 11],
+        [wide * 0.11, high * 0.68, radius * 0.44, 2.2, 3],
+      ],
+      ['dark', 'ash', 'dark', 'slate', 'dark', 'dark', 'opal'],
+      1,
+      [[2, 'gold', 1.72]],
+    );
+    const crack = [
+      radial(a, radius + 5, 14, wide * 0.22),
+      radial(a, radius * 0.88, high * 0.22, -wide * 0.13),
+      radial(a, radius * 0.68, high * 0.47, wide * 0.2),
+      radial(a, radius * 0.47, high * 0.69, -wide * 0.07),
+      radial(a, radius * 0.23, high * 0.88, 0),
+    ];
+    wire(crown, 'gold', crack, detail ? 2.22 : 2.66, 0.24);
+    if (detail) wire(crown, 'opal', crack.slice(1, 4), 0.76, 0.14);
+  }
+  // The counter-rotated gold braces produce a clear sacred-machine read from
+  // above, while the intervening dark ring holds the crown together.
+  orbit(S, crown, [0, high * 0.31, 0], radius * 0.48, 0.23, 0, 0, tau, 'gold', detail ? 2.8 : 3.4, 17);
+  orbit(S, crown, [0, high * 0.54, 0], radius * 0.35, -0.31, PI / count, 0, tau, 'dark', detail ? 4.7 : 5.6, 15);
+}
+
 export function build(kind, detail = true, side = 0) {
   const S = studio(detail, side);
   if (kind === 6) citadel(S);
@@ -688,8 +753,10 @@ export function build(kind, detail = true, side = 0) {
     extractionSeam(S, ore);
     if (ore) mineralSite(S);
     else gasSite(S);
+    obsidianWarCrown(S, kind);
     return S.finish(ore ? 'Oruun Mineral Fold' : 'Oruun Gas Fold');
   } else throw new RangeError('Unknown Oruun site ' + kind);
+  obsidianWarCrown(S, kind);
   return S.finish(kind === 6 ? 'Oruun Citadel' : kind === 10 ? 'Oruun Spire' : 'Oruun Outpost');
 }
 

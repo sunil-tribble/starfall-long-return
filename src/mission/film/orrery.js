@@ -1,5 +1,7 @@
+import { modelSlot } from '../../armada/catalog.js';
 import { createFerry } from '../ferries.js';
 import {
+  paint,
   parts,
   group,
   mount,
@@ -203,64 +205,181 @@ export function ring(stage, tidal = false) {
   return root;
 }
 
-// Build the duplicate from the same airframe as the Act I refugees, with
-// the same registration. Its engines are cold, even as it slowly tumbles.
-export function ghost(stage) {
-  const { body, identify } = createFerry(stage.field, 0x2877bc);
+// Civilian craft and military hulls share the same normalized studio
+// coordinates. The close duplicate belongs to the player's Ninth Fleet.
+const span = 2.18;
+export function registration(parent, rig, length = rig.unit.span, cold = false) {
+  const apron = new T.Group();
+  parent.add(apron);
+  apron.scale.setScalar(length);
+  // Armor belts, expressed as fractions of the model's normalized span.
+  // The Fold's spine has a void amidships; its seal rides the lower blade.
+  const starboard = [
+    [0.256, -0.068, -0.037, 0.844, 0.102],
+    [0.13, 0.014, 0.074, 0.722, -0.067],
+    [0.202, -0.129, 0.184, 0.732, -0.052],
+  ][rig.unit.faction];
+  const port = rig.unit.faction === 2 ? [0.257, -0.215, 0.153, 0.764, -0.088] : starboard;
+  apron.position.y = cold ? 0 : rig.high * 0.48;
+  const plate = new T.MeshStandardMaterial({ color: 0x111823, roughness: 0.79, metalness: 0.08 });
+  const enamel = paint(1024, 170, (g, w, h) => {
+    g.fillStyle = cold ? '#16232b' : '#0d141d';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = cold ? '#965b35' : '#ae4428';
+    g.fillRect(7, 9, 167, 151);
+    g.fillStyle = cold ? '#d3d6cb' : '#eeede2';
+    g.textBaseline = 'middle';
+    g.textAlign = 'center';
+    g.font = 'bold 133px sans-serif';
+    g.fillText('IX', 89, 91);
+    g.font = 'bold 146px sans-serif';
+    g.fillText('M E R I D I A N', 596, 91, 797);
+    g.fillRect(192, 3, 809, 5);
+    g.fillRect(192, h - 8, 809, 5);
+    const rnd = seeded(13);
+    for (let i = 0; i < (cold ? 670 : 136); i++) {
+      g.fillStyle = i % 3 ? '#020714a1' : '#bfd7ee91';
+      g.fillRect(rnd() * w, rnd() * h, rnd() ** 4 * 34, rnd() * 3.1);
+    }
+  });
+  const seal = new T.MeshStandardMaterial({
+    map: enamel, emissiveMap: enamel, emissive: 0xd1deed,
+    emissiveIntensity: cold ? 0.43 : 0.57, roughness: 0.68, metalness: 0.12,
+  });
+  const rail = new T.Shape();
+  rail.moveTo(-0.185, -0.027);
+  rail.lineTo(0.139, -0.027);
+  rail.lineTo(0.185, 0.027);
+  rail.lineTo(-0.139, 0.027);
+  rail.closePath();
+  const bed = new T.ExtrudeGeometry(rail, {
+    bevelThickness: 0.006, bevelSize: 0.003, bevelSegments: 1, depth: 0.03,
+  });
+  const screw = new T.CylinderGeometry(0.0026, 0.0031, 0.002, 6).rotateX(Math.PI / 2);
+  const metal = new T.MeshStandardMaterial({ color: 0x9c9378, roughness: 0.44, metalness: 0.68 });
+  for (const side of hands) {
+    const [x, y, z, size, sweep] = side > 0 ? starboard : port;
+    const bracket = group(apron, side * x, y, z);
+    bracket.name = side > 0 ? 'Starboard' : 'Port';
+    bracket.rotation.y = side * (Math.PI * 0.5 - sweep);
+    bracket.scale.setScalar(size);
+    mount(bracket, new T.Mesh(bed, plate), 0, 0, -0.033);
+    mount(bracket, new T.Mesh(new T.PlaneGeometry(0.276, 0.045), seal), 0, 0, 0.0037);
+    const rivets = mount(bracket, new T.InstancedMesh(screw, metal, 6));
+    const joint = new T.Matrix4();
+    for (let i = 0; i < 6; i++) {
+      const hand = i < 3 ? -1 : 1, j = i % 3;
+      joint.makeTranslation(hand * (0.145 + j * 0.01), hand * (j === 0 ? -0.009 : 0.018), 0.0031);
+      rivets.setMatrixAt(i, joint);
+    }
+  }
+}
+
+// Isolate the frozen ship from its live counterpart. Recenter a private
+// set of vertices for the break-up, scan and shots of the intact wreck.
+// The surface shader retains its own faction's plating and microdetail.
+function derelict(rig, close) {
+  const body = new T.Group();
+  body.name = 'IX Fleet • Meridian';
+  const scale = span / rig.unit.span;
+  rig.select(close ? Infinity : 0).forEach((source, i) => {
+    const geo = new T.BufferGeometry();
+    for (const [key, a] of Object.entries(source.attributes)) {
+      if (key !== 'surfaceState') geo.setAttribute(key, a.clone());
+    }
+    geo.setIndex(source.index.clone());
+    geo.setAttribute('surfaceState', new T.BufferAttribute(new Uint8Array(geo.attributes.position.count * 4), 4));
+    geo.translate(0, -0.48 * rig.high, 0).scale(scale, scale, scale);
+    const paint = rig.parts[i].mat;
+    const hull = paint.clone();
+    hull.customProgramCacheKey = () => paint.customProgramCacheKey() + '-meridian';
+    hull.onBeforeCompile = (shader) => {
+      paint.onBeforeCompile(shader);
+      shader.uniforms.clockTick = { value: 0 };
+      shader.uniforms.unitSpan = { value: span };
+    };
+    freezeHull(hull);
+    const shell = mount(body, new T.Mesh(geo, hull));
+    shell.receiveShadow = shell.castShadow = true;
+  });
+  return body;
+}
+
+export function ghost(stage, close = false) {
+  const rig = stage.field.roster[modelSlot(13, 0)];
+  if (rig) return derelict(rig, close);
+  // A harbor-only scene can salvage its local hull without a fleet roster.
+  const { body, identify, detail } = createFerry(stage.field, 0x2877bc);
   identify(5);
+  detail(close);
   body.children.find((o) => o.isInstancedMesh).visible = false;
   return body;
 }
 
-export function barnacles(stage) {
-  const root = new T.Group(),
-    b = parts(stage),
-    rnd = seeded(331);
-  for (let i = 0; i < 153; i++) {
-    const x = 0.251 * (rnd() - 0.5),
-      z = rnd() - 0.6;
-    const r = 0.005 + 0.038 * rnd() ** 2;
-    const ax = (rnd() - 0.5) * 0.56,
-      az = (rnd() - 0.5) * 0.56;
-    const side = [ax, 0, az];
-    const shell = [cream, 0x968272, 0xb59174, 0x746350][i % 4];
-    b.tube(shell, x, -0.195 - r * 0.61, z, r * 0.65, r * 1.23, r, side, 8);
-    b.tube(ink, x, -0.196 - r * 1.21, z, r * 0.49, 0.006, r * 0.44, side, 8);
-    if (r > 0.023)
-      for (let j = 0; j < 8; j++) {
-        const a = (tau * j) / 8;
-        b.rod(
-          j % 3 === 1 ? 0xac8267 : 0xd4c3a1,
-          [x + 0.874 * r * cos(a), -0.203, z + 0.874 * r * sin(a)],
-          [x + 0.578 * r * cos(a), -0.195 - r * 1.216, z + 0.578 * r * sin(a)],
-          0.003,
-          0.0012,
-          5,
-        );
+// Keep the faction's hull shader and its local stone coordinates. Frost
+// settles in irregular bands on the derelict while live hulls stay warm.
+function freezeHull(paint) {
+  const coat = paint.onBeforeCompile;
+  const key = paint.customProgramCacheKey();
+  paint.customProgramCacheKey = () => key + '-frost';
+  paint.onBeforeCompile = (shader) => {
+    coat(shader);
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <lights_physical_fragment>',
+      `{
+        float salt = grainAt(vQuarry*vec3(16.,57.,10.));
+        float veins = grainAt(vQuarry*vec3(54.,123.,29.)+salt*1.6);
+        float grain = grainAt(vQuarry*183.);
+        float glaze = smoothstep(.55,.82,.38*salt+.39*veins+.26*grain);
+        glaze *= .26*(1.-smoothstep(.004,.017,length(fwidth(vQuarry))));
+        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.36,.54,.64),glaze*.72);
+        roughnessFactor = mix(roughnessFactor,.6,glaze);
+        metalnessFactor *= 1.-glaze;
+        float rimIce=pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),3.);
+        float damage=smoothstep(.38,.76,veins*.71+salt*.38);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.063,.048,.046),damage*.57);
+        totalEmissiveRadiance *= .057;
+        totalEmissiveRadiance += vec3(.051,.132,.218)*rimIce;
+        totalEmissiveRadiance += vec3(.019,.058,.092)*glaze;
       }
-    b.tube(0xad9c7a, x, -0.194 - r * 1.28, z, r * 0.29, 0.005, r * 0.18, side, 8);
-    if (i % 7 === 1) {
-      const len = 0.063 + 0.117 * rnd();
-      b.hose(
-        i % 3 ? 0x426346 : 0x715438,
-        [
-          [x, -0.19, z],
-          [x - 0.021, -0.206 - len * 0.46, z + 0.053],
-          [x + len * 0.511, -0.218 - len * 0.771, z + 0.064],
-          [x - 0.046, -0.222 - len, z + 0.011],
-        ],
-        0.0039,
-        21,
-      );
-    }
-  }
-  b.build(root);
-  return root;
+      #include <lights_physical_fragment>`,
+    );
+  };
 }
 
-// Tear an actual ferry into bow, aft section and outboard debris. Only
-// the selected triangles get submitted. Repeating those sections gives
-// the graveyard its rows of broken windows and telltale half-moon fins.
+export function flagship(stage) {
+  const body = ghost(stage, true);
+  registration(body, stage.field.roster[modelSlot(13, 0)], span, true);
+  return body;
+}
+
+// Fit the lone surviving distress beacon to the highest point of the mast.
+export function stranded(stage) {
+  const body = flagship(stage);
+  const p = body.children[0].geometry.attributes.position;
+  const socket = new T.Vector3(0, -Infinity, 0);
+  for (let i = 0; i < p.count; i++)
+    if (p.getY(i) > socket.y || (p.getY(i) === socket.y && p.getX(i) > socket.x))
+      socket.fromBufferAttribute(p, i);
+  const { x, y, z } = socket;
+  const b = parts(stage);
+  b.tube(iron, x, y + 0.011, z, 0.024, 0.046, 0.013);
+  b.tube(brass, x, y + 0.04, z, 0.011, 0.038);
+  b.build(body);
+  const bulb = new T.MeshBasicMaterial({ toneMapped: false });
+  mount(body, new T.Mesh(new T.SphereGeometry(0.014, 10, 8), bulb), x, y + 0.062, z);
+  const lamp = stage.lamp(body, x, y + 0.07, z, true, 0.607);
+  lamp.material.color.setHex(0xff8126);
+  body.flash = (t) => {
+    const pulse = Math.max(0, Math.min(1, 4 * cos((t * tau) / 1.48)));
+    bulb.color.setRGB(0.12 + 1.7 * pulse, 0.07 + 1.3 * pulse, 0.03 + 0.53 * pulse);
+    lamp.material.opacity = 1.82 * pulse;
+  };
+  return body;
+}
+
+// Break at the main pressure bulkhead and a wing root, with a
+// different outboard break plane for each shipyard's beam.
 export function brokenFerry(stage) {
   const root = new T.Group(),
     hull = ghost(stage),
@@ -269,12 +388,14 @@ export function brokenFerry(stage) {
   for (const skin of hull.children.filter((o) => o.isMesh && !o.isInstancedMesh)) {
     const { position: p } = skin.geometry.attributes,
       indices = [[], [], []];
+    skin.geometry.computeBoundingBox();
+    const fracture = skin.geometry.boundingBox.max.x * 0.45;
     const tris = skin.geometry.index.array;
     for (let i = 0; i < tris.length; i += 3) {
       const a = tris[i], b = tris[i+1], c = tris[i+2];
       const x = (p.getX(a) + p.getX(b) + p.getX(c)) / 3;
       const z = (p.getZ(a) + p.getZ(b) + p.getZ(c)) / 3;
-      const k = x > 0.337 ? 2 : z > 0.041 ? (rnd() < 0.94 ? 0 : -1) : 1;
+      const k = x > fracture ? 2 : z > 0.041 ? (rnd() < 0.94 ? 0 : -1) : 1;
       if (k >= 0) indices[k].push(a, b, c);
     }
     indices.forEach((ix, k) => {
@@ -287,7 +408,7 @@ export function brokenFerry(stage) {
     });
   }
   // Exposed hoses and steel partitions belong only to the Combine hull.
-  if (stage.field.harbor.ferry(false).unit.faction === 0) for (let i = 0; i < 2; i++) {
+  if (stage.field.roster[0].unit?.faction === 0) for (let i = 0; i < 2; i++) {
     const b = parts(stage);
     const k = i ? 1 : -1;
     b.block(iron, 0, 0, 0.043, 0.431, 0.349, 0.066, 0.041);
@@ -389,23 +510,56 @@ export function projections(stage) {
   return root;
 }
 
+// Loose ice is in free fall too. A shallow ribbon across the approach
+// gives parallax and brief specular flashes as the camera leaves Vale.
+export function spindrift(stage) {
+  const rnd = seeded(734);
+  const frost = new T.MeshStandardMaterial({
+    color: 0x95bfd8,
+    envMap: stage.probe,
+    roughness: 0.23,
+    metalness: 0.38,
+  });
+  const batch = new T.InstancedMesh(new T.OctahedronGeometry(), frost, 466);
+  const pose = new T.Object3D();
+  for (let i = 0; i < batch.count; i++) {
+    const z = rnd() * 10;
+    const x = (rnd() - 0.41) * (3 + 1.28 * z);
+    const y = (rnd() - 0.46) * (1.8 + 0.66 * z) + x * 0.26;
+    pose.position.set(x, y, -z);
+    const size = (0.0041 + rnd() ** 5 * 0.027) * (0.58 + z * 0.085);
+    pose.scale.set(size, size * 0.37, size * 0.71);
+    pose.rotation.set(rnd() * tau, rnd() * tau, rnd() * tau);
+    pose.updateMatrix();
+    batch.setMatrixAt(i, pose.matrix);
+  }
+  return batch;
+}
+
 export function lifeline(stage) {
   const root = new T.Group(),
     b = parts(stage);
+  b.rod(iron, [0.01, 0, 0], [-0.071, -0.01, 0.046], 0.044, 0.031);
+  b.rod(brass, [-0.058, -0.008, 0.037], [-0.084, -0.013, 0.054], 0.035);
   for (const k of hands)
     b.hose(
       k > 0 ? orange : steel,
       [
-        [0, 0.035 * k, 0],
-        [-0.366, 0.04 * k, 0.16],
-        [-1.15, -0.72 + 0.035 * k, 0.36],
-        [-1.93, -0.86 + 0.034 * k, 0.982],
-        [-2.15, -0.64, 2.051],
+        [-0.064, -0.01 + k * 0.011, 0.039],
+        [-0.373, -0.114 + k * 0.016, 0.239],
+        [-0.91, -0.582 + k * 0.015, 0.493],
+        [-1.64, -0.791 + k * 0.022, 0.932],
+        [-2.76, -0.429, 1.71],
       ],
-      0.019,
+      k > 0 ? 0.012 : 0.009,
       42,
     );
   b.build(root);
+  root.tow = (vale, q) => {
+    vale.tether.getWorldPosition(root.position);
+    root.scale.copy(vale.scale);
+    root.rotation.z = 0.148 * q;
+  };
   return root;
 }
 

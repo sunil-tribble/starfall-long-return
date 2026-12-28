@@ -1773,10 +1773,64 @@ export function build(kind, detail = true, side = 0) {
     }
   }
 
+  // A dark, stepped crown gives every Combine installation a shared
+  // silhouette at battle distance: armored shrine, heat slot, and a pair of
+  // tungsten horns. It lives on the fixed foundation so construction, the
+  // Core and the independently aimed Spire stay on their existing contracts.
+  function noirCrown() {
+    const g = node(root, O, O, 'Noir Combine Crown');
+    // Refineries are already the densest tactical housing; three fins retain
+    // the silhouette without pushing the shared casing/payload LOD over its
+    // extraction draw budget.
+    const count = kind === 6 ? 4 : kind === 'outpost' ? 3 : kind === 10 ? 4 : kind === 'gas' ? 3 : 4;
+    const radius = kind === 6 ? 26 : kind === 'outpost' ? 22 : kind === 10 ? 25 : kind === 'gas' ? 30 : 28;
+    const high = kind === 6 ? 48 : kind === 'outpost' ? 34 : kind === 10 ? 28 : kind === 'gas' ? 31 : 27;
+    const throat = kind === 6 ? 8.7 : kind === 'outpost' ? 7 : 6.3;
+    disc(g, black, radius + 7, 4.4, 3.2, detail ? 20 : 10, radius + 2.8);
+    radial(g, count, (p, i) => {
+      const a = (TAU * i) / count;
+      p.rotation.y = a;
+      // Broad, sloped bases make the hard-surface mass read as a mecha
+      // fortress rather than a collection of pipes from the top-down camera.
+      casting(p, black, [
+        [4, throat * 2.45, 11.5, radius],
+        [high * 0.42, throat * 1.84, 9.1, radius - 2.2],
+        [high * 0.76, throat * 1.27, 6.7, radius - 5.5],
+        [high, throat * 0.42, 3.5, radius - 7.7],
+      ]);
+      panel(p, armor, 0, high * 0.46, radius + 5.6, throat * 1.39, high * 0.45, 1.26);
+      panel(p, cavity, 0, high * 0.5, radius + 6.32, throat * 0.94, high * 0.29, 0.38);
+      panel(p, ember, 0, high * 0.5, radius + 6.57, throat * 0.19, high * 0.22, 0.18);
+      panel(p, paint, 0, high * 0.77, radius + 5.98, throat * 0.71, 1.14, 0.24);
+      if (detail) {
+        for (const s of sides) {
+          slab(p, armor, s * throat * 0.69, high * 0.78, radius - 0.6, 1.18, high * 0.51, 3.54, 0.08);
+          pipe(
+            p,
+            nickel,
+            [s * throat * 0.73, high * 0.54, radius + 3.8],
+            [s * throat * 0.73, high * 0.91, radius - 3.4],
+            0.47,
+            0.47,
+            7,
+          );
+        }
+        warning(p, 0, high * 0.22, radius + 6.31, throat * 1.5, 1.44, 4);
+      } else block(p, lamp, 0, high * 0.53, radius + 6.63, throat * 0.21, high * 0.21, 0.16);
+    }, PI / count);
+    // The pinched central lantern guarantees a hot tactical read while the
+    // secondary colour still distinguishes allies from their mirror opponent.
+    disc(g, graphite, kind === 10 ? 7.4 : 9.6, high * 0.32, 4.3, detail ? 18 : 9);
+    disc(g, cavity, kind === 10 ? 5.9 : 7.6, high * 0.34, 4.62, detail ? 16 : 8);
+    disc(g, core, kind === 10 ? 3.8 : 5.1, high * 0.35, 2.3, detail ? 14 : 7);
+    for (const s of sides) pipe(g, lamp, [s * 4.8, high * 0.34, 0], [s * 7.1, high * 0.58, 0], 0.39, 0.39, 6);
+  }
+
   if (kind === 'minerals') excavator();
   else if (kind === 'gas') refinery();
   else if (kind === 6) citadel();
   else if (kind === 10) spire();
   else outpost();
+  noirCrown();
   return finishCairn(root, detail);
 }

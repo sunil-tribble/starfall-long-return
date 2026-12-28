@@ -1,15 +1,15 @@
 import { cadence } from './beats.js';
 import { smooth } from './workshop.js';
-import { gauntlet, mina, fishingRod } from './crew.js';
+import { gauntlet, mina } from './crew.js';
 import { page, drops, whistle } from './keepsakes.js';
-import { shore, bell, cleat, pierLights, float, crate } from './quay.js';
+import { shore, bell, cleat, pierLights, crate } from './quay.js';
 import { keys } from './instruments.js';
 import { lowWater, foundry, dredger, lifeboat, capsule, pennants } from './foundry.js';
 const { sin, cos, PI } = Math;
 
 export function homecoming(stage, set, shot, choice) {
   const { t, q, put, air, particles, travel, boat, light } = stage;
-  const { harbor, pier, desk, crew, authored, letter, screen, engine } = set;
+  const { harbor, pier, desk, crew, formation, letter, screen, engine } = set;
   switch (shot) {
     case 'm19a':
     case 'm19b':
@@ -21,8 +21,8 @@ export function homecoming(stage, set, shot, choice) {
       // Original Blender workers establish that this is a populated recovery
       // dock, not a two-person tableau.  They are deliberately staged behind
       // the speaking pair so the dialogue eye-lines remain clean.
-      authored?.('m19-dockhand-a', 'vale', -3.06, 24.09, 3.82, 0.76, 0.42, 0.21, 0.03, 0.12);
-      authored?.('m19-dockhand-b', 'mina', 3.08, 24.1, 4.62, 0.93, -0.51, -0.18, 0.04, 0.06);
+      formation?.('m19-dockhand-a', -3.06, 24.09, 3.82, 0.76, 0.42, 0.21, 0.03, 0.12);
+      formation?.('m19-dockhand-b', 3.08, 24.1, 4.62, 0.93, -0.51, -0.18, 0.04, 0.06);
       if (shot === 'm19a') {
         boat(4, t, -8.53 + 4.01 * q, 24.083 + 1.42 * q, -4.604, 4.74, 1.36, -0.127, 0.159);
         travel(
@@ -141,8 +141,8 @@ export function homecoming(stage, set, shot, choice) {
       crew('dock', 1.739, 0.263, -0.067, -1.27, -0.26, 0.121, 0.23);
       crew('voss', 0.182, 0.263, -0.328, -0.231, 0.742 - 0.463 * q, 0.226, 0.603 - 0.36 * q);
       crew('vale', 0.853, 0.263, -1.247, -0.033, -0.481, 0.043, 0.195);
-      authored?.('m23-pierhand-a', 'sen', -2.47, 0.263, -1.76, 0.82, 0.31, 0.18, 0.02, 0.17);
-      authored?.('m23-pierhand-b', 'voss', 2.48, 0.263, -2.11, 0.77, -0.37, -0.16, 0.04, 0.09);
+      formation?.('m23-pierhand-a', -2.47, 0.263, -1.76, 0.82, 0.31, 0.18, 0.02, 0.17);
+      formation?.('m23-pierhand-b', 2.48, 0.263, -2.11, 0.77, -0.37, -0.16, 0.04, 0.09);
       boat(2, t, 4.148 - 5.178 * q, 3.451, -8.468, 3.422, -1.468, 0.083, -0.046);
       for (let i = 0; i < 4; i++) put('crate' + i, crate, -2.828, 0.265, i - 2.35, 0.92, 0.059);
       travel(
@@ -227,6 +227,10 @@ export function homecoming(stage, set, shot, choice) {
         put('bell', bell, 0, 2.01, 0.012, 0.793, 0.17, 0, 0.143 * sin(cadence.bell * t)).ring(t);
         put('lights', pierLights);
         pier(0, 0.136, 2.946, 0.771);
+      for (let i = 0; i < 4; i++) {
+        const u = q - i * 0.115;
+        boat(i, t, 8.4 - 24 * u, 5.8 - 4.2 * u, -11.4 + 1.57 * i, 3.45, -1.18, -0.15, -0.26 + 0.22 * u);
+      }
         travel(
           [-0.872, 1.148, 1.969, 0.006, 1.523, 0, 0.07, 32],
           [1.146, 1.623, 2.927, -0.023, 1.65, -0.18, -0.047, 35],
@@ -257,6 +261,10 @@ export function homecoming(stage, set, shot, choice) {
       harbor('dusk', 0.091);
       put('lights', pierLights);
       pier(0, 0.136, 2.946, 0.771);
+      for (let i = 0; i < 4; i++) {
+        const u = q - i * 0.115;
+        boat(i, t, 8.4 - 24 * u, 5.8 - 4.2 * u, -11.4 + 1.57 * i, 3.45, -1.18, -0.15, -0.26 + 0.22 * u);
+      }
       travel(
         [-0.927, 2.296, 2.909, -0.45, 2.29, 0.081, -0.059, 34],
         [0.51, 2.261, 3.731, 0.043, 2.219, -0.132, 0.039, 34],
@@ -265,31 +273,17 @@ export function homecoming(stage, set, shot, choice) {
     case 'e24d': {
       harbor('dusk', 0.274);
       pier(0, 0.225, 5.63, 0.927);
-      const child = put('child', mina, 0.079, 0.225, 0.406, 1, 0.223);
-      child.watch(t);
-      const sen = crew('sen', -0.867, 0.225, 0.692, -3.07, -0.47 + 0.498 * q, 0.289, 0.51);
-      set.boat(0.114, -1.694, -0.238 + 0.294 * q, 0.539);
-      const y =
-        set.seaLevel(0.381, -1.853) - 0.146 * smooth(0.196, cadence.bite, q) + 0.148 * smooth(0.299, 0.379, q);
-      const bite = put('float', float, 0.381, y, -1.853, 0.731, 0.261, 0.104, 0.176 * cos(t * 2.91));
-      const still = put(
-        'second',
-        float,
-        -0.947,
-        set.seaLevel(-0.947, -2.26),
-        -2.26,
-        0.61,
-        -0.33,
-        0.04,
-        -0.104 * sin(t),
-      );
-      put('firstRod', () => fishingRod(stage, 1)).cast(child, bite, t);
-      put('otherRod', () => fishingRod(stage, -1)).cast(sen, still, t);
-      // Hold the pair together for the closing line and the long fade.
-      const reveal = 0.915 * smooth(0.021, 0.658, q) + 0.085 * q;
+      const reveal = smooth(0.025, 0.92, q);
+      put('child', mina, 0.079, 0.225, 0.406, 1, PI).watch(t);
+      crew('sen', -0.867, 0.225, 0.692, -3.07, -0.33 + 0.57 * reveal, -0.12 - reveal * 0.26, 0.19);
+      // A second formation descends through the first wing’s wake.
+      boat(1, t, -10 + 12 * q, 7.8 - 1.5 * q, -20 + 7 * q, 22, 1.12, -0.06, 0.02);
+      for (let i = 0; i < 4; i++) {
+        boat(i + 2, t, -6 + i * 4.7 + 7 * q, 4.8 - q + i * 0.28, -16 - i * 3, 2.15, 0.93, -0.07, -0.18);
+      }
       travel(
-        [0.571, 0.483, -0.662, 0.121, 0.169, -1.727, -0.074, 33],
-        [1.386, 1.354, 4.36, -0.331, 1.143, 0.05, 0.005, 40],
+        [1.28, 1.44, 3.64, -0.35, 1.31, 0.15, -0.026, 36],
+        [0.63, 0.94, 5.25, -0.28, 2.05, 0.04, 0.009, 46],
         reveal,
       );
       break;

@@ -2,44 +2,76 @@ import { cadence } from './beats.js';
 import { smooth, lerp } from './workshop.js';
 import { drops, whistle, paperBoat } from './keepsakes.js';
 import { coffee } from './quay.js';
-import { brokenFerry, ghost, barnacles, graveyard, lifeline, projections, moon } from './orrery.js';
+import { brokenFerry, flagship, stranded, spindrift, graveyard, lifeline, projections, moon } from './orrery.js';
 
 const { sin, cos, PI } = Math;
 const violet = [0.49, 0.32, 0.91],
   mint = [0.09, 0.81, 0.71],
   dawn = [0.88, 0.53, 0.21];
 
+// Keep both ends of the two-shot inside the frame. The chapter card
+// takes the left side in landscape and the lower portion in portrait.
+function frameApproach({ camera, preview }) {
+  const wide = camera.aspect >= 1;
+  const span = preview && wide ? 2.74 : 1.72;
+  camera.zoom = Math.min(camera.zoom, camera.aspect / span);
+  if (preview && !wide) camera.view.offsetY = 28;
+  camera.updateProjectionMatrix();
+}
+
 export function glass(stage, set, shot) {
   const { t, q, put, expose, travel, particles, ship, boat, light, rocks } = stage;
-  const { desk, crew, letter, reel, screen, orbit, nacre, engine } = set;
+  const { desk, crew, letter, reconstruction, screen, orbit, nacre, engine } = set;
   switch (shot) {
     case 'm13a': {
-      orbit(mint, [-0.231, 0.131, -1], [-0.27, -0.81, -0.49], { ice: 1 });
-      nacre(0.62, 0.774, -9.97, 5.76, -0.51, 0.111, 0.049);
-      put('ghost', ghost, 0.539, 0.337, -1.324, 1.209, -1.21, 0.068, -0.185);
-      put('shells', barnacles, 0.539, 0.337, -1.324, 1.209, -1.21, 0.068, -0.185);
-      const x = -0.447 + 0.021 * q,
-        y = -0.549 + 0.193 * q,
-        z = 1.171 - 0.571 * q;
-      crew('vale', x, y, z, 2.446, -0.29 + 0.46 * q, -0.11, 0.51 + 0.47 * q, -0.08, 0.52, -0.289 + 0.129 * q);
-      put('line', lifeline, x + 0.047, y + 0.66, z + 0.147, 0.632, 0, 0.08, -0.234);
-      travel(
-        [-0.198, 0.213, 2.857, -0.166, 0.013, 0.762, -0.076, 39],
-        [0.639, 0.247, 3.831, 0.083, 0.133, -0.717, 0.056, 36],
+      orbit(mint, [0.064, -0.178, -1], [-0.24, -0.77, -0.613], { ice: 1 });
+      light(0xffac53, 4.13, 1.73, 0.67, 0.37, -0.84);
+      stage.rim.color.setHex(0x58b9dc);
+      stage.fill.intensity = 0.189;
+      const scale = [3.37, 4.02, 3.124][stage.field.roster[0].unit.faction];
+      put('stranded', stranded, 2.99, 1.402, -11.35, scale, -0.847 - 0.49 * q, 0.157, -0.327).flash(t);
+      put('drift', spindrift, -0.34 * q, 0.016 * q, 0.51 - 0.15 * q, 1, 0, 0, 0.067 * q);
+      const vale = crew(
+        'vale',
+        -0.714 + 0.083 * q,
+        -0.511 + 0.064 * q,
+        1.1 - 0.64 * q,
+        2.51 - 0.15 * q,
+        -0.41 + 0.48 * q,
+        -0.11,
+        0.49 + 0.44 * q,
+        -0.08,
+        0.52,
+        0.27 + 0.29 * q,
       );
+      put('line', lifeline).tow(vale, q);
+      travel(
+        [-0.3, 0.28, 2.28, -0.1, 0.22, 0.65, -0.042, 36],
+        [0.27, 0.08, 3.62, 0.15, 0.137, 1.24, 0.036, 36],
+      );
+      frameApproach(stage);
+      // Pull focus in diopters as both subjects recede. Interpolating
+      // metres would throw Vale out of focus in the first few frames.
+      const rack = smooth(0.34, 0.67, q);
+      const visor = 1.04 + 1.89 * q;
+      const deck = 13.68 + 1.34 * q;
+      const blur = stage.preview ? 0.94 : lerp(3.62, 1.17, rack) * stage.camera.zoom;
+      stage.focus(1 / lerp(1 / visor, 1 / deck, rack), blur);
       break;
     }
     case 'm13b':
-      orbit(mint);
-      nacre(-1.02, 1.1, -8, 3.91, -0.53, 0.34);
+      orbit(mint, [-0.063, 0.047, -1], [-0.18, -0.78, -0.63], { ice: 1 });
+      light(0xffb56a, 1.69, 0.86, -0.86, 0.56, -0.59);
+      stage.rim.color.setHex(0x52b9ff);
+      stage.fill.intensity = 0.085;
       desk();
-      crew('sen', 0.211, -0.9, -1.68, -0.068, -0.28, 0.361, 0.719);
+      crew('sen', -0.033, -0.9, -1.65, -0.11, -0.37 + 0.38 * q, 0.115 + 0.43 * q, 0.5 + 0.26 * q, 0.127);
       put('cup', coffee, 0.536, 0.014, -0.19, 1.4, 0.39);
       letter('roster', 0, 0, 0.743, -0.093, 0.045);
       travel(
-        [-0.317, 0.597, 0.417, 0.077, 0.614, -1.241, 0.035, 35],
-        [0.106, 1.066, 0.923, 0.019, 0.098, -0.161, -0.057, 36],
-        smooth(0.24, 0.941, q),
+        [-0.091, 0.726, 0.102, 0.091, 0.614, -1.483, 0.042, 30],
+        [0.113, 0.826, 0.707, 0.014, 0.033, -0.026, -0.031, 34],
+        smooth(0.136, 0.786, q),
       );
       break;
     case 'm13c':
@@ -52,18 +84,22 @@ export function glass(stage, set, shot) {
         [-0.063, 0.562, 0.244, 0, 0.045, 0.025, 0.052, 31],
       );
       break;
-    case 'm13d':
-      // Match the circular porthole on the ring. The passenger list is
-      // being read back to the pilot while she is still outside the ship.
-      orbit(mint, [-0.231, 0.131, -1], [-0.27, -0.81, -0.49], { ice: 1 });
-      nacre(-1.61, 0.58, -9.97, 5.76, -0.51, 0.111, 0.049);
-      crew('vale', 0.14, -1.59, 0.047, -0.74, 0.43 - 0.78 * q, 0.23 - 0.4 * q, 0.16, 0.07, 1, -0.066);
-      light(0xff944b, 1.7, 1.37, -0.7, 0, -0.1);
+    case 'm13d': {
+      const eclipse = smooth(0.18, 0.83, q);
+      orbit(mint, [0.226, 0.012, -1], [-0.21, -0.73, -0.683], { ice: 1 });
+      put('stranded', stranded, -0.46, 0.97, -12, 1.77, -1.33 - 0.073 * q, 0.115, -0.286).flash(t);
+      crew('vale', 0.14, -1.59, 0.047, -0.76, -0.31 + 0.76 * q, -0.21 + 0.47 * q, 0.16, 0.07, 1, -0.066);
+      light(0xff9139, 4.31 - 3.97 * eclipse, 1.21, -0.77, 0.02, -0.48);
+      stage.rim.color.setHex(0x51b8f7);
+      stage.fill.intensity = 0.129;
       travel(
-        [-0.592, 0.031, 0.697, 0.143, 0.057, 0.185, -0.121, 31],
-        [-0.161, 0.172, 1.247, -0.063, 0.057, 0.084, 0.04, 33],
+        [-0.45, 0.015, 1.55, -0.056, 0.053, 0.114, -0.023, 33.6],
+        [-0.133, 0.116, 1.063, 0.055, 0.057, 0.13, 0.018, 30.5],
       );
+      frameApproach(stage);
+      stage.focus(1.397 - 0.56 * q, 4.36 * stage.camera.zoom);
       break;
+    }
     case 'm14a':
       orbit([0.692, 0.341, 0.214], [0.12, 0.08, -1]);
       light(0xffcf91, 2.44, 1.39, 0.49, 0.74, 0.167);
@@ -78,7 +114,7 @@ export function glass(stage, set, shot) {
     case 'm14b':
       orbit([0.692, 0.341, 0.214]);
       put('scrap', graveyard).tumble(t + 6);
-      reel(true, 0, 0.081 * cos(t * 0.68), -0.141, 0.894, -0.63 + q, -0.427 + 0.622 * q, 0.53 - 0.622 * q);
+      reconstruction(true, 0, 0.081 * cos(t * 0.68), -0.141, 0.894, -0.63 + q, -0.427 + 0.622 * q, 0.53 - 0.622 * q);
       put('bubbles', drops, 0.03, 0.046, -0.069, 1.031).drift(t, 0.58);
       travel(
         [-0.416, 0.173, 2.243, 0, 0.077, -0.126, -0.107, 35],
@@ -89,7 +125,7 @@ export function glass(stage, set, shot) {
       orbit([0.69, 0.34, 0.214]);
       put('scrap', graveyard, 0, 0, -1).tumble(t);
       crew('voss', 0.084, -1.663, 0, -0.43, -0.14 + 0.52 * q, 0.02 + 0.279 * q, 0.87 - 0.39 * q, 0.013);
-      reel(true, -0.287, -0.338, 0.412, 0.311, 0.28, -0.24, 0.075);
+      reconstruction(true, -0.287, -0.338, 0.412, 0.311, 0.28, -0.24, 0.075);
       travel(
         [-0.211, -0.131, 1.293, -0.071, -0.124, 0.172, -0.094, 33],
         [-0.781, 0.039, 0.692, -0.036, 0.012, 0.11, -0.021, 31],
@@ -180,16 +216,18 @@ export function glass(stage, set, shot) {
     case 'm17a': {
       orbit(dawn, [0.419, 0.031, -1], [0.187, -0.886, -0.414]);
       light(0xffab67, 2.7, 1.8, -0.77, 0.464, -0.12);
-      nacre(-1.123, 0.72, -9.64, 5.698, 0.747, -0.282, -0.264);
+      nacre(-4.19, 1.21, -13.21, 5.09, 0.747, -0.282, -0.264);
       const formation = [
         [0, 0, -0.39],
-        [-1.11, 0.628, -1.81],
-        [1.066, 0.657, -1.801],
-        [-1.24, -0.71, -1.296],
-        [1.039, -0.679, -1.312],
+        [-1.813, 0.613, -1.839],
+        [1.852, 0.917, -1.37],
+        [-1.433, -0.93, -1.57],
+        [1.233, -0.845, -1.66],
       ];
       formation.forEach(([x, y, z], i) => {
-        boat(2 * i + 1, t, -1.121 + 2.281 * q + x, y, z, 1.542, 0.952, 0.057, 0.29 - 0.44 * q);
+        const bank = 0.29 - 0.44 * q + 0.062 * sin(0.71 * t + 2.1 * i);
+        const rise = 0.093 * sin(0.63 * t + 1.7 * i);
+        boat(2 * i + 1, t, -1.121 + 2.281 * q + x, y + rise, z + 0.34 * q, i ? 0.941 : 2.23, 0.952, 0.057, bank);
       });
       travel(
         [0.74, 1.07, 4.139, -1.017, -0.017, -1.177, 0.063, 38],
@@ -252,7 +290,7 @@ export function glass(stage, set, shot) {
     case 'e18a':
       orbit(mint);
       engine(-1.014, 0.471, -8.311, 4.916, 0.55, 0.201);
-      put('ghost', ghost, 0.698, 0.417, -1.527, 1.283, 1.471, 0.053, 0.316);
+      put('ghost', flagship, 0.698, 0.417, -1.527, 1.283, 1.471, 0.053, 0.316);
       put('copies', projections, 0.092, -0.215, 0.514, 1.121, 1.471, 0.053, 0.316).print(t, q);
       travel(
         [1.014, 1.682, 4.461, 0.046, -0.125, -0.245, 0.103, 37],

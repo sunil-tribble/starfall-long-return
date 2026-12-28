@@ -26,7 +26,7 @@ const garrison = (x, z, kinds) =>
 
 export const missions = {
   19: {
-    title: 'Low Water',
+    title: 'Nine Days, Twenty Years',
     place: 'Bellhaven',
     operation: 'City evacuation',
     duration: 1320,
@@ -60,7 +60,7 @@ export const missions = {
     ],
   },
   20: {
-    title: 'The Walking Yard',
+    title: 'The Theft of a Titan',
     place: 'Keel Parade',
     operation: 'Boarding action',
     duration: 1320,
@@ -94,7 +94,7 @@ export const missions = {
     ],
   },
   21: {
-    title: 'The Sounding Line',
+    title: 'Under the Blade',
     place: 'Shelf Road',
     operation: 'Moving siege',
     duration: 1320,
@@ -127,11 +127,11 @@ export const missions = {
     ],
   },
   22: {
-    title: 'Names Under Glass',
+    title: 'Echo Six',
     place: 'The Old Roads',
     operation: 'Deep rescue',
     duration: 1500,
-    goal: 'Send engineers to lift the lifeboats from the wrecks. Bring four of five boats home, then rescue the lighthouse keeper.',
+    goal: 'Send engineers to lift the escape pods from the wrecks. Bring four of five pods home, then rescue the beacon keeper.',
     waves: [
       [59, { North: scout }],
       [126, { Causeway: patrol }],
@@ -167,7 +167,7 @@ export const missions = {
     ],
   },
   23: {
-    title: 'All Hands',
+    title: 'The Feast of Traitors',
     place: 'Union Quay',
     operation: 'Joint uprising',
     duration: 1380,
@@ -206,8 +206,8 @@ export const missions = {
     ],
   },
   24: {
-    title: 'A Sea for Everyone',
-    place: 'First Harbor',
+    title: 'The Last Gate',
+    place: 'Carthis Prime',
     operation: 'The last gate',
     duration: 1500,
     goal: 'Break the three siphons. Dismantle the gate piece by piece, or restore three public Outposts and take the machine intact.',
@@ -355,8 +355,8 @@ function crossing(s, p) {
     go(u, [2 + u.convoy * 1.7, 62], 0.8);
     if (s.mission === 19) {
       column(s, [3, 3], 0, 12, 49);
-      note(s, p.label + ' safe. Two assault units joined at the harbor.');
-    } else note(s, p.label + ' reached the harbor.');
+      note(s, p.label + ' safe. Two assault units joined at the garrison.');
+    } else note(s, p.label + ' reached the garrison.');
   } else if (!u.order) go(u, HOME, 0.41);
 }
 
@@ -576,9 +576,9 @@ function lifeboats(s, o) {
       return fail(
         s,
         'lifeboats',
-        'Two lifeboats went quiet. Clear the wreck and the route back before you send an engineer to start a lift.',
+        'Two escape pods went quiet. Clear the wreck and the route back before you send an engineer to start a lift.',
       );
-    if (o.stage === 1 && o.safe >= 2) next(s, 'Two boats home. Keep searching the wrecks.');
+    if (o.stage === 1 && o.safe >= 2) next(s, 'Two pods recovered. Keep searching the wrecks.');
     if (o.safe >= 4) next(s, 'A sixth signal! Send an engineer to the lighthouse.');
   } else {
     lift(s, o.keeper);
@@ -588,7 +588,7 @@ function lifeboats(s, o) {
         'keeper',
         'The light went out. Have your army clear the causeway and escort the keeper all the way back to the Citadel.',
       );
-    if (o.stage === 3 && o.keeper.boat) next(s, 'Keeper aboard! Escort the last boat home.');
+    if (o.stage === 3 && o.keeper.boat) next(s, 'Keeper aboard! Escort the last pod home.');
     return o.keeper.done;
   }
   return false;
@@ -632,7 +632,7 @@ function uprising(s, o) {
 
 function harbor(s, o) {
   if (o.stage === 1) {
-    if (!strike(s, o.sites, 'Liberated crews joined at the harbor.')) return false;
+    if (!strike(s, o.sites, 'Liberated crews joined at the garrison.')) return false;
     o.commons = s.choice === 'commons';
     if (o.commons) {
       for (const p of o.nodes) {
@@ -867,7 +867,7 @@ export function goalText(s) {
       return action + ' · ' + progress + '% to wall';
     }
     case 22:
-      if (n < 3) return 'Lifeboats home · ' + o.safe + '/4';
+      if (n < 3) return 'Pods recovered · ' + o.safe + '/4';
       return n === 3 ? 'Rescue the keeper' : 'Bring the keeper home';
     case 23:
       if (n === 1) return 'Guilds freed · ' + count(o.sites) + '/3';
@@ -914,10 +914,10 @@ export function guidance(s) {
       return 'Focus the marked hull. Stop it before it reaches the seawall just north of your Citadel.';
     case 22:
       if (n < 3)
-        return 'Move one engineer into a wreck ring. Keep it clear of enemies for 30s. Each boat heads home on its own. You can lose one.';
+        return 'Move one engineer into a wreck ring. Keep it clear of enemies for 30s. Each pod heads home on its own. You can lose one.';
       if (n === 3)
-        return 'Lift the last boat with an engineer for 30s. Clear a route from the lighthouse to your Citadel.';
-      return 'Keep troops with the keeper’s boat. The keeper must reach your Citadel.';
+        return 'Lift the last pod with an engineer for 30s. Clear a route from the beacon to your Citadel.';
+      return 'Keep troops with the keeper’s pod. The keeper must reach your Citadel.';
     case 23:
       if (n === 1)
         return 'Destroy the Dockers’ prison. Build an Outpost at the Foundry. Hold the Pilots’ field with troops for 35s. Each guild sends volunteers.';
@@ -926,13 +926,13 @@ export function guidance(s) {
       return 'Guild volunteers are marching from both quays. Join the columns and destroy the fleet Citadel.';
     case 24:
       if (n === 1)
-        return 'Destroy the three siphons. Expand for fresh deposits and a second production queue before the push to First Harbor.';
+        return 'Destroy the three siphons. Expand for fresh deposits and a second production queue before the push to Carthis Prime.';
       if (n === 2)
         return o.commons
           ? 'Build an Outpost at each machine hall. All three must be online together for the people to take control.'
           : 'Destroy each hall. Move an engineer into its ring for 30 uncontested seconds to dismantle the exposed machinery.';
       return o.commons
-        ? 'Bring troops into the heart for 45 uncontested seconds to give every harbor a share of the power.'
+        ? 'Bring troops into the heart for 45 uncontested seconds to give each species a share of the power.'
         : 'Bring down the gate Citadel. Keep your own beacon standing until the heart goes dark.';
   }
 }

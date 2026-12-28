@@ -11,16 +11,21 @@ const at = (o,u,a,v=X,b=0,w=Y,c=0) => add(o,add(mul(u,a),add(mul(v,b),mul(w,c)))
 const vec = a => new T.Vector3(...a);
 const surface = (color,metalness=.34,roughness=.58,emissive=0,emissiveIntensity=0) =>
   new T.MeshStandardMaterial({color,metalness,roughness,emissive,emissiveIntensity});
-const tungsten=surface(0x5c6160,.48,.5), brushedIron=surface(0x414747,.55,.49),
-  red=surface(0x772b21,.4,.53), vermilion=surface(0xa03b20,.24),
-  charcoal=surface(0x232729,.55,.43), iron=surface(0x33383c,.68,.37), steel=surface(0x696861,.73,.39),
-  nickel=surface(0xa3a19a,.77,.28), bronze=surface(0x806347,.69,.46), black=surface(0x131516,.26,.65),
-  rubber=surface(0x161514,.06,.89), tread=surface(0x292828,.11,.86), ochre=surface(0xb36c21,.49,.44),
-  gold=surface(0xce8830,.38,.43), cavity=surface(0x070706,.05,.79), glass=surface(0x220d0b,.46,.12),
-  hotRed=surface(0xff3309,.18,.24,0xed1502,2.25), hotCore=surface(0xffad47,.12,.26,0xff4206,3.6),
-  ember=surface(0xff7e0b,.23,.36,0xe24300,1.4);
+// Cairn is cold forged rather than rusted: nearly black blue graphite carries
+// the silhouette, restrained tungsten breaks catch the rim, and only sensors
+// are allowed to go red. This keeps a close formation legible without turning
+// the entire chassis into a warm, toy-like collection of panels.
+const tungsten=surface(0x777a73,.61,.27), brushedIron=surface(0x263440,.72,.24),
+  red=surface(0x1d3040,.63,.24), vermilion=surface(0x314b5c,.58,.24),
+  charcoal=surface(0x101923,.76,.26), iron=surface(0x192735,.81,.25), steel=surface(0x64737a,.85,.22),
+  nickel=surface(0xb5b09e,.72,.22), bronze=surface(0x43545e,.79,.26), black=surface(0x060b11,.43,.25),
+  rubber=surface(0x0b0f14,.09,.91), tread=surface(0x151d24,.2,.78), ochre=surface(0x65716d,.62,.27),
+  gold=surface(0x96998e,.59,.25), cavity=surface(0x03070b,.08,.27), glass=surface(0x16080b,.51,.1),
+  lacquer=surface(0x0a1520,.91,.16),
+  hotRed=surface(0xf01a12,.23,.19,0xe70602,2.7), hotCore=surface(0xffd8c0,.08,.17,0xff5a13,4.35),
+  ember=surface(0xb41912,.3,.31,0xc90803,1.8);
 
-for(const [name,material] of Object.entries({tungsten,brushedIron,red,vermilion,charcoal,iron,steel,nickel,bronze,black,rubber,tread,ochre,gold,cavity,glass,hotRed,hotCore,ember}))
+for(const [name,material] of Object.entries({tungsten,brushedIron,red,vermilion,charcoal,iron,steel,nickel,bronze,black,rubber,tread,ochre,gold,cavity,glass,lacquer,hotRed,hotCore,ember}))
   material.name='Combine '+name;
 
 function group(parent,point=O,rotation=O) {
@@ -200,6 +205,68 @@ export function build(index, detail=true) {
       dial(g,at(o,Z,r*.44),Z,r*.69,r*.29,cavity,16);
     }
     ball(g,at(o,Z,r*.52),[r*.42,r*.42,r*.19],lit?hotRed:glass,12);
+  }
+  // Shared facial language for the upper-tier walkers: a solid, arrowhead
+  // helmet masks the machinery behind it, leaving a single, recessed optic.
+  // The small white core sits within the red emitter rather than becoming a
+  // separate friendly-looking "eye".
+  function predatorVisor(parent,o,scale=1) {
+    const p=group(parent,o);
+    const s=scale;
+    plate(p,O,X,Y,[[-.51*s,-.127*s],[-.343*s,.179*s],[-.11*s,.291*s],[.228*s,.245*s],
+      [.512*s,.041*s],[.387*s,-.218*s],[.071*s,-.294*s],[-.372*s,-.238*s]],.115,lacquer,.014);
+    plate(p,[0,.028*s,.067],X,Y,[[-.423*s,.031*s],[-.246*s,.158*s],[.077*s,.147*s],
+      [.433*s,.036*s],[.276*s,-.036*s],[-.329*s,-.061*s]],.033,cavity);
+    // Keep this centre at Riveter's authored combine eye point after the
+    // local head offset: it remains the cinematic tracking target as well.
+    plate(p,[-.119*s,-.004*s,.089],X,Y,[[-.194*s,-.026*s],[.149*s,-.02*s],
+      [.205*s,.014*s],[.046*s,.039*s],[-.157*s,.029*s]],.014,hotRed);
+    plate(p,[-.108*s,.002*s,.102],X,Y,[[-.041*s,-.011*s],[.052*s,-.008*s],
+      [.076*s,.007*s],[-.026*s,.017*s]],.007,hotCore);
+    for(const side of sides) {
+      const cheek=group(p,[side*.381*s,-.089*s,.056],[0,0,-side*.119]);
+      plate(cheek,O,X,Y,[[-.136*s,-.126*s],[-.073*s,.136*s],[.133*s,.112*s],
+        [.19*s,-.055*s],[.052*s,-.168*s]],.073,brushedIron,.01);
+      if(full) {
+        plate(cheek,[0,-.009*s,.046],X,Y,[[-.082*s,-.051*s],[.089*s,.008*s],
+          [.042*s,.053*s],[-.104*s,.023*s]],.019,tungsten);
+        bolt(cheek,[side*.062*s,-.061*s,.091],Z,.014,steel);
+      }
+    }
+    if(full) {
+      for(let i=0;i<4;i++)
+        block(p,[.197*s+i*.064*s,.107*s,.078],[.025*s,.121*s,.021],i===1?steel:iron,.08);
+      plate(p,[.018*s,.268*s,.023],X,Y,[[-.331*s,-.03*s],[.315*s,-.022*s],
+        [.201*s,.062*s],[-.238*s,.059*s]],.051,tungsten,.009);
+    }
+    return p;
+  }
+  // The high silhouette is deliberately a thin plate rather than a block.
+  // It keeps the suits sharp at formation scale and stays light enough for
+  // the detailed and field tiers to share the same rig budget.
+  function bladeSpine(parent,o,side=1,scale=1) {
+    const p=group(parent,o,[0,side*.09,0]);
+    const s=scale;
+    plate(p,O,X,Y,[[-.238*s,-.357*s],[.176*s,-.303*s],[.27*s,.348*s],
+      [.096*s,1.123*s],[-.061*s,1.298*s],[-.173*s,.428*s]],.082,lacquer,.012);
+    plate(p,[0,.004,.052],X,Y,[[-.143*s,-.199*s],[.101*s,-.154*s],[.168*s,.324*s],
+      [.039*s,.923*s],[-.061*s,1.034*s],[-.11*s,.331*s]],.028,brushedIron,.008);
+    plate(p,[side*.019*s,.02,.072],X,Y,[[-.049*s,.063*s],[.065*s,.111*s],
+      [.041*s,.643*s],[-.031*s,.741*s]],.012,tungsten);
+    return p;
+  }
+  function sweptBlade(parent,a,b,side=1,width=.28) {
+    const p=along(parent,a,b,Y), length=mag(sub(b,a));
+    cast(p,O,[0,0,length],[[0,width,.104,0,0,.12],[.46,width*.79,.082],
+      [.84,width*.39,.043],[1,.035,.012,0,0,.05]],lacquer);
+    if(full) {
+      cast(p,[0,.007,.052],[0,.007,length*.91],[[0,width*.63,.031],[.59,width*.52,.024],
+        [1,.018,.008]],brushedIron);
+      plate(p,[0,.012,length*.48],X,Y,[[-width*.54,-.031],[width*.46,-.018],
+        [width*.25,.027],[-width*.42,.029]],.015,tungsten);
+      for(const t of [.17,.43,.67]) dial(p,[0,0,length*t],Z,width*.29,.026,steel,12);
+    }
+    return p;
   }
   function antenna(g,o,h,r=.027) {
     if(full) {
@@ -2133,7 +2200,11 @@ export function build(index, detail=true) {
       cable(q,[[.377,-.167,.289],[.482,-.294,.134],[.459,-.389,-.078],[.296,-.292,-.228]],.041,black)
       jackBlade(q,[.159,.411,-.309],[.218,.222,.416],Y,.141,.069,tungsten,.029)
     }
-    if(!full){dial(h,[0,.007,.624],Z,.101,.071,hotCore,8);return}
+    if(!full){
+      dial(h,[0,.007,.624],Z,.101,.071,cavity,8)
+      predatorVisor(h,[0,-.007,.598],.94)
+      return
+    }
     const brow=group(h,[0,.153,.615],[-.477,0,0])
     jackDeck(brow,iron,.022,.077,[[-.422,.102],[-.241,.18],[.241,.18],[.44,.111],[.376,.015],[.118,-.066],[-.094,-.067],[-.391,.016]])
     jackDeck(brow,brushedIron,.056,.051,[[-.353,.084],[-.217,.166],[.034,.127],[.201,.154],[.371,.097],[.273,.021],[.016,-.029],[-.176,-.009]])
@@ -2141,11 +2212,12 @@ export function build(index, detail=true) {
     for(let i=0;i<3;i++)shaft(brow,[-.132+.097*i,.072,.086],[-.09+.097*i,.111,.088],.012,black,8)
     dial(h,[0,0,.604],Z,.126,.033,black,24)
     ring(h,[0,.004,.631],Z,.101,.016,bronze,24)
-    dial(h,[0,.003,.644],Z,.087,.028,hotRed,28)
-    ball(h,[0,.003,.67],[.065,.065,.03],hotCore,16)
+    dial(h,[0,.003,.644],Z,.087,.028,cavity,28)
+    ball(h,[0,.003,.67],[.065,.065,.03],glass,16)
     jackLouvers(h,[0,-.251,.511],.268,.204,5)
     jackBlade(h,[0,.429,-.226],[0,.211,.571],Y,.184,.079,iron,.052)
     for(const s of sides)jackBlade(h,[s*.229,.402,-.274],[s*.311,.236,.412],Y,.097,.086,steel,.054)
+    predatorVisor(h,[0,-.007,.598],.94)
   }
   function jackArm(s){
     const near=s<0
@@ -2154,6 +2226,10 @@ export function build(index, detail=true) {
     const wrist=near?[-2.527,3.118,-.997]:[2.493,2.667,.788]
     const arm=rig(root,near?'armL':'armR',shoulder)
     const inboard=[s*.658,4.543,-.006]
+    // Jackstay keeps its brutal tools, but a pair of raised blade plates
+    // give the digger a fast, threatening battle-suit outline in the film.
+    bladeSpine(root,[s*1.46,4.05,-.592],s,.84)
+    sweptBlade(root,[s*.76,4.279,-.434],[s*2.17,4.684,-1.108],s,.294)
     jackCollar(root,inboard,shoulder,.366)
     dial(arm,elbow,X,.272,.711,charcoal,24)
     jackRotor(arm,add(elbow,[s*.364,0,0]),mul(X,s),.272)
@@ -2332,6 +2408,15 @@ export function build(index, detail=true) {
     }
     jackLouvers(p,[0,5.062,-.148],.706,.451,5,Y)
     jackHead(p)
+    for(const s of sides) {
+      const skirt=group(p,[s*.66,3.418,-.397],[0,s*.126,s*.092])
+      plate(skirt,O,X,Y,[[-.206,.413],[.169,.472],[.297,.189],[.168,-.314],
+        [-.035,-.682],[-.231,-.313],[-.3,.057]],.102,lacquer,.014)
+      plate(skirt,[0,-.014,.058],X,Y,[[-.117,.319],[.092,.35],[.163,.143],
+        [.069,-.239],[-.052,-.444],[-.152,-.175]],.027,brushedIron,.008)
+      if(full) plate(skirt,[s*.017,.012,.08],X,Y,[[-.035,.141],[.051,.181],
+        [.031,-.104],[-.026,-.193]],.009,tungsten)
+    }
     for(const s of sides){jackLeg(s);jackArm(s)}
   }
   function marineHead(p) {
@@ -2404,6 +2489,9 @@ export function build(index, detail=true) {
       plate(hood,O,X,mul(Z,-1),[[-.124,-.169],[.124,-.169],[.224,.029],[.154,.231],[-.154,.231],[-.224,.029]],.047,iron,.012);
       for(const s of sides) bar(h,[s*.093,.361,.314],[s*.172,.264,.54],.031,.041,charcoal);
     }
+    // The old sensor cluster remains protected inside the helm. A hard mask
+    // gives the cinematic close-up one deliberate, predatory focal point.
+    predatorVisor(h,[0,-.006,.59],1.08);
   }
 
   // The forging is sectioned normal to a structural load path. The two
@@ -2800,6 +2888,12 @@ export function build(index, detail=true) {
     const g=group(p,point,[s<0?.032:-.116,-s*.13,s*.139]);
     g.name=s<0?'Riveter • port mantlet':'Riveter • starboard mantlet';
     const paint=s<0?brushedIron:iron;
+
+    // Long laminar fins turn the square shoulder mass into a recognisable
+    // battle-suit silhouette without altering the arm's authored sockets.
+    bladeSpine(g,[s*.55,.236,-.383],s,.79);
+    sweptBlade(g,[s*.287,.574,-.202],[s*1.782,.943,-.902],s,.262);
+    sweptBlade(g,[s*.301,.321,-.347],[s*1.468,.519,-1.123],s,.172);
 
     cast(g,[0,.219,-.673],[0,.097,.725],[
       [0,.834,.581,0,0,.199],[.182,1.238,.901,s*.053,0,.214],

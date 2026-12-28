@@ -21,7 +21,7 @@ const h = (x,y,z) => {
   return n-Math.floor(n)
 }
 const strata = [
-  0xe6bd90,0xf5d8c4,0xd8a5cd,0xb398ea,0x8fbeff,0x93e3e5,0xe1e4ad,0xf5d8aa
+  0x512b58,0x75422f,0x563952,0x3f4475,0x275d80,0x2e6970,0x6d6534,0x8f572e
 ].map(rgb)
 function spectrum(t) {
   const x=(t-Math.floor(t))*strata.length, i=Math.floor(x)
@@ -33,19 +33,19 @@ const media = {
   slate: [0x32303a, .84,.57],
   jet:   [0x16151a, .83,.51],
   void:  [0x08080d, .88,.55],
-  rim:   [0x575663, .54,.51],
-  pale:  [0xc1bdcb, .32,.49],
-  pearl: [0xe9dfea, .31,.45,0x998395,.12],
-  foil:  [0xaea7b4, .29,.41,0x544550,.13],
-  bronze:[0x995423, .35,.52,0xeb7121,.24],
-  gold:  [0xed9230, .51,.46,0xff8208,1.13],
-  spark: [0xffd898, .31,.31,0xffb038,2.5],
-  silver:[0xffeeef, .24,.25,0xffdfed,.81],
-  film:  [0xf6f1ff, .14,.25,0xaa9fbf,.33,.19],
-  veil:  [0xa28fa3, .63,.49,0x725678,.05,.068],
-  glaze: [0xbbadce, .51,.42,0xb9a2be,.08,.109],
-  halo:  [0xf6f1ff, .22,.26,0xaf97cd,.34,.34],
-  glass: [0xc7c1e3, .23,.21,0xbb90d4,.16,.63],
+  rim:   [0x3c4255, .54,.51],
+  pale:  [0x586176, .39,.56],
+  pearl: [0x53445e, .39,.57,0x604660,.055],
+  foil:  [0x51445a, .37,.55,0x493540,.061],
+  bronze:[0x71431f, .41,.61,0xa75b1c,.13],
+  gold:  [0xc07622, .44,.62,0xdd821e,.74],
+  spark: [0xd69a45, .34,.42,0xdf8428,1.26],
+  silver:[0x75829a, .31,.48,0x67819a,.24],
+  film:  [0x4f456c, .25,.37,0x65547c,.11,.17],
+  veil:  [0x4e405c, .68,.53,0x513f70,.025,.056],
+  glaze: [0x4b496a, .58,.46,0x56507d,.036,.087],
+  halo:  [0x65517b, .29,.39,0x755391,.12,.28],
+  glass: [0x41647a, .28,.42,0x4e7898,.075,.56],
   night: [0x1d1931, .94,.51,0x2c283f,.49],
   nova:  [0xe1e9ff, .42,.16,0xb4cfff,1.14],
   violet:[0x785f9a, .67,.43,0x885599,.51],
@@ -67,8 +67,8 @@ function colorAt(kind,p) {
     const phi=.32*u+.11*sin(.8*v)+.15*sin(2.51*u+.77*v)+.061*cos(7*v)
     const sheen=pow(.5+.5*sin(1.5*u-.3*v),6)
     const rainbow=spectrum(phi)
-    return tone(blend(rainbow,tint[kind],kind==='film'||kind==='halo'?.08:.28+.41*sheen),
-      (kind==='foil'?.29:kind==='pearl'?.62:1)*(.74+.16*cos(v*1.4)+.29*sheen+.13*s))
+    return tone(blend(rainbow,tint[kind],kind==='film'||kind==='halo'?.16:.46+.29*sheen),
+      (kind==='foil'?.19:kind==='pearl'?.34:kind==='glass'?.42:.58)*(.61+.12*cos(v*1.4)+.19*sheen+.09*s))
   }
   if (kind==='night') {
     const f=.45+.24*sin(1.36*v+.5*u+1.6*cos(v))+ .17*sin(v+.66*u)+.26*s
@@ -229,7 +229,9 @@ function facetLine(rings,i,t,from=0,to=rings.length) {
   return rings.slice(from,to).map(r=>lerp(r[i],r[(i+1)%r.length],t))
 }
 const carapace=['stone','slate','stone','slate','jet','jet','stone','jet']
-const nacre=['pearl','pearl','pearl','pearl','foil','pearl','foil','pearl']
+// Broad wings are lacquered basalt; interference glass only survives in the
+// narrow inlaid facets, keeping the fleet black at a distance.
+const nacre=['night','slate','pearl','slate','jet','pearl','rim','slate']
 const black=['stone','stone','slate','stone','jet','void','jet','jet']
 
 function skein(F) {
@@ -335,10 +337,55 @@ function skein(F) {
 }
 
 export const views=[[1.29,.16],[1.33,.19],[-.193,.107],[1.394,.066],[-1.36,.117],[1.023,.31]]
+
+// Static Fold flight armor: a few full-depth blade plates do more for the
+// silhouette than dozens of decorative lines.  They deliberately share the
+// existing material batches and add no new moving pivots or draw behavior.
+function foldFlightFrame(F,index) {
+  const {blade,hem,detail}=F
+  const blackPlate=['jet','stone','slate','jet','void','stone','jet','jet']
+  const shard=['stone','rim','night','slate','jet','void','jet','stone']
+  const trim=rings=>hem(rail(rings,1),detail?.0018:.0047,'gold')
+  const fin=(frames,kinds=blackPlate,n=5,map=keep)=>trim(blade(frames,kinds,n,map))
+  if(index===0) {
+    // Skein's old needle gains the swept crest and split stern of a dark interceptor.
+    fin([[.46,.18,.008,.008],[.18,.39,.12,.10],[-.15,.62,.16,.14],[-.54,.94,.012,.009]],shard,5)
+    for(const s of [-1,1]) fin([[.23,-.03,.008,.008,.06],[.01,.14,.13,.09,.19],[-.29,.28,.16,.10,.29],[-.61,.39,.008,.006,.38]],blackPlate,4,p=>V(s*p.x,p.y,p.z))
+  } else if(index===1) {
+    // Oblique becomes a temple gunship with a cruciform, deliberately uneven tail.
+    fin([[.62,.25,.01,.01],[.22,.55,.15,.12],[-.18,.79,.18,.16],[-.64,1.03,.012,.009]],shard,4)
+    for(const s of [-1,1]) fin([[.28,.02,.01,.01,.17],[.03,.24,.13,.10,.30],[-.34,.43,.19,.13,.41],[-.78,.50,.01,.008,.49]],blackPlate,4,p=>V(s*p.x,p.y,p.z))
+  } else if(index===2) {
+    // Threshold's portal reads as a shrine gate once the black cantilevered roof is in place.
+    for(const s of [-1,1]) {
+      fin([[.41,.73,.012,.01,.24*s],[.14,1.02,.15,.13,.36*s],[-.19,1.27,.17,.14,.45*s],[-.56,1.48,.01,.008,.57*s]],s<0?shard:blackPlate,4)
+      fin([[.44,.12,.01,.01,.19*s],[.11,.30,.14,.11,.36*s],[-.24,.46,.17,.12,.50*s],[-.65,.54,.009,.007,.65*s]],blackPlate,3)
+    }
+  } else if(index===3) {
+    // Occultor receives a three-blade occulting crown around its central void.
+    for(const [j,a] of [0,.42,-.42].entries()) {
+      fin([[.51,.02,.008,.007,a],[.18,.31,.13,.11,a*1.28],[-.17,.56,.16,.14,a*1.55],[-.61,.82,.011,.008,a*1.82]],j===1?shard:blackPlate,4)
+    }
+  } else if(index===4) {
+    // Manyroom becomes a folded fan of armored launch corridors.
+    for(const s of [-1,1]) for(const j of [0,2]) {
+      const x=s*(.12+j*.13)
+      fin([[.51,.08,.009,.007,x],[.15,.34,.12,.10,x+s*.07],[-.22,.60,.15,.12,x+s*.13],[-.68,.88,.009,.007,x+s*.19]],j===1?shard:blackPlate,3)
+    }
+  } else if(index===5) {
+    // Aphelion gets a monumental forward crest and two stepped bridge fins.
+    fin([[.83,.03,.012,.01],[.39,.30,.16,.13],[.02,.61,.22,.18],[-.42,1.01,.018,.014]],shard,5)
+    for(const s of [-1,1]) {
+      fin([[.61,.04,.009,.008,.18*s],[.19,.27,.14,.11,.31*s],[-.22,.50,.19,.15,.43*s],[-.71,.72,.011,.008,.56*s]],blackPlate,4)
+      fin([[.12,.24,.008,.007,.38*s],[-.22,.44,.13,.10,.54*s],[-.54,.66,.09,.07,.68*s],[-.83,.83,.008,.006,.79*s]],shard,4)
+    }
+  }
+}
 export function build(index, detail=true) {
   const f=lapidary(detail)
   const make=[skein,oblique,threshold,occultor,manyroom,aphelion][index]
   make(f)
+  foldFlightFrame(f,index)
   return f.finish()
 }
 

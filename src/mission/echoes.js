@@ -19,7 +19,7 @@ const strike = [9, 8, 4, 3, 5, 5];
 
 export const missions = {
   13: {
-    title: 'The Second Wake',
+    title: 'Two Meridians',
     place: 'Nacre Ring',
     operation: 'Triangulation',
     goal: 'Split your troops between both dishes at once. Plot four bearings and send an engineer with troops to board the ghost ship.',
@@ -50,10 +50,10 @@ export const missions = {
     ],
   },
   14: {
-    title: 'Loose Ends',
+    title: 'Anatomy of Defeat',
     place: 'Tern Graveyard',
     operation: 'Orbital salvage',
-    goal: 'Send engineers to drifting wrecks. Escort their recorders home, then recover the black box.',
+    goal: 'Send engineers to drifting wrecks. Escort their memory cores home, then recover the black box.',
     duration: 1320,
     guards: [
       ...yard,
@@ -116,7 +116,7 @@ export const missions = {
     ],
   },
   16: {
-    title: 'The Quiet Side',
+    title: 'The Price of a Mind',
     place: 'Umbra Basin',
     operation: 'Sabotage',
     goal: 'Cut four lunar sensors and the master link. Gas deliveries let one engineer bypass sensors. Troops can force a breach.',
@@ -164,7 +164,7 @@ export const missions = {
     ],
   },
   18: {
-    title: 'What We Carried',
+    title: 'The Daughter War',
     place: 'The Glass Sea',
     operation: 'Memory recovery',
     goal: 'Build an archive Outpost. Recover three memory cores while keeping the archive online, then escort the bank home.',
@@ -346,7 +346,7 @@ function salvage(s) {
         // chase the original wreck or repeat a successful salvage operation.
         delete site.id;
         site.dropped = true;
-        note(s, 'Recorder dropped. Send another engineer to the ring.');
+        note(s, 'Memory core dropped. Send another engineer to the ring.');
       } else {
         site.x = worker.x;
         site.z = worker.z;
@@ -379,7 +379,7 @@ function salvage(s) {
     if (!worker || site.contested || !charge(site, !site.dropped)) continue;
     site.id = worker.id;
     tacticsOrder(s, [worker.id], { type: 'move', x: o.home.x, z: o.home.z });
-    note(s, 'Recorder loaded. Escort the engineer home.');
+    note(s, 'Memory core loaded. Escort the engineer home.');
   }
   if (!o.sites.every((p) => p.done)) return false;
   if (o.stage === 4) return true;
@@ -704,7 +704,7 @@ export function goalText(s) {
     case 13:
       return o.stage === 5 ? 'Board the ghost ship' : 'Bearing ' + o.stage + '/4 · ' + o.ready + '/2 linked';
     case 14:
-      return o.stage === 4 ? 'Recover the black box' : 'Recorders home · ' + o.recovered + '/6';
+      return o.stage === 4 ? 'Recover the black box' : 'Cores home · ' + o.recovered + '/6';
     case 15:
       return 'Call ' + o.stage + '/3 · ' + o.played + '/3 notes';
     case 16:
@@ -726,7 +726,7 @@ export function guidance(s) {
         : 'Split your troops. Keep both rings occupied and clear of enemies together for 32s. Progress pauses if either goes dark.';
     case 14:
       if (o.sites.some((p) => p.dropped && !p.id && !p.done))
-        return 'A recorder is down. Send a free engineer to its ring for immediate pickup. Escort it back to your home Citadel.';
+        return 'A core is down. Send a free engineer to its ring for immediate pickup. Escort it back to your home Citadel.';
       return o.sites.some((p) => p.id && !p.done)
         ? 'Escort loaded engineers home. To recall a diverted crew, select its Loaded tag and move it to the home Citadel.'
         : 'Move one engineer into each drifting ring. Keep enemies out for 18s. Cover the trip home. Each delivery yields 80 minerals.';
