@@ -166,6 +166,15 @@ function surface(stage, pitch, capital, map) {
         .replace(
           '#include <output_fragment>',
           `
+          // A narrow reflected limb breaks up broad metal faces as
+          // they roll. Widen the reflection on rough and distant plates.
+          vec3 eye=normalize(vViewPosition);
+          vec3 ref=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
+          float limb=ref.y+.62+.17*ref.x;
+          float band=.019+.12*roughnessFactor+min(.26,fwidth(limb));
+          float sky=.055/band*exp(-limb*limb/(band*band));
+          float fresnel=pow(1.-clamp(dot(normal,eye),0.,1.),3.);
+          outgoingLight+=sky*vec3(.29,.63,.95)*(.082+.32*metalnessFactor+.41*fresnel);
           outgoingLight=mix(outgoingLight,3.3*diffuseColor.rgb,hullFinish.x);
           #include <output_fragment>
         `,

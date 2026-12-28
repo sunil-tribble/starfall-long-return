@@ -391,12 +391,13 @@ function commandBay(stage) {
 function portrait(stage, set, role, x, yaw, turn, nod, reach, lean = 0, climate = 'lamps') {
   bridge(stage, set, climate);
   const actor = set.crew(role, x, -0.88, -1.43, yaw, turn, nod, reach, lean, 1.03);
-  // The target is the eye-line, not the console. That keeps visors and faces
-  // in frame at every capture aspect and allows the body language to read.
+  // Keep room above the crest as the lens pushes in. Sen's shorter
+  // chassis puts the brow below the other two captains.
+  const eye = role === 'sen' ? 0.71 : 0.8;
   const q = stage.q;
   stage.travel(
-    [x - 0.28, 0.72, -0.03, x - 0.015, 0.67, -1.42, 0.004, 28],
-    [x + 0.06, 0.69, -0.19, x + 0.03, 0.7, -1.44, -0.012, 26],
+    [x - 0.28, 0.72, -0.03, x - 0.015, eye, -1.42, 0.004, 29],
+    [x + 0.06, 0.69, -0.19, x + 0.03, eye + 0.028, -1.44, -0.012, 28],
     q,
   );
   stage.focus?.(1.42, 0.34);

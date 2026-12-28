@@ -176,10 +176,46 @@ function building(mesh) {
   };
 }
 
+// The opaque basin stops both visible geometry and the lens's mist march.
+// If all four edge rays strike that continuous bed, every shadow lookup is
+// inside the pyramid from the eye to the bed's lowest possible elevation.
+function receiverBounds(camera, basin, sun, cropped, pad) {
+  const eye = camera.position;
+  const { min, max } = basin;
+  if (!camera.isPerspectiveCamera || basin.isEmpty() || eye.y <= max.y) return sun;
+  cropped.copy(sun);
+  for (let i = 0; i < 4; i++) {
+    const plane = cropped.planes[i];
+    plane.constant = pad - plane.normal.dot(eye);
+  }
+  for (let i = 0; i < 4; i++) {
+    point.set(i & 1 ? 1 : -1, i & 2 ? 1 : -1, -1).unproject(camera);
+    if (point.y <= max.y || point.x <= min.x || point.x >= max.x || point.z <= min.z || point.z >= max.z)
+      return sun;
+    point.sub(eye);
+    if (point.y >= 0) return sun;
+    point.multiplyScalar((min.y - eye.y) / point.y).add(eye);
+    if (point.x <= min.x || point.x >= max.x || point.z <= min.z || point.z >= max.z) return sun;
+    for (let j = 0; j < 4; j++) {
+      const plane = cropped.planes[j];
+      plane.constant = Math.max(plane.constant, pad - plane.normal.dot(point));
+    }
+  }
+  // Keep the atlas itself intact. Only restrict the caster search in
+  // light space, including the full normal bias and PCF footprint.
+  for (let i = 0; i < 4; i++)
+    cropped.planes[i].constant = Math.min(cropped.planes[i].constant, sun.planes[i].constant);
+  // For a descending sun, a shadow swept below the bed cannot enter
+  // the picture. Use the floor as the culling frustum's far plane (r147).
+  if (sun.planes[4].normal.y > 0) cropped.planes[4].setComponents(0, 1, 0, pad - min.y);
+  return cropped;
+}
+
 export function prepareVisibility({ scene, camera, key, renderer }, layers) {
   const ray = new T.Vector3();
   const view = new T.Frustum(),
     projection = new T.Matrix4();
+  const basin = new T.Box3(), cropped = new T.Frustum();
   const batches = [],
     casters = [];
   function add(node, batch) {
@@ -187,13 +223,22 @@ export function prepareVisibility({ scene, camera, key, renderer }, layers) {
     if (node.castShadow) casters.push(batch);
   }
   for (const node of scene.children) {
-    if (node.geometry?.attributes.biome) add(node, surface(node));
+    if (node.geometry?.attributes.biome) {
+      add(node, surface(node));
+      // Regional maps can have cutouts and finite hulls beyond the shore.
+      if (!scene.userData.region) basin.union(bounds(node.geometry));
+    }
     if (node.name === 'Verdant / district' || node.name === 'Verdant / express') {
       node.traverse((o) => {
         if (o.isInstancedMesh) add(o, instances(o, false));
       });
     }
   }
+  layers.canopy?.world.traverse((o) => {
+    // Only rigid trunks cast shadows. Wind-animated leaves keep the
+    // displaced grove bounds prepared by the canopy layer.
+    if (o.isInstancedMesh && o.castShadow) add(o, instances(o, false));
+  });
   layers.city.vista.traverse((o) => {
     if (o.isInstancedMesh && o.material.isShaderMaterial) add(o, instances(o, false));
     if (o.isSkinnedMesh) add(o, building(o));
@@ -252,8 +297,9 @@ export function prepareVisibility({ scene, camera, key, renderer }, layers) {
   }
   function update() {
     collectStands(scene, add);
+    const shadow = receiverBounds(camera, basin, light, cropped, pad);
     for (const batch of batches) {
-      batch.update(view, light, ray, pad);
+      batch.update(view, shadow, ray, pad);
       batch.apply(false);
     }
     pending = true;

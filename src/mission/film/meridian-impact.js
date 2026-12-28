@@ -37,27 +37,38 @@ export function woundedCarrier(stage) {
   root.position.y = -rig.high * 0.48 / span;
   hull.add(root);
   const state = new T.InstancedBufferAttribute(new Float32Array([0.5, 0, 0, 0.68]), 4);
-  const offset = new Float32Array(257);
+  const offset = new Float32Array(257), slope = new Float32Array(257);
   const layers = rig.select(Infinity).map((geo, i) => {
     const { mat } = rig.parts[i];
     const skin = mat.clone();
+    skin.envMap = stage.probe;
+    skin.envMapIntensity = .46;
     skin.onBeforeCompile = mat.onBeforeCompile;
     skin.customProgramCacheKey = () => mat.customProgramCacheKey();
     const view = geo.clone();
     view.setAttribute('surfaceState', state);
-    root.add(new T.InstancedMesh(view, skin, 1));
-    const position = view.attributes.position;
-    const rest = geo.attributes.position;
+    const shell = new T.InstancedMesh(view, skin, 1);
+    shell.receiveShadow = true;
+    shell.castShadow = !skin.transparent;
+    root.add(shell);
+    const { position, normal } = view.attributes;
+    const { position: rest, normal: axis } = geo.attributes;
     const rib = Uint16Array.from({length: rest.count}, (_, j) =>
       Math.max(0, Math.min(256, Math.round(128 + 256 * rest.getZ(j) / span))));
     return () => {
-      for (let j = 0; j < rest.count; j++) position.setY(j, rest.getY(j) + offset[rib[j]]);
-      position.needsUpdate = true;
+      // For the shear y' = y + f(z), the inverse-transpose changes
+      // only the normal's z component. Keep the welded bevel normals.
+      for (let j = 0; j < rest.count; j++) {
+        position.setY(j, rest.getY(j) + offset[rib[j]]);
+        normal.setZ(j, axis.getZ(j) - axis.getY(j) * slope[rib[j]]);
+      }
+      position.needsUpdate = normal.needsUpdate = true;
     };
   });
   hull.bend = (t) => {
     rig.parts[0].mat.userData.clock.value = t * 20;
     for (let i = 0; i < offset.length; i++) offset[i] = span * deflection(i / 256 - 0.5, t);
+    for (let i = 1; i < offset.length - 1; i++) slope[i] = (offset[i+1] - offset[i-1]) * 128 / span;
     for (const layer of layers) layer();
   };
   return hull;
@@ -188,7 +199,9 @@ export function hitEffect(stage, index) {
       life: 0.23 + random() * 0.57,
       size: 0.008 + random() * 0.044,
       spin: random() * 23 - 12,
-      delay: random() * 0.045,
+      // The rail tears lengthwise. The last sparks leave the falling
+      // shutter well after the first burst has cleared the contact.
+      delay: random() * (index === 0 && i % 3 === 0 ? 0.26 : 0.045),
     };
   });
   const lines = new T.BufferGeometry();
@@ -290,9 +303,12 @@ export function hitEffect(stage, index) {
       const v = s.v,
         f = 1 - u / s.life;
       const trail = max(0, u - 0.039 * f);
-      trails.setXYZ(live, v.x * trail, v.y * trail, 0.023 + v.z * trail);
+      // Transport each streak to its release point on the moving hull.
+      const carry = index === 0 ? s.delay / age : 0;
+      const x = anchor.x * carry, y = anchor.y * carry, z = anchor.z * carry + 0.023;
+      trails.setXYZ(live, x + v.x * trail, y + v.y * trail, z + v.z * trail);
       colors.setXYZ(live++, 0, 0, 0);
-      trails.setXYZ(live, v.x * u, v.y * u, 0.023 + v.z * u);
+      trails.setXYZ(live, x + v.x * u, y + v.y * u, z + v.z * u);
       colors.setXYZ(live++, 1.4 * f, (0.48 + s.life) * f, (cold ? 1.5 : 0.31) * f);
     }
     chips.instanceMatrix.needsUpdate = true;

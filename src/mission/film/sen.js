@@ -28,7 +28,15 @@ export function commander(stage, source) {
   shell('Heart', trunk).position.set(0, -0.019, 0);
   const head = group(trunk, 0, 0.45, 0.002);
   head.name = 'sen / cranial gimbal';
-  shell('Crown', head).position.set(0, 0.018, 0);
+  const crown = shell('Crown', head);
+  crown.position.set(0, 0.018, 0);
+  // Seven rigid pieces share one material and overlapping local coordinates.
+  // Tag the helmet only, leaving the imported vertex data untouched.
+  const face = new T.BufferGeometry();
+  face.attributes = { ...crown.geometry.attributes };
+  face.setIndex(crown.geometry.index);
+  face.setAttribute('visor', new T.BufferAttribute(new Uint8Array(face.attributes.position.count).fill(1), 1));
+  crown.geometry = face;
   const stageMetal = { skin: stage.enamel ?? stage.skin };
   const neck = parts(stageMetal);
   neck.tube(ink, 0, 0.432, -0.006, 0.075, 0.121, 0.064, null, 48);
@@ -100,8 +108,11 @@ export function commander(stage, source) {
       );
     }
   }
-  helm.rod(iron, [0.092, 0.084, -0.071], [0.109, 0.204, -0.116], 0.01, 0.006, 24);
-  helm.rod(steel, [0.109, 0.204, -0.116], [0.113, 0.249, -0.131], 0.0035, 0.0018, 16);
+  const aerial = group(head, 0.092, 0.084, -0.071);
+  const receiver = parts(stageMetal);
+  receiver.rod(iron, [0, 0, 0], [0.017, 0.12, -0.045], 0.01, 0.006, 24);
+  receiver.rod(steel, [0.017, 0.12, -0.045], [0.021, 0.165, -0.06], 0.0035, 0.0018, 16);
+  receiver.build(aerial);
   helm.build(head);
   neck.build(trunk);
   root.arms = hands.map((k) => {
@@ -135,6 +146,10 @@ export function commander(stage, source) {
     const motion = performance(t, 'sen', cue);
     const action = acting(t, 'sen', cue);
     skin.userData.opticGain.value = action.focus;
+    skin.userData.opticGain.sight.value.set(action.aim, action.elevation, action.shut);
+    head.position.y = 0.45 - 0.024 * action.brace;
+    head.position.z = 0.002 + 0.037 * action.brace;
+    aerial.rotation.set(-action.brace * 0.17, 0, -action.lag * 0.48);
     const pressure = sin(t * 1.2 + 1.7),
       yaw = sin(0.76 * t + motion.accent * 9.1);
     const bodyTurn = turn * motion.body;
@@ -151,12 +166,12 @@ export function commander(stage, source) {
     head.rotation.set(
       action.pitch - 0.48 * action.lean + 0.012 + nod * 0.85 * motion.head + 0.015 * cos(0.93 * t),
       action.gaze + action.shift * 0.48 + headTurn * 0.78 + 0.024 * yaw,
-      action.cant - action.shift * 0.61 - 0.023 * headTurn + 0.009 * pressure - motion.accent * 0.22,
+      action.cant - action.lag * 0.15 - action.shift * 0.61 - 0.023 * headTurn + 0.009 * pressure - motion.accent * 0.22,
     );
     root.arms.forEach(({ shoulder, forearm }, i) => {
       const k = hands[i],
         primary = i === 0,
-        r = primary ? reach * motion.hand + action.arm : reach * motion.support + action.free;
+        r = primary ? reach * motion.hand + action.arm : reach * motion.support + action.free + 0.22 * action.brace;
       shoulder.position.y = 0.343 + (primary ? action.arm : action.free) * 0.06;
       shoulder.position.z = -0.054 + k * action.shift * 0.14;
       // The signal arm drives the existing grip point, so cards and cores

@@ -190,8 +190,6 @@ function solveLeg({ Hip, Knee, Foot }, direction, length) {
 const cycle = 2 * Math.PI;
 const from = new T.Vector3(),
   to = new T.Vector3();
-const cast = new T.Raycaster(new T.Vector3(), new T.Vector3(0, -1, 0));
-const hits = [];
 const padRotation = new T.Quaternion();
 
 // A whole number of strides per loop lets the director seek either direction
@@ -231,9 +229,7 @@ export function caretaker(template, z, scale) {
       from.lerp(to, blend);
       // The quay is a separately tessellated surface spanning the riverbed.
       // Lock each sole to the actual triangle it contacts, including its slope.
-      cast.ray.origin.set(from.x, 32, from.z);
-      hits.length = 0;
-      const hit = cast.intersectObject(street, false, hits)[0];
+      const hit = street.userData.contact(from.x, from.z);
       const normal = hit.face.normal;
       legs[i].contact = hit.point;
       const dx = from.x - root.position.x,

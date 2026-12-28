@@ -94,7 +94,7 @@ export function shotSounds(cue, pair, choice) {
     add(engine[side], 0.03, -14, [-0.32, 0.29], 0.78, length, 0.35);
     add(power[side], length * 0.49, -16, 0.23, 0.77);
   }
-  if (!inCradle(originalShot) && (shot === 'evidence' || shot.startsWith('m12')))
+  if (!inCradle(originalShot) && originalShot !== 'b-verify' && (shot === 'evidence' || shot.startsWith('m12')))
     bed('shower', -24, 0.83, -0.12);
   switch (shot) {
     case 'orbit':
@@ -110,8 +110,8 @@ export function shotSounds(cue, pair, choice) {
     case 'convoy':
     case 'crossing':
     case 'exit':
-      // The two bridge close-ups cut inside the ships, away from the tow line.
-      if (originalShot === 'b-pods' || originalShot === 'b-serein') break;
+      // Bay Six has its own bridge interiors and a six-ship launch.
+      if (originalShot === 'b-pods' || originalShot === 'b-serein' || originalShot === 'b-launch') break;
       sweep(0.29, shot === 'exit' ? -1 : 1, -17);
       add('rope', q(0.39), -19, -0.3);
       break;
@@ -430,16 +430,6 @@ export function shotSounds(cue, pair, choice) {
   // of the Combine's fire rather than turning it into a generic battle bed.
   if (originalShot.startsWith('b-')) {
     const master = (time, fallback) => (Number.isFinite(cue.start) ? time - cue.start : fallback);
-    const fire = (at, pan, db = -8) => {
-      add('charge', Math.max(0, at - 0.18), db - 9, pan, 0.86, 0.54, 0.04);
-      add('shell', at, db, pan, 0.9, 0.94, 0.012);
-      add('rush', at + 0.035, db - 5.5, [pan, -pan], 0.94, 0.76, 0.025);
-    };
-    const strike = (at, pan, db = -8.5) => {
-      add('blast', at, db, pan, 0.81, 1.46, 0.014);
-      add('hull', at + 0.035, db - 3, pan, 0.9, 1.18, 0.02);
-      add('undertow', at + 0.07, db - 7, [pan, -pan], 0.82, 1.72, 0.04);
-    };
     // The iris takes just the sliding part of the piston. Heavier joints
     // carry pneumatic pressure, then the buckle catches as the plates settle.
     const iris = (at, pan, db, rate) => add('drill', at, db, pan, rate, 0.21 / rate, 0.008, 0.62);
@@ -465,20 +455,41 @@ export function shotSounds(cue, pair, choice) {
         add('harmonic', q(0.61), -25, 0.24, 0.75, 1.32, 0.14);
         break;
       case 'b-guns':
-        fire(0.43, -0.54, -5.5);
-        fire(1.31, 0.41, -7);
-        fire(2.07, -0.18, -9);
-        fire(2.79, 0.57, -11.5);
+        // The rack opens once. Four rails pass left to right under the
+        // camera, from a close breech slam to the last round crossing us.
+        add('charge', 0, -13, -0.48, 1.36, 0.47, 0.08, 0.65);
+        add('lock', 0.18, -11, -0.43, 0.74, 0.26);
+        add('shell', 0.43, -5.5, -0.53, 0.73, 0.72, 0.006);
+        add('undertow', 0.43, -9, -0.09, 1.17, 0.84, 0.006);
+        add('pressure', 0.48, -12, [-0.51, 0.29], 1.24, 0.54);
+        add('shell', 1.31, -10, -0.21, 1.28, 0.48, 0.004, 0.11);
+        add('peel', 1.31, -8, -0.21, 1.14, 0.22, 0.002, 0.022);
+        add('jet', 1.36, -12, [-0.2, 0.66], 2.32, 0.61, 0.029, 0.81);
+        add('shell', 2.07, -7, 0.14, 0.96, 0.52, 0.003, 0.024);
+        add('blast', 2.07, -10, 0.14, 1.47, 0.39);
+        add('drill', 2.26, -13, -0.05, 0.73, 0.34);
+        add('shell', 2.79, -11, 0.46, 1.49, 0.37, 0.007, 0.26);
+        add('skiff', 2.57, -10, [-0.57, 0.83], 2.1, 0.72, 0.064);
         // This near miss lands at 10.60 seconds in the locked 24 fps cut.
         const gunsNear = master(10.6, 2.8);
-        add('rush', gunsNear, -10.5, [-0.72, 0.68], 0.9, 0.58, 0.018);
+        add('rush', gunsNear, -9, [-0.72, 0.68], 0.83, 0.29, 0.007, 0.635);
         add('scrape', gunsNear + 0.07, -17, 0.57, 0.89, 0.44, 0.02);
         break;
       case 'b-impact':
-        strike(0.18, 0.16, -4.5);
-        strike(1.12, -0.15, -11);
-        strike(2.44, 0.32, -10);
-        strike(3.03, -0.48, -14);
+        // Concrete gives way first, then the stays part. Leave the gap
+        // after the second hit for the fragments to cross the lens.
+        add('blast', 0.18, -5, -0.46, 0.83, 1.27, 0.005);
+        add('burst', 0.18, -11, [-0.43, 0.23], 0.68, 0.81, 0.004);
+        add('undertow', 0.21, -10, -0.11, 1.06, 1.61, 0.02);
+        add('hull', 0.39, -12, -0.29, 0.87, 0.67, 0.009, 0.398);
+        add('implode', 1.12, -8, -0.15, 1.18, 0.58, 0.004, 0.009);
+        add('ice', 1.16, -10, [-0.16, 0.74], 0.81, 0.98, 0.007);
+        add('brass', 1.37, -23, [0.05, 0.69], 1.73, 0.54, 0.018);
+        add('crack', 1.83, -16, [0.15, -0.77], 1.21, 0.48, 0.005, 0.106);
+        add('scrape', 2.44, -9, 0.25, 0.75, 0.63, 0.008, 0.019);
+        add('blast', 2.44, -8, 0.23, 1.17, 0.68, 0.012);
+        add('blast', 3.03, -13, 0.51, 0.78, 0.35, 0.006, 0.249);
+        add('peel', 3.03, -13, 0.53, 0.82, 0.36, 0.002, 0.029);
         // The distant second impact is exactly 14.20 seconds in the master.
         const impactNear = master(14.2, 3);
         add('blast', impactNear, -12, -0.46, 0.83, 0.36, 0.015);
@@ -488,32 +499,43 @@ export function shotSounds(cue, pair, choice) {
         add('sonar', 0.34, -23, [-0.42, 0.22], 0.72, 1.31, 0.11);
         iris(0.4, 0.13, -14, 1.62);
         shift(0.85, -0.13, -18, 1.31);
+        add('steam', 1.36, -18, [0.11, -0.26], 1.89, 0.31, 0.07, 0.06);
         add('knuckle', 1.67, -12, -0.26, 0.72);
         add('drill', 1.67, -17, -0.26, 0.91, 0.24);
+        add('hull', 1.72, -19, -0.33, 1.46, 0.21, 0.007, 1.324);
         add('cloth', 2.1, -20, [0.18, -0.09], 1.11, 0.39, 0.028, 0.31);
         add('pressure', q(0.56), -21, [0.38, -0.17], 0.89, 0.84, 0.08);
         iris(3.25, -0.09, -21, 1.28);
         break;
       case 'b-serein':
-        add('muscle', 0.21, -17, -0.39, 0.79, 1.25, 0.12);
-        add('boot', 0.46, -22, 0.14, 0.75, 0.36, 0.018);
-        add('cloth', 1.75, -22, -0.15, 0.67, 0.66, 0.044, 0.21);
-        // The living lining flexes at Voss's shoulder as she leans into the plea.
-        add('muscle', 2.94, -23, 0.08, 1.45, 0.47, 0.05, 1.04);
-        add('drill', 3.08, -19, 0.12, 0.81, 0.31, 0.019, 0.88);
-        add('harmonic', q(0.68), -24, [0.29, -0.16], 0.77, 1.38, 0.12);
+        // The deck moves before Voss does. The second flash folds the
+        // breastplate back under the raised arm, then the fingers open.
+        add('blast', 0.42, -12, 0.36, 0.79, 0.81, 0.009);
+        add('boot', 0.46, -17, 0.14, 0.75, 0.36, 0.018);
+        add('muscle', 0.51, -19, -0.25, 1.01, 0.79, 0.1, 0.32);
+        add('drill', 0.77, -16, 0.11, 0.82, 0.28, 0.011, 0.86);
+        add('cloth', 1.75, -20, -0.15, 0.77, 0.36, 0.044, 0.25);
+        add('scrape', 2.32, -19, -0.26, 0.66, 0.3, 0.026, 0.073);
+        add('steam', 2.77, -18, [0.08, -0.24], 1.43, 0.36, 0.046, 0.39);
+        add('rush', 2.89, -14, 0.34, 0.74, 0.31, 0.005, 0.64);
+        add('muscle', 2.94, -15, 0.08, 1.16, 0.64, 0.041, 0.89);
+        add('drill', 3.08, -14, -0.25, 0.91, 0.29, 0.012, 0.904);
+        add('cloth', 3.16, -20, -0.31, 1.64, 0.19, 0.01, 0.851);
         break;
       case 'b-truth':
+        iris(0.5, 0.14, -19, 1.69);
         add('cloth', 1.03, -23, [-0.29, 0.05], 0.9, 0.43, 0.05, 0.18);
         // The first hit drives the floor. Loose plating answers later,
         // with smaller reports travelling back along the escort.
-        add('shell', 1.45, -9, 0.52, 0.81, 0.52, 0.004);
-        add('blast', 1.45, -10, 0.28, 0.76, 0.91, 0.006);
-        add('undertow', 1.469, -12, 0.08, 0.97, 1.64, 0.015);
+        add('shell', 1.45, -7.5, 0.52, 0.81, 0.52, 0.004);
+        add('blast', 1.45, -9, 0.28, 0.76, 0.91, 0.006);
+        add('undertow', 1.469, -9, 0.08, 0.97, 1.64, 0.015);
+        add('lock', 1.56, -15, -0.13, 1.15, 0.22, 0.004, 0.133);
         add('hull', 1.65, -15, [0.38, -0.12], 0.78, 0.89, 0.012, 0.416);
         add('implode', 1.81, -14, 0.36, 1.07, 0.52, 0.009);
         add('blast', 2.17, -12, 0.17, 0.95, 1.41, 0.008);
-        add('ice', 2.24, -19, [0.21, -0.52], 0.74, 1.33, 0.016);
+        add('ice', 2.24, -19, [0.21, -0.52], 0.74, 1.12, 0.016);
+        add('steam', 2.89, -26, -0.09, 0.72, 0.77, 0.11, 0.81);
         break;
       case 'b-verify':
         press(bayContact.verify, 0.16, false);
@@ -525,11 +547,16 @@ export function shotSounds(cue, pair, choice) {
       case 'b-eye':
         // Felt through the glove. The mother holds through the flash,
         // then opens her hand as Mina turns back toward the camera.
+        iris(0.35, 0.14, -20, 1.78);
+        add('drill', 0.89, -19, 0.19, 1.3, 0.2, 0.023, 0.867);
         add('cloth', 1.12, -17, [-0.21, 0.04], 1.04, 0.38, 0.032, 0.31);
         add('blast', 1.2, -15, -0.44, 0.85, 0.86, 0.018);
         add('rush', 1.46, -19, 0.04, 0.71, 0.31, 0.021, 0.64);
+        add('knuckle', 1.57, -21, -0.13, 1.61, 0.14);
+        add('steam', 2.21, -27, -0.11, 1.31, 0.34, 0.052, 0.83);
         add('cloth', 2.64, -21, [0.06, -0.27], 0.83, 0.45, 0.039, 0.124);
         iris(3.05, 0.09, -16, 1.36);
+        add('drill', 3.53, -21, 0.06, 1.92, 0.108, 0.009, 0.931);
         break;
       case 'b-decide':
         press(bayContact.cancel, -0.2, true);
@@ -541,29 +568,49 @@ export function shotSounds(cue, pair, choice) {
         add('cloth', 3.57, -19, 0.27, 0.86, 0.28, 0.012, 0.85);
         add('hull', q(0.56), -22, 0.11, 0.78, 1.16, 0.12);
         break;
-      case 'b-counter':
-        fire(bayLaunches[0], -0.46, -5.5);
-        fire(bayLaunches[1], 0.32, -6.5);
-        fire(bayLaunches[2], -0.17, -8);
+      case 'b-counter': {
+        // The tube stays on the rolling hull. Its exhaust hangs there
+        // while each interceptor races out of frame to port.
+        const [first, second, last] = bayLaunches;
+        add('steam', 0.03, -14, [0.36, 0.57], 1.43, 0.52, 0.09, 0.34);
+        add('lock', first - 0.13, -13, 0.51, 1.27, 0.19, 0.005, 0.126);
+        add('shell', first, -8, 0.51, 0.68, 0.51, 0.003, 0.008);
+        add('blast', first, -8, 0.34, 1.22, 0.84, 0.006);
+        add('jet', first + 0.02, -9, [0.48, -0.86], 2.43, 0.79, 0.018, 0.69);
+        add('scrape', first + 0.27, -16, 0.44, 1.52, 0.3);
+        add('shell', second, -12, 0.32, 1.43, 0.41, 0.005, 0.18);
+        add('pressure', second, -7, [0.32, -0.79], 0.84, 0.8, 0.004, 0.029);
+        add('rush', second, -9, 0.21, 0.71, 0.26, 0.005, 0.64);
+        add('undertow', second + 0.012, -11, 0.18, 1.38, 0.64, 0.014);
+        add('hull', second + 0.12, -13, 0.21, 1.25, 0.31, 0.01, 1.32);
+        add('charge', last - 0.4, -15, -0.03, 1.69, 0.42, 0.06, 0.59);
+        add('shell', last, -5, 0.04, 0.84, 1.07, 0.005);
+        add('undertow', last, -8, 0, 0.98, 1.35, 0.015);
+        add('skiff', last + 0.06, -9, [0.1, -0.93], 1.85, 0.88, 0.023, 0.38);
+        add('hull', last + 0.18, -15, -0.14, 0.83, 0.79, 0.024, 0.4);
+        add('jet', 3.6, -18, [-0.8, 0.63], 1.11, 0.43, 0.07, 0.43);
         break;
+      }
       case 'b-sweep': {
         const [intercept, stern, flank, bow] = bayInterceptions;
         // Breakwater catches one in flight. The splinters whistle past to
         // starboard while the pressure wave stays at the point of contact.
-        add('jet', intercept - 0.38, -14, [0.73, -0.4], 2.01, 0.45, 0.08, 0.32);
-        add('blast', intercept, -6, -0.36, 1.16, 0.57, 0.004);
-        add('peel', intercept, -10, -0.36, 1.37, 0.24, 0.003, 0.023);
-        add('ice', intercept + 0.06, -12, [-0.33, 0.69], 1.36, 0.7);
+        add('jet', intercept - 0.38, -14, [0.73, -0.65], 2.01, 0.45, 0.08, 0.32);
+        add('blast', intercept, -6, -0.67, 1.16, 0.57, 0.004);
+        add('peel', intercept, -10, -0.67, 1.37, 0.24, 0.003, 0.023);
+        add('undertow', intercept + 0.018, -11, -0.09, 1.12, 0.67, 0.008);
+        add('ice', intercept + 0.06, -12, [-0.63, 0.69], 1.36, 0.7);
         add('brass', intercept + 0.19, -19, [-0.12, 0.77], 2.41, 0.43);
 
         // The next round punches through Meridian's stern. A narrow vent
         // hisses behind it, then the broadside comes apart in heavier sheets.
-        add('skiff', stern - 0.35, -17, [-0.82, -0.16], 1.94, 0.41, 0.08, 0.13);
-        add('rush', stern, -8, -0.16, 0.92, 0.23, 0.004, 0.643);
-        add('scrape', stern, -10, -0.16, 1.63, 0.29, 0.003, 0.028);
-        add('pressure', stern + 0.06, -13, [-0.16, -0.46], 1.08, 0.76, 0.03);
+        add('skiff', stern - 0.35, -17, [-0.82, 0.22], 1.94, 0.41, 0.08, 0.13);
+        add('rush', stern, -8, 0.22, 0.92, 0.23, 0.004, 0.643);
+        add('scrape', stern, -10, 0.22, 1.63, 0.29, 0.003, 0.028);
+        add('pressure', stern + 0.06, -13, [0.22, -0.46], 1.08, 0.76, 0.03);
         add('hull', stern + 0.26, -15, -0.4, 0.85, 0.38, 0.005, 1.33);
         add('implode', flank, -6, 0.25, 1.14, 0.49, 0.004, 0.012);
+        add('burst', flank + 0.012, -11, [0.26, -0.14], 0.76, 0.47, 0.005);
         add('undertow', flank, -10, 0.13, 0.95, 0.44, 0.006);
         add('hull', flank + 0.035, -10, [0.26, -0.2], 0.79, 0.5, 0.008, 0.423);
         add('crack', flank + 0.09, -10, [0.28, 0.8], 1.72, 0.42);
@@ -583,8 +630,13 @@ export function shotSounds(cue, pair, choice) {
         break;
       }
       case 'b-launch':
-        add('turbine', 0.11, -15, [-0.48, 0.42], 0.72, 2.64, 0.15);
-        add('jet', q(0.53), -13, [-0.59, 0.64], 0.76, 1.82, 0.11);
+        // Each tender spools up on its release mark in flight(). The lens
+        // follows the fourth bell, so the other five stay behind its wash.
+        for (let i = 0; i < 6; i++) {
+          const pan = ((i % 3) - 1) * 0.47;
+          add('turbine', (i * 0.118) / 0.55, i === 3 ? -13 : -23, [pan, pan + 0.32], 0.73 + i * 0.076, 1.82, 0.19, 0.27 * i);
+        }
+        add('jet', q(0.53), -11, [-0.59, 0.64], 0.83, 2.06, 0.11, 0.34);
         break;
       case 'b-climb':
         add('jet', 0.24, -13, [-0.38, 0.56], 0.72, 2.48, 0.13);

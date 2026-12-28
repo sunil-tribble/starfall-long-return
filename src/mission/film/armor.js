@@ -60,7 +60,48 @@ const layers = `
   roughnessFactor = clamp(baseRoughness + .15*(patina.g-.4)+.17*(grit.g-.4)
     + .16*(file-.4) + .15*recess + .09*cut - .156*polish,.32,.84);
   roughnessFactor = mix(roughnessFactor,.24,optic);
-  totalEmissiveRadiance = opticTint * power * opticGain;
+  totalEmissiveRadiance = opticTint * power;
+  // The imported pupils have no bone weights. Run the shutter in rest
+  // space on the glass, keeping the suit lamps independent of eye focus.
+  #ifdef IRONVEX
+    vec2 visor = platePoint.xy - vec2(-.041,.065);
+    if (platePoint.w>.5 && platePoint.z>.071) {
+      // The bronze visor runs obliquely across both halves of the helm.
+      // Follow the V under the brow, above the fixed vertical power bus.
+      float brow = visor.y - abs(visor.x)*(visor.x<0. ? .63 : .38);
+      float line = 1.-smoothstep(.003,.007,abs(brow+.002*sight.y)+.006*sight.z);
+      float width = smoothstep(.006,.012,abs(visor.x))*(1.-smoothstep(.038,.05,abs(visor.x)));
+      float offset = (visor.x-.027*sign(visor.x)-.013*sight.x)/.009;
+      float lens = exp(-offset*offset);
+      totalEmissiveRadiance *= .74+.53*opticGain;
+      totalEmissiveRadiance += width*line*opticGain*(opticTint*(.85+4.*lens)+vec3(1.,.83,.51)*lens);
+    }
+  #elif defined(WARDEN_EYES)
+    float side = abs(platePoint.x);
+    if (platePoint.z>.06 && side<.08 && platePoint.y>1.716 && platePoint.y<1.769) {
+      float row = platePoint.y - 1.740 - .4*(side-.038);
+      float shutter = 1.-smoothstep(.006,.011,abs(row)+sight.z*.012);
+      vec2 target = (vec2(platePoint.x-sign(platePoint.x)*.055,row)
+        - vec2(.011,-.003)*sight.xy)/vec2(.005,.0047);
+      #ifdef SEREIN
+        // A warm annular aperture and the catchlight on the outer glass.
+        float radius = length(target);
+        float iris = smoothstep(.31,.69,radius);
+        float ring = iris*(1.-smoothstep(.76,1.43,radius));
+        float glint = 1.-smoothstep(.1,.38,length(target+vec2(.27,-.21)));
+        totalEmissiveRadiance *= opticGain*shutter*(.04+.052*iris+2.67*ring);
+        totalEmissiveRadiance += vec3(1.,.86,.62)*optic*shutter*(3.7*glint+.7*ring);
+        diffuseColor.rgb *= mix(1.,shutter*iris*.54,optic);
+      #else
+        float lens = exp(-dot(target,target));
+        totalEmissiveRadiance *= opticGain*shutter*(.21+3.65*lens);
+        totalEmissiveRadiance += vec3(2.2,1.4,.82)*lens*lens*optic*shutter;
+        diffuseColor.rgb *= mix(1.,shutter,optic);
+      #endif
+    }
+  #else
+    totalEmissiveRadiance *= opticGain;
+  #endif
 
   // Thin deposits sit above the existing tangent-space bolts. Chip depth
   // and grain height are in metres. Mip filtering removes subpixel chatter.
@@ -89,7 +130,12 @@ function armor(source, { probe, grain }, spec, opticGain) {
     clearcoat: 0.38,
     clearcoatRoughness: 0.295,
   });
-  if (spec.ironvex) skin.defines.IRONVEX = 1;
+  if (spec.ironvex) {
+    skin.defines.IRONVEX = 1;
+    skin.defaultAttributeValues = { visor: [0] };
+  }
+  if (spec.eyes) skin.defines.WARDEN_EYES = 1;
+  if (spec.eyes === 'serein') skin.defines.SEREIN = 1;
   const tint = new T.Color(spec.edge);
   if (T.ColorManagement.legacyMode) {
     tint.convertSRGBToLinear();
@@ -100,19 +146,20 @@ function armor(source, { probe, grain }, spec, opticGain) {
     shader.uniforms.armorGrain = grain;
     shader.uniforms.opticTint = { value: tint };
     shader.uniforms.opticGain = opticGain;
+    shader.uniforms.sight = opticGain.sight;
     shader.uniforms.wear = { value: spec.wear };
-    shader.vertexShader = 'varying vec3 platePoint;\n' + shader.vertexShader.replace(
+    shader.vertexShader = 'varying vec4 platePoint;\n#ifdef IRONVEX\nattribute float visor;\n#endif\n' + shader.vertexShader.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
        #ifdef IRONVEX
-         platePoint = position;
+         platePoint = vec4(position,visor);
        #else
-         platePoint = position.xzy*vec3(.01,.01,-.01);
+         platePoint = vec4(position.xzy*vec3(.01,.01,-.01),0.);
        #endif`);
     shader.fragmentShader = `
-      varying vec3 platePoint;
+      varying vec4 platePoint;
       uniform sampler2D armorGrain;
-      uniform vec3 opticTint;
+      uniform vec3 opticTint, sight;
       uniform float opticGain, wear;
     ` + shader.fragmentShader
       .replace('#include <normal_fragment_maps>', layers)
@@ -126,8 +173,10 @@ function armor(source, { probe, grain }, spec, opticGain) {
   return skin;
 }
 
+const optics = () => ({ value: 1, sight: { value: new T.Vector3() } });
+
 export function materialize(skin, stage, spec) {
-  const gain = { value: 1 };
+  const gain = optics();
   const finish = (material) => armor(material, stage, spec, gain);
   skin.traverse((part) => {
     if (!part.isMesh) return;
@@ -138,5 +187,5 @@ export function materialize(skin, stage, spec) {
 }
 
 export function foundry(source, stage) {
-  return armor(source, stage, { body: 0xffffff, edge: 0xffa74c, wear: 0.62, ironvex: true }, { value: 1 });
+  return armor(source, stage, { body: 0xffffff, edge: 0xffa74c, wear: 0.62, ironvex: true }, optics());
 }

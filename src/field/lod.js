@@ -73,12 +73,19 @@ export function unitDetailLevels(parts, span, select) {
 // flyby doesn't upload every newly visible ship in a single camera cut.
 export function prepareFlyby({ scene, roster, detail, bodies }, slots) {
   const queue = [];
-  for (const slot of new Set(slots)) {
+  const counts = new Map();
+  for (const slot of slots) counts.set(slot, (counts.get(slot) ?? 0) + 1);
+  for (const [slot, count] of counts) {
     if (!roster[slot].armada || roster[slot].unit.site) continue;
     const near = detail[slot](unitTiers[0][0]);
     const far = detail[slot](0);
+    const full = detail[slot](Infinity);
     near.forEach((geometry, part) => {
       const { material } = bodies[slot][part];
+      // The close tiers share vertices but not indices. Only a deployed
+      // formation large enough to cull faces needs a writable index too.
+      if (usesFacing(material, count, geometry)) queue.push({ geometry, material, facing: true });
+      if (full[part].index !== geometry.index) queue.push({ geometry: full[part], material });
       if (!material.transparent || geometry !== far[part]) queue.push({ geometry, material });
     });
   }
@@ -94,7 +101,8 @@ export function prepareFlyby({ scene, roster, detail, bodies }, slots) {
     }
     if (mesh) mesh.visible = active;
     if (!active) return;
-    const { geometry, material } = queue.pop();
+    const { geometry: source, material, facing } = queue.pop();
+    const geometry = facing ? facingState(source).view : source;
     if (!mesh) {
       mesh = new globalThis.THREE.InstancedMesh(geometry, material, 1);
       mesh.count = 0;
@@ -326,7 +334,9 @@ const facing = new WeakMap();
 // Keep short squads and small fittings on their shared immutable index.
 const columnSize = 8;
 const minFaces = 128;
-function prepareFacing(source) {
+function facingState(source) {
+  const cached = facing.get(source);
+  if (cached) return cached;
   const T = globalThis.THREE;
   const { position, _track, _drive, gaitBone } = source.attributes;
   const motion = _track ?? _drive ?? gaitBone;
@@ -364,16 +374,17 @@ function prepareFacing(source) {
   return state;
 }
 
+function usesFacing(material, count, source) {
+  if (!source.index || source.index.count < 3 * minFaces) return false;
+  const { gaitBone, _drive, _iris } = source.attributes;
+  return (count >= 4 || _drive) && (!gaitBone || material.userData.foragerRig) &&
+    !_iris && material.side === globalThis.THREE.FrontSide && !material.wireframe && !material.transparent;
+}
+
 export function facingGeometry(mesh, source, eye, directional = false) {
   const { material, count } = mesh;
-  const { gaitBone, _drive, _iris } = source.attributes;
-  if (
-    !eye || !count || !source.index || source.index.count < 3 * minFaces ||
-    (count < 4 && !_drive) ||
-    (gaitBone && !material.userData.foragerRig) || _iris || material.side !== globalThis.THREE.FrontSide ||
-    material.wireframe || material.transparent
-  ) return source;
-  const state = facing.get(source) ?? prepareFacing(source);
+  if (!eye || !count || !usesFacing(material, count, source)) return source;
+  const state = facingState(source);
   const { bounds, previous, direction, view, normals } = state;
   bounds.makeEmpty();
   let nearest = Infinity;

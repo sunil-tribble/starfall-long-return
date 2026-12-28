@@ -207,6 +207,22 @@ export function wetPromenade(ctx, group) {
         );
   };
   pavement.name = 'Lantern Quay rain-polished pedestrian street';
+  // A vertical sole ray can only hit its grid row. Include the neighboring
+  // rows for edge ties and the shorter final strip, in the original face order.
+  const cast = new T.Raycaster(new T.Vector3(), new T.Vector3(0, -1, 0));
+  const hits = [];
+  pavement.userData.contact = (x, z) => {
+    const row = Math.floor((z - start) / pitch);
+    const { start: first, count } = geometry.drawRange;
+    geometry.setDrawRange(Math.max(0, row - 1) * cols * 6, 3 * cols * 6);
+    try {
+      cast.ray.origin.set(x, 32, z);
+      hits.length = 0;
+      return cast.intersectObject(pavement, false, hits)[0];
+    } finally {
+      geometry.setDrawRange(first, count);
+    }
+  };
   pavement.receiveShadow = true;
   group.add(pavement);
 

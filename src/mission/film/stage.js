@@ -1,4 +1,5 @@
 import { pose } from './beats.js';
+import { bayLight } from './bay-light.js';
 import { lens } from './lens.js';
 import { coating, mount, lerp, smooth, seeded } from './workshop.js';
 
@@ -283,7 +284,7 @@ export function studio(api) {
   key.shadow.mapSize.set(1024, 1024);
   key.shadow.bias = -0.00028;
   key.shadow.radius = 1.18;
-  let skyDome, sea, motes, focusPlane, focusRadius;
+  let skyDome, sea, motes, focusPlane, focusRadius, hasCast;
   function put(name, build, x = 0, y = 0, z = 0, size = 1, yaw = 0, pitch = 0, roll = 0) {
     if (!cache.has(name)) {
       const actor = build(stage);
@@ -291,6 +292,7 @@ export function studio(api) {
       scene.add(actor);
     }
     const actor = cache.get(name);
+    if (actor.act || actor.watch) hasCast = true;
     actor.visible = true;
     actor.position.set(x, y, z);
     actor.rotation.set(pitch, yaw, roll, 'YXZ');
@@ -302,6 +304,7 @@ export function studio(api) {
     if (skyDome) skyDome.visible = false;
     if (sea) sea.visible = false;
     if (motes) motes.visible = false;
+    hasCast = false;
     keel.w = 0;
     stage.t = t;
     stage.p = p;
@@ -467,7 +470,21 @@ export function studio(api) {
     const closeCoverage = /^(m9[cd]|m12[a-d]|m13[bc])$/.test(stage.shot);
     const focalDistance = focusPlane ?? d * (closeCoverage ? 0.988 + 0.008 * sin(stage.t * 0.57) : 1);
     const aperture = focusRadius ?? (d < 1.86 ? 5.8 : d < 4 ? 3.9 : 1.3);
-    optics.shoot(focalDistance, aperture, stage.t);
+    const volume = bayLight(stage, { hemi, eyeLight, edgeLight });
+    if (hasCast && !volume) {
+      // Set a cross-light behind the cast opposite the key, even on the
+      // reverse angle. Broad window fill should leave a readable dark side.
+      const across = cinemaSide.crossVectors(cinemaUp, cinemaEye).normalize();
+      const side = stage.sun.dot(across);
+      rim.position.copy(aim).addScaledVector(cinemaEye, -d)
+        .addScaledVector(across, d * (side > 0 ? -1.36 : 1.36))
+        .addScaledVector(cinemaUp, d * 0.41);
+      rim.intensity *= 1.38;
+      hemi.intensity *= 0.58;
+      fill.intensity *= 0.73;
+      eyeLight.intensity *= 0.7;
+    }
+    optics.shoot(focalDistance, volume ? Math.max(aperture, 5.4) : aperture, stage.t, volume);
   }
   function dispose() {
     optics.dispose();

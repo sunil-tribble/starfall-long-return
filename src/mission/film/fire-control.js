@@ -15,7 +15,7 @@ export function contact(time, cancel) {
   return smooth(-0.1, 0, offset) - smooth(0.26, 0.46, offset);
 }
 
-function display(state) {
+function display(state, witness) {
   const tint = color[state];
   return paint(1024, 384, (g, w, h) => {
     const bg = g.createLinearGradient(0, 0, 0, h);
@@ -44,21 +44,28 @@ function display(state) {
       for (let j = 0; j < 4; j++) line(x + j * 19, 333, 16, 9, c);
     }
     g.translate(808, 193);
-    for (const r of [60, 104, 122, 151]) {
-      g.beginPath();
-      g.arc(0, 0, r, 0, 2 * Math.PI);
-      g.strokeStyle = r === 122 ? '#74a4b9' : '#41657c';
-      g.lineWidth = 2;
-      g.stroke();
-    }
-    for (let i = 0; i < 60; i++) {
-      line(-1, -135, 2, i % 5 ? 5 : 13, '#91b4c1');
-      g.rotate(Math.PI / 30);
-    }
-    for (let i = 0; i < 6; i++) {
-      const x = (i % 3 - 1) * 41, y = (i < 3 ? -1 : 1) * 27;
-      line(x - 10, y - 3, 20, 6, tint);
-      line(x - 3, y - 9, 6, 18, tint);
+    // Keep the last sighting from Sen's camera (b-eye) beside the kill switch.
+    if (witness && (state === 'contradiction' || state === 'cut')) {
+      line(-154, -134, 308, 308, color.people);
+      g.drawImage(witness, -152, -132, 304, 304);
+      type('BAY 06    /    SEN', -149, -143, 23, color.people);
+    } else {
+      for (const r of [60, 104, 122, 151]) {
+        g.beginPath();
+        g.arc(0, 0, r, 0, 2 * Math.PI);
+        g.strokeStyle = r === 122 ? '#74a4b9' : '#41657c';
+        g.lineWidth = 2;
+        g.stroke();
+      }
+      for (let i = 0; i < 60; i++) {
+        line(-1, -135, 2, i % 5 ? 5 : 13, '#91b4c1');
+        g.rotate(Math.PI / 30);
+      }
+      for (let i = 0; i < 6; i++) {
+        const x = (i % 3 - 1) * 41, y = (i < 3 ? -1 : 1) * 27;
+        line(x - 10, y - 3, 20, 6, tint);
+        line(x - 3, y - 9, 6, 18, tint);
+      }
     }
     for (let y = -193; y < 191; y += 4) line(-808, y, w, 1, '#020a1280');
   });
@@ -135,7 +142,7 @@ export function witnessConsole(stage) {
   root.read = (state, press) => {
     if (state !== prior) {
       glass.emissiveMap.dispose();
-      glass.emissiveMap = display(state);
+      glass.emissiveMap = display(state, stage.dock?.witness);
       prior = state;
     }
     keys.forEach(({ cap, light, bar, x }, i) => {

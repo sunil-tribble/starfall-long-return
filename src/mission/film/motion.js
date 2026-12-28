@@ -1,3 +1,5 @@
+import { boards } from './boards.js';
+
 // Absolute-time performance cues. Film scenes rebuild the cast for every
 // scrubbed frame, so the response must be deterministic rather than retain
 // hidden animation state between frames.
@@ -127,14 +129,107 @@ const marks = {
   ],
 };
 
+const gestures = {
+  // In the court two-shots the question travels screen right. The
+  // witness breaks eye contact first, the examiner stays on her.
+  question: [
+    [0, 0, 0.07, 0.09, -0.07, 0, 0.04, 0, 0],
+    [0.47, 0.36, 0.81, -0.18, 0.04, 0.04, -0.13, 0.13, 0.12],
+    [1.43, 0.32, 0.72, -0.05, 0.11, 0.1, -0.09, 0.02, 0.29],
+    [2.53, 0.29, 0.96, -0.17, -0.03, 0.13, -0.14, 0.24, 0.13],
+    [3.34, 0.44, 0.91, -0.11, 0.01, 0.05, -0.09, 0.07, 0],
+  ],
+  witness: [
+    [0, 0, -0.11, 0.19, -0.06, 0.05, 0.02, 0, 0],
+    [0.93, 0.33, -0.76, -0.11, -0.09, -0.08, 0.09, 0, 0.22],
+    [1.75, 0.29, -0.81, -0.03, -0.04, 0.01, 0.11, 0, 0.1],
+    [2.93, 0.54, -0.17, 0.23, 0.1, 0.11, 0.01, 0.04, 0],
+    [3.6, 0.32, -0.04, 0.14, 0.03, 0.07, 0, 0, 0],
+  ],
+  confession: [
+    [0, 0, -0.25, 0.1, -0.06, 0.04, 0.07, 0, 0],
+    [0.36, 0.28, 0.1, -0.11, 0.02, -0.02, -0.03, 0.04, 0.13],
+    [1.13, 0.43, 0.24, 0.16, -0.1, 0.11, -0.07, 0, 0.22],
+    [2.06, 0.29, 0.08, 0.24, -0.05, 0.14, 0, 0, 0.06],
+    [2.72, 0.48, -0.29, -0.19, 0.1, -0.04, 0.09, 0.12, 0.29],
+    [3.53, 0.22, -0.17, -0.09, 0.02, 0.03, 0.04, 0.04, 0.04],
+  ],
+  warn: [
+    [0, 0, 0.23, 0.08, 0.07, 0.03, -0.06, 0, 0],
+    [0.31, 0.26, -0.25, -0.23, -0.11, -0.09, 0.09, 0.07, 0.16],
+    [0.89, 0.27, -0.12, -0.06, -0.04, 0.1, 0.04, 0.18, 0.32],
+    [1.81, 0.21, 0.27, 0.02, 0.09, 0.06, -0.1, 0, 0.13],
+    [2.36, 0.29, 0.14, -0.21, 0.04, -0.03, -0.04, 0, 0],
+    [3.12, 0.27, -0.18, -0.1, -0.04, 0.13, 0.07, 0.26, 0.31],
+    [3.63, 0.24, -0.1, -0.14, 0, 0.06, 0.05, 0.14, 0.11],
+  ],
+  command: [
+    [0, 0, -0.13, 0.1, 0.02, 0.02, 0.04, 0, 0],
+    [0.43, 0.28, 0.21, -0.18, -0.08, -0.06, -0.07, 0.04, 0.09],
+    [1.27, 0.21, 0.15, -0.03, 0, 0.08, -0.03, 0.24, 0.23],
+    [1.76, 0.29, 0.12, -0.13, -0.02, 0.01, -0.01, 0.14, 0.14],
+    [2.72, 0.25, -0.24, -0.1, 0.07, 0.12, 0.08, 0.05, 0.32],
+    [3.29, 0.38, -0.19, -0.17, 0.03, 0.04, 0.05, 0.03, 0.04],
+  ],
+  appeal: [
+    [0, 0, 0.18, -0.07, 0.06, 0.05, -0.05, 0, 0.11],
+    [0.61, 0.31, -0.21, 0.08, -0.12, 0.09, 0.11, 0.04, 0.27],
+    [1.08, 0.38, -0.19, -0.08, -0.05, 0.04, 0.06, 0.02, 0.22],
+    [2.17, 0.25, 0.13, -0.19, 0.06, -0.09, -0.08, -0.06, 0.05],
+    [2.71, 0.41, -0.12, -0.13, 0.03, 0.11, 0.05, 0.12, 0.37],
+    [3.38, 0.37, -0.04, -0.07, -0.04, 0.05, 0.01, 0.06, 0.16],
+  ],
+  // Sen bends towards the child at his right, waiting on her answer.
+  choice: [
+    [0, 0, -0.08, -0.12, 0.04, 0, 0.03, 0, 0.08],
+    [0.64, 0.49, 0.73, 0.09, -0.03, 0.05, -0.08, 0, 0.15],
+    [1.46, 0.47, 1.03, 0.22, 0.11, 0.19, -0.16, 0, 0.31],
+    [2.46, 0.36, 0.96, 0.12, 0.07, 0.12, -0.12, 0, 0.27],
+    [3.18, 0.4, 0.89, 0.19, 0.04, 0.15, -0.11, 0, 0.14],
+  ],
+};
+
 const ease = (p) => p <= 0 ? 0 : p >= 1 ? 1 : p * p * (3 - 2 * p);
 
+const dialogue = new Map(Object.values(boards).flat().map(([shot, length, speaker]) => [shot, { length, speaker }]));
+const quiet = new Set([
+  'f4-oren', 'd5-admit', 'u7-grave', 't12-carthis', 't13-name', 't14-voice', 'r15-memory', 'r17-lie',
+  'g19b', 'g21g', 'g22f', 'h24b', 'h24l',
+]);
+const appeals = new Set(['f4-promise', 't13-standdown', 't14-pause', 'r16-warning', 'g20e', 'g22e', 'h23b', 'h24d']);
+const delivery = { vale: gestures.command, sen: gestures.warn, voss: gestures.appeal };
+const flinches = { 'b-pods': [1.66], 'b-serein': [0.49, 2.89], 'b-decide': [3.09, 3.6], 'b-verify': [1.29] };
+const neutral = {
+  gaze: 0, pitch: 0, cant: 0, lean: 0, shift: 0, arm: 0, free: 0, focus: 1,
+  aim: 0, elevation: 0, shut: 0, lag: 0, brace: 0,
+};
+
+function dialoguePose(role, cue, speaker) {
+  // Keep the reach across the vault on its director's clock.
+  if (cue === 'r18-mina' || cue === 'r18-order') return;
+  if (cue === 't12-witness' || cue === 't12-hold' || cue === 't12-crew')
+    return role === 'vale' ? gestures.witness : gestures.question;
+  if (cue === 'h24i' && role === 'sen') return gestures.choice;
+  if (cue === 't12-broadcast' && role === 'sen') return gestures.witness;
+  if (!delivery[role] || (role !== speaker && typeof speaker !== 'function')) return;
+  if (quiet.has(cue)) return gestures.confession;
+  if (appeals.has(cue)) return gestures.appeal;
+  if (cue === 't13-answer' || cue === 'f3-voss' || cue === 'g19c') return gestures.warn;
+  return delivery[role];
+}
+
 export function acting(t, role, cue) {
-  const track = marks[role === 'dock' && cue === 'b-decide' ? 'guard' : cue];
-  if (!track) return { gaze: 0, pitch: 0, cant: 0, lean: 0, shift: 0, arm: 0, free: 0, focus: 1 };
+  let track = marks[role === 'dock' && cue === 'b-decide' ? 'guard' : cue];
+  const line = dialogue.get(cue);
+  if (line && !cue.startsWith('b-')) {
+    track = dialoguePose(role, cue, line.speaker);
+    t *= 4 / line.length;
+  }
+  if (!track) return neutral;
   const sample = (column, lag) => {
     let value = track[0][column];
-    for (const key of track.slice(1)) {
+    for (let i = 1; i < track.length; i++) {
+      const key = track[i];
       if (t < key[0] + lag) break;
       value += (key[column] - value) * ease((t - key[0] - lag) / key[1]);
     }
@@ -144,9 +239,28 @@ export function acting(t, role, cue) {
   const pitch = sample(3, 0.032);
   const shift = sample(6, 0.12);
   // A short aperture pull precedes a large redirection of the head.
-  const pull = Math.abs(gaze - sample(2, -0.112)) + Math.abs(pitch - sample(3, -0.096));
+  const lead = sample(2, -0.112) - gaze;
+  const lift = sample(3, -0.096) - pitch;
+  const pull = Math.abs(lead) + Math.abs(lift);
+  const lag = gaze - sample(2, 0.16);
+  let blink = 0;
+  let jolt = 0;
+  for (const at of flinches[cue] ?? []) {
+    const dt = t - at;
+    blink = max(blink, ease(1 + dt / 0.065) - ease(dt / 0.17));
+    jolt = max(jolt, ease((dt + 0.028) / 0.14) - ease((dt - 0.112) / 0.32));
+  }
+  // A pair of inspections within the long holds. The lenses can search
+  // the docks or incoming fire without waiting for a whole-body turn.
+  const glance = (start, end) => ease((t - start) / 0.09) - ease((t - end) / 0.18);
+  const search = cue === 'b-pods' ? 0.85 * glance(0.62, 0.92) - 0.92 * glance(2.41, 2.63)
+    : cue === 'b-serein' ? 0.88 * glance(1.03, 1.31) - 0.84 * glance(3.49, 3.73) : 0;
   return {
-    gaze, pitch, shift,
+    gaze, pitch, shift, lag,
+    aim: clamp(lead * 4.1 + gaze * 1.45 + search, -1, 1),
+    elevation: clamp(lift * 3.6 + pitch * 1.65, -1, 1),
+    shut: max(blink, clamp(0.12 + pitch * 0.71 + pull * 0.36, 0, 0.52)),
+    brace: clamp((role === 'sen' || role === 'voss' ? jolt : blink) + Math.abs(lag) * 1.13 + max(0, sample(5, 0.14)) * 1.7, 0, 1),
     cant: sample(4, 0.065),
     lean: sample(5, 0.105),
     arm: sample(7, 0.075),

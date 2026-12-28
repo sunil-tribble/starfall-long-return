@@ -2,6 +2,7 @@
 // rounded procedural envoy. Keep its own skeleton per officer: reusing the
 // source skeleton lets one actor's pose pull every other actor's skin.
 import { smooth, parts, ink, iron, steel, silver, brass, cyan, gold, signal } from './workshop.js';
+import { crest } from './serein-crown.js';
 import { materialize } from './armor.js';
 import { bayContact } from './beats.js';
 import { acting, performance } from './motion.js';
@@ -11,8 +12,8 @@ const { sin } = Math;
 
 const profile = {
   dock: { body: 0x668fa4, edge: 0x38bcff, phase: 0.47, wear: 0.57 },
-  vale: { body: 0xc36540, edge: 0xff1702, phase: 1.71, wear: 0.69 },
-  voss: { body: 0x8b7da9, edge: 0xff9913, phase: 3.27, wear: 0.48 },
+  vale: { eyes: 'combine', body: 0xc36540, edge: 0xff1702, phase: 1.71, wear: 0.69 },
+  voss: { eyes: 'serein', body: 0x8b7da9, edge: 0xff9913, phase: 3.27, wear: 0.48 },
   ana: { body: 0xd8edf1, edge: 0x05c9ff, phase: 2.24, wear: 0.76 },
 };
 
@@ -136,16 +137,9 @@ function identity(stage, role, head, spine) {
     addPulse(torso, 0, 0.073, surface + 0.005, 0.006, 0x279bc8);
     beacon(torso, 0, 0.073, surface + 0.008, 0x279bc8, 0.17);
   } else if (role === 'voss') {
-    const fluting = parts(hard);
-    // Voss is Serein: warm, grown fluting curves along a machine face rather
-    // than adding Combine plates. The amber code stays subordinate to Sen.
-    fluting.rim(brass, 0, 0.054, surface - 0.006, 0.06, 0.0028, undefined, Math.PI * 1.2, 22);
-    fluting.rim(gold, 0, 0.056, surface - 0.002, 0.042, 0.0018, undefined, Math.PI * 1.1, 18);
-    fluting.rod(brass, [-0.044, 0.007, surface - 0.011], [-0.059, 0.072, surface - 0.014], 0.0024, 0.0017, 10);
-    fluting.rod(brass, [0.044, 0.007, surface - 0.011], [0.059, 0.072, surface - 0.014], 0.0024, 0.0017, 10);
-    fluting.build(crown);
-    addPulse(crown, 0, 0.023, surface + 0.009, 0.007, 0xd98132);
-    beacon(crown, 0, 0.023, surface + 0.012, 0xd98132, 0.15);
+    crest(hard, crown);
+    addPulse(crown, 0, 0.1, 0.17, 0.0036, 0xff7a29);
+    beacon(crown, 0, 0.09, 0.18, 0xd85424, 0.092);
   }
   return (strength = 0) => {
     const beat = Math.max(0, strength);
@@ -253,7 +247,7 @@ function articulate(skin, hand) {
 
 // Solve a two-link arm in world space. A pole outside the ribs selects
 // the elbow branch even when the wrist passes the shoulder centreline.
-function reachWrist(upper, fore, hand, wrist, orientation, blend, side = -1) {
+function reachWrist(upper, fore, hand, wrist, orientation, blend, pole = new T.Vector3(-1, -0.6, -0.5)) {
   const centre = upper.getWorldPosition(new T.Vector3());
   const elbow = fore.getWorldPosition(new T.Vector3());
   const a = centre.distanceTo(elbow);
@@ -262,7 +256,7 @@ function reachWrist(upper, fore, hand, wrist, orientation, blend, side = -1) {
   const length = Math.max(Math.abs(a - b) + 0.001, Math.min(axis.length(), a + b - 0.001));
   axis.normalize();
   const along = (a * a - b * b + length * length) / (2 * length);
-  const pole = new T.Vector3(side, -0.6, -0.5).projectOnPlane(axis).normalize();
+  pole.projectOnPlane(axis).normalize();
   elbow.copy(centre).addScaledVector(axis, along).addScaledVector(pole, Math.sqrt(a * a - along * along));
   const swing = new T.Quaternion();
   const pose = [upper, fore, hand].map((joint) => joint.quaternion.clone());
@@ -319,13 +313,45 @@ export function officer(stage, role = 'dock') {
   };
   // The left arm comes around the outside of the child. A fixed world
   // orientation lets the helmet turn under the hand as the adult ducks.
-  root.shelter = (wrist, blend) => {
+  let stance;
+  root.shelter = (wrist, blend, crouch = 0) => {
+    // Capture the loaded stance once. Solve back to the original soles
+    // after lowering the hips, including on a backwards scrub.
+    if (!stance) {
+      const legs = [['L_Thigh_04', 'L_Calf_05', 'L_Foot_06'], ['R_Thigh_019', 'R_Calf_020', 'R_Foot_022']]
+        .map(names => names.map(name => bone(skin, 'CC_Base_' + name)));
+      stance = { origin: skin.position.clone(), legs,
+        rest: legs.flat().map(joint => [joint, joint.quaternion.clone()]) };
+    }
+    skin.position.copy(stance.origin);
+    for (const [joint, rotation] of stance.rest) joint.quaternion.copy(rotation);
+    if (crouch) {
+      const pinned = stance.legs.map(([thigh, calf, foot]) => {
+        const knee = calf.getWorldPosition(new T.Vector3()).sub(thigh.getWorldPosition(new T.Vector3()));
+        return { knee, ankle: foot.getWorldPosition(new T.Vector3()), sole: foot.getWorldQuaternion(new T.Quaternion()) };
+      });
+      skin.position.addScaledVector(new T.Vector3(0.02, -0.205, -0.092), crouch);
+      stance.legs.forEach(([thigh, calf, foot], i) => {
+        const { knee, ankle, sole } = pinned[i];
+        knee.z += 0.34 * crouch;
+        knee.x += (i ? -0.07 : 0.004) * crouch;
+        reachWrist(thigh, calf, foot, ankle, sole, 1, knee);
+      });
+    }
     if (blend <= 0) return;
     const over = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), 1.36)
       .multiply(new T.Quaternion().setFromEuler(new T.Euler(1.68, -0.41, 1.28, 'YXZ')));
-    reachWrist(leftUpper, leftFore, leftHand, wrist.clone(), over, blend, 1);
+    over.premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -0.3));
+    reachWrist(leftUpper, leftFore, leftHand, wrist.clone(), over, blend, new T.Vector3(1, -0.6, -0.5));
   };
   let finger;
+  // The tip catches up to Voss's palm, then relaxes as the ship clears.
+  root.signal = (bend) => {
+    finger ??= articulate(skin, rightHand);
+    finger.joints[0].rotation.z = -0.21 * bend;
+    finger.joints[1].rotation.z = -0.38 * bend;
+    finger.joints[2].rotation.z = -0.26 * bend;
+  };
   let flex = 0;
   root.press = (target, twist, blend) => {
     if (blend <= 0) return;
@@ -356,6 +382,7 @@ export function officer(stage, role = 'dock') {
     if (finger) for (const joint of finger.joints) joint.rotation.z = 0;
     const action = acting(time, role, cue);
     opticGain.value = action.focus;
+    opticGain.sight.value.set(action.aim, action.elevation, action.shut);
     const consoleReach = role === 'vale' && (cue === 'b-decide' || cue === 'b-verify');
     const dt = time - (cue === 'b-decide' ? bayContact.cancel : bayContact.verify);
     flex = smooth(-0.27, 0, dt) - smooth(0.28, 0.72, dt);
@@ -384,11 +411,11 @@ export function officer(stage, role = 'dock') {
     neck.rotateX(action.pitch * 0.15);
     head.rotateX(action.pitch * 0.62 + nod * 0.68 * motion.head + breath * 0.018);
     head.rotateY(action.gaze * 0.61 + headTurn * 0.79 + sin(time * 1.27 + spec.phase) * 0.022);
-    head.rotateZ(action.cant * 0.56 - 0.041 * headTurn - motion.accent * 0.33);
+    head.rotateZ(-action.lag * 0.18 + action.cant * 0.56 - 0.041 * headTurn - motion.accent * 0.33);
     rightShoulder.rotateX(-action.shift * 0.62 + action.arm * 0.34);
     rightShoulder.rotateZ(-action.lean * 0.47 + action.arm * 0.18);
-    leftShoulder.rotateX(action.shift * 0.45 + action.free * 0.32);
-    leftShoulder.rotateZ(action.lean * 0.68 - action.free * 0.15);
+    leftShoulder.rotateX(action.brace * 0.21 + action.shift * 0.45 + action.free * 0.32);
+    leftShoulder.rotateZ(-action.brace * 0.15 + action.lean * 0.68 - action.free * 0.15);
     rightHand.rotateY(-action.arm * 0.58);
     leftHand.rotateZ(-action.free * 0.56);
     rightUpper.rotateX(0.09 + rightReach * 0.26 - motion.transfer * 0.014);
@@ -396,7 +423,7 @@ export function officer(stage, role = 'dock') {
     rightFore.rotateX(0.14 + rightReach * 0.63 + action.arm * 0.64 + motion.accent * 0.18);
     leftUpper.rotateZ(-0.24 - leftReach * 0.19 - counterTurn * 0.034);
     leftUpper.rotateX(0.09 + breath * 0.012 + leftReach * 0.13);
-    leftFore.rotateX(0.16 + breath * 0.009 + leftReach * 0.24 + action.free * 1.22);
+    leftFore.rotateX(0.16 + action.brace * 0.34 + breath * 0.009 + leftReach * 0.24 + action.free * 1.22);
   };
   root.act(0);
   return root;

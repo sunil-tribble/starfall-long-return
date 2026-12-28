@@ -1,3 +1,4 @@
+import { missile } from './interception.js';
 import { bayContact } from './beats.js';
 import { witnessConsole, contact } from './fire-control.js';
 import { exterior } from './batteries.js';
@@ -86,6 +87,59 @@ function vale(stage, set, q, reach = 0.3, turn = -0.2) {
   return actor;
 }
 
+// The firing ship crosses the open port pane. Freeze the gun position at
+// each launch so the tracers keep their heading as the ship flies on.
+function bridgeSalvo(stage) {
+  const {t,put}=stage;
+  const shipAt = (time) => [.46+.66*(time-2.65),1.97+.12*(time-2.65),-7,1.16,1.4,.105,-.32+.26*(time-2.65)];
+  stage.boat(2,t,...shipAt(t));
+  const glass=put('glass-light',()=>new T.PointLight(0xff9435,0,2.7,2));
+  glass.intensity=0;
+  for(const [i,at] of [3.05,3.57].entries()){
+    const age=t-at, flight=i ? .29 : .36;
+    if(age < -flight || age>.38)continue;
+    const [x,y,z,r,yaw,pitch,bank]=shipAt(at-flight);
+    const muzzle=new T.Vector3(0,.043,.43).multiplyScalar(r)
+      .applyEuler(new T.Euler(pitch,yaw,bank,'YXZ')).add(new T.Vector3(x,y,z));
+    const contact=new T.Vector3(i ? 1.41 : .746,i ? .95 : .926,-2.68);
+    const u=1+Math.min(age,0)/flight;
+    const tip=muzzle.clone().lerp(contact,u);
+    const heat=Math.exp(-Math.abs(age)*10);
+    const spark=put('port-spark'+i,st=>{
+      const g=new T.Group();
+      g.gun=st.lamp(g,0,0,0,false,1);
+      g.gun.material.color.setHex(0xffa637);
+      g.head=st.lamp(g,0,0,0,false,1);
+      g.head.material.color.setHex(0xff9038);
+      g.tracer=new T.Mesh(new T.CylinderGeometry(.031,.004,1,10),
+        new T.MeshBasicMaterial({color:0xff9828,transparent:true,depthWrite:false,
+          blending:T.AdditiveBlending,toneMapped:false}));
+      g.add(g.tracer);
+      return g;
+    });
+    spark.gun.position.copy(muzzle);
+    spark.gun.scale.setScalar(1.31);
+    spark.gun.material.opacity=3.8*Math.exp(-17*(age+flight));
+    spark.head.position.copy(tip);
+    spark.head.scale.setScalar(age<0 ? .48 : .53+.89*heat);
+    spark.head.material.opacity=age<0 ? .94 : 4.2*Math.exp(-14*age);
+    const direction=contact.clone().sub(muzzle).normalize();
+    spark.tracer.position.lerpVectors(muzzle,tip,.5);
+    spark.tracer.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),direction);
+    spark.tracer.scale.y=muzzle.distanceTo(tip);
+    spark.tracer.material.opacity=.95*Math.exp(-22*Math.max(0,age));
+    if(age<0){
+      const round=put('bridge-round'+i,missile,tip.x,tip.y,tip.z,.31);
+      round.fly(t);
+      round.quaternion.copy(spark.tracer.quaternion);
+      round.translateY(-.21);
+    }
+    glass.position.copy(tip);
+    glass.position.z+=.41;
+    glass.intensity=heat*15;
+  }
+}
+
 function cancelOrVerify(stage, set, cancel) {
   const t = stage.t;
   const at = cancel ? bayContact.cancel : bayContact.verify;
@@ -122,23 +176,29 @@ function cancelOrVerify(stage, set, cancel) {
     gunner.touch(new T.Vector3(0.56 + 0.36 * guard, 0.11 + 0.42 * guard, -1.38 - 0.08 * guard),
       -0.66 * guard, guard);
     if (t >= 2.25) {
+      bridgeSalvo(stage);
       const flash = stage.put('bay-return-fire', () => new T.PointLight(0xff762c, 0, 4, 2), -0.61, 0.92, -1.09);
       const first = smooth(2.97, 3.05, t) * (1 - smooth(3.05, 3.52, t));
       const second = smooth(3.5, 3.57, t) * (1 - smooth(3.57, 4, t));
       const salvo = first + 0.61 * second;
-      flash.position.set(0.27 + 0.36 * second, 0.86, -1.09);
+      flash.position.set(0.07 + .77*smooth(3.01,3.24,t) + .32*second, .89, -1.09);
       flash.intensity = 7.6 * salvo;
       stage.rim.color.lerp(new T.Color(0xff6c32), salvo);
       stage.rim.intensity += 4.4 * salvo;
       const kick = 0.027 * (first * sin(29 * (t - 3.05)) + second * sin(23 * (t - 3.57)));
-      stage.travel([-0.37, 0.64, 0.1, 0.47, 0.61 - kick, -1.74, 0.022 + kick, 27],
-        [0.41, 0.57, -0.35, 0.63, 0.63 - kick, -1.74, -0.027 + kick, 29], smooth(2.06, 4.57, t));
+      stage.travel([-0.37, 0.64, 0.1, 0.47, 0.679 - kick, -1.74, 0.022 + kick, 27],
+        [0.41, 0.57, -0.35, 0.63, 0.687 - kick, -1.74, -0.027 + kick, 29], smooth(2.06, 4.57, t));
       stage.focus(2.19 - 0.86 * smooth(2.92, 3.5, t), 3.1);
       return;
     }
     // Stay at the switch long enough to see only one battery disconnect.
     // Cut on the wrist recoil, then follow Vale's look to the next gunner.
-    if (t < 1.0) {
+    if (t < 0.25) {
+      // Establish the operator and her arm before cutting in on the switch.
+      stage.travel([-0.74, 0.72, -0.25, -0.152, 0.504, -1.32, 0.039, 41],
+        [-0.73, 0.69, -0.26, -0.175, 0.416, -1.32, 0.024, 41], t / 0.25);
+      stage.focus(1.38 - 0.29 * drive, 2.7);
+    } else if (t < 1.0) {
       stage.travel([-0.68, 0.63, -0.56, -0.351, 0.153, -1.107, 0.042, 32],
         [-0.58, 0.558, -0.602, -0.351, 0.151, -1.105, 0.024, 31], smooth(-0.25, 1.21, t));
       stage.focus(0.73 - 0.05 * drive, 3.2);
@@ -174,16 +234,23 @@ function voss(stage, set, q) {
   stage.rim.color.setHex(0x5bd2c4);
   stage.fill.color.setHex(0x573b5e);
   stage.fill.intensity = 0.108;
-  const actor = set.crew('voss', 0.055, -0.9, -1.67, -0.12, -0.22 + q * 0.29, 0.18, 0.45 + q * 0.22, 0.064 + 0.14 * shock);
+  const actor = set.crew('voss', 0.055, -0.9, -1.67, -0.12, -0.22 + q * 0.29,
+    0.18 + 0.12 * smooth(3.47, 4.2, t), 0.45 + q * 0.22, 0.064 + 0.14 * shock);
   actor.position.x -= 0.067 * shock;
   actor.position.y -= 0.057 * shock;
-  const stop = smooth(2.77, 3.12, t);
+  const lead = smooth(2.24, 2.89, t);
+  const stop = smooth(2.49, 3.145, t);
   const settle = smooth(3.15, 3.56, t);
-  actor.touch(new T.Vector3(-0.327, 0.61 - 0.038 * settle, -1.206 - 0.035 * settle), 0, stop);
+  const drop = smooth(3.66, 4.42, t);
+  actor.position.z += 0.02 * lead + 0.049 * stop - 0.042 * drop;
+  actor.position.x -= 0.011 * lead + 0.027 * stop;
+  actor.touch(new T.Vector3(-0.327 + 0.052 * drop, 0.61 - 0.038 * settle - 0.112 * drop,
+    -1.206 - 0.035 * settle - 0.065 * drop), 0, stop);
+  actor.signal(stop * (0.48 - 0.47 * smooth(3.06, 3.24, t) + 0.95 * drop));
   // Stand the fingers up and turn the palm out once the elbow has cleared
   // the breastplate. The wrist solver retains the grip orientation by default.
   const wrist = actor.gripPoint.parent;
-  const palm = new T.Quaternion().setFromEuler(new T.Euler(-0.1, 1.17, 0.19, 'YXZ'));
+  const palm = new T.Quaternion().setFromEuler(new T.Euler(-0.1 - 0.08 * drop, 1.17 - 0.22 * drop, 0.19 + 0.065 * settle, 'YXZ'));
   const inverse = wrist.parent.getWorldQuaternion(new T.Quaternion()).invert();
   wrist.quaternion.slerp(inverse.multiply(palm), stop);
   actor.pulse(0.44 + q * 0.27);
@@ -220,8 +287,8 @@ export function direct(stage, set, shot, s) {
     case 'b-serein': {
       const kick = voss(stage, set, q);
       travel([-0.86, 0.67 + kick, -0.72, 0.178, 0.716, -1.62, 0.024 + kick, 31],
-        [-0.33, 0.645, -0.54, -0.126, 0.688, -1.54, -0.017, 31]);
-      stage.focus(1.22 - 0.39 * q, 2.5);
+        [-0.316, 0.678, -0.659, -0.103, 0.767, -1.54, -0.028, 31]);
+      stage.focus(1.21 - 0.32 * q - 0.13 * smooth(2.85, 3.19, stage.t) + 0.12 * smooth(3.22, 3.82, stage.t), 4.8);
       break;
     }
     case 'b-verify':

@@ -217,14 +217,23 @@ function shelter(stage, close) {
   const age = close ? t + 4 : t;
   const shock = close ? smooth(1.12, 1.46, t) * (1 - smooth(1.9, 3.61, t))
     : smooth(1.46, 1.88, t) * (1 - smooth(2.24, 3.86, t));
-  const cover = smooth(1.03, 1.72, age) * (1 - smooth(6.65, 7.92, age));
+  // Mina blinks first. Let the adult see it, then fold over her and
+  // keep the palm planted through the second shock in the close angle.
+  const guard = close ? smooth(1.27,1.56,t)*(1-smooth(1.98,3.6,t))
+    : smooth(1.54,1.94,t)*(1-smooth(2.42,3.96,t));
+  const cover = smooth(1.54, 1.89, age) * (1 - smooth(6.65, 7.92, age));
   const child = put('small', mina, .12, .01, -.42, .989, close ? -.87 + .86*q : -1.13 - 1.24*q,
     .083*shock, -.06 + .17*shock);
   child.watch(age);
   const mother = put('civilian', s => officer(s, 'dock'), -.262, .012, -.492, .83, .49, -.025);
-  mother.act(age, .41 - .63*shock, .48 + .16*shock, .28 + .7*shock, .25 + .29*shock);
-  const crown = child.crown.getWorldPosition(new T.Vector3());
-  mother.shelter(crown.add(new T.Vector3(.078, .043, -.02)), cover);
+  mother.act(age, .41 - .73*guard, .48 + .22*guard, .28 + .71*guard, .25 + .37*guard);
+  const recoil = smooth(1.51, 1.89, age) - smooth(1.92, 2.13, age);
+  const crouch = .84 * guard + .21 * recoil;
+  // Stay on top of the rounded shell even as Mina pitches her head.
+  child.crown.updateWorldMatrix(true, false);
+  const crown = child.crown.localToWorld(new T.Vector3(0, -.084, 0));
+  const arc = (1 - cover) * .46;
+  mother.shelter(crown.add(new T.Vector3(.076 + arc * .39, .132 - guard * .005 + arc, -.02)), cover, crouch);
 
   // Each explosion backlights the figures before the deck bounces a
   // broader warm reflection up under their chins.
@@ -386,6 +395,13 @@ function refit(b, s) {
 const launchTube = (i) => new T.Vector3(0.287, 0.278, -0.73 + i * 0.214);
 const bank = (q) => [0.68 - 1.66 * q, 0.24 + 0.24 * q, -0.12, 1.91, -1.41 - 2.03 * q, -0.15 + 0.29 * q, 0.11 - 0.46 * q];
 
+function muzzleLight(stage,x,y,z,age) {
+  const wash = stage.put('blast-return', () => new T.PointLight(0xff803b, 0, 3.1, 2),
+    x,y+.37,z+.25);
+  wash.intensity = 14 * Math.exp(-7 * age);
+  wash.color.setHex(0xff5a14).lerp(new T.Color(0xffdfa8), Math.exp(-12*age));
+}
+
 function broadside(stage) {
   const { t, p } = stage;
   for (const [i, at] of bayLaunches.entries()) {
@@ -399,13 +415,15 @@ function broadside(stage) {
     const [u,v,w,r,yawNow,pitchNow,rollNow]=bank(stage.q);
     const tube=launchTube(i).multiplyScalar(r)
       .applyEuler(new T.Euler(pitchNow,yawNow,rollNow,'YXZ'));
-    const wash = stage.put('blast-return', () => new T.PointLight(0xff803b, 0, 2, 2),
-      u+tube.x,v+tube.y+.24,w+tube.z);
-    wash.intensity = 6.5 * Math.exp(-11 * age);
+    muzzleLight(stage,u+tube.x,v+tube.y,w+tube.z,age);
     stage.put('muzzle'+i,st=>blowback(st,i),u+tube.x,v+tube.y,w+tube.z).fire(age);
     stage.camera.rotateZ(.004*Math.exp(-10*age)*sin(62*t));
     const velocity = new T.Vector3(-5.8, 3.9 - i * 0.28, -1.9 + i * 0.21);
     port.addScaledVector(velocity, age);
+    // As the nozzle clears the deck its reflection sweeps away from
+    // the fixed pool of light in the launch well.
+    stage.put('exhaust-return', () => new T.PointLight(0xffb567,0,3.6,2),
+      port.x+.23,port.y+.12,port.z+.2).intensity=9*Math.exp(-age*3.1);
     const salvo = stage.put('cover' + i, missile, port.x, port.y, port.z, 0.41);
     salvo.fly(t);
     salvo.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), velocity.normalize());
@@ -527,6 +545,111 @@ function screenFleet(stage, layout) {
   }
 }
 
+// A drifting sheet of spent propellant behind the flight line.
+// Keep the lit edge in world space so the camera pans across the spray.
+function exhaust(stage) {
+  const gas = new T.Mesh(new T.PlaneGeometry(72, 40), new T.ShaderMaterial({
+    uniforms: { cloud: stage.grain, time: {value: 0} },
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+    vertexShader: `
+      varying vec2 xy;
+      void main() {
+        xy = position.xy;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+      }`,
+    fragmentShader: `
+      varying vec2 xy;
+      uniform sampler2D cloud;
+      uniform float time;
+      void main() {
+        vec2 p = vec2(xy.x, xy.y - .23*xy.x);
+        vec2 q = p * vec2(.019,.043) - vec2(time*.006,0.);
+        vec2 drift = texture2D(cloud,q+.23).rg - .5;
+        float n = texture2D(cloud,q+.12*drift).r;
+        n += .47*(texture2D(cloud,2.91*q+.17*drift).r-.5);
+        n += .19*(texture2D(cloud,7.65*q+.28*drift).r-.5);
+        float h = p.y+2.4*drift.y;
+        float bank = exp(-.047*h*h);
+        float sunlight = 1.-smoothstep(-11.,1.,p.x+.63*p.y);
+        vec3 hue = mix(vec3(.14,.34,.52),vec3(.56,.275,.111),sunlight);
+        float density = smoothstep(.16,.91,n);
+        gl_FragColor = vec4(hue*(.5+.72*density),bank*(.125+.54*density));
+      }`
+  }));
+  gas.renderOrder = -1;
+  gas.userData.fog = new T.FogExp2(0x294668);
+  return gas;
+}
+
+// The sun strikes the elevator before the ships. A single shadow pass
+// casts the rails across the rolling hull and the debris in front of it.
+function rails() {
+  const spans = [[-2.6,.25],[-2.11,.12],[0,1.08],[.91,.18],[3.08,.51]];
+  const mat = new T.MeshBasicMaterial({ side: T.DoubleSide, colorWrite: false, depthWrite: false });
+  const beams = new T.InstancedMesh(new T.PlaneGeometry(1,18), mat, spans.length);
+  const pose = new T.Matrix4();
+  spans.forEach(([x,w],i)=>beams.setMatrixAt(i,pose.makeScale(w,1,1).setPosition(x,0,0)));
+  beams.castShadow = true;
+  return beams;
+}
+
+// Thin pieces of torn thermal blanket tumble in front of the fleet.
+// Most are edge-on to the key. Occasional glints give the pan parallax.
+function foil(stage) {
+  const random=seeded(884), count=86;
+  const pose=new T.Object3D();
+  const cloud=new T.InstancedMesh(new T.OctahedronGeometry(1),
+    new T.MeshStandardMaterial({color:0x867f74,metalness:.79,roughness:.34,envMap:stage.probe}),
+    count);
+  const scraps=Array.from({length:count},()=>({
+    x:random()*10-5, y:random()*5-2.5, z:random()*6-2,
+    spin:random()*4-2, r:.005+.034*random()**3
+  }));
+  cloud.receiveShadow=true;
+  cloud.frustumCulled=false;
+  cloud.drift=(t)=>{
+    for(const [i,s] of scraps.entries()){
+      pose.rotation.set(s.x+s.spin*t,2*s.y-.81*s.spin*t,s.y+.71*t);
+      pose.position.set(s.x+.21*t,s.y+.04*t*s.spin,s.z+.16*t);
+      pose.scale.set(s.r,s.r*.47,s.r*.087);
+      pose.updateMatrix();
+      cloud.setMatrixAt(i,pose.matrix);
+    }
+    cloud.instanceMatrix.needsUpdate=true;
+  };
+  return cloud;
+}
+
+function orbitalDust(stage, shot) {
+  const {put,t,q} = stage;
+  const battle = shot === 'b-sweep' || shot === 'b-counter';
+  const veil = put('bay-exhaust',exhaust,0,1,-14);
+  veil.material.uniforms.time.value = t;
+  veil.visible = battle;
+  stage.scene.fog = veil.userData.fog;
+  stage.scene.fog.density = battle ? .043 : shot === 'b-handoff' ? .019 : .031;
+  if (!battle) return;
+  put('foil',foil,0,1,0).drift(t);
+  const beam = put('gantry-shadow',rails, -2.3+5.2*q,1.2,0);
+  beam.position.addScaledVector(stage.sun,8);
+  beam.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),stage.sun);
+  beam.rotateZ(.42);
+}
+
+function pickets(stage) {
+  // The distant pair banks clear of the launch plane. The wingman rolls
+  // into the turn a beat later. Both stay well below the interception.
+  const t = stage.t;
+  const path = (id, lag, z, size) => {
+    const u=t-lag, turn=smooth(1.05,2.8,u);
+    return [id, -10.7+4.86*u, -2.39+.34*u+.54*turn-lag*1.59, z+u*.46,
+      size,1.49-.16*turn,-.075-.15*sin(turn*PI),-.16+.94*sin(turn*PI),.92-.39*turn];
+  };
+  screenFleet(stage,[path(3,0,-7.2,.59),path(4,.29,-7.91,.48)]);
+}
+
 function carrier(t,q) {
   const evade=smooth(.28,3.94,t);
   // The engine hit drops the stern and rolls the near flank away. The
@@ -544,17 +667,17 @@ function cover(t,q) {
   // Breakwater loses lateral speed at contact. Kick the near rail down,
   // then let the whole ship keep falling out of the line of fire.
   const age=t-bayInterceptions[0];
-  const kick=smooth(0,.15,age);
+  const kick=smooth(0,.34,age);
   const drift=Math.max(0,age);
-  const bank=kick*(1-.42*smooth(.16,.62,age));
-  return [-1.56-4.2*t+1.95*drift,1.49+.64*t-.51*kick-1.56*drift,
+  const bank=kick*(1-.42*smooth(.37,.84,age));
+  return [-1.56-4.2*t+2.32*drift,1.49+.64*t-.43*kick-1.37*drift,
     2.09-1.5*t-.24*kick,1.04,-3.44-.44*q-.23*kick,.12+.14*q+.19*bank,
     -.35+.28*q+.68*bank];
 }
 
-// First contact grazes Breakwater. The others run from engine to bow
+// First contact clips the lower aft bell. The others run from engine to bow
 // along Meridian's near ribs, measured on the normalized carrier mesh.
-const contacts=[[-.694,-.024,-.523],[-.05,.02,-.2],[-.065,-.027,.04],[-.083,-.045,.24]];
+const contacts=[[.11,-.204,1.59],[-.05,.02,-.2],[-.065,-.027,.04],[-.083,-.045,.24]];
 function surfaceAt(i,t,q) {
   const [x,y,z,r,yaw,pitch,bank]=(i ? carrier : cover)(t,q);
   const rotation=new T.Quaternion().setFromEuler(new T.Euler(pitch,yaw,bank,'YXZ'));
@@ -565,25 +688,41 @@ function surfaceAt(i,t,q) {
   return {point,rotation};
 }
 
+// The missile mesh pivots at its centre. Direct its nose (0.75 local
+// units up the shaft) to contact, then replace it with the flash.
+function incoming(stage,i,tip,speed,size) {
+  const direction=speed.clone().normalize();
+  const center=tip.clone().addScaledVector(direction,-.75*size);
+  const round=stage.put('incoming'+i,missile,center.x,center.y,center.z,size);
+  round.fly(stage.t+i);
+  round.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),direction);
+  round.rotateY(stage.t*(2.8+.51*i));
+}
+
 function protect(stage) {
   const {t,p,q,put}=stage;
+  const trail=put('approach-light',()=>new T.PointLight(0xff9342,0,2.3,2));
+  trail.intensity=0;
   const bounce=put('shield-bounce',()=>new T.PointLight(0xff802d,0,2.7,2));
   bounce.intensity=0;
   for(const [i,at] of bayInterceptions.entries()){
     const age=t-at;
-    if(age<(i===2 ? -.93 : -.4))continue;
+    if(i && age<(i===2 ? -.93 : -.4))continue;
     // Aim at the socket's future position, freeze the ejection point,
     // and track only the torn hull after contact. Retakes can seek here.
-    const origin=surfaceAt(i,at,pose(at*p/t)).point;
     if(age<0){
-      const speed=i===2 ? new T.Vector3(5.5,-1.78,-1.6) : new T.Vector3(6.7+i*.72,-6.42+i*.73,-2.32);
-      const nose=origin.clone().addScaledVector(speed,age-.038);
-      const round=put('incoming'+i,missile,nose.x,nose.y,nose.z,.51);
-      round.fly(t+i);
-      round.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),speed.normalize());
-      if (!i) rocket(stage,7,origin.x,origin.y,origin.z,age,.43,true);
+      const speed=i===0 ? new T.Vector3(-6.2,2.9,-1.52)
+        : i===2 ? new T.Vector3(5.5,-1.78,-1.6) : new T.Vector3(6.7+i*.72,-6.42+i*.73,-2.32);
+      // At the cut, track the round relative to the moving aft bell.
+      // Its closing velocity excludes Breakwater's lateral drift.
+      const tip=i===0 ? surfaceAt(0,t,q).point.addScaledVector(new T.Vector3(-2,2.26,-.02),age)
+        : surfaceAt(i,at,pose(at*p/t)).point.addScaledVector(speed,age);
+      incoming(stage,i,tip,speed,i===0 ? .55 : .51);
+      trail.position.copy(tip).addScaledVector(speed.normalize(),-.74);
+      trail.intensity=6*smooth(-.34,-.02,age);
       continue;
     }
+    const origin=surfaceAt(i,at,pose(at*p/t)).point;
     const {point,rotation}=surfaceAt(i,t,q);
     const hit=put('wound'+i,st=>hitEffect(st,i),origin.x,origin.y,origin.z);
     const flare=hit.detonate(age,point.clone().sub(origin),rotation,bounce);
@@ -601,23 +740,13 @@ export function exterior(stage,set,shot) {
   stage.fill.intensity=.39;
   stage.rim.color.setHex(0x8bcfff);
   put('bay-moon',moon,9.1,4.65,-38,7.46).signal(.13);
-  // The shadow side of the moving hull catches red kick from the
-  // batteries. Volumetric dust hangs where the rounds first hit the quay.
   if(['b-counter','b-sweep','b-launch','b-climb'].includes(shot)) {
     stage.light(0xffc498,3.95,2.62,-.81,.61,.24);
     stage.rim.color.setHex(0x73dbff);
     stage.fill.color.setHex(0x729edc);
     stage.fill.intensity=.48;
-    put('wake-light',st=>{
-      const body=new T.Group();
-      for (const [x,y,z,r,c] of [[-3,0,-2,11,0xff5724],[4,.23,-4,9,0x56aeff]]) {
-        const vapor=st.lamp(body,x,y,z,false,r);
-        vapor.material.color.setHex(c);
-        vapor.material.opacity=.33;
-      }
-      return body;
-    },-.51*q,.14*q,-.32);
   }
+  if (shot !== 'b-truth' && shot !== 'b-eye') orbitalDust(stage, shot);
   const port=()=>put('highline', dock);
   const ship=(x,y,z,r,yaw,pitch,bank)=>put('breakwater',batteries,x,y,z,r,yaw,pitch,bank).animate(t);
   const shrapnel=()=>put('debris',debrisField,0,0,.09,1.07).tumble(t);
@@ -648,6 +777,7 @@ export function exterior(stage,set,shot) {
         const x=-1.51+i*.87+.72*q,y=.49-.55*q-.03*i;
         put('launch'+i,missile,x+8*d,y-6.42*d,.52-2.32*d,.57).fly(t);
         strike(stage,i,x,y,.44,d*4,.35);
+        muzzleLight(stage,x,y,.44,d);
       }
       break;
     case 'b-impact':
@@ -664,7 +794,11 @@ export function exterior(stage,set,shot) {
         const x=-2.85+i*.94,age=t-at;
         rocket(stage,i,x,-.06,2.22,age,.34);
         strike(stage,i,x,-.06,2.22,age,.8);
-        if(age>=0)put('fires'+i,scar,x,-.2,2.61,.59,0,-.39).burn(age);
+        if(age>=0){
+          put('fires'+i,scar,x,-.2,2.61,.59,0,-.39).burn(age);
+          put('quay-return',()=>new T.PointLight(0xff7631,0,3.7,2),
+            x,.38,2.45).intensity=21*Math.exp(-5*age)+.73+.24*sin(24*age);
+        }
       }
       break;
     case 'b-truth': {
@@ -709,25 +843,31 @@ export function exterior(stage,set,shot) {
       break;
     }
     case 'b-counter':
-      set.orbit([.065,.16,.26],[-.72,.25,-1],[.08,-.956,-.3]);
+      set.orbit([.19,.46,.78],[-.56,.21,-1],[.16,-.89,-.41]);
       put('bay-moon',moon).visible=false;
-      stage.light(0xffb675, 2.79, 3.34, -0.72, -0.21, 0.42);
-      stage.fill.intensity = 0.27;
+      stage.light(0xffb36a, 4.23, 4.78, -0.72, 0.33, 0.37);
+      stage.fill.intensity = 0.18;
       ship(...bank(q));
-      travel([-2.13,1.78,5.32,.24,.38,-.33,.05,37],[1.48,2.04,6.32,-.61,.61,-.29,-.04,35]);
+      travel([-2.13,1.78,5.32,.24,.38,-.33,.13,37],[1.48,2.04,6.32,-.61,.61,-.29,-.19,35]);
       broadside(stage);
-      rocket(stage,5,5.69,-3.378,.672,t-4.01,.66);
+      // Carry the interceptor up and left into the next angle.
+      if(t>3.22){
+        const speed=new T.Vector3(-6.2,2.9,-1.52);
+        incoming(stage,0,new T.Vector3(.62,-.23,1.32).addScaledVector(speed,t-4),speed,.52);
+      }
       break;
     case 'b-sweep': {
-      set.orbit([.065,.16,.26],[-.72,.25,-1],[.08,-.956,-.3]);
+      set.orbit([.19,.46,.78],[-.56,.21,-1],[.23,-.806,-.554]);
       put('bay-moon',moon).visible=false;
-      stage.fill.intensity=.81;
-      stage.rim.intensity=3.57;
+      stage.light(0xffb877,6.34,5.16,-.85,.48,.24);
+      stage.fill.intensity=.26;
+      pickets(stage);
       put('wounded-meridian',woundedCarrier,...carrier(t,q)).bend(t);
       ship(...cover(t,q));
       // Pan with the broadside round, then hold through the recoil.
       const follow=.54*q+.46*smooth(1.54,2.59,t);
-      travel([-.82,1.83,6.63,-1.03,1.4,.62,.035,38],[-1.21,1.65,5.54,1.44,1.84,.61,-.03,32],follow);
+      const roll=.08*smooth(.42,1.19,t)-.13*smooth(2.45,3.61,t);
+      travel([-.82,1.83,6.63,-1.03,1.4,.62,-.13+roll,38],[-1.21,1.65,5.27,1.44,1.84,.61,.04+roll,31],follow);
       protect(stage);
       break;
     }

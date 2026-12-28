@@ -77,8 +77,8 @@ function backdrop() {
   else siege.play().catch(() => {}); // The poster stays up when autoplay is disabled.
 }
 if (mission === 1) {
-  siege.poster = 'src/mission/ember-rift.jpg?v=bc2e6893ee31';
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) siege.src = 'src/mission/ember-rift.mp4?v=c8907284c0a3';
+  siege.poster = 'src/mission/ember-rift.jpg?v=2c7f89566ad4';
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) siege.src = 'src/mission/ember-rift.mp4?v=1ae39a7b3547';
   const menuAudio = $('menuAudio');
   menuAudio.hidden = !siege.src;
   menuAudio.onclick = () => {
@@ -93,7 +93,7 @@ if (mission === 1) {
 // The long rescue edit has its own picture-clock captions. Its short
 // live alternative still uses the four cues from the campaign timeline.
 const rescueFilm = mission === 9;
-const master = { 1: 'src/mission/last-light.mp4?v=5398c3c35be1', 7: 'src/mission/derelict.mp4?v=35f0b8587ff3', 9: video.querySelector('source').src }[mission];
+const master = { 1: 'src/mission/last-light.mp4?v=64e2923f0240', 7: 'src/mission/derelict.mp4?v=5068925b5d31', 9: video.querySelector('source').src }[mission];
 prologue.setAttribute('aria-label', chapter.title);
 if (rescueFilm) {
   const captions = video.querySelector('track').cloneNode();
@@ -245,10 +245,11 @@ async function boot() {
   // for their live reshoot only if the browser actually needs that cut.
   const rig = (name) => loadModel(new URL('./film/assets/' + name + '.glb', import.meta.url).href);
   async function prepareCast() {
-    [dock.sen, dock.warden, dock.skiff] = await Promise.all([
+    [dock.sen, dock.warden, dock.skiff, dock.witness] = await Promise.all([
       [4, 7, 15, 21].includes(mission) ? null : loadSen(),
       rig('warden'),
       [1, 2, 3, 4, 5, 6, 7, 9, 10, 23, 24].includes(mission) ? rig('skiff') : null,
+      mission === 1 ? new globalThis.THREE.ImageLoader().loadAsync(new URL('./film/assets/bay-witness.jpg', import.meta.url).href) : null,
     ]);
   }
   const preparation = Promise.all([

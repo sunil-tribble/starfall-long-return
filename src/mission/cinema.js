@@ -643,7 +643,7 @@ function flight(field, dock, optics, preview) {
     const own = new Set([map, mesh.material.uniforms.atlas.value]);
     scene.traverse((o) => {
       if (o.isInstancedMesh) own.add(o);
-      if (!o.isMesh && !o.isPoints) {
+      if (!o.isMesh && !o.isPoints && !o.isLine) {
         if (o.isSprite) own.add(o.material);
         return;
       }

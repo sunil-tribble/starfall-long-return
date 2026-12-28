@@ -20,9 +20,15 @@ export function lens({ scene, camera, field, key }) {
     side: T.DoubleSide,
     toneMapped: false,
     vertexShader: `
+      #include <skinning_pars_vertex>
       varying vec3 eye;
       void main(){
-        vec4 p=vec4(position,1.);
+        // Match the color pass on animated hands and helmets. The bind
+        // pose otherwise punches a false silhouette into the depth map.
+        #include <skinbase_vertex>
+        #include <begin_vertex>
+        #include <skinning_vertex>
+        vec4 p=vec4(transformed,1.);
         #ifdef USE_INSTANCING
           p=instanceMatrix*p;
         #endif
@@ -72,6 +78,7 @@ export function lens({ scene, camera, field, key }) {
       pixel: { value: new T.Vector2() },
       radius: { value: 0 },
       clock: { value: 0 },
+      cabin: { value: 0 },
     },
     vertexShader: `
       varying vec2 v;
@@ -83,7 +90,7 @@ export function lens({ scene, camera, field, key }) {
       uniform sampler2D source,lensMap;
       uniform vec3 keyLight,keyView;
       uniform mat4 inverseLens;
-      uniform float radius, clock;
+      uniform float radius, clock, cabin;
       uniform vec2 pixel;
       varying vec2 v;
       float rand(vec2 p) {
@@ -129,6 +136,19 @@ export function lens({ scene, camera, field, key }) {
         // helmet or paperwork into its own light source.
         vec3 air=keyLight*shafts*(.022+.19*phase);
         c=1.-(1.-c)*exp(-air);
+        if(cabin>0.){
+          // Colored scatter from the practicals. Use the resolved source
+          // so a hatch or hand can fully occlude the hot specular core.
+          vec3 glare=vec3(0.);
+          vec2 ray=vec2(.94,.34);
+          for(int i=0;i<12;i++){
+            float f=(float(i)+.5)/12.;
+            vec3 hot=texture2D(source,v+ray*pixel*radius*(.35+3.4*f*f)*vec2(1.7,.86)).rgb;
+            glare+=hot*hot*smoothstep(.62,.95,max(hot.r,max(hot.g,hot.b)))*(1.-.54*f);
+            ray=mat2(-.73737,.67549,-.67549,-.73737)*ray;
+          }
+          c=1.-(1.-c)*exp(-glare*cabin*.087);
+        }
         float l=dot(c,vec3(.24,.69,.07));
         float grain=(rand(gl_FragCoord.xy+67.*clock)+rand(gl_FragCoord.yx-19.*clock)-1.);
         float mids=smoothstep(.07,.59,l);
@@ -160,7 +180,7 @@ export function lens({ scene, camera, field, key }) {
   screen.add(quad);
   const hidden = [];
   let plate;
-  function shoot(distance, radius, t) {
+  function shoot(distance, radius, t, cabin = 0) {
     const { width: w, height: h } = renderer.domElement;
     if (plate?.image.width !== w || plate.image.height !== h) {
       plate?.dispose();
@@ -175,7 +195,8 @@ export function lens({ scene, camera, field, key }) {
     focus.value = distance;
     const shadow = key.shadow;
     aperture.uniforms.occluders.value = shadow.map?.texture ?? null;
-    aperture.uniforms.scattering.value = scene.fog && shadow.map ? scene.fog.density * distance * 2.9 : 0;
+    grade.uniforms.cabin.value = cabin;
+    aperture.uniforms.scattering.value = shadow.map ? cabin || (scene.fog?.density ?? 0) * distance * 2.9 : 0;
     aperture.uniforms.eyeToSun.value.multiplyMatrices(shadow.matrix, camera.matrixWorld);
     grade.uniforms.keyLight.value.copy(key.color).multiplyScalar(key.intensity);
     grade.uniforms.keyView.value.subVectors(key.position, key.target.position)
