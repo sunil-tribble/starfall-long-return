@@ -1,5 +1,6 @@
 import { modelSlot } from '../../armada/catalog.js';
 import { createFerry } from '../ferries.js';
+import { debrisField, dreadnought, orbitalCrown } from './fleet-foundry.js';
 import {
   paint,
   parts,
@@ -165,44 +166,7 @@ function heart(stage) {
 }
 
 export function ring(stage, tidal = false) {
-  const root = new T.Group(),
-    station = group(root),
-    inner = group(root),
-    gyroscope = group(root);
-  dwellings(stage, station);
-  vanes(stage, inner);
-  const core = tidal ? mount(root, heart(stage)) : null;
-  if (!tidal) spindle(stage, root);
-  const band = parts(stage);
-  for (const k of hands) {
-    band.rim(k > 0 ? silver : brass, 0, 0, k * 0.026, 0.567, 0.013, undefined, tau, 96);
-    band.rim(white, 0, 0, k * 0.04, 0.567, 0.003, undefined, tau, 96);
-  }
-  band.build(gyroscope);
-  const shuttles = [];
-  for (let j = 0; j < 5; j++) {
-    const ship = group(root),
-      pod = parts(stage);
-    pod.block(iron, 0, 0, 0, 0.064, 0.034, 0.031);
-    pod.block(cream, 0.012, 0, 0, 0.058, 0.029, 0.033);
-    pod.block(j % 2 ? gold : cyan, -0.031, 0, 0, 0.012, 0.024, 0.027);
-    pod.build(ship);
-    stage.lamp(ship, -0.047, 0, 0, j % 2, 0.117);
-    shuttles.push(ship);
-  }
-  root.roll = (t, open = 0.5) => {
-    station.rotation.z = t * (tidal ? 0.113 : 0.043);
-    inner.rotation.set(0.114 * cos(t * 0.29), 0.12 + 0.42 * open, -t * (tidal ? 0.51 : 0.22));
-    gyroscope.rotation.set(t * 0.279 + 0.15, t * 0.46 + 0.52, -t * 0.2);
-    core?.pulse(t);
-    shuttles.forEach((pod, i) => {
-      const a = i * 2.22 + t * (0.119 + 0.0141 * i),
-        r = 1.27 + 0.28 * (i % 2);
-      pod.position.set(r * cos(a), r * sin(a), 0.32 * sin(a * 2.3 + i));
-      pod.rotation.z = a + PI / 2;
-    });
-  };
-  return root;
+  return orbitalCrown(stage, tidal);
 }
 
 // Civilian craft and military hulls share the same normalized studio
@@ -348,27 +312,21 @@ function freezeHull(paint) {
 }
 
 export function flagship(stage) {
-  const body = ghost(stage, true);
-  registration(body, stage.field.roster[modelSlot(13, 0)], span, true);
-  return body;
+  return dreadnought(stage, { cold: true });
 }
 
 // Fit the lone surviving distress beacon to the highest point of the mast.
 export function stranded(stage) {
-  const body = flagship(stage);
-  const p = body.children[0].geometry.attributes.position;
-  const socket = new T.Vector3(0, -Infinity, 0);
-  for (let i = 0; i < p.count; i++)
-    if (p.getY(i) > socket.y || (p.getY(i) === socket.y && p.getX(i) > socket.x))
-      socket.fromBufferAttribute(p, i);
-  const { x, y, z } = socket;
+  const body = dreadnought(stage, { cold: true, wreck: true });
+  const { x, y, z } = { x: 0, y: 0.29, z: -0.84 };
   const b = parts(stage);
-  b.tube(iron, x, y + 0.011, z, 0.024, 0.046, 0.013);
-  b.tube(brass, x, y + 0.04, z, 0.011, 0.038);
+  b.tube(iron, x, y + 0.017, z, 0.026, 0.17, 0.018);
+  b.tube(brass, x, y + 0.103, z, 0.013, 0.058);
+  b.rim(silver, x, y + 0.07, z, 0.032, 0.006);
   b.build(body);
   const bulb = new T.MeshBasicMaterial({ toneMapped: false });
-  mount(body, new T.Mesh(new T.SphereGeometry(0.014, 10, 8), bulb), x, y + 0.062, z);
-  const lamp = stage.lamp(body, x, y + 0.07, z, true, 0.607);
+  mount(body, new T.Mesh(new T.SphereGeometry(0.019, 22, 14), bulb), x, y + 0.142, z);
+  const lamp = stage.lamp(body, x, y + 0.15, z, true, 0.79);
   lamp.material.color.setHex(0xff8126);
   body.flash = (t) => {
     const pulse = Math.max(0, Math.min(1, 4 * cos((t * tau) / 1.48)));
@@ -449,23 +407,7 @@ export function brokenFerry(stage) {
 }
 
 export function graveyard(stage) {
-  const root = new T.Group(),
-    path = [],
-    seed = seeded(618);
-  const hull = brokenFerry(stage);
-  for (let j = 0; j < 66; j++) {
-    const piece = hull.children[j % 3].clone();
-    path.push([piece, seed() * 33 - 16, seed() * 10 - 5, -6 - seed() * 27, seed() * 1.23 + 0.53]);
-    root.add(piece);
-  }
-  root.tumble = (t) =>
-    path.forEach(([p, x, y, z, s], j) => {
-      const a = j * 2.67 + t * 0.117;
-      p.rotation.set(0.56 * cos(a), a, 0.56 * a);
-      p.position.set(x + t * 0.092, y + 0.2 * sin(a), z);
-      p.scale.setScalar(s);
-    });
-  return root;
+  return debrisField(stage);
 }
 
 export function projections(stage) {
@@ -520,7 +462,9 @@ export function spindrift(stage) {
     roughness: 0.23,
     metalness: 0.38,
   });
-  const batch = new T.InstancedMesh(new T.OctahedronGeometry(), frost, 466);
+  // Loose ice is close enough to catch the lens in the rescue shot.  A
+  // rounded crystal avoids the old obvious low-poly diamond silhouettes.
+  const batch = new T.InstancedMesh(new T.SphereGeometry(1, 14, 9), frost, 466);
   const pose = new T.Object3D();
   for (let i = 0; i < batch.count; i++) {
     const z = rnd() * 10;

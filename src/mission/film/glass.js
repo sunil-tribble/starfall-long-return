@@ -2,7 +2,8 @@ import { cadence } from './beats.js';
 import { smooth, lerp } from './workshop.js';
 import { drops, whistle, courier } from './keepsakes.js';
 import { coffee } from './quay.js';
-import { brokenFerry, flagship, stranded, spindrift, graveyard, lifeline, projections, moon } from './orrery.js';
+import { flagship, stranded, spindrift, graveyard, lifeline, moon } from './orrery.js';
+import { brokenCapital, dreadnought, spectralFleet } from './fleet-foundry.js';
 
 const { sin, cos, PI } = Math;
 const violet = [0.49, 0.32, 0.91],
@@ -22,6 +23,25 @@ function frameApproach({ camera, preview }) {
 export function glass(stage, set, shot) {
   const { t, q, put, expose, travel, particles, ship, boat, light, rocks } = stage;
   const { desk, crew, letter, reconstruction, screen, orbit, nacre, engine } = set;
+  // The late-space-opera shots deliberately do not borrow skirmish hulls:
+  // these are camera-close Ninth Fleet capital ships with their own relief,
+  // engine plumbing and silhouette. Earlier campaign cuts retain their
+  // original staging and trailer timing.
+  function capital(name, x, y, z, size, yaw, pitch = 0, roll = 0, cold = false) {
+    const actor = put(
+      name,
+      () => dreadnought(stage, { cold, fleet: false }),
+      x,
+      y,
+      z,
+      size,
+      yaw,
+      pitch,
+      roll,
+    );
+    actor.animate(t);
+    return actor;
+  }
   switch (shot) {
     case 'm13a': {
       orbit(mint, [0.064, -0.178, -1], [-0.24, -0.77, -0.613], { ice: 1 });
@@ -69,9 +89,11 @@ export function glass(stage, set, shot) {
       put('cup', coffee, 0.536, 0.014, -0.19, 1.4, 0.39);
       letter('roster', 0, 0, 0.743, -0.093, 0.045);
       travel(
-        [-0.091, 0.726, 0.102, 0.091, 0.614, -1.483, 0.042, 30],
-        [0.113, 0.826, 0.707, 0.014, 0.033, -0.026, -0.031, 34],
-        smooth(0.136, 0.786, q),
+        // Stay with Sen as he reads his own sentence. The next cut
+        // supplies the names. A tilt down lost his face between lines.
+        [-0.32, 0.72, 0.025, 0.02, 0.635, -1.48, 0.042, 30],
+        [0.145, 0.594, -0.43, -0.023, 0.663, -1.45, -0.019, 26],
+        smooth(-0.23, 1.23, q),
       );
       break;
     case 'm13c':
@@ -105,7 +127,9 @@ export function glass(stage, set, shot) {
       light(0xffcf91, 2.44, 1.39, 0.49, 0.74, 0.167);
       rocks(false, q);
       put('scrap', graveyard).tumble(t);
-      put('fracture', brokenFerry, 0.087, 0.028, -1, 1.31, 1.364 + 0.23 * q, -0.14, 0.68 + 0.44 * q).drift(t);
+      put('fracture', brokenCapital, 0.087, 0.028, -1, 1.31, 1.364 + 0.23 * q, -0.14, 0.68 + 0.44 * q).drift(
+        t,
+      );
       travel(
         [-1.145, 1.71, 3.619, 0.014, 0.077, -1.1, -0.199, 44],
         [2.613, 0.414, 2.498, 0.441, 0.031, -1.631, 0.096, 44],
@@ -114,7 +138,16 @@ export function glass(stage, set, shot) {
     case 'm14b':
       orbit([0.692, 0.341, 0.214]);
       put('scrap', graveyard).tumble(t + 6);
-      reconstruction(true, 0, 0.081 * cos(t * 0.68), -0.141, 0.894, -0.63 + q, -0.427 + 0.622 * q, 0.53 - 0.622 * q);
+      reconstruction(
+        true,
+        0,
+        0.081 * cos(t * 0.68),
+        -0.141,
+        0.894,
+        -0.63 + q,
+        -0.427 + 0.622 * q,
+        0.53 - 0.622 * q,
+      );
       put('bubbles', drops, 0.03, 0.046, -0.069, 1.031).drift(t, 0.58);
       travel(
         [-0.416, 0.173, 2.243, 0, 0.077, -0.126, -0.107, 35],
@@ -196,9 +229,8 @@ export function glass(stage, set, shot) {
       orbit([0.34, 0.487, 0.821], [-0.287, 0.18, -1], [-0.122, -0.81, -0.55]);
       engine(0.051, 0.106, -6.64, 4.391, -0.09, 0.154);
       const run = q * q;
-      boat(
-        10,
-        t,
+      capital(
+        'm16-meridian',
         -0.288 - 0.49 * q,
         -0.473 + 0.633 * q,
         -4.41 + 7.684 * run,
@@ -206,6 +238,7 @@ export function glass(stage, set, shot) {
         -0.241,
         -0.071,
         -0.27 * q,
+        true,
       );
       travel(
         [-1.316, 0.262, 5.357, 0, 0.163, -5.691, 0.029, 36],
@@ -224,10 +257,31 @@ export function glass(stage, set, shot) {
         [-1.433, -0.93, -1.57],
         [1.233, -0.845, -1.66],
       ];
-      formation.forEach(([x, y, z], i) => {
+      const lead = capital(
+        'm17-lead',
+        -1.121 + 2.281 * q,
+        0.093 * sin(0.63 * t),
+        -0.05 + 0.34 * q,
+        2.23,
+        0.952,
+        0.057,
+        0.29 - 0.44 * q,
+        true,
+      );
+      formation.slice(1).forEach(([x, y, z], i) => {
         const bank = 0.29 - 0.44 * q + 0.062 * sin(0.71 * t + 2.1 * i);
         const rise = 0.093 * sin(0.63 * t + 1.7 * i);
-        boat(2 * i + 1, t, -1.121 + 2.281 * q + x, y + rise, z + 0.34 * q, i ? 0.941 : 2.23, 0.952, 0.057, bank);
+        put(
+          'm17-wing-' + i,
+          () => lead.clone(),
+          -1.121 + 2.281 * q + x,
+          y + rise,
+          z + 0.34 * q,
+          0.941,
+          0.952,
+          0.057,
+          bank,
+        );
       });
       travel(
         [0.74, 1.07, 4.139, -1.017, -0.017, -1.177, 0.063, 38],
@@ -299,7 +353,7 @@ export function glass(stage, set, shot) {
       orbit(mint);
       engine(-1.014, 0.471, -8.311, 4.916, 0.55, 0.201);
       put('ghost', flagship, 0.698, 0.417, -1.527, 1.283, 1.471, 0.053, 0.316);
-      put('copies', projections, 0.092, -0.215, 0.514, 1.121, 1.471, 0.053, 0.316).print(t, q);
+      put('copies', spectralFleet, 0.092, -0.215, 0.514, 1.121, 1.471, 0.053, 0.316).print(t, q);
       travel(
         [1.014, 1.682, 4.461, 0.046, -0.125, -0.245, 0.103, 37],
         [-2.111, 0.523, 4.586, -0.002, -0.104, -0.716, -0.17, 36],

@@ -116,6 +116,26 @@ histories.forEach((history, index) => {
   const signals = node('section', 'archive-signals');
   signals.hidden = true;
   panel.append(hero, signals, chronicle, maxim);
+  if (index === 0) {
+    const credit = node('p', 'archive-credit');
+    const source = node('a', null, 'Ironvex // The Bronze Colossus');
+    source.href =
+      'https://sketchfab.com/3d-models/ironvex-the-bronze-colossus-b9624e5b205f4da8b732ac7b76f06179';
+    const license = node('a', null, 'CC BY 4.0');
+    license.href = 'https://creativecommons.org/licenses/by/4.0/';
+    for (const link of [source, license]) {
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+    }
+    credit.append(
+      'Sen’s armor adapts ',
+      source,
+      ' by 6 (@Atahan3D), licensed under ',
+      license,
+      '. Starfall changed the proportions, surface finish and joints and animated the model.',
+    );
+    panel.append(credit);
+  }
   scroll.append(panel);
   panels.push(panel);
 });
@@ -133,7 +153,10 @@ trigger.addEventListener('click', () => {
     accounts.forEach(([mission, text], i) => {
       const entry = node('details');
       entry.open = i === 0;
-      entry.append(node('summary', null, 'Intercept  /  Operation ' + number(mission)), node('p', null, text));
+      entry.append(
+        node('summary', null, 'Intercept  /  Operation ' + number(mission)),
+        node('p', null, text),
+      );
       signals.append(entry);
     });
   });

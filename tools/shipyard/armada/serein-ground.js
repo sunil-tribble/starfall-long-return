@@ -59,8 +59,13 @@ function workshop(detail,number) {
         blood:[.31,.05], spine:[.43,.37], tooth:[.37,.11],
         night:[.25,.17], spark:[.3,.1,0xffb352,.72]
       }[surf];
-      matCache.set(surf,new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,
-        roughness,metalness,emissive,emissiveIntensity,side:T.DoubleSide}));
+      // Wet tissue needs a layered highlight in a cinematic close shot while
+      // retaining the MeshStandard contract used by field packing.
+      const wet=['skin','blood','night','spark'].includes(surf);
+      const settings={color:0xffffff,vertexColors:true,
+        roughness,metalness,emissive,emissiveIntensity,side:T.DoubleSide};
+      if(wet) Object.assign(settings,{clearcoat:surf==='blood'?.91:.58,clearcoatRoughness:surf==='blood'?.11:.31});
+      matCache.set(surf,new (wet?T.MeshPhysicalMaterial:T.MeshStandardMaterial)(settings));
     }
     const tint={skin:.29,shell:.24,bone:.30,blood:.26,spine:.13,tooth:.35,night:.24}[surf]??1;
     const col=geo.attributes.color.array;

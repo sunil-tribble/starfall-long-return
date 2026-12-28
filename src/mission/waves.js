@@ -3,6 +3,7 @@ import { operation } from './operations.js';
 import { ENEMY, HOME, dist, find, note, spawn } from './state.js';
 import { convoyTarget } from './objectives.js';
 import { tacticsOrder } from './tactics.js';
+import { approachesFor } from './layouts.js';
 
 const scout = 1,
   interceptor = 2,
@@ -277,13 +278,17 @@ function complement(s, kinds) {
 }
 
 function launch(s, lane, kinds) {
+  const surveyed = approachesFor(s.mission) ?? lanes;
   const convoy = lane === 'Convoy' && convoyTarget(s);
   const {
     gate: [x, z],
     turn,
   } = convoy
-    ? { gate: s.objective.checkpoint < 2 ? lanes.North.gate : lanes.East.gate, turn: [convoy.x, convoy.z] }
-    : (lanes[lane] ?? column(lane));
+    ? {
+        gate: s.objective.checkpoint < 2 ? surveyed.North.gate : surveyed.East.gate,
+        turn: [convoy.x, convoy.z],
+      }
+    : (surveyed[lane] ?? lanes[lane] ?? column(lane));
   const [tx, tz] = turn ?? HOME;
   const length = Math.hypot(tx - x, tz - z) || 1;
   const dx = (tx - x) / length,

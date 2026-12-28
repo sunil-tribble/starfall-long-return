@@ -67,8 +67,11 @@ function colorAt(kind,p) {
     const phi=.32*u+.11*sin(.8*v)+.15*sin(2.51*u+.77*v)+.061*cos(7*v)
     const sheen=pow(.5+.5*sin(1.5*u-.3*v),6)
     const rainbow=spectrum(phi)
-    return tone(blend(rainbow,tint[kind],kind==='film'||kind==='halo'?.16:.46+.29*sheen),
-      (kind==='foil'?.19:kind==='pearl'?.34:kind==='glass'?.42:.58)*(.61+.12*cos(v*1.4)+.19*sheen+.09*s))
+    // The visible spectrum belongs inside smoked shock glass. Turning whole
+    // hull planes white made the Fold read like a low-poly toy, so only a
+    // narrow moving caustic reaches the exterior now.
+    return tone(blend(rainbow,tint[kind],kind==='film'||kind==='halo'?.12:.31+.22*sheen),
+      (kind==='foil'?.13:kind==='pearl'?.23:kind==='glass'?.30:.40)*(.57+.10*cos(v*1.4)+.15*sheen+.07*s))
   }
   if (kind==='night') {
     const f=.45+.24*sin(1.36*v+.5*u+1.6*cos(v))+ .17*sin(v+.66*u)+.26*s
@@ -96,12 +99,14 @@ function lapidary(detail) {
     make()
     motion=saved
   }
-  function tri(a,b,c,kind,ca,cb,cc) {
+  function tri(a,b,c,kind,ca,cb,cc,na,nb,nc) {
     const key=kind+'-'+(motion?.motion||'')+'-'+(motion?.pivot||'')
-    if(!batches.has(key)) batches.set(key,{kind,motion,ps:[],cs:[]})
-    const {ps,cs}=batches.get(key)
+    if(!batches.has(key)) batches.set(key,{kind,motion,ps:[],cs:[],ns:[]})
+    const {ps,cs,ns}=batches.get(key)
+    const normal=sub(b,a).cross(sub(c,a)).normalize()
     ps.push(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z)
     cs.push(...(ca||tint[kind]),...(cb||ca||tint[kind]),...(cc||ca||tint[kind]))
+    ns.push(...(na||normal).toArray(),...(nb||na||normal).toArray(),...(nc||na||normal).toArray())
   }
   function face(a,b,c,kind,n=1,out=null,lum=1) {
     const normal=sub(b,a).cross(sub(c,a))
@@ -116,16 +121,24 @@ function lapidary(detail) {
       tri(a,b,c,kind,...[a,b,c].map(p=>tone(colorAt(kind,p),gain)))
       return
     }
-    const points=[],clrs=[]
+    const center=a.clone().add(b).add(c).multiplyScalar(1/3)
+    const shortest=min(a.distanceTo(b),a.distanceTo(c),b.distanceTo(c))
+    const polished=['stone','slate','jet','void','rim','pale','pearl','foil','film','halo','glass'].includes(kind)
+    const contour=polished?shortest*((kind==='pearl'||kind==='foil'||kind==='glass') ? .094 : .067):0
+    const points=[],clrs=[],norms=[]
     for(let i=0;i<=n;i++) for(let j=0;j<=n-i;j++) {
       const inside=i*j*(n-i-j)!==0
       const u=(i+(inside?.47*(random()-.5):0))/n
       const v=(j+(inside?.47*(random()-.5):0))/n
-      const p=a.clone().multiplyScalar(1-u-v).addScaledVector(b,u).addScaledVector(c,v)
-      if(inside && grain) p.addScaledVector(normal,(random()-.5)*grain)
-      points.push(p);clrs.push(tone(colorAt(kind,p),gain))
+      const base=a.clone().multiplyScalar(1-u-v).addScaledVector(b,u).addScaledVector(c,v)
+      const crown=sin(PI*u)*sin(PI*v)*sin(PI*(1-u-v))
+      const lift=contour*crown*(.79+.21*h(base.x,base.y,base.z))+(inside?(random()-.5)*grain:0)
+      const p=base.clone().addScaledVector(normal,lift)
+      const planar=base.clone().sub(center).addScaledVector(normal,-base.clone().sub(center).dot(normal))
+      const smooth=normal.clone().addScaledVector(planar,-(shortest?4.05*lift/(shortest*shortest):0)).normalize()
+      points.push(p);clrs.push(tone(colorAt(kind,p),gain));norms.push(smooth)
     }
-    const draw=(i,j,k)=>tri(points[i],points[j],points[k],kind,clrs[i],clrs[j],clrs[k])
+    const draw=(i,j,k)=>tri(points[i],points[j],points[k],kind,clrs[i],clrs[j],clrs[k],norms[i],norms[j],norms[k])
     for(let i=0,start=0;i<n;i++,start+=n+2-i) {
       const next=start+n+1-i
       for(let j=0;j<n-i;j++) {
@@ -204,16 +217,17 @@ function lapidary(detail) {
   }
   function finish() {
     const group=new T.Group()
-    for(const {ps,cs,kind,motion} of batches.values()) {
+    for(const {ps,cs,ns,kind,motion} of batches.values()) {
       const [,roughness,metalness,emissive=0,emissiveIntensity=0,opacity=1]=media[kind]
       const geo=new T.BufferGeometry()
       geo.setAttribute('position',new T.Float32BufferAttribute(ps,3))
       geo.setAttribute('color',new T.Float32BufferAttribute(cs,3))
-      geo.computeVertexNormals()
-      const mesh=new T.Mesh(geo,new T.MeshStandardMaterial({
-        color:0xffffff,vertexColors:true,roughness,metalness,emissive,emissiveIntensity,
-        opacity,transparent:opacity<1,depthWrite:opacity===1,side:T.DoubleSide
-      }))
+      geo.setAttribute('normal',new T.Float32BufferAttribute(ns,3))
+      const optical=['pearl','foil','film','halo','glass','aurora','mist','corona'].includes(kind)
+      const settings={color:0xffffff,vertexColors:true,roughness,metalness,emissive,emissiveIntensity,
+        opacity,transparent:opacity<1,depthWrite:opacity===1,side:T.DoubleSide}
+      if(optical) Object.assign(settings,{clearcoat:.93,clearcoatRoughness:.17})
+      const mesh=new T.Mesh(geo,new (optical?T.MeshPhysicalMaterial:T.MeshStandardMaterial)(settings))
       mesh.name='Fold '+kind
       if(motion) mesh.userData={...motion}
       group.add(mesh)

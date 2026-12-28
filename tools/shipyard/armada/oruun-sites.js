@@ -18,8 +18,22 @@ const night = rgb(0x121222),
   haze = rgb(0x777392),
   sun = rgb(0xffe2b7);
 const fire = rgb(0xf6a752);
-const prism = [0x897fbd, 0xf1c8a6, 0xfaf0cc, 0x94ddf4, 0xa8a6ce, 0xce8e9f, 0xffbb73, 0xb0e7d3].map(rgb);
-const pattern = [
+// The spectral layer is smoked glass caught inside basalt. These are not
+// candy facets: the pale hues only survive as a faint subsurface response.
+const prism = [0x423459, 0x765144, 0x6b5e61, 0x315a76, 0x5d5577, 0x704653, 0x895f38, 0x48776f].map(rgb);
+// A site is pressure-grown obsidian, not seven flat crystals arranged as a
+// low-poly tent.  The uneven twelve-sided section retains the hand-carved
+// asymmetry while giving its dark stone enough curvature to carry a real
+// highlight across the whole tower.
+const pattern = Array.from({ length: 12 }, (_, i) => {
+  const a = (tau * i) / 12;
+  const warp = 0.92 + 0.105 * sin(a * 3 - 0.44) + 0.045 * cos(a * 5 + 0.81);
+  return [cos(a) * warp, sin(a) * (0.94 + 0.08 * sin(a * 2 + 0.36))];
+});
+// Tactical resource housings share the game's strict combined index budget.
+// Preserve their original seven-sided envelope there; the close/cinematic LOD
+// alone spends the extra cross-section detail above.
+const tacticalPattern = [
   [-1, 0],
   [-0.66, 0.8],
   [0.24, 1],
@@ -29,8 +43,10 @@ const pattern = [
   [-0.62, -0.64],
 ];
 const rock = ['ash', 'slate', 'dark', 'ash', 'opal', 'dark', 'slate'];
-const nacre = ['slate', 'opal', 'opal', 'ash', 'slate', 'light', 'opal'];
-const cobalt = ['ash', 'team', 'light', 'opal', 'slate', 'dark', 'slate'];
+// Keep the colour inside recessed veins. Whole cyan faces read as disposable
+// game crystals instead of volcanic glass under an alien field.
+const nacre = ['slate', 'opal', 'dark', 'ash', 'slate', 'opal', 'dark'];
+const cobalt = ['ash', 'dark', 'opal', 'opal', 'slate', 'dark', 'slate'];
 
 function studio(detail, side) {
   const root = new T.Group(),
@@ -54,8 +70,8 @@ function studio(detail, side) {
     parent.add(a);
   }
   const finishes = {
-    stone: [0.54, 0.46],
-    opal: [0.26, 0.29, 0xefd2db, 0.063],
+    stone: [0.39, 0.54],
+    opal: [0.24, 0.42, 0x604473, 0.037],
     gold: [0.3, 0.47, 0xff952e, 0.65],
     fire: [0.24, 0.17, 0xffe4b5, 1.84],
     team: [0.36, 0.31, team, 0.19],
@@ -74,7 +90,7 @@ function studio(detail, side) {
     if (m === 'opal') {
       const u = frac(v * 0.68 + 0.12 * sin(x * 0.029 + 1.78 * v)) * prism.length,
         i = floor(u);
-      return scale(mix(prism[i], prism[(i + 1) % prism.length], u - i), k * (0.57 + 0.25 * sin(21 * v)));
+      return scale(mix(night, mix(prism[i], prism[(i + 1) % prism.length], u - i), 0.46), k * (0.26 + 0.13 * sin(21 * v)));
     }
     if (m === 'ash' || m === 'slate' || m === 'dark') {
       const w = 0.112 + 0.076 * sin(v * 2.6) + 0.09 * cos(13 * v) + 0.093 * grain(p);
@@ -161,13 +177,33 @@ function studio(detail, side) {
     if (steps === 1) return tri(g, m, a, b, c, k);
     const u = scale(sub(b, a), 1 / steps),
       v = scale(sub(c, a), 1 / steps);
+    const normal = unit(cross(sub(b, a), sub(c, a)));
+    const center = scale(plus(plus(a, b), c), 1 / 3);
+    const shortest = min(Math.hypot(...sub(a, b)), Math.hypot(...sub(a, c)), Math.hypot(...sub(b, c)));
+    const polished = m === 'ash' || m === 'slate' || m === 'dark' || m === 'opal' || m === 'team';
+    // Broad structure faces need enough crown to read as pressure-cast glass
+    // at a cinematic angle; a token displacement leaves the same old flat
+    // facets even when the mesh is heavily subdivided.
+    const contour = polished ? shortest * (m === 'opal' || m === 'team' ? 0.132 : 0.104) : 0;
+    const pressure = (p, i, j) => {
+      const x = i / steps, y = j / steps, z = 1 - x - y;
+      const lift = contour * sin(PI * x) * sin(PI * y) * sin(PI * z) * (0.78 + 0.22 * grain(p));
+      const planar = sub(sub(p, center), scale(normal, dot(sub(p, center), normal)));
+      return {
+        p: plus(p, normal, lift),
+        n: unit(plus(normal, planar, -(shortest ? (4.1 * lift) / (shortest * shortest) : 0))),
+      };
+    };
     for (let i = 0; i < steps; i++)
       for (let j = 0; j < steps - i; j++) {
-        const p = plus(plus(a, u, i), v, j),
-          l = plus(p, u),
-          r = plus(p, v);
-        tri(g, m, p, l, r, k);
-        if (i + j < steps - 1) tri(g, m, l, plus(l, v), r, k);
+        const p = pressure(plus(plus(a, u, i), v, j), i, j),
+          l = pressure(plus(plus(a, u, i + 1), v, j), i + 1, j),
+          r = pressure(plus(plus(a, u, i), v, j + 1), i, j + 1);
+        tri(g, m, p.p, l.p, r.p, k, undefined, [p.n, l.n, r.n]);
+        if (i + j < steps - 1) {
+          const d = pressure(plus(plus(a, u, i + 1), v, j + 1), i + 1, j + 1);
+          tri(g, m, l.p, d.p, r.p, k, undefined, [l.n, d.n, r.n]);
+        }
       }
   }
   function wire(g, m, points, r = 1.42, taper = 0.62) {
@@ -195,8 +231,9 @@ function studio(detail, side) {
   // Lofts can turn as they rise. A separate frame allows the same cleavage
   // planes to continue around a crown, down a root or along the firing fork.
   function loft(g, rows, frame, skin = rock, steps = 3, seams = []) {
+    const section = detail ? pattern : tacticalPattern;
     const rings = rows.map(([x, y, z, w, d, tilt = 0, twist = 0]) =>
-      pattern.map(([s, t]) =>
+      section.map(([s, t]) =>
         frame(
           x + s * w * cos(twist) - t * d * sin(twist),
           y + tilt * t,
@@ -253,14 +290,17 @@ function studio(detail, side) {
           mesh.setAttribute(key, new T.Float32BufferAttribute(data, 3));
         mesh.scale(0.001, 0.001, 0.001);
         const [roughness, metalness, emissive = 0, emissiveIntensity = 1] = finishes[m];
-        const material = new T.MeshStandardMaterial({
+        const optical = m === 'opal' || m === 'team' || m === 'light' || m === 'glint' || m === 'fracture';
+        const settings = {
           roughness,
           metalness,
           emissive,
           emissiveIntensity,
           vertexColors: true,
           side: T.DoubleSide,
-        });
+        };
+        if (optical) Object.assign(settings, { clearcoat: 0.9, clearcoatRoughness: 0.18 });
+        const material = new (optical ? T.MeshPhysicalMaterial : T.MeshStandardMaterial)(settings);
         material.name = 'Fold ' + m;
         const item = new T.Mesh(mesh, material);
         item.name = g === root ? material.name : g.name + ' / ' + material.name;

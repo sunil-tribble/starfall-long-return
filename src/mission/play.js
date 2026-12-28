@@ -1,3 +1,4 @@
+import { loadSen } from './film/sen.js';
 import { effectCounts, effectText, territoryFor } from './territory.js';
 import { campaignOnly } from '../field/cargo.js';
 import { design, factions, mobile, portrait, installations } from '../armada/catalog.js';
@@ -75,8 +76,8 @@ function backdrop() {
   else siege.play().catch(() => {}); // The poster stays up when autoplay is disabled.
 }
 if (mission === 1) {
-  siege.poster = 'src/mission/ember-rift.jpg?v=f5538211b5cc';
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) siege.src = 'src/mission/ember-rift.mp4?v=4ec66b846ee3';
+  siege.poster = 'src/mission/ember-rift.jpg?v=ae750c62421d';
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) siege.src = 'src/mission/ember-rift.mp4?v=fb330e717126';
   const menuAudio = $('menuAudio');
   menuAudio.hidden = !siege.src;
   menuAudio.onclick = () => {
@@ -86,7 +87,7 @@ if (mission === 1) {
     menuAudio.querySelector('use').setAttribute('href', siege.muted ? '#mute' : '#audio');
     backdrop();
   };
-  prologue.src = 'src/mission/last-light.mp4?v=479cc9b6de49';
+  prologue.src = 'src/mission/last-light.mp4?v=72a8332544ab';
   backdrop();
 }
 $('trailer').hidden = mission !== 1 && !!ledger.cleared[mission];
@@ -231,6 +232,7 @@ async function boot() {
   const preparation = Promise.all([
     field.init(SIZE, { ...terrain, nodes: s.nodes, factions: s.factions }, progress),
     loadHarbor(pair[0]),
+    loadSen(mission),
   ]);
   let fallback, income;
   let dress, filmPlan, drawFilm, filmClock, closing, currentLine, report, credit, dispatchQueue, radioAt;
@@ -1199,7 +1201,7 @@ async function boot() {
     };
   }
   frame(performance.now());
-  [, field.harbor] = await preparation;
+  [, field.harbor, dock.sen] = await preparation;
   last = performance.now();
   status.ready = true;
   $('explore').disabled = $('launch').disabled = $('resume').disabled = false;

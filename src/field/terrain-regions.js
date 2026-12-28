@@ -132,7 +132,9 @@ const regions = {
 };
 
 export function createRegion(mission, size, route, field, ramp) {
-  const spec = regions[mission] ?? itinerary(mission),
+  // Campaign layouts are the canonical survey. Keep the small legacy table as
+  // a fallback for an old standalone scene with no mission plan.
+  const spec = itinerary(mission) ?? regions[mission],
     clock = { value: 0 };
   if (!spec) return null;
   const { roads, sites, wide, relief } = spec;

@@ -109,14 +109,29 @@ function batch(meshes, unit, origin, size) {
         Math.sqrt(Math.min(1, glow.b / 5)),
       );
     }
-    const mirrored = matrix.determinant() < 0;
     const index = geo.index?.array;
     for (let i = 0; i < (index?.length ?? p.count); i += 3) {
-      indices[at++] = base + (index ? index[i] : i);
-      const a = base + (index ? index[i + 1] : i + 1),
-        b = base + (index ? index[i + 2] : i + 2);
-      indices[at++] = mirrored ? b : a;
-      indices[at++] = mirrored ? a : b;
+      const a = base + (index ? index[i] : i),
+        b = base + (index ? index[i + 1] : i + 1),
+        c = base + (index ? index[i + 2] : i + 2);
+      const A = 3 * a,
+        B = 3 * b,
+        C = 3 * c;
+      const x = (positions.array[B + 1] - positions.array[A + 1]) * (positions.array[C + 2] - positions.array[A + 2]) -
+        (positions.array[B + 2] - positions.array[A + 2]) * (positions.array[C + 1] - positions.array[A + 1]);
+      const y = (positions.array[B + 2] - positions.array[A + 2]) * (positions.array[C] - positions.array[A]) -
+        (positions.array[B] - positions.array[A]) * (positions.array[C + 2] - positions.array[A + 2]);
+      const z = (positions.array[B] - positions.array[A]) * (positions.array[C + 1] - positions.array[A + 1]) -
+        (positions.array[B + 1] - positions.array[A + 1]) * (positions.array[C] - positions.array[A]);
+      // Source kits can contain a locally mirrored seam even when their
+      // object transform is not mirrored. Match every welded triangle to
+      // its authored vertex normals before front-face culling it.
+      const outward = x * (normals.array[A] + normals.array[B] + normals.array[C]) +
+        y * (normals.array[A + 1] + normals.array[B + 1] + normals.array[C + 1]) +
+        z * (normals.array[A + 2] + normals.array[B + 2] + normals.array[C + 2]);
+      indices[at++] = a;
+      indices[at++] = outward < 0 ? c : b;
+      indices[at++] = outward < 0 ? b : c;
     }
     base += p.count;
   }
@@ -144,7 +159,10 @@ export function assemble(obj, unit) {
 function skin(unit, side, transparent, clock, animation) {
   const mat = new T.MeshStandardMaterial({
     vertexColors: true,
-    side: T.DoubleSide,
+    // `batch()` repairs every welded winding against its authored normal.
+    // Opaque hulls therefore keep their physical outside face; glazing is
+    // intentionally thin and remains two-sided.
+    side: transparent ? T.DoubleSide : T.FrontSide,
     transparent,
     depthWrite: !transparent,
     roughness: 1,

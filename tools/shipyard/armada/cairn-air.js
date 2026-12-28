@@ -1,4 +1,5 @@
 import { finishCairn } from '../../../src/armada/cairn.js';
+import { smoothHardSurface } from './cairn-ceramic.js';
 // The Cairn yards. Length increases toward the bow. Dimensions are local to each hull.
 const T = globalThis.THREE
 const PI=Math.PI, TAU=2*PI, Y=[0,1,0], Z=[0,0,1], O=[0,0,0]
@@ -46,7 +47,7 @@ function finish(){
   if(motion){g=new T.Group();g.userData={motion,pivot};root.add(g)}
   for(let [color,positions] of colors){
    let geo=new T.BufferGeometry()
-   geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.computeVertexNormals()
+   geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));smoothHardSurface(geo)
    if(!mats.has(color)){
     const emit=[hotRed,furnace,flareRed].includes(color), metal=alloy.includes(color), polished=[glass,bronze,shade].includes(color)
     mats.set(color,new T.MeshStandardMaterial({
@@ -219,7 +220,7 @@ function jetFinish(){
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(b.p,3))
   geo.setIndex(b.idx)
-  geo.computeVertexNormals()
+  smoothHardSurface(geo)
   const optic=[bronze,glass,shade].includes(color), hard=[black,coal,iron,steel,brass,gold,edge].includes(color)
   const light=[furnace,flareRed,hotRed].includes(color)
   root.add(new T.Mesh(geo,new T.MeshStandardMaterial({

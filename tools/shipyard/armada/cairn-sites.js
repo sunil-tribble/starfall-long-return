@@ -1,4 +1,5 @@
 import { finishCairn } from '../../../src/armada/cairn.js';
+import { smoothHardSurface } from './cairn-ceramic.js';
 
 // Castings are dimensioned in hundredths of the site footprint. The same foundry
 // makes the trunnions, inspection covers and furnace jackets for all sites.
@@ -36,7 +37,7 @@ function mesh(g, geo, m, p = O) {
 function facets(g, points, m) {
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.Float32BufferAttribute(points, 3));
-  geo.computeVertexNormals();
+  smoothHardSurface(geo);
   return mesh(g, geo, m);
 }
 function quad(out, a, b, c, d) {

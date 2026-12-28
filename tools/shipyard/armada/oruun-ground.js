@@ -23,13 +23,20 @@ function spectral(x,palette = prism) {
   return mix(palette[i%palette.length],palette[(i+1)%palette.length],v-i);
 }
 const finishes = {
-  stone: [0.64,0.42], shade: [0.48,0.52], ash:[0.51,0.53],
-  opal:[0.32,0.48,0x7d5e9f,0.018], crystal:[0.27,0.49,0x6791a8,0.022,0.68],
+  // The Fold is polished volcanic glass, not painted game-plastic. Keep the
+  // broad load-bearing material dark and reserve the optical response for
+  // deeply inset mineral seams.
+  // Basalt is a dielectric glass, not brushed chrome. Low metalness stops a
+  // single studio key from bleaching every broad hull plane into silver paper.
+  stone: [0.35,0.07], shade: [0.42,0.045], ash:[0.44,0.06],
+  opal:[0.24,0.47,0x4d3767,0.014], crystal:[0.22,0.51,0x496a82,0.019,0.61],
   gold:[0.24,0.69,0xc46e16,0.72], ice:[0.28,0.44,0x537b9a,0.22],
   fire:[0.23,0.42,0xbe6019,1.12], arc:[0.27,0.31,0x916a45,0.31], spectral:[0.41,0.21,0x9c7044,0.075],
   shell:[0.54,0.35], flesh:[0.64,0.24], nerve:[0.42,0.22,0xb47dd6,0.063],
   petal:[0.48,0.31,0x77587f,0.014,0.66], sail:[0.31,0.30,0x946438,0.044,0.42],
-  field:[0.24,0.35,0x4c557e,0.022,0.42], lens:[0.23,0.51,0x58758b,0.035,0.62],
+  // Fields are optical pressure wakes, not an opaque white sheet over the
+  // hull. Their interference only appears at a grazing edge.
+  field:[0.38,0.03,0x263a55,0.018,0.18], lens:[0.23,0.51,0x58758b,0.035,0.62],
 };
 const primaries = {gold: 0xc47a23, fire:0xcf7830, ice:0x5f87a0, arc:0xa47a45,
   flesh:0x151527, shell:0x24263c, nerve:0x684d91};
@@ -43,14 +50,23 @@ function surfaceColor(m,p,k=1) {
     c = mix(dark,shine,q);
     // Ash is a broken charcoal face, not a white fill light.  Brightness is
     // carried by the gold filaments and crystal seams instead.
-    k *= m==='shade' ? 0.31 : m==='ash' ? 0.82 : 1;
+    // The field key light is intentionally hard; cap basalt albedo here so
+    // it stays obsidian at the hottest angle instead of flashing paper-white.
+    k *= m==='shade' ? 0.31 : m==='ash' ? 0.58 : 0.63;
   } else if(m==='crystal'||m==='opal'||m==='lens'||m==='petal') {
     const w = 0.53*band+sin(3.63*y+6.5*x-0.6*z)*0.18+0.065*sin(21*band);
     const r = sin(w*19);
-    c = mix(dark,mix(spectral(w, m==='petal'?bloom:prism),light,0.07+0.10*r),0.76);
-    k *= (0.31+0.132*sin(band*10.5+x*2.9)+0.052*sin(76*band))*(m==='petal'?0.63:1);
+    // Bright pastel planes were reading as a toy crystal kit.  The spectrum
+    // now lives below a smoked obsidian coat, with a thin warm caustic only at
+    // the most exposed part of an inlay.
+    c = mix(dark,mix(spectral(w, m==='petal'?bloom:prism),light,0.025+0.045*r),0.43);
+    k *= (0.21+0.092*sin(band*10.5+x*2.9)+0.036*sin(76*band))*(m==='petal'?0.55:1);
   } else if(m==='sail'||m==='field') {
-    c = mix(spectral(0.43*band+sin(5*y+3*x)*0.13,bloom),m==='sail' ? linear(0xe1a464) : linear(0x646792),0.55);
+    const interference=spectral(0.43*band+sin(5*y+3*x)*0.13,bloom);
+    if(m==='field') {
+      c=mix(dark,interference,0.18);
+      k*=0.16+0.035*sin(17*band);
+    } else c=mix(interference,linear(0xe1a464),0.55);
   }
   return mul(c||light,k);
 }
@@ -61,6 +77,50 @@ function catmull(list,t) {
 }
 function makeStudio(detail,{span,width,depth}) {
   const root = new T.Group(), pieces = new Map();
+  // A few real pressure-cast volumes sit beneath the cleaved armor.  The old
+  // Fold kit was composed exclusively from split planes, which meant even a
+  // high triangle count still caught light as a low-poly paper model.  These
+  // shells are deliberately sparse: their job is to give a unit a readable
+  // mass and a continuous highlight, while the authored blades keep its
+  // asymmetric carved silhouette.
+  const shellMaterials = new Map();
+  function shellMaterial(m) {
+    if (shellMaterials.has(m)) return shellMaterials.get(m);
+    const [roughness,metalness,emissive=0,emissiveIntensity=1,opacity=1] = finishes[m];
+    const optical=['opal','crystal','ice','spectral','lens','petal','sail','field'].includes(m);
+    const body={
+      stone:0x10131d, shade:0x060912, ash:0x252938, opal:0x24234a,
+      crystal:0x31506a, gold:0xb56d22, ice:0x3c708d, fire:0xa54a1b,
+    }[m] ?? 0x1a1f2b;
+    const rgb=linear(body), glow=linear(emissive);
+    const settings={
+      color:new T.Color(rgb[0],rgb[1],rgb[2]), roughness, metalness,
+      emissive:new T.Color(glow[0],glow[1],glow[2]), emissiveIntensity,
+      opacity, transparent:opacity<1, side:T.DoubleSide,
+    };
+    if(optical) Object.assign(settings,{clearcoat:0.96,clearcoatRoughness:0.11,ior:1.34,reflectivity:0.7});
+    const material=new (optical?T.MeshPhysicalMaterial:T.MeshStandardMaterial)(settings);
+    shellMaterials.set(m,material);
+    return material;
+  }
+  function smoothShell(parent,m,center,size,{turn=[0,0,0],segments=detail?28:9,rings=detail?18:7,name}={}) {
+    const mesh=new T.Mesh(new T.SphereGeometry(1,segments,rings),shellMaterial(m));
+    mesh.name='Oruun / '+(name??m);
+    mesh.position.set(center[0]*span,center[1],center[2]);
+    mesh.rotation.set(...turn);
+    mesh.scale.set(size[0]*span,size[1],size[2]);
+    parent.add(mesh);
+    return mesh;
+  }
+  function crownRing(parent,m,center,major,minor,{turn=[0,0,0],arc=TAU,segments=detail?32:10,tubeSegments=detail?10:4,name}={}) {
+    const mesh=new T.Mesh(new T.TorusGeometry(major,minor,tubeSegments,segments,arc),shellMaterial(m));
+    mesh.name='Oruun / '+(name??m);
+    mesh.position.set(center[0]*span,center[1],center[2]);
+    mesh.rotation.set(...turn);
+    mesh.scale.x=span;
+    parent.add(mesh);
+    return mesh;
+  }
   function rig(motion, pivot, parent=root) {
     const g = new T.Group();
     g.userData = {motion,pivot:[pivot[0]*span,pivot[1],pivot[2]]}; parent.add(g); return g;
@@ -93,31 +153,49 @@ function makeStudio(detail,{span,width,depth}) {
       // Bake the same transverse stretch into geometry and motion pivots.
       if(span!==1) geo.scale(span,1,1);
       const [roughness,metalness,emissive=0,emissiveIntensity=1,opacity=1] = finishes[m];
-      const mesh = new T.Mesh(geo,new T.MeshStandardMaterial({
+      const optical=['opal','crystal','ice','spectral','lens','petal','sail','field'].includes(m);
+      const settings={
         color:0xffffff, roughness,metalness,emissive,emissiveIntensity,opacity,transparent:opacity<1,vertexColors:true,side:T.DoubleSide
-      }));
+      };
+      if(optical) Object.assign(settings,{clearcoat:0.94,clearcoatRoughness:0.16});
+      const mesh = new T.Mesh(geo,new (optical?T.MeshPhysicalMaterial:T.MeshStandardMaterial)(settings));
       mesh.name = 'Oruun / '+m; parent.add(mesh);
     }
     return root;
   }
-  // Keep an uninterrupted optical gradient inside each cleaved face. Adjacent cuts
-  // have independently rotated grain and reflect light with hard normal breaks.
+  // Preserve carved seams while softening the toy-like low-poly read. Every
+  // triangular panel is now a shallow, sealed pressure skin: edges still meet
+  // exactly, but its interior has a continuous convex normal field like cut
+  // obsidian that has been heat-polished under stress.
   function facet(g,m,a,b,c,steps=5,k=1,out) {
     const ab=sub(b,a), ac=sub(c,a);
     if(out && dot(cross(ab,ac),out)<0) return facet(g,m,a,c,b,steps,k);
     const n = detail ? steps : 1;
     const grain = (m==='stone'||m==='ash'||m==='shade');
     const l = k*(0.72 + hash(plus(a,b,0.31))*(grain?0.91:0.46));
+    const normal=unit(cross(ab,ac));
+    const centroid=mul(plus(plus(a,b),c),1/3);
+    const shortest=min(len(ab),len(ac),len(sub(c,b)));
+    const polished=['stone','shade','ash','opal','crystal','lens','petal','sail','field'].includes(m);
+    const contour=polished?shortest*(m==='opal'||m==='crystal'||m==='lens'?0.108:0.078):0;
     const rows=[];
     for(let i=0;i<=n;i++) {
       const row=[];
       for(let j=0;j<=n-i;j++) {
-        const v=plus(plus(a,ab,i/n),ac,j/n);
-        row.push({v,c:surfaceColor(m,v,l)});
+        const u=i/n,v=j/n,w=1-u-v;
+        const base=plus(plus(a,ab,u),ac,v);
+        const crown=sin(PI*u)*sin(PI*v)*sin(PI*w);
+        const lift=contour*crown*(0.78+0.22*hash(base));
+        const point=plus(base,normal,lift);
+        const tangent=sub(base,centroid),onPlane=sub(tangent,mul(normal,dot(tangent,normal)));
+        // The slope follows the pressure crown. This avoids adding more faces
+        // solely to fake a high-resolution highlight.
+        const smooth=unit(plus(normal,onPlane,-(shortest?lift*4.2/(shortest*shortest):0)));
+        row.push({v:point,c:surfaceColor(m,point,l),n:smooth});
       }
       rows.push(row);
     }
-    function emit(a,b,c) {tri(g,m,a.v,b.v,c.v,a.c,b.c,c.c)}
+    function emit(a,b,c) {tri(g,m,a.v,b.v,c.v,a.c,b.c,c.c,a.n,b.n,c.n)}
     for(let i=0;i<n;i++) for(let j=0;j<n-i;j++) {
       emit(rows[i][j],rows[i+1][j],rows[i][j+1]);
       if (i+j+1<n) emit(rows[i+1][j],rows[i+1][j+1],rows[i][j+1]);
@@ -223,7 +301,7 @@ function makeStudio(detail,{span,width,depth}) {
     }
     return rings;
   }
-  return {root,rig,tri,finish,tube,line,blade,membrane,facet,detail};
+  return {root,rig,tri,finish,tube,line,blade,membrane,facet,smoothShell,crownRing,detail};
 }
 
 const obsidian=['stone','shade','shade','stone','opal','stone'];
@@ -291,14 +369,29 @@ function crown({root:g,line,membrane,detail}) {
 // costume: a low, predatory shogun walker with an empty mask and a ritual
 // cutting arm.  The four legacy joint names/pivots stay intact so field poses
 // continue to drive the same shoulders and hips.
-function votary(S) {
-  const {root:g,rig,blade,tube,line,facet,detail}=S;
+function legacyVotary(S) {
+  const {root:g,rig,blade,tube,line,facet,smoothShell,crownRing,detail}=S;
   const armor=['stone','shade','stone','opal','ash','shade'];
   const lacquer=['stone','gold','shade','stone','opal','ash'];
   const crystal=['shade','opal','crystal','stone','opal','ash'];
   const edge=detail?0.0062:0.023;
   const plate=(parent,points,normal=SIDE,skin=armor,edges=[[1,'gold'],[5,'ice',0.52]],steps=6)=>
     blade(parent,points,normal,{skin,steps,edges,r:detail?0.006:0.017,k:0.92});
+
+  // This is a pressure-cast battle frame, not a petal-bodied humanoid. The
+  // nested, smooth thorax catches one continuous black-glass highlight; its
+  // small opal aperture and exposed seams are deliberately the only colour.
+  smoothShell(g,'shade',[0,1.92,-.04],[.54,.76,.47]);
+  smoothShell(g,'stone',[0,2.10,.20],[.41,.43,.28],{turn:[-.08,0,0]});
+  smoothShell(g,'stone',[0,1.37,-.36],[.39,.27,.33],{turn:[.18,0,0]});
+  smoothShell(g,'shade',[0,2.65,.21],[.285,.30,.24],{turn:[-.08,0,0]});
+  smoothShell(g,'opal',[0,2.65,.435],[.115,.082,.029],{turn:[-.08,0,0]});
+  crownRing(g,'gold',[0,2.65,.42],.164,.012,{turn:[-.08,0,0],segments:detail?28:9});
+  for(const s of [-1,1]) {
+    smoothShell(g,'stone',[s*.56,2.20,-.19],[.245,.28,.32],{turn:[0,s*.13,0]});
+    smoothShell(g,'shade',[s*.38,1.64,-.30],[.18,.23,.24],{turn:[0,s*.17,0]});
+  }
+  line(g,'gold',[[0,1.48,-.21],[0,1.91,.02],[0,2.31,.20],[0,2.57,.22]],detail?.008:.022,.08,3,.82);
 
   // Reverse-jointed, armored legs put the weight visibly under the temple.
   for(const s of [-1,1]) {
@@ -382,6 +475,108 @@ function votary(S) {
     ],[s,0,0],j===1?crystal:armor,[[1,'gold',.62]],6);
   }
 }
+
+// The Votary is the Fold's readable ground-scale ambassador. It is not a
+// humanoid in a costume: an obsidian pressure frame carries a blind mask,
+// reversed legs and one ritual cutting arm. The moving groups deliberately
+// retain the original pivots so attack and locomotion animation stay intact.
+function votary(S) {
+  const {root:g,rig,blade,tube,line,smoothShell,detail}=S;
+  const armor=['stone','shade','stone','opal','ash','shade'];
+  const lacquer=['shade','gold','stone','shade','opal','ash'];
+  const inset=['stone','opal','shade','stone','opal','ash'];
+  const edge=detail?0.0054:0.019;
+  const plate=(parent,points,normal=SIDE,skin=armor,edges=[[1,'gold'],[5,'ice',.48]],steps=6)=>
+    blade(parent,points,normal,{skin,edges,steps,r:detail?.0048:.015,k:.78});
+
+  // Tapered core volumes make a single strong dark silhouette. Their flattened
+  // faces are immediately buried under overlapping armor rather than exposed
+  // as primitive spheres or a flower-like crystal bodice.
+  smoothShell(g,'shade',[0,1.72,-.12],[.29,.49,.19],{turn:[.19,0,0]});
+  smoothShell(g,'ash',[0,2.06,.03],[.35,.57,.18],{turn:[-.10,0,0]});
+  smoothShell(g,'shade',[0,2.40,.15],[.19,.31,.12],{turn:[-.12,0,0]});
+  for(const [y,z,w,h] of [[1.68,.19,.31,.075],[1.92,.27,.38,.085],[2.18,.27,.33,.076]]) {
+    smoothShell(g,'ash',[0,y,z],[w,h,.052],{turn:[-.12,0,0]});
+    line(g,'gold',[[-w*.72,y,z+.073],[0,y+h*.12,z+.097],[w*.72,y,z+.073]],edge,.08,2,.72);
+  }
+  // Three armor leaves close around the chest. They give the core a ribbed,
+  // machined read rather than a single smooth toy silhouette.
+  for(const s of [-1,1]) {
+    plate(g,[
+      [s*.06,1.62,.13,.06,.045],[s*.30,1.79,.29,.17,.105,-.08*s],
+      [s*.37,2.09,.25,.18,.13,-.11*s],[s*.22,2.34,.19,.12,.08],
+      [s*.05,2.46,.16,.025,.016]
+    ],[s,0,0],s<0?lacquer:armor,[[1,'gold',.72],[5,'opal',.39]],7);
+    plate(g,[
+      [s*.29,2.15,.06,.05,.04],[s*.54,2.31,-.09,.17,.13],
+      [s*.67,2.16,-.30,.15,.12],[s*.76,1.98,-.52,.024,.018]
+    ],[s,0,0],lacquer,[[1,'gold',.66]],6);
+  }
+
+  const mask=rig('pulse',[0,2.67,.23]);
+  smoothShell(mask,'shade',[0,2.66,.20],[.155,.275,.105],{turn:[-.16,0,0]});
+  plate(mask,[[-.17,2.73,.34,.035,.022],[0,2.81,.40,.18,.11],[.17,2.73,.34,.035,.022]],Y,
+    ['stone','shade','opal','stone','ash','shade'],[[1,'gold',.42]],7);
+  // The Fold sees through a recessed triad, not a face or a bright cartoon eye.
+  for(const s of [-1,0,1]) {
+    const x=s*.078, y=2.66+(s===0?.038:0);
+    smoothShell(mask,'opal',[x,y,.385],[.029,.036,.013],{turn:[-.16,0,0]});
+  }
+  line(mask,'gold',[[-.16,2.71,.37],[0,2.77,.42],[.16,2.71,.37]],edge*.56,.08,2,.68);
+  // Compact counterweight fins keep the nonhuman outline, but avoid the
+  // old fan of giant paper shards behind its head.
+  for(const s of [-1,1]) for(const j of [0,1]) plate(g,[
+    [s*.12,2.47,-.10,.035,.03],[s*(.36+j*.10),2.69,-.28,.13,.09],
+    [s*(.51+j*.11),3.04,-.46,.10,.07],[s*(.57+j*.11),3.31,-.55,.014,.009]
+  ],[s,0,0],j?inset:armor,[[1,'gold',.46]],5);
+
+  for(const s of [-1,1]) {
+    const leg=rig(s<0?'legL':'legR',[s*.24,1.54,-.16]);
+    // Lean, reverse-jointed locomotion remains a true two-bone silhouette.
+    tube(leg,'shade',[
+      [s*.22,1.55,-.15,.105,.09],[s*.38,1.30,-.29,.155,.12],
+      [s*.43,.94,-.55,.135,.11],[s*.35,.62,-.77,.082,.07]
+    ],detail?14:6,detail?4:2,Y,.82);
+    plate(leg,[
+      [s*.21,1.56,-.19,.06,.05],[s*.43,1.35,-.30,.15,.11],
+      [s*.49,.98,-.57,.16,.12],[s*.38,.66,-.82,.085,.07]
+    ],[s,0,0],armor,[[1,'gold',.64],[5,'opal',.38]],7);
+    plate(leg,[
+      [s*.34,.70,-.78,.055,.045],[s*.49,.48,-.98,.16,.11],
+      [s*.47,.22,-1.19,.13,.09],[s*.38,.075,-1.34,.027,.016]
+    ],[s,0,0],lacquer,[[1,'gold',.58]],6);
+    line(leg,'gold',[[s*.30,1.47,-.17],[s*.48,1.09,-.43],[s*.45,.68,-.79],[s*.41,.20,-1.20]],edge,.08,3,.72);
+  }
+
+  const guard=rig('armL',[-.34,2.08,.03]);
+  tube(guard,'shade',[
+    [-.33,2.12,.02,.09,.08],[-.57,1.92,-.22,.12,.10],[-.73,1.65,-.49,.09,.075]
+  ],detail?12:5,detail?4:2,Y,.78);
+  plate(guard,[
+    [-.34,2.13,.03,.05,.04],[-.61,1.94,-.24,.14,.11],[-.79,1.70,-.54,.18,.13],
+    [-.95,1.42,-.84,.025,.018]
+  ],SIDE,lacquer,[[1,'gold',.7],[5,'opal',.40]],7);
+  // Its guard is an oblique folding shield, not a conventional hand-held sword.
+  plate(guard,[
+    [-.65,1.89,-.42,.08,.06],[-.95,1.79,-.69,.27,.18],[-1.10,1.55,-.98,.24,.16],
+    [-1.21,1.31,-1.18,.018,.012]
+  ],SIDE,armor,[[1,'gold',.62]],7);
+
+  const lance=rig('armR',[.34,2.10,.03]);
+  tube(lance,'shade',[
+    [.33,2.11,.02,.085,.07],[.52,1.98,.23,.12,.10],[.45,1.91,.56,.09,.075]
+  ],detail?12:5,detail?4:2,Y,.78);
+  plate(lance,[
+    [.34,2.10,.03,.05,.04],[.55,1.97,.24,.13,.10],[.46,1.86,.57,.13,.11],
+    [.25,1.98,.97,.028,.02]
+  ],SIDE,inset,[[1,'gold',.66],[5,'ice',.38]],7);
+  plate(lance,[
+    [.27,1.95,.78,.04,.03],[.13,2.09,1.23,.11,.08],[.06,2.20,1.73,.08,.06],
+    [.02,2.27,2.35,.011,.007]
+  ],SIDE,lacquer,[[1,'gold',.7]],7);
+  line(lance,'fire',[[.10,2.15,1.10],[.05,2.23,1.64],[.02,2.28,2.32]],detail?.011:.032,.04,3,.74);
+}
+
 export const views = [[-1.184,0.092],[-1.12,0.132],[-1.25,0.136],[-1.084,0.145],[-1.111,0.132],[-1.151,0.082]];
 // The scout, jaws and sails are nearly edge-on from the field camera. Widen
 // those hulls while thickening the individual limbs of the broad tripod instead.
@@ -693,7 +888,11 @@ function parallax(S) {
     const n=detail?137:22,radial=detail?49:6;
     for(const back of [false,true]) {
       if(ghost&&back) continue;
-      membrane(lenses,ghost?'field':'lens',(u,v)=>lens(TAU*u,v,back),n,radial,color,!back);
+      // The reflected scout is a near-black shock-glass echo. Feeding it the
+      // same bright landscape sample as the primary lens made it look like a
+      // second white paper hull rather than a displaced refraction.
+      membrane(lenses,ghost?'field':'lens',(u,v)=>lens(TAU*u,v,back),n,radial,
+        (u,v)=>mul(color(u,v),ghost?.075:.43),!back);
     }
     if(detail) {
       const curve=(r,a,b,m,radius,k=1)=>line(lenses,m,Array.from({length:37},(_,i)=>lens(a+(b-a)*i/36,r)),radius,0.12,1,k);

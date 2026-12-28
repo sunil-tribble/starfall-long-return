@@ -35,10 +35,87 @@ export const ink = 0x101925,
   signal = -0xff4526;
 const up = new T.Vector3(0, 1, 0);
 
-// Use the same reflection probe as the hulls. Negative paint indices are
-// little lamps. Pack their output and the surface response with each vertex.
+// The cast shares one surface batch. White dielectric shells have a second
+// polished lobe. Exposed steel and rubber stay single-layered. Keep the
+// machining marks in each moving part's coordinates, independent of the set.
+function lacquer(source) {
+  return source
+    .replace(
+      '#include <map_fragment>',
+      `
+      #include <map_fragment>
+      vec2 face = local.xy + local.z * vec2(-.58,.74);
+      vec2 tint = texture2D(weathering,face*1.2).rg;
+      float steel = smoothstep(.19,.58,skin.y);
+      float shell = smoothstep(.18,.55,dot(diffuseColor.rgb,vec3(.25,.64,.11))) * (1.-steel);
+      vec2 brush = face*vec2(.86,19.2) + vec2(.23,tint.r*.003);
+      float wear = texture2D(weathering,brush).r;
+      float polish = sin(1670.*face.y+4.*tint.x) * (1.-smoothstep(.5,3.,fwidth(face.y)*1670.));
+      float tool = smoothstep(.54,.85,wear);
+      // Oxide appears under enamel chips and along milling tracks. Sample
+      // in local coordinates so marks move with the bearings as they turn.
+      vec3 grain = texture2D(weathering,face*4.7).rgb;
+      vec3 scuff = texture2D(weathering,face*14.1 + .014*grain.rg).rgb;
+      float oxide=smoothstep(.52,.715,.35*tint.r+.37*grain.g+.28*scuff.b);
+      float edge = clamp(length(fwidth(normalize(vNormal)))*7.,0.,1.);
+      float chip=smoothstep(.49,.84,oxide+.21*edge*tool);
+      vec3 glaze=mix(vec3(.39,.453,.52),vec3(.85,.87,.86),grain.r);
+      diffuseColor.rgb*=mix(vec3(1.),glaze,shell);
+      diffuseColor.rgb*=.85+.18*scuff.b+.13*grain.g-.16*tool;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.087,.07,.054),chip*shell*.86);
+      diffuseColor.rgb=mix(diffuseColor.rgb,max(diffuseColor.rgb,vec3(.11,.077,.046)),.56*steel*oxide);
+    `,
+    )
+    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=mix(skin.y,.72,chip*shell);')
+    .replace(
+      '#include <roughnessmap_fragment>',
+      `
+      float roughnessFactor=mix(.51,.265,steel)-.19*shell+.09*tool+.035*steel*polish+.12*(tint.r-.5)+.17*chip;
+    `,
+    )
+    .replace(
+      '#include <normal_fragment_maps>',
+      `
+      #include <normal_fragment_maps>
+      float abrasion = .006*grain.g+.002*scuff.b+.009*chip;
+      vec3 dx=dFdx(-vViewPosition), dy=dFdy(-vViewPosition);
+      vec3 tx=cross(dy,normal),ty=cross(normal,dx);
+      float area=dot(dx,tx);
+      vec3 slope=dFdx(abrasion)*tx+dFdy(abrasion)*ty;
+      normal=normalize(normal-.048*sign(area)*slope/max(1.e-8,abs(area)));
+    `,
+    )
+    .replace(
+      '#include <lights_physical_fragment>',
+      `
+      #include <lights_physical_fragment>
+      material.clearcoat *= shell*(1.-chip);
+      material.clearcoatRoughness += tool*.12;
+    `,
+    )
+    .replace(
+      '#include <output_fragment>',
+      `
+      // The upper gantry and the furnace below have sub-probe angular widths.
+      // Integrate the line sources over the projected pixel footprint.
+      vec3 sight = normalize(vViewPosition);
+      vec3 ref = inverseTransformDirection(reflect(-sight, normal), viewMatrix);
+      float fresnel = pow(1.-clamp(dot(normal,sight),0.,1.),4.);
+      float strip = ref.y-.65-.18*ref.z;
+      float width = .022+min(.19,fwidth(strip))+.036*roughnessFactor;
+      float rail = .031/width*exp(-pow(abs(strip)/width,2.));
+      float hot = exp(-32.*abs(ref.y+.22-.14*ref.x))*max(0.,-ref.x);
+      float baffle = smoothstep(.08,.22,abs(sin(7.*atan(ref.x,ref.z))));
+      vec3 light = vec3(.51,.73,.95)*rail*baffle+vec3(.82,.23,.05)*hot;
+      outgoingLight += (.075+.28*steel+.24*shell+.48*fresnel)*light;
+      outgoingLight = mix(outgoingLight,3.4*diffuseColor.rgb,skin.x);
+      #include <output_fragment>`,
+    );
+}
+
 export function coating(probe, grain, carapace = false) {
-  const mat = new T.MeshStandardMaterial({
+  const Material = carapace ? T.MeshPhysicalMaterial : T.MeshStandardMaterial;
+  const mat = new Material({
     vertexColors: true,
     // Geometry carries its material family in `finish`.  Keep the material
     // itself neutral: giving every painted surface a fallback metalness was
@@ -46,26 +123,11 @@ export function coating(probe, grain, carapace = false) {
     roughness: 0.56,
     metalness: 0,
     envMap: probe,
-    envMapIntensity: 0.66,
+    envMapIntensity: carapace ? 0.92 : 0.66,
   });
+  if (carapace) mat.setValues({ clearcoat: 0.74, clearcoatRoughness: 0.14 });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.weathering = grain;
-    if (carapace) {
-      // Thin bright sources from the hangar roof roll along lacquer and
-      // exposed tendons. Work in world reflection space, locked to the set.
-      shader.fragmentShader = shader.fragmentShader.replace('#include <output_fragment>', `
-        vec3 sight = normalize(vViewPosition);
-        vec3 ref = inverseTransformDirection(reflect(-sight, normal), viewMatrix);
-        float grazing = pow(1.-clamp(dot(normal,sight),0.,1.),3.);
-        float tubes = abs(ref.y-.6-.19*ref.z);
-        float shine = exp(-24.*tubes) + .32*exp(-86.*abs(tubes-.078));
-        float baffle = smoothstep(.07,.125,abs(sin(7.*atan(ref.x,ref.z))));
-        vec3 streak = vec3(.28,.5,.68)*shine*baffle
-                    + vec3(.75,.15,.045)*exp(-47.*abs(ref.y+.19-.11*ref.x))*max(0.,-ref.x);
-        outgoingLight += (1.-skin.x)*(.27+.68*metal)*((.45+grazing)*streak+vec3(.032,.062,.095)*grazing);
-        outgoingLight = mix(outgoingLight,2.4*diffuseColor.rgb,skin.x);
-        #include <output_fragment>`);
-    }
     shader.vertexShader =
       `
       attribute vec2 finish;
@@ -84,11 +146,15 @@ export function coating(probe, grain, carapace = false) {
       varying vec2 skin;
       varying vec3 local;
       uniform sampler2D weathering;
-    ` +
-      shader.fragmentShader
-        .replace(
-          '#include <map_fragment>',
-          `
+    ` + shader.fragmentShader;
+    if (carapace) {
+      shader.fragmentShader = lacquer(shader.fragmentShader);
+      return;
+    }
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <map_fragment>',
+        `
       #include <map_fragment>
       vec2 plane=local.xy+local.z*vec2(-.61,.76);
       vec2 n=texture2D(weathering,plane*1.65).rg;
@@ -108,10 +174,10 @@ export function coating(probe, grain, carapace = false) {
       diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.55,.38,.24),scratch*.24*metal);
       diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.79,.86,.87),chalk*.11*(1.-metal));
     `,
-        )
-        .replace(
-          '#include <roughnessmap_fragment>',
-          `
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `
       #include <roughnessmap_fragment>
       roughnessFactor=clamp(
         mix(.52+.19*(fine.g-.5)+.12*pit+.09*seam,
@@ -119,23 +185,23 @@ export function coating(probe, grain, carapace = false) {
             metal),
         .17,.83);
     `,
-        )
-        .replace(
-          '#include <metalnessmap_fragment>',
-          `
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `
       #include <metalnessmap_fragment>
       metalnessFactor=skin.y*.9;
     `,
-        )
-        .replace(
-          '#include <emissivemap_fragment>',
-          `
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `
       #include <emissivemap_fragment>
       totalEmissiveRadiance+=3.8*skin.x*diffuseColor.rgb;
     `,
-        );
+      );
   };
-  mat.customProgramCacheKey = () => carapace ? 'exoframe' : 'deck';
+  mat.customProgramCacheKey = () => (carapace ? 'exoframe' : 'deck');
   return mat;
 }
 
@@ -183,7 +249,9 @@ export function parts(stage) {
     const base = points.length / 3,
       { position: p, normal: n } = geo.attributes;
     const paint = Math.abs(c);
-    tint.setHex(paint).convertSRGBToLinear();
+    // r147 decodes setHex automatically in the linear workflow.
+    tint.setHex(paint);
+    if (T.ColorManagement.legacyMode) tint.convertSRGBToLinear();
     const spec =
       metal ??
       (paint === brass ? 0.85 : paint === steel || paint === silver ? 0.67 : paint === iron ? 0.53 : 0);

@@ -68,3 +68,5 @@
 .archive-signals h4{margin:0 0 12px;font-size:15px;color:#e8ebef}
 .archive-signals summary{padding-block:8px;color:var(--archive-accent);font-size:11px;text-transform:uppercase;letter-spacing:.14em;cursor:pointer}
 .archive-signals p{margin:4px 0 12px;color:#edf1f3;font:italic 19px/1.45 Georgia,serif}
+.archive-credit{max-width:65ch;margin:24px auto 0;color:#a4b7c8;font-size:12px;line-height:1.6;text-align:center}
+.archive-credit a{color:#e3edf6;text-underline-offset:3px}

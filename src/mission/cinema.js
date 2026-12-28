@@ -657,6 +657,8 @@ function flight(field, dock, optics, preview) {
       if (!shared.has(o.material)) {
         own.add(o.material);
         if (o.material.map) own.add(o.material.map);
+        if (o.material.metalnessMap) own.add(o.material.metalnessMap);
+        if (o.material.roughnessMap) own.add(o.material.roughnessMap);
       }
     });
     for (const item of own) item.dispose();

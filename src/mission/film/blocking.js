@@ -1,3 +1,4 @@
+import { commander } from './sen.js';
 import { suit } from './crew.js';
 import { page, courier } from './keepsakes.js';
 import { terminal, tacticalMemory } from './instruments.js';
@@ -30,7 +31,17 @@ export function blocking(stage) {
     return put(id, () => page(id), x, y, z, scale, yaw, pitch, roll);
   }
   function crew(role, x, y, z, yaw, turn, nod, reach, lean = 0, scale = 1, roll = 0) {
-    const actor = put(role, () => suit(stage, role), x, y, z, scale, yaw, 0, roll);
+    const actor = put(
+      role,
+      () => (role === 'sen' ? commander(stage, stage.dock.sen) : suit(stage, role)),
+      x,
+      y,
+      z,
+      scale,
+      yaw,
+      0,
+      roll,
+    );
     actor.act(stage.t, turn, nod, reach, lean);
     return actor;
   }
@@ -44,7 +55,9 @@ export function blocking(stage) {
     put(mode, () => terminal(stage, mode), x, y, z, scale, yaw, pitch, roll).read(stage.t, stage.q);
   }
   function reconstruction(green, ...pose) {
-    put(green ? 'recoveredCore' : 'reconstruction', () => tacticalMemory(stage, green), ...pose).play(stage.t);
+    put(green ? 'recoveredCore' : 'reconstruction', () => tacticalMemory(stage, green), ...pose).play(
+      stage.t,
+    );
   }
   function seaLevel(x = 0, z = 0, t = stage.t) {
     return (

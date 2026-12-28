@@ -105,12 +105,15 @@ export function build(kind, detail = true, side = 0) {
         bladder: [0.35, 0.06, 0.37],
         lymph: [0.28, 0.08, 0.25],
       }[type];
-      const mat = new T.MeshStandardMaterial({
+      const wet = ['skin', 'blood', 'hole', 'womb', 'bladder', 'lymph'].includes(type);
+      const settings = {
         vertexColors: true,
         roughness,
         metalness,
         side: T.DoubleSide,
-      });
+      };
+      if (wet) Object.assign(settings, { clearcoat: type === 'blood' ? 0.92 : 0.52, clearcoatRoughness: type === 'blood' ? 0.1 : 0.28 });
+      const mat = new (wet ? T.MeshPhysicalMaterial : T.MeshStandardMaterial)(settings);
       mat.name = type;
       mat.color.setRGB(gain, gain, gain);
       if (type === 'womb' || type === 'spark') {

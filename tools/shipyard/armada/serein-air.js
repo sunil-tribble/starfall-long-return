@@ -75,8 +75,11 @@ function atelier(detail) {
       geo.setIndex(idx);
       geo.computeVertexNormals();
       const [roughness,metalness,opacity=1,emissive=0,emissiveIntensity=0]=spec[kind];
-      const mat=mats[kind]??=new T.MeshStandardMaterial({color:0xffffff,roughness,metalness,vertexColors:true,
-        opacity, transparent:opacity<1, depthWrite:opacity===1, side:T.DoubleSide,emissive,emissiveIntensity});
+      const wet=['hide','scar','sinew','meat','blood','eye','hole'].includes(kind);
+      const settings={color:0xffffff,roughness,metalness,vertexColors:true,
+        opacity, transparent:opacity<1, depthWrite:opacity===1, side:T.DoubleSide,emissive,emissiveIntensity};
+      if(wet) Object.assign(settings,{clearcoat:kind==='blood'||kind==='eye'?.9:.46,clearcoatRoughness:kind==='blood'||kind==='eye'?.09:.29});
+      const mat=mats[kind]??=new (wet?T.MeshPhysicalMaterial:T.MeshStandardMaterial)(settings);
       const mesh=new T.Mesh(geo,mat);
       mesh.name=kind;
       parent.add(mesh);

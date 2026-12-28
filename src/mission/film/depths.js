@@ -4,6 +4,7 @@ import { parts, seeded, mount, tau, ink, iron, steel, brass, gold, silver } from
 const T = globalThis.THREE;
 
 export function diveGlove(stage) {
+  if (stage.enamel) stage = { ...stage, skin: stage.enamel };
   const hand = new T.Group(),
     b = parts(stage);
   const pad = 0x37424a,
@@ -24,20 +25,38 @@ export function diveGlove(stage) {
     const a = (i * tau) / 24;
     b.block(iron, 0.053 * Math.sin(a), -0.014, 0.053 * Math.cos(a), 0.008, 0.019, 0.004, 0.001, [0, a, 0]);
   }
-  b.block(pad, 0, 0.031, 0.023, 0.074, 0.071, 0.02, 0.007, [0.19, 0, 0]);
-  b.block(steel, 0, 0.032, 0.03, 0.062, 0.048, 0.013, 0.006, [0.19, 0, 0]);
-  for (let k = 0; k < 5; k++)
-    b.block(
-      k === 4 ? gold : ink,
-      0,
-      0.012 + 0.009 * k,
-      0.041 - 0.0017 * k,
-      0.044,
-      0.004,
-      0.003,
-      0.001,
-      [0.19, 0, 0],
+  // Each tendon has a separate take-up cylinder. The two outer pistons
+  // angle in toward the narrower wrist race.
+  for (let k = 0; k < 4; k++) {
+    const x = (k - 1.5) * 0.0235;
+    const base = [x * 0.65, -0.008, 0.043],
+      tip = [x * 0.86, 0.065, 0.023];
+    b.rod(ink, base, tip, 0.009, 0.007, 20);
+    b.rod(steel, base, [x * 0.75, 0.029, 0.033], 0.0081, 0.0081, 20);
+    b.rod(silver, [x * 0.75, 0.029, 0.037], [x * 0.86, 0.063, 0.026], 0.0048, 0.004, 18);
+    b.rod(brass, [x * 0.735, 0.023, 0.035], [x * 0.75, 0.028, 0.034], 0.0087, 0.008, 20);
+    b.tube(iron, x * 0.86, 0.064, 0.025, 0.007, 0.014, 0.007, [0, 0, Math.PI / 2], 24);
+    b.hose(
+      k === 3 ? brass : ink,
+      [[x * 0.62, -0.024, 0.049], [x * 0.69 + 0.005, 0.003, 0.049], [x * 0.72 + 0.006, 0.032, 0.038], tip],
+      0.00145,
+      12,
     );
+  }
+  b.loft(
+    shell,
+    [
+      [-0.008, 0.024, 0.002, 0.05],
+      [0.003, 0.038, 0.005, 0.051],
+      [0.019, 0.039, 0.005, 0.046],
+      [0.029, 0.032, 0.004, 0.043],
+      [0.034, 0.008, 0.001, 0.042],
+    ],
+    32,
+  );
+  b.rim(iron, 0, 0.012, 0.052, 0.0104, 0.002, [0.25, 0, 0]);
+  b.tube(ink, 0, 0.012, 0.052, 0.009, 0.005, 0.009, [1.82, 0, 0], 24);
+  b.rim(gold, 0, 0.012, 0.054, 0.006, 0.00072, [0.25, 0, 0], 4.83);
   for (const side of [-1, 1]) {
     b.block(pad, 0.022 * side, 0.034, -0.02, 0.036, 0.047, 0.017, 0.008, [-0.21, 0, 0.19 * side]);
     for (let j = 0; j < 6; j++)
@@ -77,7 +96,15 @@ export function diveGlove(stage) {
       ],
       0.0032,
     );
-    f.tube(ink, 0, h * 0.47, 0, 0.0118, h * 0.96, 0.0096);
+    f.tube(ink, 0, h * 0.47, 0, 0.009, h * 0.96, 0.008);
+    for (const y0 of [0.021, 0.39, 0.714]) {
+      const y = h * y0;
+      f.tube(iron, 0, y, 0, 0.0088, 0.0215, 0.0088, [0, 0, Math.PI / 2], 20);
+      for (const sign of [-1, 1]) {
+        f.tube(steel, sign * 0.011, y, 0, 0.0055, 0.001, 0.0055, [0, 0, Math.PI / 2], 18);
+        f.tube(brass, sign * 0.0116, y, 0, 0.0029, 0.001, 0.0029, [0, 0, Math.PI / 2], 12);
+      }
+    }
     for (const [u, r, w] of [
       [0.19, 0.0119, 0.345],
       [0.56, 0.011, 0.257],
@@ -85,13 +112,36 @@ export function diveGlove(stage) {
     ]) {
       const l = w * h;
       f.tube(pad, 0, u * h, 0, r, l, r * 0.97);
-      f.block(shell, 0, u * h, 0.007, r * 1.78, l, 0.011, 0.004);
+      // Convex overlapping scutes with a slotted retainer and a dark
+      // bellows break the silhouette at each joint in the reverse shot.
+      f.loft(
+        shell,
+        [
+          [u * h - l * 0.49, r * 0.47, 0.002, 0.009],
+          [u * h - l * 0.36, r * 0.89, 0.005, 0.008],
+          [u * h + l * 0.08, r * 0.82, 0.006, 0.008],
+          [u * h + l * 0.43, r * 0.66, 0.004, 0.008],
+          [u * h + l * 0.49, r * 0.33, 0.001, 0.009],
+        ],
+        20,
+      );
+      f.tube(iron, 0, u * h - l * 0.12, 0.0137, 0.0024, 0.0016, 0.0024, [Math.PI / 2, 0, 0], 14);
+      f.block(silver, 0, u * h - l * 0.12, 0.0146, 0.0028, 0.0007, 0.0004, 0, [0, 0, 0.64]);
+      for (const side of [-1, 1])
+        f.rod(
+          steel,
+          [side * r * 0.71, u * h - l * 0.36, -0.004],
+          [side * r * 0.77, u * h + l * 0.28, -0.006],
+          0.00135,
+          0.001,
+          10,
+        );
       f.block(iron, 0, u * h, -0.009, r * 1.57, l, 0.007, 0.003);
       for (const j of [-1, 0, 1]) f.block(ink, 0, u * h + j * 0.004, -0.0127, r * 1.25, 0.0015, 0.001);
       f.tube(steel, 0, u * h - l * 0.49, 0, r * 1.02, 0.002);
     }
     f.dome(ink, 0, h * 0.958, 0, 0.0102, 0.011, 0.011);
-    f.block(brass, 0, h * 0.85, 0.0128, 0.009, 0.003, 0.001);
+    f.block(gold, 0, h * 0.91, 0.0134, 0.006, 0.0011, 0.001);
     f.build(joint);
     return joint;
   });

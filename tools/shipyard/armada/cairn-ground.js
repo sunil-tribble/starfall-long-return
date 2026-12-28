@@ -1,4 +1,5 @@
 import { finishCairn } from '../../../src/armada/cairn.js';
+import { ceramicMaterial, smoothHardSurface } from './cairn-ceramic.js';
 // Cairn Combine | ground division. Components are built around their physical
 // axes so each rod, ram, hinge and cable runs between named mounting points.
 const T = globalThis.THREE;
@@ -23,9 +24,14 @@ const tungsten=surface(0x777a73,.61,.27), brushedIron=surface(0x263440,.72,.24),
   gold=surface(0x96998e,.59,.25), cavity=surface(0x03070b,.08,.27), glass=surface(0x16080b,.51,.1),
   lacquer=surface(0x0a1520,.91,.16),
   hotRed=surface(0xf01a12,.23,.19,0xe70602,2.7), hotCore=surface(0xffd8c0,.08,.17,0xff5a13,4.35),
-  ember=surface(0xb41912,.3,.31,0xc90803,1.8);
+  ember=surface(0xb41912,.3,.31,0xc90803,1.8),
+  ceramic=ceramicMaterial('graphite ceramic',0x344146,.29,.46),
+  // Pale ceramic is deliberately a soot-stained grey rather than literal
+  // white: at gameplay distance it catches a rim light without making a
+  // Combine walker read like a clean astronaut suit.
+  porcelain=ceramicMaterial('weathered ceramic',0x65716d,.34,.31);
 
-for(const [name,material] of Object.entries({tungsten,brushedIron,red,vermilion,charcoal,iron,steel,nickel,bronze,black,rubber,tread,ochre,gold,cavity,glass,lacquer,hotRed,hotCore,ember}))
+for(const [name,material] of Object.entries({tungsten,brushedIron,red,vermilion,charcoal,iron,steel,nickel,bronze,black,rubber,tread,ochre,gold,cavity,glass,lacquer,hotRed,hotCore,ember,ceramic,porcelain}))
   material.name='Combine '+name;
 
 function group(parent,point=O,rotation=O) {
@@ -54,7 +60,7 @@ function mesh(parent,geometry,material,point=O) {
 function triangles(parent,positions,material) {
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
-  geo.computeVertexNormals();
+  smoothHardSurface(geo);
   return mesh(parent,geo,material);
 }
 function rect(w,h,c=.15) {
@@ -172,6 +178,13 @@ export function build(index, detail=true) {
   }
   function flank(g,s,x,y,z,shape,d,m,fix=.014) {
     return plate(g,[s*x,y,z],Z,Y,shape,d,m,fix,-s);
+  }
+  // A shallow capsule reads as a forged shell instead of a primitive box.
+  // It is deliberately thin through the impact axis: the load path, cable
+  // trays, and recoil hardware must remain visible around its perimeter.
+  function ceramicCowl(g,o,r,length,scale,m,rotation=O) {
+    const node=mesh(g,new T.CapsuleGeometry(r,length,full?8:3,full?24:8),m,o);
+    node.rotation.set(...rotation); node.scale.set(...scale); return node;
   }
   function grille(g,o,u,v,w,h,n) {
     if(!full) return;
@@ -1966,7 +1979,7 @@ export function build(index, detail=true) {
     for(const tri of cuts)for(const i of tri)body.push(vertices[i].x,vertices[i].y,d*.5)
     mesh.geometry.setAttribute('position',new T.Float32BufferAttribute(body,3))
     mesh.geometry.deleteAttribute('normal')
-    mesh.geometry.computeVertexNormals()
+    smoothHardSurface(mesh.geometry)
   }
 
   function riotShield(g,o) {
@@ -2426,10 +2439,16 @@ export function build(index, detail=true) {
     h.name='Riveter • hunter array'; h.scale.setScalar(1.134);
     dial(h,[0,-.298,-.161],Y,.378,.292,charcoal,36);
     if(full)dial(h,[0,-.208,-.139],Y,.404,.086,steel,36);
+    // The head shell is a dark sintered ceramic, not a painted cube. The
+    // recessed metal optics and fasteners keep the surface feeling serviced
+    // and brutal rather than like a glossy toy helmet.
     cast(h,[0,0,-.419],[0,0,.39],[
-      [0,.594,.57,0,-.031],[.295,.899,.727],[.75,.857,.642,0,.051],[1,.701,.425,0,.023]],iron);
+      [0,.594,.57,0,-.031],[.295,.899,.727],[.75,.857,.642,0,.051],[1,.701,.425,0,.023]],ceramic);
     cast(h,[0,.212,-.466],[0,.212,.567],[
-      [0,.514,.148],[.351,.951,.338,0,.032],[.686,1.012,.325,0,.042],[1,.847,.114,0,-.041]],brushedIron);
+      [0,.514,.148],[.351,.951,.338,0,.032],[.686,1.012,.325,0,.042],[1,.847,.114,0,-.041]],porcelain);
+    // The broad rear casting is a low-profile nape shell, not a spherical
+    // command dome. Its nested, swept sections leave the optic face as the
+    // deliberate focal point in a close cinematic lens.
     plate(h,[0,.042,.397],X,Y,[[-.452,.154],[-.309,.219],[.309,.219],[.452,.154],[.341,-.108],[.181,-.155],[-.181,-.155],[-.341,-.108]],.167,cavity);
     // A large, hooded thermal optic with separate triangulation and
     // ranging apertures. Their different focal depths break up reflections.
@@ -2454,7 +2473,7 @@ export function build(index, detail=true) {
       }
     }
     const brow=group(h,[0,.19,.476],[-.117,0,0]);
-    plate(brow,O,X,Y,[[-.473,-.066],[-.372,.052],[-.047,.103],[.294,.071],[.435,.012],[.479,-.047],[.091,-.075],[-.144,-.049]],.234,brushedIron,.011);
+    plate(brow,O,X,Y,[[-.473,-.066],[-.372,.052],[-.047,.103],[.294,.071],[.435,.012],[.479,-.047],[.091,-.075],[-.144,-.049]],.234,porcelain,.011);
     if(full) {
       for(const s of sides) {
         bar(brow,[s*.12,-.037,.119],[s*.397,-.047,.119],.028,.03,iron);
@@ -2465,7 +2484,7 @@ export function build(index, detail=true) {
     }
     for(const s of sides) {
       const jaw=group(h,[s*.277,-.116,.347],[.198,s*.491,-s*.321]);
-      plate(jaw,O,X,Y,[[-.109,-.118],[-.127,.082],[-.091,.121],[.134,.116],[.107,-.094],[.012,-.17]],.147,brushedIron,.012);
+      plate(jaw,O,X,Y,[[-.109,-.118],[-.127,.082],[-.091,.121],[.134,.116],[.107,-.094],[.012,-.17]],.147,ceramic,.012);
       drive(h,[s*.381,.043,.027],.176,.134,s);
       if(full) {
         flank(h,s,.394,.067,-.031,[[-.299,-.122],[-.224,.191],[.131,.223],[.298,.116],[.184,.075],[.106,-.048],[-.082,-.15]],.116,charcoal,.012);
@@ -2668,13 +2687,13 @@ export function build(index, detail=true) {
     // A jacklocked forward shoe and drum form the knee. The outer cheek
     // covers the actuator without hiding the cap or service ring.
     cast(shin,[0,.211,-.241],[0,.245,.37],[
-      [0,.499,.206],[.264,.707,.423],[.637,.696,.439],[1,.449,.21]],tungsten);
+      [0,.499,.206],[.264,.707,.423],[.637,.696,.439],[1,.449,.21]],ceramic);
     cast(shin,[0,.378,-.144],[0,.402,.274],[
       [0,.517,.138],[.338,.626,.169],[.798,.523,.147],[1,.377,.102]],s<0?red:brushedIron);
     cast(shin,[0,-.015,.178],[0,-.021,L-.036],[
       [0,.447,.38],[.267,.606,.482],[.798,.477,.372],[1,.338,.316]],black);
     cast(shin,[0,.128,.313],[0,.097,L*.952],[
-      [0,.467,.289],[.154,.728,.482],[.564,.636,.413],[1,.378,.237]],brushedIron);
+      [0,.467,.289],[.154,.728,.482],[.564,.636,.413],[1,.378,.237]],porcelain);
     cast(shin,[0,.251,.38],[0,.174,L*1.017],[
       [0,.387,.21],[.113,.514,.283],[.591,.386,.226],[1,.304,.212]],tungsten);
     flank(shin,s,.294,.028,.316,[[0,.121],[.124,.273],[.491,.244],[.731,.079],[.668,-.237],[.361,-.364],[.126,-.279]],.216,brushedIron,.019);
@@ -2748,12 +2767,18 @@ export function build(index, detail=true) {
         dial(g,[0,y+.089,0],Y,r-.039,.039,j===1?bronze:black,32);
       }
     }
+    // A continuous ceramic breastplate carries the readable silhouette. The
+    // open spine, compressor rings, and opposing rams remain bare metal.
     cast(g,[0,.632,0],[0,1.946,.035],[
-      [0,.872,.719],[.192,1.441,1.119],[.593,2.034,1.47],[.818,2.141,1.447],[1,1.721,1.064]],charcoal);
+      [0,.872,.719],[.192,1.441,1.119],[.593,2.034,1.47],[.818,2.141,1.447],[1,1.721,1.064]],ceramic);
     cast(g,[0,.777,.384],[0,1.701,.609],[
       [0,.785,.44],[.285,1.413,.663],[.727,1.778,.701],[1,1.34,.423]],iron);
     cast(g,[0,.453,.489],[0,1.71,.886],[
       [0,.416,.262],[.254,.559,.489],[.674,.804,.464],[1,.572,.265]],brushedIron);
+    // Shallow rounded armor replaces the old square chest mass while the
+    // surrounding rams and compressor rings remain exposed.
+    ceramicCowl(g,[0,1.31,.853],.36,.53,[1.46,1,.24],ceramic);
+    ceramicCowl(g,[0,1.35,.945],.215,.284,[1.43,.93,.16],porcelain);
     for(const s of sides) {
       // Aft engagement pack has its own radiator plenum and intake pipes.
       const back=group(g,[s*.503,1.355,-.738],[.045,-s*.137,0]);
@@ -2791,7 +2816,7 @@ export function build(index, detail=true) {
       cast(g,[s*.327,.769,.473],[s*.754,1.865,.447],[
         [0,.401,.422],[.426,.716,.729],[.771,.744,.607],[1,.508,.475]],brushedIron);
       const pec=group(g,[s*.581,1.387,.783],[-.119,s*.357,s*.116]);
-      plate(pec,O,X,Y,[[-s*.443,-.127],[-s*.263,-.337],[s*.307,-.227],[s*.483,.031],[s*.357,.322],[-s*.294,.281]],.351,tungsten,.023);
+      plate(pec,O,X,Y,[[-s*.443,-.127],[-s*.263,-.337],[s*.307,-.227],[s*.483,.031],[s*.357,.322],[-s*.294,.281]],.351,porcelain,.023);
       plate(pec,[0,.076,.173],X,Y,[[-s*.352,-.126],[s*.25,-.177],[s*.443,.005],[s*.319,.217],[-s*.284,.186]],.093,brushedIron);
       const trap=group(g,[s*.706,1.856,.266],[-.074,-s*.179,s*.159]);
       cast(trap,[0,-.061,-.611],[0,.072,.668],[
@@ -2887,13 +2912,18 @@ export function build(index, detail=true) {
   function marineShoulder(p,s,point) {
     const g=group(p,point,[s<0?.032:-.116,-s*.13,s*.139]);
     g.name=s<0?'Riveter • port mantlet':'Riveter • starboard mantlet';
-    const paint=s<0?brushedIron:iron;
+    // One continuous material across both shoulders keeps the paired mantlets
+    // from reading as two kit-bashed boxes at battle distance.
+    const paint=ceramic;
 
-    // Long laminar fins turn the square shoulder mass into a recognisable
-    // battle-suit silhouette without altering the arm's authored sockets.
-    bladeSpine(g,[s*.55,.236,-.383],s,.79);
-    sweptBlade(g,[s*.287,.574,-.202],[s*1.782,.943,-.902],s,.262);
-    sweptBlade(g,[s*.301,.321,-.347],[s*1.468,.519,-1.123],s,.172);
+    // The former flat pylons read as low-poly horns in a close lens. These
+    // close-fitting cowls keep a Japanese battle-suit silhouette, but their
+    // rolled ends and nested crown describe a forged mantlet instead.
+    ceramicCowl(g,[s*.018,.522,-.282],.392,.442,[1.43,.29,1.05],ceramic,[0,0,s*.055]);
+    ceramicCowl(g,[s*.031,.679,-.238],.231,.212,[1.34,.22,.9],porcelain,[0,0,s*.041]);
+    // A low, rounded side pylon preserves the authored silhouette span
+    // without returning to the old knife-like shoulder horns.
+    ceramicCowl(g,[s*1.02,.352,-.55],.18,.85,[.3,1.2,.35],ceramic,[0,0,s*pi/2]);
 
     cast(g,[0,.219,-.673],[0,.097,.725],[
       [0,.834,.581,0,0,.199],[.182,1.238,.901,s*.053,0,.214],
@@ -2904,7 +2934,7 @@ export function build(index, detail=true) {
       [0,.879,.181],[.431,1.256,.379],[.71,1.267,.311],[1,1.062,.193]],tungsten);
     shoulderReactor(g,s);
     const face=group(g,[s*.072,.091,.696],[-.149,s*.103,0]);
-    plate(face,O,X,Y,[[-.567,-.101],[-.402,-.326],[.416,-.259],[.544,-.144],[.543,.168],[.401,.322],[-.428,.324],[-.589,.117]],.193,paint,.027);
+    plate(face,O,X,Y,[[-.567,-.101],[-.402,-.326],[.416,-.259],[.544,-.144],[.543,.168],[.401,.322],[-.428,.324],[-.589,.117]],.193,porcelain,.027);
     radiator(face,[0,.067,.112],.773,.217,10,true);
     if(!full) {
       for(const j of [-1,1]) {
