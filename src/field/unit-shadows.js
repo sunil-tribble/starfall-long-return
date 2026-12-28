@@ -197,7 +197,8 @@ function casts(batch) {
   return batch.castShadow && batch.geometry.index;
 }
 
-export function bindUnitShadows({ renderer, scene, roster, bodies }) {
+export function bindUnitShadows({ renderer, scene, roster, bodies, fx }) {
+  const fragments = fx?.fragments;
   const shadow = renderer.shadowMap;
   const render = shadow.render;
   const groups = casterGroups(roster, bodies);
@@ -215,7 +216,11 @@ export function bindUnitShadows({ renderer, scene, roster, bodies }) {
     const light = lights.length === 1 && lights[0].isDirectionalLight && lights[0];
     const direction = light && this.type !== globalThis.THREE.VSMShadowMap &&
       ray.subVectors(light.target.position, light.position);
+    // Wreckage uses a separate double-sided instanced depth program. Bind it
+    // with zero instances here so the first hit never has to link it in combat.
+    const warmDebris = cold && fragments && !fragments.visible && !fragments.count;
     try {
+      if (warmDebris) fragments.visible = true;
       for (const group of groups) {
         const { parts, levels } = group;
         const first = parts[0];
@@ -242,6 +247,7 @@ export function bindUnitShadows({ renderer, scene, roster, bodies }) {
       cold = false;
       return result;
     } finally {
+      if (warmDebris) fragments.visible = false;
       while (saved.length) {
         const count = saved.pop();
         const matrices = saved.pop();
