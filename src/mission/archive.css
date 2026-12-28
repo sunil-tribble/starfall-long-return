@@ -1,5 +1,4 @@
-/* A campaign-facing dossier, not a mission screen: keep its reading surface
-   self-contained so the archive can sit over the live menu video. */
+/* The dossier overlays the live campaign menu. */
 #archive{position:relative;overflow:hidden;border-color:#bf9b683d;background:linear-gradient(112deg,#18243a,#0b1828)}
 #archive:before{content:'';width:7px;height:7px;border:1px solid var(--gold);transform:rotate(45deg);box-shadow:0 0 12px #ffc37799}
 #archive:hover:before{background:var(--gold)}
@@ -57,11 +56,12 @@
 @media(max-width:760px){
  #warArchive{inset:0;width:100vw;max-width:100vw;height:100dvh;margin:0;border:0;border-radius:0}
  .archive-header{gap:13px;padding:18px 17px 14px}.archive-header h2{font-size:34px}.archive-deck{font-size:12px}.archive-close{padding:0 8px;font-size:0}.archive-close:before{content:'←';font-size:18px}.archive-close kbd{font-size:10px}
- .archive-tab{min-width:220px;min-height:53px;padding:0 15px}.archive-tab span{font-size:15px}
+ .archive-tab{flex:1 1 0;min-width:0;min-height:53px;padding:0 5px;justify-content:center;text-align:center;gap:6px}.archive-tab span{font-size:15px;white-space:normal;text-wrap:balance}
  .archive-scroll{padding:24px 18px 36px}.archive-hero{grid-template-columns:1fr;gap:21px}
  .archive-identity h3{font-size:42px}.archive-chronicle li{padding-left:48px}.archive-chronicle li:before{left:-15px;width:30px;height:30px}.archive-chronicle p{font-size:14px;line-height:1.63}
 }
-@media(max-width:420px){.archive-header{padding-inline:14px}.archive-kicker{font-size:8px}.archive-header h2{font-size:29px}.archive-tab{min-width:189px}.archive-tab b{width:22px;height:22px}.archive-scroll{padding-inline:14px}.archive-chronicle li{padding-left:40px}.archive-maxim{padding:19px 14px}}
+@media(max-width:560px){.archive-tab b{display:none}.archive-tab span{font-size:clamp(13px,3.8vw,15px)}}
+@media(max-width:420px){.archive-header{padding-inline:14px}.archive-kicker{font-size:8px}.archive-header h2{font-size:29px}.archive-scroll{padding-inline:14px}.archive-chronicle li{padding-left:40px}.archive-maxim{padding:19px 14px}}
 @media(max-height:590px) and (min-width:761px){#warArchive{height:100dvh;width:100vw;border:0;border-radius:0}.archive-header{padding-block:15px}.archive-portrait{min-height:190px}.archive-scroll{padding-block:24px}}
 @media(prefers-reduced-motion:reduce){.archive-scroll{scroll-behavior:auto}.archive-tab:after{transition:none}.archive-shell:after{display:none}}
 .archive-signals{max-width:760px;margin:0 auto 36px;padding:19px 24px;border-left:2px solid var(--archive-accent);background:linear-gradient(105deg,color-mix(in srgb,var(--archive-deep) 38%,#081421),#07142280)}
