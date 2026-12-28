@@ -197,14 +197,27 @@ function cancelOrVerify(stage, set, cancel) {
     // the window, so the incoming light leads us back to the battlefield.
     const response = smooth(2.42, 2.79, t);
     const brace = smooth(3.06, 3.41, t);
-    set.crew('dock', 0.99 + 0.06 * brace, -0.9, -1.83, -0.61, -0.1 - 0.68 * response + 0.9 * brace,
-      0.46 - 0.53 * response - 0.1 * brace, 0.66 - 0.29 * response, 0.15 - 0.18 * brace, 0.96);
+    const flinch = smooth(3.08, 3.34, t) - smooth(3.47, 4.07, t);
+    const gunner = set.crew('dock', 0.95 + 0.085 * flinch, -0.9 - 0.12 * flinch, -1.83 - 0.06 * flinch,
+      -0.52 + 0.24 * brace, -0.1 - 0.68 * response + 1.06 * brace,
+      0.46 - 0.53 * response + 0.58 * flinch, 0.66 - 0.29 * response, 0.15 + 0.32 * flinch, 0.96, 0.08 * flinch);
+    // The fire crosses the window from port. Protect the optics on the first
+    // flash, then lower the guard just far enough to see the next salvo.
+    const guard = smooth(3.06, 3.36, t) - 0.81 * smooth(3.58, 4.26, t);
+    gunner.touch(new T.Vector3(0.56 + 0.36 * guard, 0.11 + 0.47 * guard, -1.38 - 0.08 * guard),
+      -0.66 * guard, guard);
     if (t >= 2.25) {
       const flash = stage.put('bay-return-fire', () => new T.PointLight(0xff762c, 0, 4, 2), -0.61, 0.92, -1.09);
-      flash.intensity = 3.9 * smooth(2.97, 3.05, t) * (1 - smooth(3.05, 3.52, t))
-        + 2.1 * smooth(3.5, 3.57, t) * (1 - smooth(3.57, 4, t));
-      stage.travel([-0.37, 0.64, 0.1, 0.47, 0.61, -1.74, 0.022, 27],
-        [0.38, 0.55, -0.27, 0.45, 0.59, -1.74, -0.027, 29], smooth(2.06, 4.57, t));
+      const first = smooth(2.97, 3.05, t) * (1 - smooth(3.05, 3.52, t));
+      const second = smooth(3.5, 3.57, t) * (1 - smooth(3.57, 4, t));
+      const salvo = first + 0.61 * second;
+      flash.position.set(0.27 + 0.36 * second, 0.86, -1.09);
+      flash.intensity = 7.6 * salvo;
+      stage.rim.color.lerp(new T.Color(0xff6c32), salvo);
+      stage.rim.intensity += 4.4 * salvo;
+      const kick = 0.027 * (first * sin(29 * (t - 3.05)) + second * sin(23 * (t - 3.57)));
+      stage.travel([-0.37, 0.64, 0.1, 0.47, 0.61 - kick, -1.74, 0.022 + kick, 27],
+        [0.41, 0.57, -0.35, 0.51, 0.61 - kick, -1.74, -0.027 + kick, 29], smooth(2.06, 4.57, t));
       stage.focus(2.19 - 0.86 * smooth(2.92, 3.5, t), 3.1);
       return;
     }

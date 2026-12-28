@@ -1,4 +1,4 @@
-import { bayContact, bayInterceptions, carrierHits, cadence, salvos, screenTime } from './beats.js';
+import { bayContact, bayInterceptions, bayLaunches, carrierHits, cadence, salvos, screenTime } from './beats.js';
 import { clips, harbor } from './harbor.js';
 
 export const effectsURL = new URL(harbor, import.meta.url);
@@ -488,9 +488,9 @@ export function shotSounds(cue, pair, choice) {
         add('hull', q(0.56), -22, 0.11, 0.78, 1.16, 0.12);
         break;
       case 'b-counter':
-        fire(0.52, -0.46, -5.5);
-        fire(1.46, 0.32, -6.5);
-        fire(2.45, -0.17, -8);
+        fire(bayLaunches[0], -0.46, -5.5);
+        fire(bayLaunches[1], 0.32, -6.5);
+        fire(bayLaunches[2], -0.17, -8);
         break;
       case 'b-sweep':
         strike(bayInterceptions[0], -0.31, -6);

@@ -77,8 +77,8 @@ function backdrop() {
   else siege.play().catch(() => {}); // The poster stays up when autoplay is disabled.
 }
 if (mission === 1) {
-  siege.poster = 'src/mission/ember-rift.jpg?v=6aca00768e9c';
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) siege.src = 'src/mission/ember-rift.mp4?v=c850f3ef6711';
+  siege.poster = 'src/mission/ember-rift.jpg?v=c117676830e0';
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) siege.src = 'src/mission/ember-rift.mp4?v=44ce3b8d8647';
   const menuAudio = $('menuAudio');
   menuAudio.hidden = !siege.src;
   menuAudio.onclick = () => {
@@ -93,7 +93,7 @@ if (mission === 1) {
 // The long rescue edit has its own picture-clock captions. Its short
 // live alternative still uses the four cues from the campaign timeline.
 const rescueFilm = mission === 9;
-const master = { 1: 'src/mission/last-light.mp4?v=3729687e73c9', 7: 'src/mission/derelict.mp4?v=8e66d99c6cb2', 9: video.querySelector('source').src }[mission];
+const master = { 1: 'src/mission/last-light.mp4?v=c8357a011109', 7: 'src/mission/derelict.mp4?v=8e66d99c6cb2', 9: video.querySelector('source').src }[mission];
 prologue.setAttribute('aria-label', chapter.title);
 if (rescueFilm) {
   const captions = video.querySelector('track').cloneNode();

@@ -1,4 +1,4 @@
-import { bayInterceptions } from './beats.js';
+import { bayInterceptions, bayLaunches, pose } from './beats.js';
 // Bay Six lies between the two broken arms of the orbital elevator. Keep
 // the incoming salvo travelling down/right. The screen direction flips
 // only when the Ninth turns its batteries to protect the launch.
@@ -184,10 +184,112 @@ function lens(stage) {
 
 // Point defence racks, hollow armour skirts and two banks of guide
 // lights cast their own shadows on the command ship as it rolls.
+// The two rescue locks sit outboard of the original skiff's pressure
+// blisters. Put the new armour on the lock frame so it clears both domes
+// throughout the roll. Even the lit windows stay in the existing hull batch.
+function refit(b, s) {
+  const rail = (c, x, y, z, w, h, d, r = 0) => b.block(c, x * s, y, z, w, h, d, r);
+  const random = seeded(273);
+  const latch = [0, 0, Math.PI / 2];
+  rail(ink, 0.565, -0.037, -0.05, 0.208, 0.21, 1.71, 0.044);
+  for (const y of [-0.135, 0.054]) {
+    rail(iron, 0.664, y, -0.045, 0.048, 0.036, 1.69, 0.009);
+    rail(steel, 0.69, y, -0.045, 0.006, 0.009, 1.64);
+  }
+  for (let i = 0; i < 12; i++) {
+    const z = -0.797 + i * 0.136;
+    const well = i === 3 || i === 8;
+    rail(ink, 0.669, -0.04, z, 0.035, 0.166, 0.133, 0.006);
+    if (well) {
+      for (const [x, radius, paint] of [[0.683, 0.063, steel], [0.693, 0.051, ink], [0.697, 0.029, iron]]) {
+        b.tube(paint, s * x, -0.04, z, radius, 0.013, radius, latch, 24);
+      }
+      for (let k = 0; k < 12; k++) {
+        const a = k * PI / 6;
+        rail(k < 3 ? gold : silver, 0.691, -0.04 + 0.056 * sin(a), z + 0.056 * cos(a), 0.004, 0.005, 0.005);
+      }
+      continue;
+    }
+    const y = -0.071 + 0.008 * random();
+    const tint = i === 6 ? 0x913c27 : i % 3 ? 0x47515a : 0x303842;
+    rail(tint, 0.691, y, z, 0.026, 0.091, 0.129, 0.008);
+    rail(ink, 0.705, y, z - 0.017, 0.006, 0.048, 0.062);
+    for (let k = 0; k < 5; k++) {
+      rail(steel, 0.708, y - 0.017 + k * 0.008, z - 0.017, 0.006, 0.003, 0.061);
+      rail(random() > 0.67 ? gold : random() > 0.68 ? white : steel,
+        0.688, 0.011, z - 0.048 + k * 0.023, 0.006, 0.007, 0.012);
+    }
+    for (const edge of hands) {
+      rail(steel, 0.689, -0.037, z + edge * 0.064, 0.012, 0.157, 0.004);
+      rail(silver, 0.705, y + edge * 0.028, z + 0.039, 0.004, 0.005, 0.013);
+    }
+    rail(iron, 0.693, 0.033, z, 0.026, 0.012, 0.131);
+  }
+  // Raked heat exchangers, maintenance ladders and a mast above the old fin.
+  const tilt = new T.Euler(0.38, 0, -s * 0.26);
+  const fin = (color, x, y, z, w, h, d) => {
+    const v = new T.Vector3(x * s, y, z).applyEuler(tilt);
+    b.block(color, s * 0.307 + v.x, 0.171 + v.y, 0.857 + v.z, w, h, d, 0, [0.38, 0, -s * 0.26]);
+  };
+  for (let row = 0; row < 3; row++) {
+    const y = 0.014 + row * 0.085;
+    fin(ink, 0.053, y, 0, 0.015, 0.079, 0.33);
+    for (let j = 0; j < 10; j++)
+      fin(j === 1 ? steel : iron, 0.062, y - 0.032 + j * 0.007, 0, 0.012, 0.003, 0.297);
+    for (const z of [-0.15, -0.057, 0.057, 0.15])
+      fin(steel, 0.071, y, z, 0.009, 0.082, 0.007);
+  }
+  for (const z of [-0.145, 0.146]) {
+    fin(iron, 0.058, 0.009, z, 0.022, 0.578, 0.022);
+    fin(brass, 0.069, 0.128, z, 0.008, 0.174, 0.008);
+  }
+  b.rod(steel, [s * 0.414, 0.49, 1.025], [s * 0.477, 0.713, 1.116], 0.011, 0.003);
+  rail(signal, 0.477, 0.713, 1.116, 0.009, 0.011, 0.009);
+}
+
+const launchTube = (i) => new T.Vector3(0.287, 0.278, -0.73 + i * 0.214);
+const bank = (q) => [0.68 - 1.66 * q, 0.24 + 0.24 * q, -0.12, 1.91, -1.41 - 2.03 * q, -0.15 + 0.29 * q, 0.11 - 0.46 * q];
+
+function broadside(stage) {
+  const { t, p } = stage;
+  for (const [i, at] of bayLaunches.entries()) {
+    const age = t - at;
+    if (age < 0 || age > 0.95) continue;
+    // Freeze the tube transform at ignition. The ship rolls beneath the
+    // departing missiles, even on a seek straight into the third salvo.
+    const [x, y, z, scale, yaw, pitch, roll] = bank(pose(at * p / t));
+    const port = launchTube(i).multiplyScalar(scale)
+      .applyEuler(new T.Euler(pitch, yaw, roll, 'YXZ')).add(new T.Vector3(x, y, z));
+    const { x: a, y: b, z: c } = port;
+    const wash = stage.put('blast-return', () => new T.PointLight(0xff803b, 0, 2, 2), a, b + 0.24, c);
+    wash.intensity = 6.5 * Math.exp(-11 * age);
+    strike(stage, i, a, b + 0.07, c, age * 5.6, [0.28, 0.22, 0.36][i]);
+    const velocity = new T.Vector3(-5.8, 3.9 - i * 0.28, -1.9 + i * 0.21);
+    port.addScaledVector(velocity, age);
+    const salvo = stage.put('cover' + i, missile, port.x, port.y, port.z, 0.41);
+    salvo.fly(t);
+    salvo.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), velocity.normalize());
+    salvo.rotateY(t * 1.68);
+  }
+}
+
 function batteries(stage) {
-  const root=shieldShip(stage), b=parts(stage), flares=[];
+  const metal = { ...stage, skin: stage.enamel };
+  const root = shieldShip(metal, 0.79), b = parts(metal), flares = [];
   const rng=seeded(219);
   for(const s of hands) {
+    refit(b, s);
+    for (const i of bayLaunches.keys()) {
+      const { x, y, z } = launchTube(i);
+      b.block(iron, x * s, 0.139, z, 0.177, 0.206, 0.211, 0.027);
+      b.tube(steel, x * s, y - 0.048, z, 0.091, 0.071, 0.084);
+      b.tube(ink, x * s, y - 0.012, z, 0.073, 0.012);
+      b.rim(brass, x * s, y - 0.004, z, 0.075, 0.005, [PI / 2, 0, 0]);
+      for (const sign of hands) {
+        b.block(steel, x * s + 0.082 * sign, y - 0.033, z, 0.012, 0.057, 0.156, 0.004);
+        b.block(gold, x * s + 0.082 * sign, y - 0.003, z, 0.005, 0.004, 0.056);
+      }
+    }
     for(let i=0;i<26;i++) {
       const z=-1.17+i*.085, x=s*(.546-Math.max(0,-z-.77)*.56);
       const deck=.076-.097*z*z;
@@ -389,9 +491,10 @@ export function exterior(stage,set,shot) {
     }
     case 'b-counter':
       set.orbit([.15,.52,.79],[-.31,.212,-1],[.19,-.73,-.66]);
-      stage.light(0xffb675,4.37,2.98,-.72,-.21,.42);
+      stage.light(0xffb675, 2.79, 3.34, -0.72, -0.21, 0.42);
+      stage.fill.intensity = 0.27;
       portAtDistance(stage);
-      ship(.68-1.66*q,.24+.24*q,-.12,1.91,-1.41-2.03*q,-.15+.29*q,.11-.46*q);
+      ship(...bank(q));
       stage.boat(0,t,3.74-3*q,1.34,-6.9,4.46,-1.7,.06,.41);
       stage.boat(2,t,-6.1+3*q,2.41,-9.63,3.12,-1.27,-.16,-.26);
       // A crossing pair stays in the far field. Their blue wakes make the
@@ -403,14 +506,7 @@ export function exterior(stage,set,shot) {
       ]);
       shrapnel();
       travel([-2.86,1.78,5.04,.24,.38,-.33,.18,37],[2.48,2.04,7.41,-.61,.61,-.29,-.24,35]);
-      for(const [i,at] of [.52,1.46,2.45].entries()) {
-        const age=t-at, x=.45-1.43*q+i*.16, y=.64+.43*q;
-        if(age<0||age>.95)continue;
-        strike(stage,i,x,y,.75,age*4,.39);
-        const salvo=put('cover'+i,missile,x-age*6,y+age*3.5,.75-age*1.9,.53);
-        salvo.fly(t);
-        salvo.rotateOnWorldAxis(new T.Vector3(0,0,1),PI+.15);
-      }
+      broadside(stage);
       rocket(stage,5,2.49,-.81,1.6,t-3.61,.66);
       break;
     case 'b-sweep': {

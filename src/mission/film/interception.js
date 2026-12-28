@@ -70,7 +70,7 @@ export function missile(stage) {
 
 // Vale's Breakwater is a converted rescue tender. The twin service bays
 // beneath its deck armour remain visible on both sides during the roll.
-export function shieldShip(stage) {
+export function shieldShip(stage, outriggerWidth = 1.1) {
   const root = new T.Group(),
     b = parts(stage),
     lamps = [];
@@ -81,7 +81,7 @@ export function shieldShip(stage) {
   for (const s of [-1, 1]) {
     const side = skiff(stage);
     side.rotation.y = -PI / 2;
-    side.scale.set(2.38, 1.49, 1.1);
+    side.scale.set(2.38, 1.49, outriggerWidth);
     mount(root, side, 0.369 * s, -0.047, 0.148);
     // Armoured engine bells, recessed coolant jackets, steering vanes.
     for (const [x, y, r, z] of [
