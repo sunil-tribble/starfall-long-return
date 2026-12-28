@@ -11,7 +11,7 @@ import { siteRotation, siteVertex, emitCitadel } from './citadel.js';
 import { BattleEffects } from './combat.js';
 import { wreckDetail } from './salvage.js';
 import { poseWindow, unitMotion, plateHeat } from './motion.js';
-import { columnDetail, prepareDetails, unitDetailLevels } from './lod.js';
+import { columnDetail, prepareDetails, prepareFlyby, unitDetailLevels } from './lod.js';
 import { skyProbe } from './armor.js';
 import { height, landscape, clearPitch } from './terrain.js';
 const T = globalThis.THREE;
@@ -449,6 +449,9 @@ export class Field {
       b.instanceMatrix.updateRange.count = b.count * 16;
       b.instanceMatrix.needsUpdate = true;
     }
+    const moving = !catalog && this.motionPlate && this.filming;
+    if (moving) this.flyby ??= prepareFlyby(this, frame.units.map(frameSlot));
+    this.flyby?.(!!moving);
     if (!catalog) this.scene.userData.terrainTraffic?.(screen, this.center, camera.position, tick);
     if (!catalog) return this.world.render(tick);
     if (!reflect) return this.renderer.render(this.scene, camera);

@@ -68,6 +68,45 @@ export function unitDetailLevels(parts, span, select) {
   return detail;
 }
 
+// Three r147 binds attributes for a zero-instance mesh without submitting
+// triangles. Stage one near surface per moving Cinema frame so the first
+// flyby doesn't upload every newly visible ship in a single camera cut.
+export function prepareFlyby({ scene, roster, detail, bodies }, slots) {
+  const queue = [];
+  for (const slot of new Set(slots)) {
+    if (!roster[slot].armada || roster[slot].unit.site) continue;
+    const near = detail[slot](unitTiers[0][0]);
+    const far = detail[slot](0);
+    near.forEach((geometry, part) => {
+      const { material } = bodies[slot][part];
+      if (!material.transparent || geometry !== far[part]) queue.push({ geometry, material });
+    });
+  }
+  let mesh;
+  return (active = true) => {
+    if (!queue.length) {
+      if (mesh) {
+        scene.remove(mesh);
+        mesh.dispose(); // Keep the shared geometry and material owned by the roster.
+        mesh = undefined;
+      }
+      return;
+    }
+    if (mesh) mesh.visible = active;
+    if (!active) return;
+    const { geometry, material } = queue.pop();
+    if (!mesh) {
+      mesh = new globalThis.THREE.InstancedMesh(geometry, material, 1);
+      mesh.count = 0;
+      mesh.frustumCulled = false;
+      scene.add(mesh);
+    } else {
+      mesh.geometry = geometry;
+      mesh.material = material;
+    }
+  };
+}
+
 function contract(geo, span, resolution, indexOnly, pixels) {
   const { position, gaitBone, joint, _drive, _iris, _pulsepath } = geo.attributes;
   if (_pulsepath) return geo;
