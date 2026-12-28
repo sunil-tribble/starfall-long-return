@@ -3,6 +3,7 @@
 // source skeleton lets one actor's pose pull every other actor's skin.
 import { smooth, parts, ink, iron, steel, silver, brass, cyan, gold, signal } from './workshop.js';
 import { crest } from './serein-crown.js';
+import { face } from './officer-face.js';
 import { materialize } from './armor.js';
 import { bayContact } from './beats.js';
 import { acting, performance } from './motion.js';
@@ -41,9 +42,9 @@ function glow(color, intensity) {
   });
 }
 
-function identity(stage, role, head, spine) {
+function identity(stage, role, spine, crown) {
   const hard = { ...stage, skin: stage.enamel ?? stage.skin };
-  const crown = kitParent(head);
+  let mantle;
   const torso = kitParent(spine);
   const pulseParts = [];
   const lights = [];
@@ -137,11 +138,11 @@ function identity(stage, role, head, spine) {
     addPulse(torso, 0, 0.073, surface + 0.005, 0.006, 0x279bc8);
     beacon(torso, 0, 0.073, surface + 0.008, 0x279bc8, 0.17);
   } else if (role === 'voss') {
-    crest(hard, crown);
+    mantle = crest(hard, crown);
     addPulse(crown, 0, 0.1, 0.17, 0.0036, 0xff7a29);
     beacon(crown, 0, 0.09, 0.18, 0xd85424, 0.092);
   }
-  return (strength = 0) => {
+  const pulse = (strength = 0) => {
     const beat = Math.max(0, strength);
     for (const mesh of pulseParts) {
       mesh.material.emissiveIntensity = 0.08 + beat * 0.72;
@@ -149,6 +150,7 @@ function identity(stage, role, head, spine) {
     }
     for (const light of lights) light.intensity = 0.02 + beat * 0.42;
   };
+  return { pulse, mantle };
 }
 
 export function copySkin(source) {
@@ -209,6 +211,18 @@ const indexPlates = {
   Object_7: [[2, 557, 603], [2, 3356, 3490]],
 };
 
+// Keep the actor's remapped joint indices private. A close-up can call for
+// both the face and the hand on the same mesh, in either order.
+function privateIndices(mesh) {
+  const source = mesh.geometry;
+  const indices = source.attributes.skinIndex.clone();
+  mesh.geometry = new T.BufferGeometry();
+  mesh.geometry.setIndex(source.index);
+  for (const [name, attribute] of Object.entries(source.attributes))
+    mesh.geometry.setAttribute(name, name === 'skinIndex' ? indices : attribute);
+  return indices;
+}
+
 function articulate(skin, hand) {
   const pins = [[-0.7, 9.3, 5.1], [-2.65, 14.05, 6.2], [-5.7, 15.7, 7.1]].map((p) => new T.Vector3(...p));
   const joints = [];
@@ -226,14 +240,7 @@ function articulate(skin, hand) {
     const { bones, boneInverses } = mesh.skeleton;
     const inverse = boneInverses[bones.indexOf(hand)];
     const offsets = pins.map(({ x, y, z }) => new T.Matrix4().makeTranslation(-x, -y, -z).multiply(inverse));
-    // Only the performing actor owns this skin index. A cached clone can
-    // return to any shot without changing the bind pose of another officer.
-    const source = mesh.geometry;
-    const indices = source.attributes.skinIndex.clone();
-    mesh.geometry = new T.BufferGeometry();
-    mesh.geometry.setIndex(source.index);
-    for (const [name, attribute] of Object.entries(source.attributes))
-      mesh.geometry.setAttribute(name, name === 'skinIndex' ? indices : attribute);
+    const indices = privateIndices(mesh);
     for (const [joint, start, end] of plates)
       for (let i = start; i <= end; i++) indices.setX(i, bones.length + joint);
     mesh.bind(new T.Skeleton(bones.concat(joints), boneInverses.concat(offsets)), mesh.bindMatrix);
@@ -296,9 +303,23 @@ export function officer(stage, role = 'dock') {
   const leftHand = bone(skin, 'CC_Base_L_Hand_055');
   const opticGain = materialize(skin, stage, spec);
   normalize(skin, head);
-  const pulse = identity(stage, role, head, spine);
+  const crown = kitParent(head);
+  const { pulse, mantle } = identity(stage, role, spine, crown);
+  // Only the dialogue cast needs private bindings. Bare rigs and crowd
+  // performances keep sharing the source geometry, like the hand above.
+  let perform, expression;
+  if (spec.eyes) root.speak = (open = 0, stress = 0, round = 0) => {
+    perform ??= face(stage, skin, crown, mantle, opticGain, privateIndices);
+    perform(expression, open, stress, round);
+  };
 
   root.tether = spine;
+  if (role === 'dock') {
+    // Mina follows the guardian's eyes through the crouch and recoil.
+    root.sightPoint = new T.Object3D();
+    root.sightPoint.position.set(0, .065, .134);
+    crown.add(root.sightPoint);
+  }
 
   // Keep the original wrist marker for props and shielding the face.
   const gripPoint = new T.Object3D();
@@ -314,7 +335,7 @@ export function officer(stage, role = 'dock') {
   // The left arm comes around the outside of the child. A fixed world
   // orientation lets the helmet turn under the hand as the adult ducks.
   let stance;
-  root.shelter = (wrist, blend, crouch = 0) => {
+  root.shelter = (wrist, blend, crouch = 0, cup = false) => {
     // Capture the loaded stance once. Solve back to the original soles
     // after lowering the hips, including on a backwards scrub.
     if (!stance) {
@@ -342,6 +363,7 @@ export function officer(stage, role = 'dock') {
     const over = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), 1.36)
       .multiply(new T.Quaternion().setFromEuler(new T.Euler(1.68, -0.41, 1.28, 'YXZ')));
     over.premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -0.3));
+    if (cup) over.premultiply(new T.Quaternion().setFromEuler(new T.Euler(0.59, 0, -0.106, 'ZXY')));
     reachWrist(leftUpper, leftFore, leftHand, wrist.clone(), over, blend, new T.Vector3(1, -0.6, -0.5));
   };
   let finger;
@@ -381,8 +403,12 @@ export function officer(stage, role = 'dock') {
     const motion = performance(time, role, cue);
     if (finger) for (const joint of finger.joints) joint.rotation.z = 0;
     const action = acting(time, role, cue);
-    opticGain.value = action.focus;
-    opticGain.sight.value.set(action.aim, action.elevation, action.shut);
+    expression = { time, cue, action };
+    if (perform) perform(expression, 0, 0, 0);
+    else {
+      opticGain.value = action.focus;
+      opticGain.sight.value.set(action.aim, action.elevation, action.shut);
+    }
     const consoleReach = role === 'vale' && (cue === 'b-decide' || cue === 'b-verify');
     const dt = time - (cue === 'b-decide' ? bayContact.cancel : bayContact.verify);
     flex = smooth(-0.27, 0, dt) - smooth(0.28, 0.72, dt);

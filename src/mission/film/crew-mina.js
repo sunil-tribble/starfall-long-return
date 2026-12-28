@@ -3,11 +3,11 @@
 // the adult cast without reading as a toy astronaut.
 import { group, mount, parts, hands, ink, steel, iron, silver, brass, orange, smooth } from './workshop.js';
 import { watchPerformance } from './motion.js';
+import { minaFace } from './mina-face.js';
 
 const T = globalThis.THREE;
 const { sin, cos, PI } = Math;
 const eggshell = 0x4e6d72, slate = 0x354f55, amber = -0xcb6720;
-const shutter = new T.SphereGeometry(0.0232, 28, 10, 0, 2 * PI, 0, PI / 2);
 const shellGeo = new T.SphereGeometry(1, 22, 14);
 const jointGeo = new T.SphereGeometry(1, 16, 10);
 const capsuleGeo = new T.CapsuleGeometry(1, 1, 10, 22);
@@ -30,7 +30,7 @@ function response(t, cue) {
     const duck = beat(1.36, 1.52, 2.36, 3.55);
     const aftershock = beat(1.82, 1.93, 1.96, 2.15) + beat(2.18, 2.31, 2.39, 2.66);
     const peek = move(2.63, 3.23);
-    yaw = -0.12 - 0.53 * look + 0.29 * duck + 0.21 * recoil - 0.31 * peek;
+    yaw = -0.12 - 0.67 * look + 0.67 * duck + 0.23 * recoil + 0.12 * peek;
     pitch = -0.04 - 0.39 * look + 0.24 * duck + 0.25 * recoil + 0.12 * aftershock - 0.16 * peek;
     roll = 0.12 * look + 0.09 * aftershock - 0.17 * duck - 0.19 * recoil;
     tuck = 0.07 + 0.78 * duck + 0.21 * recoil + 0.14 * aftershock + 0.18 * peek;
@@ -48,13 +48,13 @@ function response(t, cue) {
     // The optics arrive ahead of the head and ease back on target.
     const settle = move(7.41, 7.65);
     const track = settle - 0.12 * move(7.65, 7.83);
-    yaw = -0.15 - 0.37 * search + 0.33 * freeze - 0.14 * flinch + 0.31 * peek + 0.56 * lens - 0.57 * track;
-    pitch = -0.11 - 0.21 * search - 0.11 * freeze + 0.32 * flinch + 0.1 * peek + 0.13 * lens + 0.29 * track;
+    yaw = -0.04 - 0.36 * search + 0.39 * freeze - 0.14 * flinch + 0.31 * peek + 0.45 * lens - 0.57 * track;
+    pitch = -0.11 - 0.19 * move(8.19, 8.64) - 0.21 * search - 0.11 * freeze + 0.32 * flinch + 0.1 * peek + 0.13 * lens + 0.29 * track;
     roll = 0.20 * search - 0.16 * flinch + 0.13 * peek - 0.17 * settle;
     tuck = 0.2 + 0.57 * flinch - 0.17 * lens;
     guard = 0.28 + 0.12 * freeze + 0.69 * move(5.09, 5.36) - 0.85 * move(6.13, 6.9);
     clasp = 0.76 + 0.24 * flinch - 0.47 * move(6.57, 7.28);
-    blink = beat(5.11, 5.2, 5.41, 5.62) + beat(6.88, 6.96, 6.99, 7.12);
+    blink = beat(5.11, 5.2, 5.42, 5.77) + beat(6.41, 6.5, 6.54, 6.73) + beat(8.09, 8.16, 8.19, 8.33);
     squint = 0.23 + 0.48 * flinch - 0.22 * lens + 0.13 * settle;
   } else if (cue === 'r18-mina' || cue === 'r18-order') {
     // Her projection reaches back as Sen extends a hand to the projector.
@@ -63,6 +63,7 @@ function response(t, cue) {
     pitch = 0.2 * answer - 0.28 * move(3.12, 4.27);
     reach = answer;
     clasp = 0.48 * (1 - answer);
+    blink = beat(3.13, 3.21, 3.24, 3.41) + beat(5.49, 5.57, 5.62, 5.8);
   } else if (cue === 'h24i' || cue === 'e24a') {
     const listen = beat(0.47, 0.94, 2.55, 3.2);
     yaw = -0.96 * listen + 0.18 * move(2.82, 3.41);
@@ -246,12 +247,9 @@ export function mina(stage) {
     [0.087, 0.093, 0.091, 0.005], [0.093, 0.087, 0.08, 0.004],
   ], 48);
   mask.loft(iron, [[0.079, 0.095, 0.092, 0.005], [0.085, 0.095, 0.092, 0.005]], 48);
-  for (let i = 0; i < 4; i++)
-    mask.block(ink, 0, 0.041 + i * 0.008, 0.086 + i * 0.003, 0.033 + i * 0.006, 0.004, 0.008, 0.0015, [0.31, 0, 0]);
-
   mask.loft(iron, [[0.192, 0.108, 0.097, -0.004], [0.195, 0.108, 0.097, -0.004]], 56);
   mask.loft(steel, [[0.195, 0.108, 0.097, -0.004], [0.197, 0.108, 0.097, -0.004]], 56);
-  const optics = hands.map((s) => {
+  for (const s of hands) {
     mask.rod(iron, [s * 0.036, 0.03, 0.058], [s * 0.036, 0.03, 0.078], 0.012, 0.009, 20);
     mask.rod(steel, [s * 0.036, 0.03, 0.077], [s * 0.036, 0.03, 0.079], 0.006, 0.005, 12);
     for (let i = 0; i < 5; i++) {
@@ -288,34 +286,10 @@ export function mina(stage) {
       [s * 0.069, 0.047, 0.05], [s * 0.036, 0.03, 0.07]], 0.006);
     mask.hose(ink, [[s * 0.088, 0.104, -0.03], [s * 0.078, 0.048, -0.046],
       [s * 0.041, 0.012, -0.023]], 0.01);
-    const x = s * 0.043;
-    const yaw = s * 0.38;
-    mask.rim(steel, x, 0.124, 0.082, 0.027, 0.003, [0, yaw, 0], 2 * PI, 36);
-    mask.rim(ink, x, 0.124, 0.083, 0.022, 0.004, [0, yaw, 0], 2 * PI, 36);
-    // The iris steers within a fixed socket. Opposing metal shutters
-    // share the bearing axis so a blink never deforms the glass.
-    const socket = group(head, x, 0.124, 0.078);
-    socket.rotation.y = yaw;
-    const bearing = group(socket, 0, 0, 0);
-    bearing.name = 'optic-' + s;
-    const lens = parts(surface);
-    lens.dome(ink, 0, 0, 0.004, 0.021, 0.021, 0.011);
-    lens.rim(brass, 0, 0, 0.011, 0.016, 0.0014);
-    lens.rim(amber, 0, 0, 0.015, 0.012, 0.0024);
-    lens.rim(orange, 0, 0, 0.016, 0.009, 0.0008);
-    lens.dome(ink, 0, 0, 0.016, 0.009, 0.009, 0.002);
-    lens.dome(-0x9bad9f, -0.004, 0.004, 0.019, 0.0024, 0.0024, 0.001);
-    lens.build(bearing);
-    const lids = hands.map((side) => {
-      const cap = parts(surface);
-      cap.add(shutter, iron, 0, 0, 0, side < 0 ? [PI, 0, 0] : null);
-      cap.rim(steel, 0, 0, 0, 0.0232, 0.0011, [PI / 2, 0, 0], 2 * PI, 28);
-      const lid = cap.build(socket);
-      lid.name = (side > 0 ? 'upper-' : 'lower-') + s;
-      return lid;
-    });
-    return { bearing, lids, s };
-  });
+  }
+  const face = minaFace(head, surface);
+  root.speak = face.speak;
+  root.fixate = face.fixate;
   mask.build(head);
   root.gripPoint = mount(torsoRoot, new T.Object3D(), 0.155, 0.122, -0.07);
   root.watch = (t, cue = stage.shot ?? '') => {
@@ -345,21 +319,12 @@ export function mina(stage) {
     );
     // Lean into the guardian's palm as Mina looks up. This keeps her
     // crown within the adult's reach through the head turn.
-    if (cue === 'b-eye')
+    if (cue === 'b-eye') {
       torsoRoot.rotation.x += 0.061 * (smooth(4.2, 4.54, t) - smooth(4.86, 5.19, t));
-    // Close the lids over the physical iris. The flash hits the two sides
-    // a fraction apart. The near optic peeks out first from under the hand.
-    for (const { bearing, lids, s } of optics) {
-      const focus = s > 0 ? eye : response(t - 0.032, cue);
-      const shut = focus.blink + (1 - focus.blink) * focus.squint;
-      bearing.rotation.set(
-        0.62 * (eye.pitch - neck.pitch) + 0.26 * eye.pitch,
-        -s * 0.21 + 0.65 * (eye.yaw - neck.yaw) + 0.16 * eye.yaw,
-        0,
-      );
-      lids[0].rotation.x = 0.96 * (1 - shut);
-      lids[1].rotation.x = -0.86 * (1 - shut);
+      torsoRoot.rotation.y += 0.73 * smooth(4.52, 7.41, t);
+      torsoRoot.rotation.z += -0.05 + 0.17 * body.tuck;
     }
+    face.watch(t, cue, eye, neck);
     for (const { side, shoulder, elbow, wrist, knuckles } of arms) {
       const near = side > 0;
       const delay = near ? 0 : 0.093;

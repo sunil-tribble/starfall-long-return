@@ -406,6 +406,19 @@ function landforms(site, links, faction, fittings, height) {
 export function createRelief(scene, territory, size) {
   const { factions, nodes } = territory;
   const meshes = new Map();
+  // Recaptures repeatedly restore identical relay compounds. Keep their
+  // immutable buffers resident, bounded to about 8 MB of dormant mesh data
+  // (16 floats and at most six short indices per vertex).
+  const dormant = new Map();
+  let vertices = 0;
+  function take(key) {
+    const geo = dormant.get(key);
+    if (geo) {
+      dormant.delete(key);
+      vertices -= geo.attributes.position.count;
+    }
+    return geo;
+  }
   function refresh() {
     const { sites, links } = territory;
     const keep = new Set();
@@ -437,8 +450,12 @@ export function createRelief(scene, territory, size) {
       keep.add(site.id);
       const existing = meshes.get(site.id);
       if (existing?.name === key) continue;
-      const geo = landforms(site, routes, factions[site.side], fittings, scene.userData.surfaceHeight);
+      // The site ID seeds the fittings. Keep the same material creation
+      // order on recapture so that coplanar surfaces sort as on first build.
+      const relay = site.link != null ? site.id + ':' + key : undefined;
+      const geo = take(relay) ?? landforms(site, routes, factions[site.side], fittings, scene.userData.surfaceHeight);
       const mesh = new T.Mesh(geo, finishMaterial(territory.uniforms));
+      mesh.userData.relay = relay;
       mesh.receiveShadow = true;
       mesh.name = key;
       if (existing) remove(existing);
@@ -451,13 +468,20 @@ export function createRelief(scene, territory, size) {
         meshes.delete(id);
       }
   }
-  function remove(mesh) {
+  function remove(mesh, final = false) {
     scene.remove(mesh);
-    mesh.geometry.dispose();
     mesh.material.dispose();
+    const key = mesh.userData.relay;
+    if (final || !key) return mesh.geometry.dispose();
+    dormant.set(key, mesh.geometry);
+    vertices += mesh.geometry.attributes.position.count;
+    while (vertices > 100000) take(dormant.keys().next().value).dispose();
   }
   function dispose() {
-    for (const mesh of meshes.values()) remove(mesh);
+    for (const mesh of meshes.values()) remove(mesh, true);
+    for (const geo of dormant.values()) geo.dispose();
+    dormant.clear();
+    vertices = 0;
     meshes.clear();
   }
   function expand(state) {

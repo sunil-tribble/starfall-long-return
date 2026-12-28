@@ -1,4 +1,4 @@
-import { bayContact } from './beats.js';
+import { bayContact, gunnerReverse, senReverse } from './beats.js';
 import { seeded, smooth } from './workshop.js';
 
 const T = globalThis.THREE;
@@ -28,11 +28,11 @@ export function bayLight(stage, { hemi, eyeLight, edgeLight }) {
   const { shot, t, q, key, rim, fill, put } = stage;
   const ward = shot === 'b-serein';
   const ramp = shot === 'b-truth' || shot === 'b-eye';
-  const sen = shot === 'b-pods';
+  const sen = shot === 'b-pods' || (shot === 'b-counter' && t < senReverse);
   const cancel = shot === 'b-decide';
   if (!(ramp || ward || sen || cancel || shot === 'b-verify' || shot === 'b-order')) return 0;
   const close = shot === 'b-eye';
-  const gunner = cancel && t >= 2.25;
+  const gunner = cancel && t >= gunnerReverse;
   const focus = ramp ? [0.13, 0.85, -0.42] : [gunner ? 0.93 : 0.03, 0.735, -1.61];
   const burst = ward ? strike(t - 0.43, 3.8) + 0.72 * strike(t - 2.94, 5.2)
     : ramp ? close ? strike(t - 1.2, 4.8)

@@ -124,7 +124,12 @@ function stand(scene, { geometry, cells }, add) {
       }
       const moved = dirty || changed(camera, last);
       if (moved) upload(view, last.copy(camera));
-      if (sun && (moved || changed(light, lastLight))) upload(sun, lastLight.copy(light), camera, ray, pad);
+      if (sun && (moved || changed(light, lastLight))) {
+        // The six atlas planes are enough to track light changes. The live
+        // volume also carries the camera's swept silhouette when available.
+        lastLight.copy(light);
+        upload(sun, light, camera, ray, pad);
+      }
     },
     apply(shadow) {
       const pass = shadow ? sun : view;

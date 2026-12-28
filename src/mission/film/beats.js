@@ -54,7 +54,12 @@ export const salvos = [
 
 // Seconds from the start of each shot. The arm, switch, explosions and
 // sound envelopes all read these marks, including during an offline print.
-export const bayContact = { verify: 0.86, cancel: 0.43 };
+// Cut out on Sen's warning after the reflected first launch.
+export const senReverse = 27 / 24;
+export const dockReverse = 63 / 24;
+export const minaReverse = 54 / 24;
+export const gunnerReverse = 69 / 24;
+export const bayContact = { verify: 0.86, connect: 80 / 24, cancel: 23 / 24 };
 export const bayLaunches = [0.52, 1.46, 2.45];
 export const bayInterceptions = [0.42, 1.41, 2.45, 3.14];
 export const carrierHits = [1.58, 2.24, 2.69, 3.2];

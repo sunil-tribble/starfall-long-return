@@ -1,4 +1,4 @@
-import { bayInterceptions, bayLaunches, pose } from './beats.js';
+import { bayInterceptions, bayLaunches, dockReverse, minaReverse, pose } from './beats.js';
 // Bay Six lies between the two broken arms of the orbital elevator. Keep
 // the incoming salvo travelling down/right. The screen direction flips
 // only when the Ninth turns its batteries to protect the launch.
@@ -213,17 +213,15 @@ function airlock(stage) {
 // Sen sees the impact from two angles. The adult covers the child's
 // crown, then leaves her hand there until Mina looks back at the lens.
 function shelter(stage, close) {
-  const { t, q, put } = stage;
+  const { t, put } = stage;
   const age = close ? t + 4 : t;
-  const shock = close ? smooth(1.12, 1.46, t) * (1 - smooth(1.9, 3.61, t))
-    : smooth(1.46, 1.88, t) * (1 - smooth(2.24, 3.86, t));
   // Mina blinks first. Let the adult see it, then fold over her and
   // keep the palm planted through the second shock in the close angle.
   const guard = close ? smooth(1.27,1.56,t)*(1-smooth(1.98,3.6,t))
     : smooth(1.54,1.94,t)*(1-smooth(2.42,3.96,t));
   const cover = smooth(1.54, 1.89, age) * (1 - smooth(6.65, 7.92, age));
-  const child = put('small', mina, .12, .01, -.42, .989, close ? -.87 + .86*q : -1.13 - 1.24*q,
-    .083*shock, -.06 + .17*shock);
+  // Keep the feet on the same mark in both angles. The turn starts at her waist.
+  const child = put('small', mina, .12, .01, -.42, .989, -.74);
   child.watch(age);
   const mother = put('civilian', s => officer(s, 'dock'), -.262, .012, -.492, .83, .49, -.025);
   mother.act(age, .41 - .73*guard, .48 + .22*guard, .28 + .71*guard, .25 + .37*guard);
@@ -233,7 +231,18 @@ function shelter(stage, close) {
   child.crown.updateWorldMatrix(true, false);
   const crown = child.crown.localToWorld(new T.Vector3(0, -.084, 0));
   const arc = (1 - cover) * .46;
-  mother.shelter(crown.add(new T.Vector3(.076 + arc * .39, .132 - guard * .005 + arc, -.02)), cover, crouch);
+  // In the close angle seat the palm over the dome. Rolling the glove
+  // brings the fingertips down on the near side and clears the thumb.
+  const wrist = close ? new T.Vector3(.062, .129 + .001 * guard, -.025) : new T.Vector3(.076, .132 - guard * .005, -.02);
+  wrist.x += arc * .39;
+  wrist.y += arc;
+  mother.shelter(crown.add(wrist), cover, crouch, close);
+
+  // The palm follows the crown first. Then solve Mina's eyeline against
+  // the guardian's final crouch, before the camera takes her attention.
+  const look = close ? smooth(.21, .34, t) - smooth(.76, .91, t)
+    : smooth(.34, .54, t) - smooth(1.13, 1.29, t);
+  if (look) child.fixate(mother.sightPoint.getWorldPosition(crown), look);
 
   // Each explosion backlights the figures before the deck bounces a
   // broader warm reflection up under their chins.
@@ -249,14 +258,26 @@ function shelter(stage, close) {
   bounce.intensity = 4.9 * spill(.064);
   stage.rim.color.lerp(new T.Color(0xff8520), Math.min(1, 1.6 * blast));
   stage.rim.intensity += 5.2 * blast;
+  return child;
 }
 
 // Sen's optical stream. Keep the child's movement in real space so the
 // countershot remains a new angle on the same two bodies.
 function lens(stage) {
   const root=new T.Group(), b=parts(stage);
-  label(root,'SEN    /    BAY 06',-.196,.137,0,.116,.021,'#bcffff',54);
-  label(root,'LIVE',.22,.137,0,.062,.018,'#ff8564');
+  // A dark backing keeps the feed identity visible over either shoulder.
+  // Transparent plates leave the lens depth unchanged under the letters.
+  const film = new T.MeshBasicMaterial({color: 0x03121e, transparent: true, opacity: .79,
+    depthWrite: false, toneMapped: false});
+  for (const [x,w] of [[-.16,.208],[.209,.084]]) {
+    const strip = new T.Mesh(new T.PlaneGeometry(w,.025), film);
+    strip.position.set(x,.131,-.001);
+    strip.renderOrder = -1;
+    root.add(strip);
+  }
+  label(root,'SEN  /  BAY 06',-.16,.131,0,.177,.025,'#bcffff',54);
+  label(root,'LIVE',.215,.131,0,.058,.023,'#ff8564');
+  b.dome(-0xff2418,.177,.131,.001,.0043,.0043,.002);
   for(const x of hands)for(const y of hands){
     b.block(-0xa2eaff,.242*x,.122*y,0,.031,.00065,.0001);
     b.block(-0xa2eaff,.257*x,.11*y,0,.00063,.024,.0001);
@@ -733,6 +754,14 @@ function protect(stage) {
 
 const spaceShots = new Set(['b-black','b-guns','b-impact','b-truth','b-eye','b-counter','b-sweep','b-launch','b-climb','b-handoff']);
 export function exterior(stage,set,shot) {
+  // The same family seen twice through Sen's camera. Keep the score on
+  // the speaking actor's clock while the ramp gets its own local time.
+  const witness = shot === 'b-witness', recognise = shot === 'b-recognise';
+  if (witness || recognise) {
+    stage.shot = shot = witness ? 'b-truth' : 'b-eye';
+    stage.q = witness ? (stage.t - dockReverse) * 24 / 35 : (stage.t - minaReverse) * 24 / 15;
+    stage.t = witness ? 1.32 * stage.q : 4.08 + 0.625 * stage.q;
+  }
   if(!spaceShots.has(shot))return false;
   const {t,q,put,travel} = stage;
   set.orbit([.08,.29,.52],[-.39,.117,-1],[.12,-.825,-.553]);
@@ -810,6 +839,11 @@ export function exterior(stage,set,shot) {
       stage.light(0xffad76,1.75+4.8*strikeLight,2.03,-.59,.49,.46);
       shelter(stage, false);
       stage.ship(1,t,1.27-q*2.76,2.28-q*.24,-6.12,9.26,1.37,.022,-.29+.55*q);
+      if (witness) {
+        travel([-.82,1.42,3.23,-.09,.79,-.53,.044,34],[-.57,1.07,2.22,-.04,.86,-.48,.011,32]);
+        stage.focus(3.82-1.06*q,1.8);
+        break;
+      }
       travel([.53,.59,1.32,-.16,.807,-.57,.038,47],[.86,.9,2.48,-.21,.95,-.62,-.037,41]);
       stage.focus(2.14+1.09*q,1.38);
       for (let i=0;i<3;i++) {
@@ -824,7 +858,7 @@ export function exterior(stage,set,shot) {
       put('highline',dock,0,-1.36,-5.34,1.2);
       const flash=Math.exp(-Math.max(0,t-1.2)*3.76)*smooth(1.07,1.21,t);
       stage.light(0xffc990,2.03+flash*6,2.28,-.63,.33,.59);
-      shelter(stage, true);
+      const child = shelter(stage, true);
       const flare=put('airlock-flash',st=>{
         const view=new T.Group();
         view.spark=st.lamp(view,-.83,1.3,-1.65,true,3.68);
@@ -833,13 +867,23 @@ export function exterior(stage,set,shot) {
       });
       flare.spark.material.opacity=flash;
       stage.ship(1,t,-1.43-q*2.4,2.46,-6.12,9.26,1.37,.022,.26);
-      travel([.77,1.04,1.2,-.06,.91,-.47,.033,32],[.43,.76,.57,.118,.806,-.398,-.017,21]);
+      if (recognise) {
+        travel([.33,.83,.43,.119,.827,-.4,-.013,22],[.29,.831,.34,.119,.833,-.4,-.021,21]);
+        child.fixate(stage.camera.position, 1);
+        stage.focus(.81-.09*q,3.1);
+        break;
+      }
+      // Let the escort cross the top of the frame in the flash. Push
+      // right through the guard's arm to Mina as she opens her eyes.
+      const push = smooth(1.34,3.91,t);
+      travel([.72,1.14,1.48,-.06,1.01,-.47,.033,39],[.43,.76,.57,.118,.806,-.398,-.017,21], .24*q + .76*push);
+      child.fixate(stage.camera.position, smooth(2.56, 2.85, t) - smooth(3.41, 3.52, t));
       const hud=put('sen-lens',lens);
       const d=.68;
       hud.position.copy(stage.camera.position).addScaledVector(stage.camera.getWorldDirection(new T.Vector3()),d);
       hud.quaternion.copy(stage.camera.quaternion);
       hud.scale.setScalar(d*Math.tan(stage.camera.fov*PI/360)*6);
-      stage.focus(1.79-.79*q,2.12);
+      stage.focus(2.08 - 1.08 * (.24*q + .76*push),2.12);
       break;
     }
     case 'b-counter':

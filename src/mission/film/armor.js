@@ -64,17 +64,12 @@ const layers = `
   // The imported pupils have no bone weights. Run the shutter in rest
   // space on the glass, keeping the suit lamps independent of eye focus.
   #ifdef IRONVEX
-    vec2 visor = platePoint.xy - vec2(-.041,.065);
+    // Sen's new glass sits over the baked lamps. Subdue the old strip
+    // and leave the central bronze power bus visible below the eyes.
     if (platePoint.w>.5 && platePoint.z>.071) {
-      // The bronze visor runs obliquely across both halves of the helm.
-      // Follow the V under the brow, above the fixed vertical power bus.
-      float brow = visor.y - abs(visor.x)*(visor.x<0. ? .63 : .38);
-      float line = 1.-smoothstep(.003,.007,abs(brow+.002*sight.y)+.006*sight.z);
-      float width = smoothstep(.006,.012,abs(visor.x))*(1.-smoothstep(.038,.05,abs(visor.x)));
-      float offset = (visor.x-.027*sign(visor.x)-.013*sight.x)/.009;
-      float lens = exp(-offset*offset);
-      totalEmissiveRadiance *= .74+.53*opticGain;
-      totalEmissiveRadiance += width*line*opticGain*(opticTint*(.85+4.*lens)+vec3(1.,.83,.51)*lens);
+      float bus = 1.-smoothstep(.047,.06,platePoint.y);
+      totalEmissiveRadiance *= .014+.087*bus;
+      diffuseColor.rgb *= 1.-optic*(.89-.39*bus);
     }
   #elif defined(WARDEN_EYES)
     float side = abs(platePoint.x);

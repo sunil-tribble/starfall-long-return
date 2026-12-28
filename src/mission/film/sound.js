@@ -1,4 +1,5 @@
 import { bayContact, bayInterceptions, bayLaunches, carrierHits, cadence, salvos, screenTime } from './beats.js';
+import { dialogueURL, speechIntervals } from './dialogue.js';
 import { clips, harbor } from './harbor.js';
 
 export const effectsURL = new URL(harbor, import.meta.url);
@@ -510,16 +511,18 @@ export function shotSounds(cue, pair, choice) {
       case 'b-serein':
         // The deck moves before Voss does. The second flash folds the
         // breastplate back under the raised arm, then the fingers open.
-        add('blast', 0.42, -12, 0.36, 0.79, 0.81, 0.009);
+        add('blast', 0.42, -8, 0.36, 0.79, 0.81, 0.009);
+        add('shell', 0.42, -12, 0.29, 0.73, 0.46, 0.003);
+        add('ice', 0.48, -14, [0.5, -0.28], 1.3, 0.83, 0.014);
         add('boot', 0.46, -17, 0.14, 0.75, 0.36, 0.018);
         add('muscle', 0.51, -19, -0.25, 1.01, 0.79, 0.1, 0.32);
         add('drill', 0.77, -16, 0.11, 0.82, 0.28, 0.011, 0.86);
         add('cloth', 1.75, -20, -0.15, 0.77, 0.36, 0.044, 0.25);
-        add('scrape', 2.32, -19, -0.26, 0.66, 0.3, 0.026, 0.073);
+        add('scrape', 2.12, -18, -0.26, 0.66, 0.3, 0.026, 0.073);
         add('steam', 2.77, -18, [0.08, -0.24], 1.43, 0.36, 0.046, 0.39);
-        add('rush', 2.89, -14, 0.34, 0.74, 0.31, 0.005, 0.64);
-        add('muscle', 2.94, -15, 0.08, 1.16, 0.64, 0.041, 0.89);
-        add('drill', 3.08, -14, -0.25, 0.91, 0.29, 0.012, 0.904);
+        add('rush', 2.65, -12, 0.34, 0.74, 0.31, 0.005, 0.64);
+        add('muscle', 2.66, -15, 0.08, 1.16, 0.64, 0.041, 0.89);
+        add('drill', 2.84, -11, -0.25, 0.91, 0.29, 0.012, 0.904);
         add('cloth', 3.16, -20, -0.31, 1.64, 0.19, 0.01, 0.851);
         break;
       case 'b-truth':
@@ -543,6 +546,7 @@ export function shotSounds(cue, pair, choice) {
         add('steam', 2.55, -28, -0.12, 1.46, 0.3, 0.05, 0.24);
         add('sonar', q(0.62), -24, [-0.1, 0.14], 0.71, 1.14, 0.12);
         iris(3.35, 0.07, -20, 1.23);
+        add('ping', bayContact.connect, -19, 0.07, 1.14, 0.21);
         break;
       case 'b-eye':
         // Felt through the glove. The mother holds through the flash,
@@ -564,6 +568,8 @@ export function shotSounds(cue, pair, choice) {
         shift(2.1, [-0.14, 0.19], -20, 1.07);
         add('shell', 3.05, -19, -0.6, 0.64, 1, 0.012);
         add('drill', 3.1, -18, 0.37, 0.76, 0.31);
+        add('blast', 3.05, -13, -0.41, 0.83, 0.48, 0.002);
+        add('blast', 3.57, -11, 0.29, 0.76, 0.61, 0.002);
         add('hull', 3.57, -21, -0.24, 0.71, 0.63, 0.024);
         add('cloth', 3.57, -19, 0.27, 0.86, 0.28, 0.012, 0.85);
         add('hull', q(0.56), -22, 0.11, 0.78, 1.16, 0.12);
@@ -574,19 +580,21 @@ export function shotSounds(cue, pair, choice) {
         const [first, second, last] = bayLaunches;
         add('steam', 0.03, -14, [0.36, 0.57], 1.43, 0.52, 0.09, 0.34);
         add('lock', first - 0.13, -13, 0.51, 1.27, 0.19, 0.005, 0.126);
-        add('shell', first, -8, 0.51, 0.68, 0.51, 0.003, 0.008);
-        add('blast', first, -8, 0.34, 1.22, 0.84, 0.006);
-        add('jet', first + 0.02, -9, [0.48, -0.86], 2.43, 0.79, 0.018, 0.69);
+        add('shell', first, -13, 0.51, 0.68, 0.51, 0.003, 0.008);
+        add('blast', first, -16, 0.34, 1.22, 0.84, 0.006);
+        add('jet', first + 0.02, -14, [0.48, -0.86], 2.43, 0.79, 0.018, 0.69);
         add('scrape', first + 0.27, -16, 0.44, 1.52, 0.3);
         add('shell', second, -12, 0.32, 1.43, 0.41, 0.005, 0.18);
-        add('pressure', second, -7, [0.32, -0.79], 0.84, 0.8, 0.004, 0.029);
+        add('pressure', second, -10, [0.32, -0.79], 0.84, 0.8, 0.004, 0.029);
         add('rush', second, -9, 0.21, 0.71, 0.26, 0.005, 0.64);
         add('undertow', second + 0.012, -11, 0.18, 1.38, 0.64, 0.014);
         add('hull', second + 0.12, -13, 0.21, 1.25, 0.31, 0.01, 1.32);
+        add('jet', second + 0.065, -14, [0.35, -0.88], 1.36, 0.84, 0.064, 0.41);
         add('charge', last - 0.4, -15, -0.03, 1.69, 0.42, 0.06, 0.59);
         add('shell', last, -5, 0.04, 0.84, 1.07, 0.005);
         add('undertow', last, -8, 0, 0.98, 1.35, 0.015);
         add('skiff', last + 0.06, -9, [0.1, -0.93], 1.85, 0.88, 0.023, 0.38);
+        add('blast', last + 0.02, -10, [0.15, -0.43], 0.75, 1.32, 0.02);
         add('hull', last + 0.18, -15, -0.14, 0.83, 0.79, 0.024, 0.4);
         add('jet', 3.6, -18, [-0.8, 0.63], 1.11, 0.43, 0.07, 0.43);
         break;
@@ -772,7 +780,20 @@ export function scheduleFilm(ctx, plan, state, buffers, at, output = ctx.destina
     return a <= 0.74 ? x : Math.sign(x) * (0.74 + 0.21 * Math.tanh((a - 0.74) / 0.21));
   });
   ceiling.connect(master).connect(output);
-  scoreBus.connect(ceiling);
+  const dialogue = dialogueURL(plan);
+  const speaking = dialogue && buffers.get(dialogue);
+  const bed = speaking ? ctx.createGain() : ceiling;
+  if (speaking) {
+    bed.connect(ceiling);
+    // Leave gaps open for impacts. Duck only when the voice actually plays.
+    for (const [from, to] of speechIntervals(plan)) {
+      bed.gain.setValueAtTime(1, at + Math.max(0, from - 0.12));
+      bed.gain.linearRampToValueAtTime(0.58, at + from);
+      bed.gain.setValueAtTime(0.58, at + to);
+      bed.gain.linearRampToValueAtTime(1, at + to + 0.27);
+    }
+  }
+  scoreBus.connect(bed);
   const end = at + plan.length;
   function track(id, start, db, bus, offset = 0, seconds = Infinity, rate = 1, pan = 0, rise = 0, tail = 0.01) {
     const data = buffers.get(id);
@@ -825,7 +846,7 @@ export function scheduleFilm(ctx, plan, state, buffers, at, output = ctx.destina
     filter.Q.value = 0.707;
     stereo.pan.setValueAtTime(from, start);
     stereo.pan.linearRampToValueAtTime(to, start + span * 0.82);
-    mix.connect(envelope).connect(filter).connect(stereo).connect(ceiling);
+    mix.connect(envelope).connect(filter).connect(stereo).connect(bed);
     partials.forEach((hz, i) => {
       const source = ctx.createOscillator();
       source.type = i ? 'sine' : 'triangle';
@@ -842,6 +863,20 @@ export function scheduleFilm(ctx, plan, state, buffers, at, output = ctx.destina
     if (inCradle(cue.shot)) return;
     const shot = stageOf(cue);
     const q = (point) => screenTime(point, cue.length);
+    if (cue.shot === 'b-decide') {
+      spectral(base + 3.05, .31, -15, [-.36, .29], [116, 176], .34, 36);
+      spectral(base + 3.57, .37, -14, [.29, .48], [94, 145], .41, 32);
+      return;
+    }
+    if (cue.shot === 'b-counter') {
+      // Each accelerating slug flexes the deck. Keep the descending
+      // pressure transient below the consonants of Sen's warning.
+      for (const [index, launch] of bayLaunches.entries()) {
+        spectral(base + launch, 0.23 + index * 0.062, -19 + 2.7 * index,
+          [0.27, -0.33], [118 - index * 13, 171 - index * 9], 0.37, 34);
+      }
+      return;
+    }
     if (cue.shot === 'b-sweep') {
       const ring = bayInterceptions[3] + 0.22;
       spectral(base + ring, cue.length - ring, -35, 0, [3170, 3174], 0.963, 1550);
@@ -962,6 +997,7 @@ export function scheduleFilm(ctx, plan, state, buffers, at, output = ctx.destina
       }
     }
   }
+  if (speaking) track(dialogue, at, 0, ceiling);
   score();
   scoreDucks();
   for (const cue of plan.shots) {
@@ -971,7 +1007,7 @@ export function scheduleFilm(ctx, plan, state, buffers, at, output = ctx.destina
         effectsURL,
         base + fx.at,
         fx.db,
-        ceiling,
+        bed,
         fx.offset,
         fx.seconds,
         fx.rate,

@@ -7,8 +7,8 @@ const T = globalThis.THREE;
 const pitch = 0.37;
 const normal = new T.Vector3(0, Math.cos(pitch), Math.sin(pitch));
 const active = 2;
-const color = { empty: '#ffc076', people: '#70d6ff', contradiction: '#ff603c', cut: '#63fff4' };
-const title = { empty: 'BAY  06', people: 'LIVE FEED', contradiction: 'ARMED', cut: 'SAFE' };
+const color = { empty: '#ffc076', people: '#70d6ff', linking: '#ffd69c', warning: '#ff5e28', contradiction: '#ff603c', cut: '#63fff4' };
+const title = { empty: 'BAY  06', people: 'LIVE FEED', linking: 'LINKING', warning: 'HOLD FIRE', contradiction: 'ARMED', cut: 'SAFE' };
 
 export function contact(time, cancel) {
   const offset = time - (cancel ? bayContact.cancel : bayContact.verify);
@@ -33,10 +33,12 @@ function display(state, witness) {
       g.fillText(text, x, y);
     }
     for (let i = 0; i <= 96; ++i) line(32 + i * 10, 16, 2, i % 8 ? 6 : 15, '#7a9aad');
-    type('C  /  09    +    GUNNERY', 36, 73, 24, '#9ec4d1');
+    type(state === 'warning' ? 'BAY  06    /    DISTRESS' : 'C  /  09    +    GUNNERY', 36, 73, 24, '#9ec4d1');
     line(36, 91, 551, 2, '#537489');
     type(title[state], 30, 196, 96, tint);
-    type('03   LOCAL  /  ' + (state === 'cut' ? 'ISOLATED' : 'LINKED'), 36, 246, 28, '#c6d9e3');
+    const status = { people: 'CAM  06  /  CONNECTED', linking: 'SEN  /  CAM 06',
+      warning: 'ALERT SENT TO FLEET', cut: '03   LOCAL  /  ISOLATED' }[state] ?? '03   LOCAL  /  LINKED';
+    type(status, 36, 246, 28, '#c6d9e3');
     for (let i = 0; i < 6; i++) {
       const x = 36 + 93 * i;
       const c = state === 'cut' && i !== active ? color.contradiction : tint;
@@ -45,7 +47,7 @@ function display(state, witness) {
     }
     g.translate(808, 193);
     // Keep the last sighting from Sen's camera (b-eye) beside the kill switch.
-    if (witness && (state === 'contradiction' || state === 'cut')) {
+    if (witness && ['people', 'contradiction', 'cut'].includes(state)) {
       line(-154, -134, 308, 308, color.people);
       g.drawImage(witness, -152, -132, 304, 304);
       type('BAY 06    /    SEN', -149, -143, 23, color.people);
@@ -131,7 +133,7 @@ export function witnessConsole(stage) {
   b.build(root);
   const glass = new T.MeshPhysicalMaterial({
     color: 0x081019, emissive: 0xffffff, emissiveMap: display('empty'), emissiveIntensity: 1.65,
-    metalness: 0.28, roughness: 0.24, clearcoat: 0.5, clearcoatRoughness: 0.075,
+    metalness: 0.03, roughness: 0.42, specularIntensity: 0.13, clearcoat: 0.038, clearcoatRoughness: 0.27,
     envMap: stage.probe, envMapIntensity: 0.6,
   });
   const screen = new T.Mesh(new T.PlaneGeometry(0.509, 0.191), glass);

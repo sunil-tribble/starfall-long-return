@@ -1,5 +1,6 @@
 import { loadModel } from '../../field/cargo.js';
-import { group, parts, ink, steel, iron, brass, hands } from './workshop.js';
+import { group, parts, ink, steel, iron, brass, hands, smooth } from './workshop.js';
+import { senMask } from './sen-mask.js';
 import { foundry } from './armor.js';
 import { acting, performance } from './motion.js';
 
@@ -11,6 +12,65 @@ const { sin, cos, PI } = Math;
 export function loadSen(mission) {
   if (mission !== undefined && ![9, 10, 12, 13, 16, 17, 19, 23, 24].includes(mission)) return null;
   return loadModel(new URL('./assets/sen.glb', import.meta.url).href).then(({ scene }) => scene);
+}
+
+// The imported glove and vambrace share one welded surface. Curl the
+// distal links into the palm and fold the thumb over them in bind space.
+// The original knuckles and UVs stay attached during every phase of the hit.
+function fist(mesh) {
+  const geo = mesh.geometry.clone();
+  const { position, normal } = geo.attributes;
+  const closed = position.clone(), normals = normal.clone();
+  const p = new T.Vector3(), n = new T.Vector3();
+  const hinge = new T.Vector3(-0.099, -0.445, 0);
+  const axis = new T.Vector3(0, 0, 1);
+  for (let i = 0; i < position.count; i++) {
+    p.fromBufferAttribute(position, i);
+    if (p.y > -0.36) continue;
+    const curl = smooth(0.427, 0.475, -p.y) * smooth(-0.152, -0.069, p.x);
+    const thumb = smooth(0.361, 0.412, -p.y) * (1 - smooth(0.426, 0.467, -p.y))
+      * smooth(-0.112, -0.051, p.x) * smooth(0.096, 0.144, p.z);
+    p.sub(hinge).applyAxisAngle(axis, 0.91 * curl).add(hinge);
+    p.y -= 0.025 * thumb;
+    p.z -= 0.029 * thumb;
+    n.fromBufferAttribute(normal, i).applyAxisAngle(axis, 0.91 * curl);
+    closed.setXYZ(i, p.x, p.y, p.z);
+    normals.setXYZ(i, n.x, n.y, n.z);
+  }
+  geo.morphAttributes = { position: [closed], normal: [normals] };
+  mesh.geometry = geo;
+  mesh.updateMorphTargets();
+}
+
+function strikeConsole(actor, t) {
+  const { shoulder, forearm, sleeve } = actor.arms[0];
+  const contact = smooth(1.606, 40 / 24, t) - smooth(2.13, 2.63, t);
+  if (!contact) return;
+  // The locked wrist transmits the stop into the shoulder. Let the elbow
+  // flex while the knuckle follows the moving key, then lift clear.
+  const rebound = smooth(1.67, 1.81, t) - smooth(1.81, 2.03, t);
+  shoulder.position.y += 0.056 * rebound - 0.024 * contact;
+  shoulder.rotation.x -= 0.132 * rebound;
+  const counter = actor.arms[1].shoulder;
+  const recoil = smooth(1.708, 1.86, t) - smooth(1.86, 2.11, t);
+  counter.position.y += 0.048 * recoil - 0.019 * contact;
+  counter.rotation.z += 0.072 * recoil;
+  const panel = actor.parent?.getObjectByName('Bay Six witness console');
+  if (!panel) return;
+  panel.updateWorldMatrix(true, true);
+  sleeve.updateWorldMatrix(true, false);
+  const target = panel.keyFace();
+  target.y += 0.136 * smooth(1.98, 2.39, t);
+  const point = new T.Vector3(-0.041, -0.448, 0.023);
+  const wrist = shoulder.worldToLocal(sleeve.localToWorld(point.clone())).sub(forearm.position);
+  const goal = shoulder.worldToLocal(target.clone()).sub(forearm.position);
+  const delta = new T.Quaternion().setFromUnitVectors(wrist.normalize(), goal.normalize());
+  const rotation = delta.multiply(forearm.quaternion);
+  forearm.quaternion.slerp(rotation, contact);
+  sleeve.updateWorldMatrix(true, false);
+  const trunk = shoulder.parent;
+  const remaining = trunk.worldToLocal(target).sub(trunk.worldToLocal(sleeve.localToWorld(point)));
+  shoulder.position.addScaledVector(remaining, contact);
 }
 
 export function commander(stage, source) {
@@ -30,13 +90,8 @@ export function commander(stage, source) {
   head.name = 'sen / cranial gimbal';
   const crown = shell('Crown', head);
   crown.position.set(0, 0.018, 0);
-  // Seven rigid pieces share one material and overlapping local coordinates.
-  // Tag the helmet only, leaving the imported vertex data untouched.
-  const face = new T.BufferGeometry();
-  face.attributes = { ...crown.geometry.attributes };
-  face.setIndex(crown.geometry.index);
-  face.setAttribute('visor', new T.BufferAttribute(new Uint8Array(face.attributes.position.count).fill(1), 1));
-  crown.geometry = face;
+  const mask = senMask(crown, stage);
+  root.speak = mask.speak;
   const stageMetal = { skin: stage.enamel ?? stage.skin };
   const neck = parts(stageMetal);
   neck.tube(ink, 0, 0.432, -0.006, 0.075, 0.121, 0.064, null, 48);
@@ -80,16 +135,18 @@ export function commander(stage, source) {
       );
     }
     const axis = [0, 0, PI / 2];
-    helm.tube(iron, k * 0.108, 0.112, -0.018, 0.041, 0.014, 0.041, axis, 48);
-    helm.rim(steel, k * 0.117, 0.112, -0.018, 0.034, 0.0034, [0, PI / 2, 0]);
-    helm.tube(ink, k * 0.117, 0.112, -0.018, 0.028, 0.007, 0.028, axis, 32);
-    helm.rim(brass, k * 0.122, 0.112, -0.018, 0.019, 0.0015, [0, PI / 2, 0]);
+    // The cast port bearing protrudes farther than the starboard bearing.
+    const offset = k < 0 ? -0.017 : 0.003;
+    helm.tube(iron, k * 0.108 + offset, 0.098, 0, 0.041, 0.014, 0.041, axis, 48);
+    helm.rim(steel, k * 0.117 + offset, 0.098, 0, 0.034, 0.0034, [0, PI / 2, 0]);
+    helm.tube(ink, k * 0.117 + offset, 0.098, 0, 0.028, 0.007, 0.028, axis, 32);
+    helm.rim(brass, k * 0.122 + offset, 0.098, 0, 0.019, 0.0015, [0, PI / 2, 0]);
     for (let i = 0; i < 10; i++) {
       const a = (i * PI) / 5;
       helm.rod(
         i === 0 ? 0xffc463 : steel,
-        [k * 0.118, 0.112 + 0.025 * sin(a), -0.018 + 0.025 * cos(a)],
-        [k * 0.122, 0.112 + 0.025 * sin(a), -0.018 + 0.025 * cos(a)],
+        [k * 0.118 + offset, 0.098 + 0.025 * sin(a), 0.025 * cos(a)],
+        [k * 0.122 + offset, 0.098 + 0.025 * sin(a), 0.025 * cos(a)],
         0.002,
         0.0019,
         8,
@@ -135,18 +192,17 @@ export function commander(stage, source) {
     joint.rim(iron, k * 0.165, -0.22, -0.01, 0.056, 0.005, [0, PI / 2, 0]);
     joint.build(shoulder);
     const forearm = group(shoulder, k * 0.091, -0.226, -0.011);
-    shell(side + 'Bracer', forearm).position.set(0, 0.015, 0);
+    const sleeve = shell(side + 'Bracer', forearm);
+    sleeve.position.set(0, 0.015, 0);
     // The thumb and index finger already close around the central
     // slot in the casting. Bind the signal pin in that slot.
     const hand = group(forearm, k * 0.091, -0.398, 0.117);
-    return { shoulder, forearm, hand };
+    return { shoulder, forearm, hand, sleeve };
   });
   root.gripPoint = root.arms[0].hand;
   root.act = (t, turn = 0, nod = 0, reach = 0, lean = 0, cue = '') => {
     const motion = performance(t, 'sen', cue);
     const action = acting(t, 'sen', cue);
-    skin.userData.opticGain.value = action.focus;
-    skin.userData.opticGain.sight.value.set(action.aim, action.elevation, action.shut);
     head.position.y = 0.45 - 0.024 * action.brace;
     head.position.z = 0.002 + 0.037 * action.brace;
     aerial.rotation.set(-action.brace * 0.17, 0, -action.lag * 0.48);
@@ -168,10 +224,17 @@ export function commander(stage, source) {
       action.gaze + action.shift * 0.48 + headTurn * 0.78 + 0.024 * yaw,
       action.cant - action.lag * 0.15 - action.shift * 0.61 - 0.023 * headTurn + 0.009 * pressure - motion.accent * 0.22,
     );
+    mask.look(t, cue, action, turn, nod);
+    const strike = cue === 'b-pods';
+    const sleeve = root.arms[0].sleeve;
+    if (strike && !sleeve.morphTargetInfluences) fist(sleeve);
+    if (sleeve.morphTargetInfluences)
+      sleeve.morphTargetInfluences[0] = strike ? smooth(1.01, 1.47, t) - smooth(2.13, 2.48, t) : 0;
     root.arms.forEach(({ shoulder, forearm }, i) => {
       const k = hands[i],
         primary = i === 0,
         r = primary ? reach * motion.hand + action.arm : reach * motion.support + action.free + 0.22 * action.brace;
+      shoulder.position.x = k * 0.283;
       shoulder.position.y = 0.343 + (primary ? action.arm : action.free) * 0.06;
       shoulder.position.z = -0.054 + k * action.shift * 0.14;
       // The signal arm drives the existing grip point, so cards and cores
@@ -187,6 +250,7 @@ export function commander(stage, source) {
         k * (0.063 + motion.transfer * 0.011),
       );
     });
+    if (strike) strikeConsole(root, t);
   };
   root.act(0);
   return root;

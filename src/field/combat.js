@@ -29,6 +29,7 @@ function recordedHeight(to, target, ground) {
 const plateTicks = 12;
 const scarTicks = 96;
 const muzzleTicks = 1.67;
+const wreckTicks = 117;
 const phaseNoise = (t) => Math.sin(t * 0.24) * 2;
 const vec = new T.Vector3(),
   end = new T.Vector3(),
@@ -128,27 +129,37 @@ function silhouetteRadius(span, side) {
   return span * (side === 2 ? 0.61 : 0.54) + 0.28;
 }
 
-function silhouetteCover(screen, x, z, first = -1, second = -1) {
-  let cover = 0;
+// Impacts and wrecks share the same camera and formation for a draw.
+// Only the largest hulls can mask them, even during a mass volley.
+function silhouettes(screen) {
+  const hulls = [];
   for (const [id, view] of screen) {
-    if (id === first || id === second) continue;
     const radius = silhouetteRadius(view.span, view.u?.[2]);
-    if (!radius) continue;
+    if (radius) hulls.push({ id, x: view.x, z: view.z, radius });
+  }
+  return hulls;
+}
+
+function silhouetteCover(hulls, x, z, first = -1) {
+  let cover = 0;
+  for (const view of hulls) {
+    if (view.id === first) continue;
+    const { radius } = view;
+    if (Math.abs(x - view.x) >= radius + 0.64 || Math.abs(z - view.z) >= radius + 0.64) continue;
     cover = Math.max(cover, limit(1 - Math.hypot(x - view.x, z - view.z) / (radius + 0.64)));
   }
   return cover;
 }
 
-function laneGaps(screen, ax, az, bx, bz, first, second) {
+function laneGaps(hulls, ax, az, bx, bz, first, second) {
   const dx = bx - ax,
     dz = bz - az,
     length = Math.hypot(dx, dz);
   if (length < 0.01) return [];
   const gaps = [];
-  for (const [id, view] of screen) {
-    if (id === first || id === second) continue;
-    const radius = silhouetteRadius(view.span, view.u?.[2]);
-    if (!radius) continue;
+  for (const view of hulls) {
+    if (view.id === first || view.id === second) continue;
+    const { radius } = view;
     const u = ((view.x - ax) * dx + (view.z - az) * dz) / (length * length);
     if (u <= 0.035 || u >= 0.965) continue;
     const nearX = ax + dx * u,
@@ -636,7 +647,7 @@ export class BattleEffects {
   // tactical arrows.  They are selected from actual recent shots, begin at a
   // rendered weapon socket and end on the struck plate.  The thin white core
   // survives haze while the wider faction color still says who owns the fire.
-  relation(shot, age, screen, crowd = 0) {
+  relation(shot, age, screen, crowd = 0, hulls = silhouettes(screen)) {
     const { x, z, tx, tz, from, to } = shot;
     const side = from?.[2] ?? 0,
       kind = from?.[1] ?? 8;
@@ -663,7 +674,7 @@ export class BattleEffects {
     const fade = limit((4.9 - age) / 2.25) * (1 - 0.38 * crowd);
     if (fade < 0.03) return;
     const size = heavyShot(shot) ? 1 : 0.7;
-    const gaps = laneGaps(screen, ax, az, bx, bz, from?.[0], to?.[0]);
+    const gaps = laneGaps(hulls, ax, az, bx, bz, from?.[0], to?.[0]);
     hotLine(this.stream.hot, ax, ay, az, bx, by, bz, side, size, fade, gaps);
   }
   volley(shot, t, age, screen, arc, crowd = 0) {
@@ -937,7 +948,7 @@ export class BattleEffects {
       }
     }
   }
-  strike(shot, t, age, screen, retain = false, crowd = 0) {
+  strike(shot, t, age, screen, retain = false, crowd = 0, hulls = silhouettes(screen)) {
     const { tx, tz, from, to } = shot;
     const { hot, marks, smoke } = this.stream;
     const side = from?.[2] ?? 0;
@@ -961,7 +972,7 @@ export class BattleEffects {
     // Keep impact energy on the armor, but peel back secondary debris when a
     // capital hull occupies the same central fight. This prevents a purple
     // capital or any future large rig from becoming a smoke-shaped occluder.
-    const silhouette = Math.max(protectedHull, silhouetteCover(screen, tx, tz, to?.[0]));
+    const silhouette = age < 5 ? Math.max(protectedHull, silhouetteCover(hulls, tx, tz, to?.[0])) : 0;
     const debrisClarity = 1 - 0.62 * silhouette;
     const edge = shot.vertical ? 0 : faceOffset(targetSpan);
     const dx = Math.cos(bearing) * edge,
@@ -1277,7 +1288,7 @@ export class BattleEffects {
         slopeX,
         slopeZ,
       );
-    if (age > 117) return;
+    if (age > wreckTicks) return;
     const body = this.remains[slot];
     const bodySlot = body?.count;
     const shoulder = (hashId - 0.5) * span * 0.29;
@@ -1746,6 +1757,7 @@ export class BattleEffects {
       this.stream.smoke.sun.subVectors(field.key.position, field.key.target.position).normalize();
     const now = Math.floor(tick),
       range = field.distance * 1.35 + 4;
+    const hulls = silhouettes(field.screen);
     const active = (x, z) => Math.abs(x - field.center.x) < range && Math.abs(z - field.center.z) < range;
     const sources = new Set(),
       contacts = new Map();
@@ -1796,7 +1808,7 @@ export class BattleEffects {
     // so they retain a batch slot even at the peak of a Confluence barrage.
     for (const faction of lanes)
       for (const lane of faction.toSorted((a, b) => b.score - a.score).slice(0, 3))
-        this.relation(lane.shot, lane.age, field.screen, lane.crowd);
+        this.relation(lane.shot, lane.age, field.screen, lane.crowd, hulls);
     for (let t = now; t >= Math.max(1, now - 370); t--) {
       const frame = replay.get(t);
       if (!frame) continue;
@@ -1853,7 +1865,7 @@ export class BattleEffects {
           const keep = s.to && !airborne(s.to[1]) && scars.size < scarLimit && !scars.has(cell);
           if (keep) scars.add(cell);
           if (elapsed < 5 || keep || (elapsed < plateTicks && heavyShot(s)))
-            this.strike(s, t, elapsed, field.screen, keep, overlap(cells, s.tx, s.tz));
+            this.strike(s, t, elapsed, field.screen, keep, overlap(cells, s.tx, s.tz), hulls);
         }
       }
       for (const event of frame.events)
@@ -1865,7 +1877,7 @@ export class BattleEffects {
             this.lost(replay, event, t),
             age,
             Math.max(overlap(cells, event[2], event[3]), packed ? 0.9 : 0),
-            silhouetteCover(field.screen, event[2], event[3], event[1]),
+            age <= wreckTicks ? silhouetteCover(hulls, event[2], event[3], event[1]) : 0,
           );
         }
     }

@@ -1,5 +1,5 @@
 import { missile } from './interception.js';
-import { bayContact } from './beats.js';
+import { bayContact, bayLaunches, senReverse, dockReverse, minaReverse, gunnerReverse } from './beats.js';
 import { witnessConsole, contact } from './fire-control.js';
 import { exterior } from './batteries.js';
 // Bay Six interior coverage.  The orbital action is staged by the companion
@@ -66,8 +66,14 @@ function setBridge(stage, set, state) {
   const cancel = state === 'cut';
   const time = stage.t - (cancel ? bayContact.cancel : bayContact.verify);
   const verified = time >= 0;
-  const mode = cancel ? (verified ? 'cut' : 'contradiction') : state === 'contradiction' && !verified ? 'empty' : state;
-  panel.read(mode, cancel || state === 'contradiction' ? contact(stage.t, cancel) : 0);
+  const selecting = state === 'contradiction';
+  let mode = state;
+  if (cancel) mode = verified ? 'cut' : 'contradiction';
+  if (selecting) {
+    mode = verified ? 'linking' : 'empty';
+    if (stage.t >= bayContact.connect) mode = 'people';
+  }
+  panel.read(mode, cancel || selecting ? contact(stage.t, cancel) : 0);
   return panel;
 }
 
@@ -146,7 +152,7 @@ function cancelOrVerify(stage, set, cancel) {
   const drive = smooth(0, at, t);
   const release = smooth(at + 0.28, at + 1.25, t);
   const panel = setBridge(stage, set, cancel ? 'cut' : 'contradiction');
-  const look = cancel ? smooth(1.87, 2.58, t) : 0;
+  const look = cancel ? smooth(2.61, 3.03, t) : 0;
   const alarm = cancel ? smooth(3.16, 3.61, t) : 0;
   const actor = vale(stage, set, stage.q, 0.46 + 0.28 * (drive - release),
     -0.43 + 0.55 * release + 0.91 * look - 1.36 * alarm);
@@ -156,7 +162,7 @@ function cancelOrVerify(stage, set, cancel) {
   actor.position.z += 0.13 * (drive - release);
   actor.press(target, -0.99 * (1 - release) - 0.18 * (drive - release), 1 - smooth(at + 0.74, at + 1.66, t));
   const wash = stage.put('bay-switch', () => new T.PointLight(0xff4227, 0, 1.25, 2), -0.33, 0.31, -1);
-  wash.color.setHex(cancel && t >= at ? 0x5ceaff : 0xff3417);
+  wash.color.setHex(t >= at ? 0x5ceaff : 0xff3417);
   wash.intensity = (cancel ? 0.19 : 0.08) + 0.57 * Math.exp(-5 * Math.abs(t - at));
   const lift = smooth(at + 0.12, at + 2.14, t);
   if (cancel) {
@@ -175,7 +181,7 @@ function cancelOrVerify(stage, set, cancel) {
     const guard = smooth(3.07, 3.39, t) - 0.57 * smooth(3.91, 4.55, t);
     gunner.touch(new T.Vector3(0.56 + 0.36 * guard, 0.11 + 0.42 * guard, -1.38 - 0.08 * guard),
       -0.66 * guard, guard);
-    if (t >= 2.25) {
+    if (t >= gunnerReverse) {
       bridgeSalvo(stage);
       const flash = stage.put('bay-return-fire', () => new T.PointLight(0xff762c, 0, 4, 2), -0.61, 0.92, -1.09);
       const first = smooth(2.97, 3.05, t) * (1 - smooth(3.05, 3.52, t));
@@ -187,26 +193,39 @@ function cancelOrVerify(stage, set, cancel) {
       stage.rim.intensity += 4.4 * salvo;
       const kick = 0.027 * (first * sin(29 * (t - 3.05)) + second * sin(23 * (t - 3.57)));
       stage.travel([-0.37, 0.64, 0.1, 0.47, 0.679 - kick, -1.74, 0.022 + kick, 27],
-        [0.41, 0.57, -0.35, 0.63, 0.687 - kick, -1.74, -0.027 + kick, 29], smooth(2.06, 4.57, t));
+        [0.41, 0.57, -0.35, 0.63, 0.687 - kick, -1.74, -0.027 + kick, 29], smooth(2.47, 4.48, t));
       stage.focus(2.19 - 0.86 * smooth(2.92, 3.5, t), 3.1);
       return;
     }
     // Stay at the switch long enough to see only one battery disconnect.
     // Cut on the wrist recoil, then follow Vale's look to the next gunner.
-    if (t < 0.25) {
+    if (t < 0.375) {
       // Establish the operator and her arm before cutting in on the switch.
       stage.travel([-0.74, 0.72, -0.25, -0.152, 0.504, -1.32, 0.039, 41],
-        [-0.73, 0.69, -0.26, -0.175, 0.416, -1.32, 0.024, 41], t / 0.25);
+        [-0.73, 0.69, -0.26, -0.175, 0.416, -1.32, 0.024, 41], t / 0.375);
       stage.focus(1.38 - 0.29 * drive, 2.7);
-    } else if (t < 1.0) {
+    } else if (t < 1.46) {
       stage.travel([-0.68, 0.63, -0.56, -0.351, 0.153, -1.107, 0.042, 32],
-        [-0.58, 0.558, -0.602, -0.351, 0.151, -1.105, 0.024, 31], smooth(-0.25, 1.21, t));
+        [-0.58, 0.558, -0.602, -0.351, 0.151, -1.105, 0.024, 31], smooth(0.12, 1.67, t));
       stage.focus(0.73 - 0.05 * drive, 3.2);
     } else {
       stage.travel([-0.53, 0.634, -0.756, 0.022, 0.762, -1.634, 0.024, 27],
-        [-0.19, 0.716, -0.93, 0.09, 0.776, -1.64, -0.017, 29], smooth(0.56, 2.87, t));
-      stage.focus(1.05 - 0.28 * smooth(1, 2.25, t), 4.2);
+        [0.21, 0.716, -0.91, 0.09, 0.776, -1.64, -0.017, 29], smooth(1.13, 3.08, t));
+      stage.focus(1.05 - 0.28 * smooth(1.45, 2.76, t), 4.2);
     }
+    return;
+  }
+  // Vale selects a feed. Hold on her index as the cylinder bottoms out.
+  if (t >= 0.5 && t < 1.33) {
+    stage.travel([-0.19, 0.47, -0.55, -0.35, 0.145, -1.06, -0.07, 27],
+      [-0.24, 0.396, -0.608, -0.35, 0.14, -1.08, -0.03, 26], smooth(0.38, 1.76, t));
+    stage.focus(0.618 - 0.05 * drive, 3.4);
+    return;
+  }
+  if (t >= bayContact.connect - 0.125) {
+    stage.travel([-0.073, 0.44, -0.619, -0.342, 0.127, -1.037, 0.018, 34],
+      [-0.169, 0.317, -0.751, -0.309, 0.13, -1.048, -0.015, 35], smooth(3.02,4.86,t));
+    stage.focus(0.55 - 0.2 * smooth(3.24,4.68,t), 2.6);
     return;
   }
   stage.travel([0.71, 0.87, -0.19, -0.19, 0.436, -1.33, -0.036, 39],
@@ -238,15 +257,15 @@ function voss(stage, set, q) {
     0.18 + 0.12 * smooth(3.47, 4.2, t), 0.45 + q * 0.22, 0.064 + 0.14 * shock);
   actor.position.x -= 0.067 * shock;
   actor.position.y -= 0.057 * shock;
-  const lead = smooth(2.24, 2.89, t);
-  const stop = smooth(2.49, 3.145, t);
+  const lead = smooth(2.04, 2.65, t);
+  const stop = smooth(2.25, 2.84, t);
   const settle = smooth(3.15, 3.56, t);
   const drop = smooth(3.66, 4.42, t);
   actor.position.z += 0.02 * lead + 0.049 * stop - 0.042 * drop;
   actor.position.x -= 0.011 * lead + 0.027 * stop;
   actor.touch(new T.Vector3(-0.327 + 0.052 * drop, 0.61 - 0.038 * settle - 0.112 * drop,
     -1.206 - 0.035 * settle - 0.065 * drop), 0, stop);
-  actor.signal(stop * (0.48 - 0.47 * smooth(3.06, 3.24, t) + 0.95 * drop));
+  actor.signal(stop * (0.48 - 0.47 * smooth(2.71, 2.91, t) + 0.95 * drop));
   // Stand the fingers up and turn the palm out once the elbow has cleared
   // the breastplate. The wrist solver retains the grip orientation by default.
   const wrist = actor.gripPoint.parent;
@@ -267,16 +286,29 @@ export function direct(stage, set, shot, s) {
       stage.focus(1.15, 2.9);
       break;
     case 'b-pods': {
-      const panel = setBridge(stage, set, 'people');
+      if (stage.t >= dockReverse) {
+        exterior(stage, set, 'b-witness');
+        break;
+      }
+      const panel = setBridge(stage, set, 'empty');
       const press = smooth(1.625, 1.73, stage.t) - smooth(1.98, 2.26, stage.t);
       panel.position.x -= 0.135;
       panel.position.z -= 0.176;
-      panel.read('people', press);
+      panel.read(stage.t >= 40 / 24 ? 'warning' : 'empty', press);
       sen(stage, set, q);
       // The console comes alive under Ivo's falling fist. Carry the blue
       // return onto the visor until his attention shifts to the other ship.
       const flare = stage.put('bay-live-feed', () => new T.PointLight(0x1ddfff, 0, 1.6, 2), -0.464, 0.325, -1.151);
       flare.intensity = smooth(1.625, 1.73, stage.t) * (4.8 - 4.32 * smooth(1.78, 2.38, stage.t));
+      if (stage.t >= 1.5) {
+        // Follow the gauntlet down. The distress call is on the same
+        // physical selector that we see Vale answer on the bridge.
+        const hit = smooth(1.59, 1.67, stage.t) - smooth(1.67, 1.9, stage.t);
+        travel([-0.786, 0.654, -0.681, -0.506, 0.196, -1.268, -0.042, 33],
+          [-0.676, 0.538, -0.697, -0.485, 0.148, -1.24, 0.028 + 0.032 * hit, 31], smooth(1.42,2.54,stage.t));
+        stage.focus(0.737 - 0.06 * press, 3.1);
+        break;
+      }
       // Hold Ivo on screen right. Voss looks back across the same axis.
       const follow = 0.15 * q + 0.85 * smooth(1.74, 4.42, stage.t);
       travel([0.59, 0.74, -0.44, -0.104, 0.529, -1.55, 0.018, 39],
@@ -284,15 +316,40 @@ export function direct(stage, set, shot, s) {
       stage.focus(1.31 - 0.54 * follow, 3.1);
       break;
     }
+    case 'b-counter': {
+      if (stage.t >= senReverse) {
+        exterior(stage, set, shot);
+        break;
+      }
+      // Bring the warning back to the witness. The first launch sweeps
+      // over his face. The reverse shows where the next two are aimed.
+      const t = stage.t;
+      const age = t - bayLaunches[0];
+      const pulse = smooth(-0.06, 0.018, age) * Math.exp(-5 * Math.max(0, age));
+      setBridge(stage, set, 'people');
+      const light = stage.put('sen-broadside', () => new T.PointLight(0xff611f, 0, 2.65, 2),
+        -0.61 + 1.42 * smooth(-0.1, 0.45, age), 1.04, -1.17);
+      light.intensity = 6.42 * pulse;
+      const actor = set.crew('sen', 0.044, -0.9, -1.66, -0.14, 0.12, 0.085, 0.38, 0.06);
+      actor.pulse?.(0.66);
+      travel([-0.27, 0.69, -1.03, 0.037, 0.73, -1.56, -0.028, 32],
+        [0.11, 0.724, -0.956, 0.011, 0.73, -1.57, 0.024, 33], smooth(-0.4, 1.55, t));
+      stage.focus(0.57, 3.4);
+      break;
+    }
     case 'b-serein': {
       const kick = voss(stage, set, q);
       travel([-0.86, 0.67 + kick, -0.72, 0.178, 0.716, -1.62, 0.024 + kick, 31],
         [-0.316, 0.678, -0.659, -0.103, 0.767, -1.54, -0.028, 31]);
-      stage.focus(1.21 - 0.32 * q - 0.13 * smooth(2.85, 3.19, stage.t) + 0.12 * smooth(3.22, 3.82, stage.t), 4.8);
+      stage.focus(1.21 - 0.32 * q - 0.13 * smooth(2.56, 2.92, stage.t) + 0.12 * smooth(3.22, 3.82, stage.t), 4.8);
       break;
     }
     case 'b-verify':
     case 'b-decide':
+      if (shot === 'b-decide' && stage.t >= minaReverse && stage.t < gunnerReverse) {
+        exterior(stage, set, 'b-recognise');
+        break;
+      }
       cancelOrVerify(stage, set, shot === 'b-decide');
       break;
     default:

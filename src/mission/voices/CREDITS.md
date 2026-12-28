@@ -1,6 +1,8 @@
 # STARFALL · English voices
 
-The films and campaign radio present the crew's dialogue as subtitles. The previous English performances are archived in the source project. Their timings still define the picture edits.
+Chapters 1, 2, 3 and 7 feature original synthetic performances produced with OpenAI Sound. Commander Vale gives the order to fire, Ivo Sen interrupts her from the docks and Captain Voss answers from the Serein ship. The same actors return to identify the wrecks in Chapter 7. The Choir's reports appear as text. The other films and campaign radio use subtitles for crew dialogue.
+
+The film mixes include eleven lines at Bay Six, six at the relay, six at the refinery and five at the wrecks. The relay has a second version of line five for the salvage route. The performance stems and matching face controls are in `film/`. To print a new edit, run `uv run tools/foley/dialogue.py BAY_TAKES RELAY_TAKES REFINERY_TAKES WRECK_TAKES` from the client with the four private take folders. Number the WAVs in subtitle order, starting at `01.wav`. Leave out the Choir positions. Include `05-salvage.wav` alongside `05.wav` in the relay folder. The game and the offline mix use the same files and clock. The original takes are unnecessary for playback.
 
 The personal briefing has a separate “Play with voice” control. The adjutants’ dialogue and memories are fictional.
 

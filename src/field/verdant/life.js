@@ -3,10 +3,6 @@ import { loadModel } from '../cargo.js';
 // so the city keeps moving without adding simulation state or gameplay actors.
 const T = globalThis.THREE;
 
-function distanceToCamera(object, camera) {
-  return object.getWorldPosition(new T.Vector3()).distanceTo(camera.position);
-}
-
 function materialMode(root, night, env) {
   root.traverse((part) => {
     if (!part.isMesh) return;
@@ -71,24 +67,35 @@ function actor(template, name, x, z, y, scale) {
   root.position.set(x, y, z);
   root.scale.setScalar(scale);
   root.userData.home = new T.Vector3(x, y, z);
-  root.userData.nodes = [];
+  root.userData.wings = [];
   root.userData.legs = [];
   root.userData.meshes = [];
   root.traverse((node) => {
     if (!node.isObject3D || node === root) return;
-    const bind = {
-      x: node.rotation.x,
-      y: node.rotation.y,
-      z: node.rotation.z,
-      position: node.position.clone(),
-    };
-    node.userData.lifeBind = bind;
+    if (!node.isMesh && /(?:heron|moth)wing/i.test(node.name))
+      root.userData.wings.push({ node, rest: node.rotation.y, side: node.name.endsWith('L') ? -1 : 1 });
     const leg = /^Stride(\d+)_(Hip|Knee|Foot)/.exec(node.name);
     if (!node.isMesh && leg) (root.userData.legs[+leg[1]] ??= {})[leg[2]] = node;
-    root.userData.nodes.push(node);
     if (node.isMesh) root.userData.meshes.push(node);
   });
   return root;
+}
+
+// Wings rotate around fixed pivots. Summing pivot distances bounds the
+// whole wingbeat before solving any world matrices for the current pose.
+function wingspan(actor) {
+  let extent = 0;
+  for (const mesh of actor.userData.meshes) {
+    if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+    const { center, radius } = mesh.geometry.boundingSphere;
+    let reach = center.length() + radius;
+    for (let node = mesh; node !== actor; node = node.parent) {
+      const { x, y, z } = node.scale;
+      reach = reach * Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) + node.position.length();
+    }
+    extent = Math.max(extent, reach);
+  }
+  return extent * actor.scale.x + 0.001;
 }
 
 function posedInstances(scene, label, actors, castsShadow) {
@@ -96,6 +103,7 @@ function posedInstances(scene, label, actors, castsShadow) {
   // Peers share one instanced draw per articulated surface.
   if (!actors.length) return { update() {}, dispose() {} };
   const example = actors[0].userData.meshes;
+  const flock = castsShadow ? null : new T.Sphere(new T.Vector3(), wingspan(actors[0]));
 
   const meshes = example.map((source, part) => {
     const mesh = new T.InstancedMesh(source.geometry, source.material, actors.length);
@@ -108,11 +116,14 @@ function posedInstances(scene, label, actors, castsShadow) {
     return mesh;
   });
   return {
-    update() {
+    update(view) {
       let count = 0;
       for (let index = 0; index < actors.length; index++) {
         const actor = actors[index];
         if (!actor.visible) continue;
+        // Birds and moths cast no shadows. Each flock shares one scale;
+        // its detached pose roots are already in world coordinates.
+        if (flock && view && !view.intersectsSphere(flock.set(actor.position, flock.radius))) continue;
         actor.updateMatrixWorld(true);
         const parts = actor.userData.meshes;
         for (let part = 0; part < meshes.length; part++) {
@@ -135,13 +146,9 @@ function posedInstances(scene, label, actors, castsShadow) {
   };
 }
 
-function poseNamed(root, includes, phase, swing, bob = 0) {
-  for (const node of root.userData.nodes) {
-    if (!node.name.toLowerCase().includes(includes)) continue;
-    const bind = node.userData.lifeBind;
-    if (!node.isMesh) node.rotation.y = bind.y + (node.name.endsWith('L') ? -1 : 1) * Math.sin(phase) * swing;
-    node.position.y = bind.position.y + bob * Math.cos(phase * 2);
-  }
+function poseWings(root, phase, swing) {
+  const angle = Math.sin(phase) * swing;
+  for (const { node, rest, side } of root.userData.wings) node.rotation.y = rest + side * angle;
 }
 
 const down = new T.Vector3(0, 0, 1),
@@ -315,7 +322,7 @@ function animal(root, time, index, height, camera) {
   const dz = -Math.sin(p * 0.73) * (0.65 + index * 0.1) * 0.73;
   root.rotation.y = Math.atan2(dx, dz);
   stride(root, time * 3.72 + index, 0.118, height);
-  const distance = distanceToCamera(root, camera);
+  const distance = root.position.distanceTo(camera.position);
   root.visible = distance < 50 && distance > 1.48;
 }
 
@@ -330,10 +337,10 @@ function bird(root, time, index, height, camera, flying) {
     : height(root.position.x, root.position.z) + 0.01;
   root.rotation.y = Math.atan2(-Math.sin(p), Math.cos(p * 0.9) * 0.9);
   root.rotation.z = flying ? Math.sin(p) * 0.16 : 0;
-  poseNamed(root, 'heronwing', p * 7, flying ? 0.72 : 0.08);
+  poseWings(root, p * 7, flying ? 0.72 : 0.08);
   // Director shots skim the canal. Never let a passing bird fill the lens;
   // a real flock reads better as a layered mid-distance detail.
-  const distance = distanceToCamera(root, camera);
+  const distance = root.position.distanceTo(camera.position);
   root.visible = distance < 54 && (!flying || distance > 3.4);
 }
 
@@ -346,8 +353,8 @@ function moth(root, time, index, camera) {
     home.z + Math.sin(p * 1.1) * (0.25 + (index % 7) * 0.08),
   );
   root.rotation.set(0.13 * Math.sin(p), p * 0.22, Math.sin(p * 1.7) * 0.2);
-  poseNamed(root, 'mothwing', p * 15, 0.88);
-  root.visible = distanceToCamera(root, camera) < 31;
+  poseWings(root, p * 15, 0.88);
+  root.visible = root.position.distanceTo(camera.position) < 31;
 }
 
 async function models() {
@@ -426,7 +433,7 @@ export async function life(ctx) {
   motes.points.position.set(7.5, height(7.5, 44) + 0.6, 44);
 
   let wasNight = layout.night;
-  function update(time, activeCamera = camera, mode = 'battle') {
+  function update(time, activeCamera = camera, mode = 'battle', view) {
     root.visible = true;
     const cinematic = mode === 'tour';
     for (let i = 0; i < citizens.length; i++) citizen(citizens[i], time, i);
@@ -434,7 +441,7 @@ export async function life(ctx) {
     for (let i = 0; i < birds.length; i++)
       bird(birds[i], time, i, height, activeCamera, cinematic ? i === 0 || i === 4 : i % 4 === 0);
     for (let i = 0; i < moths.length; i++) moth(moths[i], time, i, activeCamera);
-    for (const batch of batches) batch.update();
+    for (const batch of batches) batch.update(view);
     motes.update(time, layout.night || cinematic);
     const night = ctx.weather.darkness > 0.42;
     if (wasNight !== night) {

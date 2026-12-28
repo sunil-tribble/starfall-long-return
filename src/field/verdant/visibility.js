@@ -19,6 +19,8 @@ function upload(attribute, count) {
 
 function instances(mesh, dynamic) {
   const local = bounds(mesh.geometry);
+  const center = local.getCenter(new T.Vector3());
+  const half = local.getSize(new T.Vector3()).multiplyScalar(0.5);
   const main = mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   const depth = mesh.castShadow ? main.clone() : null;
   const source = dynamic ? main.array : main.array.slice();
@@ -40,7 +42,8 @@ function instances(mesh, dynamic) {
     update(view, light) {
       // Life rewrites every active row before this point. Compact in place
       // after copying that row into the independent light-space batch.
-      if (!mesh.parent.visible || !mesh.parent.parent.visible) return;
+      // A static group can be revealed without moving either camera.
+      if (dynamic && (!mesh.parent.visible || !mesh.parent.parent.visible)) return;
       const n = dynamic ? mesh.count : count;
       let writeMain = dynamic,
         writeDepth = dynamic;
@@ -49,7 +52,16 @@ function instances(mesh, dynamic) {
         let b = boxes[i];
         if (dynamic) {
           mesh.getMatrixAt(i, matrix);
-          b = box.copy(local).applyMatrix4(matrix).expandByScalar(0.001);
+          // Transform the box once per limb. The absolute linear transform
+          // gives the same axis extents as projecting all eight corners.
+          const m = matrix.elements;
+          point.copy(center).applyMatrix4(matrix);
+          const dx = Math.abs(m[0]) * half.x + Math.abs(m[4]) * half.y + Math.abs(m[8]) * half.z + 0.001;
+          const dy = Math.abs(m[1]) * half.x + Math.abs(m[5]) * half.y + Math.abs(m[9]) * half.z + 0.001;
+          const dz = Math.abs(m[2]) * half.x + Math.abs(m[6]) * half.y + Math.abs(m[10]) * half.z + 0.001;
+          b = box;
+          b.min.set(point.x - dx, point.y - dy, point.z - dz);
+          b.max.set(point.x + dx, point.y + dy, point.z + dz);
         }
         const visible = view.intersectsBox(b);
         const caster = depth && light.intersectsBox(b);
@@ -176,6 +188,57 @@ function building(mesh) {
   };
 }
 
+// A caster must reach the camera pyramid before its shadow crosses the
+// basin floor. Compute that volume once, instead of tracing a separate
+// shadow ray through both frusta for each of the valley's plants.
+class CasterBounds extends T.Frustum {
+  sides = [];
+  floor = new T.Plane(new T.Vector3(0, 1, 0));
+
+  sweep(view, ray, bottom, pad) {
+    this.floor.constant = -bottom;
+    this.count = 0;
+    const plane = (i) => i === 4 ? this.floor : view.planes[i];
+    for (let i = 0; i < 5; i++) {
+      const a = plane(i), speed = a.normal.dot(ray);
+      if (speed <= 0) {
+        // A ray leaving this half-space never re-enters it.
+        const side = (this.sides[this.count++] ??= new T.Plane()).copy(a);
+        side.constant += pad;
+        continue;
+      }
+      // At each silhouette edge the ray must enter a before exiting b.
+      // Eliminate travel distance to get a plane parallel to the sunlight.
+      for (let j = 0; j < 5; j++) {
+        const b = plane(j), leaving = -b.normal.dot(ray);
+        if (leaving <= 0) continue;
+        const side = this.sides[this.count] ??= new T.Plane();
+        side.normal.copy(a.normal).multiplyScalar(leaving).addScaledVector(b.normal, speed);
+        if (side.normal.lengthSq() < 1e-12) continue;
+        side.constant = a.constant * leaving + b.constant * speed;
+        side.normalize().constant += pad;
+        this.count++;
+      }
+    }
+  }
+  intersectsSphere(sphere) {
+    if (!super.intersectsSphere(sphere)) return false;
+    for (let i = 0; i < this.count; i++)
+      if (this.sides[i].distanceToPoint(sphere.center) < -sphere.radius) return false;
+    return true;
+  }
+  intersectsBox(box) {
+    if (!super.intersectsBox(box)) return false;
+    const { min, max } = box;
+    for (let i = 0; i < this.count; i++) {
+      const side = this.sides[i], n = side.normal;
+      point.set(n.x > 0 ? max.x : min.x, n.y > 0 ? max.y : min.y, n.z > 0 ? max.z : min.z);
+      if (side.distanceToPoint(point) < 0) return false;
+    }
+    return true;
+  }
+}
+
 // The opaque basin stops both visible geometry and the lens's mist march.
 // If all four edge rays strike that continuous bed, every shadow lookup is
 // inside the pyramid from the eye to the bed's lowest possible elevation.
@@ -215,12 +278,16 @@ export function prepareVisibility({ scene, camera, key, renderer }, layers) {
   const ray = new T.Vector3();
   const view = new T.Frustum(),
     projection = new T.Matrix4();
-  const basin = new T.Box3(), cropped = new T.Frustum();
-  const batches = [],
+  const basin = new T.Box3(), cropped = new CasterBounds();
+  const fixed = [],
+    moving = [],
     casters = [];
-  function add(node, batch) {
-    batches.push(batch);
+  function add(node, batch, list = fixed) {
+    list.push(batch);
     if (node.castShadow) casters.push(batch);
+  }
+  function animate(node, batch) {
+    add(node, batch, moving);
   }
   for (const node of scene.children) {
     if (node.geometry?.attributes.biome) {
@@ -244,7 +311,7 @@ export function prepareVisibility({ scene, camera, key, renderer }, layers) {
     if (o.isSkinnedMesh) add(o, building(o));
   });
   layers.life.root.traverse((o) => {
-    if (o.isInstancedMesh) add(o, instances(o, true));
+    if (o.isInstancedMesh) animate(o, instances(o, true));
   });
   layers.street.group.traverse((o) => {
     if (o.isMesh && o.castShadow && !o.isInstancedMesh && !o.geometry.index) add(o, surface(o));
@@ -295,14 +362,27 @@ export function prepareVisibility({ scene, camera, key, renderer }, layers) {
       (seen || reachesView(envelope, view, ray, pad, light));
     return (seen ? 1 : 0) | (casts ? 2 : 0);
   }
+  const previousEye = new T.Matrix4(), previousLight = new T.Matrix4();
+  let previousPad, shadow;
   function update() {
-    collectStands(scene, add);
-    const shadow = receiverBounds(camera, basin, light, cropped, pad);
-    for (const batch of batches) {
-      batch.update(view, shadow, ray, pad);
+    collectStands(scene, animate);
+    // An idle command camera can reuse both static lists. Keep moving
+    // residents and traffic-bent vegetation live under a stationary sun.
+    const sun = key.shadow.matrix;
+    if (pad !== previousPad || !previousEye.equals(projection) || !previousLight.equals(sun)) {
+      previousEye.copy(projection);
+      previousLight.copy(sun);
+      previousPad = pad;
+      shadow = receiverBounds(camera, basin, light, cropped, pad);
+      if (shadow === cropped) cropped.sweep(view, ray, basin.min.y, pad);
+      for (const batch of fixed) batch.update(view, shadow);
+    }
+    for (const batch of fixed) batch.apply(false);
+    for (const batch of moving) {
+      batch.update(view, shadow, shadow === cropped ? null : ray, pad);
       batch.apply(false);
     }
     pending = true;
   }
-  return { project, unit, update };
+  return { project, unit, update, view };
 }

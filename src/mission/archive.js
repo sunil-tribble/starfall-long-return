@@ -135,7 +135,7 @@ recording.addEventListener('toggle', () => {
     track.default = true;
     track.src = 'src/mission/derelict.vtt?v=7ffd6755df5b';
     reel.append(track);
-    reel.src = 'src/mission/derelict.mp4?v=5068925b5d31';
+    reel.src = 'src/mission/derelict.mp4?v=efc08a45611d';
   }
   recording.scrollIntoView({ block: 'nearest' });
   reel.play().catch(() => {}); // Native controls remain available if autoplay is blocked.

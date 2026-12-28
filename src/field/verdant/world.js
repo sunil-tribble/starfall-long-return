@@ -154,7 +154,7 @@ export async function createWorld({ field, size, env, mission, nodes, height }) 
       }
       rain.value = groundRain.value = weather.rain;
       scene.fog.density = (cinematic ? 0.0101 : 0.008) + weather.rain * 0.005;
-      for (const layer of visibleLayers) layer.update?.(t, camera, mode);
+      for (const layer of visibleLayers) layer.update?.(t, camera, mode, visibility.view);
       visibility.update();
       acoustic?.update(t, camera, weather, layers.express.focus(t));
       const batch = renderer.info;

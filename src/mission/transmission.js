@@ -1,4 +1,5 @@
 import { cadence } from './film/beats.js';
+import { dialogueURL } from './film/dialogue.js';
 import { effectsURL, scheduleFilm } from './film/sound.js';
 import { design, factionOf } from '../armada/catalog.js';
 import { cast, lines } from './script.js';
@@ -78,7 +79,7 @@ export function createRadio() {
     if (!cache.has(id))
       cache.set(
         id,
-        fetch(id === effectsURL ? effectsURL : url(id))
+        fetch(id instanceof URL ? id : url(id))
           .then((res) => {
             if (!res.ok) throw new Error('Missing audio ' + id);
             return res.arrayBuffer();
@@ -150,6 +151,8 @@ export function createRadio() {
       const take = {};
       channels.set('film', take);
       const ids = [plan.music, effectsURL];
+      const dialogue = dialogueURL(plan);
+      if (dialogue) ids.push(dialogue);
       let start,
         shown = 0;
       Promise.all(ids.map(load)).then((data) => {

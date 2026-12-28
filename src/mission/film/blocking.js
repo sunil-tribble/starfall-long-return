@@ -1,3 +1,4 @@
+import { articulation } from './dialogue.js';
 import { commander } from './sen.js';
 import { officer } from './officer.js';
 import { page, courier } from './keepsakes.js';
@@ -43,6 +44,7 @@ export function blocking(stage) {
       roll,
     );
     actor.act(stage.t, turn, nod, reach, lean, stage.shot ?? '');
+    actor.speak?.(...articulation(stage.shot, role, stage.t));
     return actor;
   }
   // The extras share the same joint contract as the leads. A separate cache
