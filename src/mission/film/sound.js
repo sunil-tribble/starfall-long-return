@@ -10,6 +10,11 @@ const power = ['drill', 'sap', 'fold'];
 const projectionShots = new Set('evidence m12a m12b m12c m12d m14b m14c'.split(' '));
 const glassSurfaceShots = new Set('m11a m13b m13c m16a m18a m18b m18c m23b m24a'.split(' '));
 
+// Boards keep the camera identifier and acoustic space separate. That lets a
+// replacement cut inherit a proven sound family without teaching this mixer
+// every production-only shot name.
+const stageOf = ({ shot, fx }) => fx ?? shot;
+
 // Ambiences crossfade instead of looping a seam. A camera crossing a hull
 // pans the take, while impacts remain fixed to the point of contact.
 const interiors = new Set(
@@ -26,7 +31,10 @@ const orbits = new Set(
   ),
 );
 
-export function shotSounds({ shot, length }, pair, choice) {
+export function shotSounds(cue, pair, choice) {
+  const originalShot = cue.shot;
+  const shot = stageOf(cue);
+  const { length } = cue;
   const cues = [];
   const q = (point) => screenTime(point, length);
   function add(name, at, db, pan = 0, rate = 1, duration = Infinity, rise = 0.001) {
@@ -50,7 +58,12 @@ export function shotSounds({ shot, length }, pair, choice) {
   }
   const home = pair[0],
     other = pair[1];
-  if (shot === 'm9c' || shot === 'm9d') bed('bath', shot === 'm9c' ? -12 : -15, 0.84);
+  if (originalShot === 'b-black') return cues;
+  if (originalShot.startsWith('b-')) {
+    if (shot === 'evidence' || shot === 'order') bed('interior', -23, 0.9);
+    else if (shot === 'orbit' || shot === 'home') bed('ring', -24, 0.72);
+    else bed('gale', -26, 0.76);
+  } else if (shot === 'm9c' || shot === 'm9d') bed('bath', shot === 'm9c' ? -12 : -15, 0.84);
   else if (interiors.has(shot)) bed('interior', -19, 0.91);
   else if (piers.has(shot)) bed('tide', -15, 0.88);
   else if (orbits.has(shot)) bed('ring', -18, 0.69);
@@ -80,6 +93,31 @@ export function shotSounds({ shot, length }, pair, choice) {
     case 'exit':
       sweep(0.29, shot === 'exit' ? -1 : 1, -17);
       add('rope', q(0.39), -19, -0.3);
+      break;
+    case 'order':
+      bed('interior', -22, 0.88);
+      add('relay', 0.13, -20, -0.16, 0.78);
+      break;
+    case 'salvo':
+      if (originalShot.startsWith('b-')) break;
+      bed('gale', -25, 0.76);
+      cycle(1.06, (at, i) => {
+        const pan = i % 2 ? 0.42 : -0.36;
+        add('charge', Math.max(0, at - 0.18), -19, pan, 0.84, 0.54, 0.04);
+        add('shell', at, -11.5, pan, 0.88, 0.92, 0.016);
+        add('rush', at + 0.04, -17, [pan, -pan], 0.93, 0.7, 0.03);
+      }, 0.18);
+      break;
+    case 'blast':
+      if (originalShot.startsWith('b-')) break;
+      bed('gale', -26, 0.72);
+      add('blast', q(0.16), -9.5, [-0.22, 0.2], 0.79, 1.44, 0.02);
+      add('undertow', q(0.21), -15, [0.13, -0.1], 0.81, 1.82, 0.04);
+      break;
+    case 'home':
+      bed('ring', -21, 0.72);
+      bed('turbine', -23, 0.78);
+      add('foldgate', q(0.62), -20, [0.18, -0.14], 0.73, 1.72, 0.16);
       break;
     case 'relay-north':
     case 'relay-east':
@@ -366,6 +404,97 @@ export function shotSounds({ shot, length }, pair, choice) {
     case 'e24d':
       break;
   }
+  // Bay Six is deliberately sparse. Reports and impacts identify the action
+  // at the cut, while their level and pan keep the civilian evacuation clear
+  // of the Combine's fire rather than turning it into a generic battle bed.
+  if (originalShot.startsWith('b-')) {
+    const master = (time, fallback) => (Number.isFinite(cue.start) ? time - cue.start : fallback);
+    const fire = (at, pan, db = -8) => {
+      add('charge', Math.max(0, at - 0.18), db - 9, pan, 0.86, 0.54, 0.04);
+      add('shell', at, db, pan, 0.9, 0.94, 0.012);
+      add('rush', at + 0.035, db - 5.5, [pan, -pan], 0.94, 0.76, 0.025);
+    };
+    const strike = (at, pan, db = -8.5) => {
+      add('blast', at, db, pan, 0.81, 1.46, 0.014);
+      add('hull', at + 0.035, db - 3, pan, 0.9, 1.18, 0.02);
+      add('undertow', at + 0.07, db - 7, [pan, -pan], 0.82, 1.72, 0.04);
+    };
+    switch (originalShot) {
+      case 'b-order':
+        add('relay', 0.12, -13, -0.18, 0.79);
+        add('harmonic', q(0.61), -25, 0.24, 0.75, 1.32, 0.14);
+        break;
+      case 'b-guns':
+        fire(0.43, -0.54, -5.5);
+        fire(1.31, 0.41, -7);
+        fire(2.07, -0.18, -9);
+        // This near miss lands at 10.60 seconds in the locked 24 fps cut.
+        const gunsNear = master(10.6, 2.8);
+        add('rush', gunsNear, -10.5, [-0.72, 0.68], 0.9, 0.58, 0.018);
+        add('scrape', gunsNear + 0.07, -17, 0.57, 0.89, 0.44, 0.02);
+        break;
+      case 'b-impact':
+        strike(0.18, 0.16, -4.5);
+        strike(1.12, -0.15, -11);
+        strike(2.44, 0.32, -10);
+        // The distant second impact is exactly 14.20 seconds in the master.
+        const impactNear = master(14.2, 3);
+        add('blast', impactNear, -12, -0.46, 0.83, 0.36, 0.015);
+        add('undertow', impactNear + 0.055, -19, [-0.46, 0.35], 0.86, 0.34, 0.02);
+        break;
+      case 'b-pods':
+        add('sonar', 0.34, -23, [-0.42, 0.22], 0.72, 1.31, 0.11);
+        add('pressure', q(0.56), -18, [0.38, -0.17], 0.89, 0.84, 0.08);
+        break;
+      case 'b-serein':
+        add('muscle', 0.21, -17, -0.39, 0.79, 1.25, 0.12);
+        add('harmonic', q(0.68), -24, [0.29, -0.16], 0.77, 1.38, 0.12);
+        break;
+      case 'b-truth':
+        strike(1.45, 0.58, -14);
+        strike(1.81, 0.36, -16);
+        strike(2.17, 0.17, -12);
+        add('contact', q(0.49), -19, 0.13, 0.82, 0.42, 0.08);
+        add('ripple', q(0.57), -26, [0.04, -0.09], 0.82, 1.14, 0.16);
+        break;
+      case 'b-verify':
+        add('relay', 0.19, -17, 0.16, 0.76);
+        add('sonar', q(0.62), -24, [-0.1, 0.14], 0.71, 1.14, 0.12);
+        break;
+      case 'b-eye':
+        add('blast', 1.2, -14, -0.44, 0.85, 0.86, 0.018);
+        add('sonar', 0.31, -19, [0.18, -0.17], 0.69, 1.44, 0.13);
+        add('harmonic', q(0.7), -28, -0.09, 0.73, 1.18, 0.18);
+        break;
+      case 'b-decide':
+        add('lock', 0.18, -13, -0.2, 0.84);
+        add('hull', q(0.56), -22, 0.11, 0.78, 1.16, 0.12);
+        break;
+      case 'b-counter':
+        fire(0.52, -0.46, -5.5);
+        fire(1.46, 0.32, -6.5);
+        fire(2.45, -0.17, -8);
+        break;
+      case 'b-sweep':
+        strike(0.42, -0.31, -6);
+        strike(1.41, -0.16, -10.5);
+        strike(2.45, 0.38, -10.5);
+        strike(3.14, 0.5, -9);
+        break;
+      case 'b-launch':
+        add('turbine', 0.11, -15, [-0.48, 0.42], 0.72, 2.64, 0.15);
+        add('jet', q(0.53), -13, [-0.59, 0.64], 0.76, 1.82, 0.11);
+        break;
+      case 'b-climb':
+        add('jet', 0.24, -13, [-0.38, 0.56], 0.72, 2.48, 0.13);
+        add('ring', q(0.64), -25, 0.04, 0.76, 1.52, 0.2);
+        break;
+      case 'b-handoff':
+        add('foldgate', q(0.48), -18, [-0.18, 0.25], 0.7, 1.98, 0.18);
+        add('turbine', q(0.66), -23, [0.21, -0.16], 0.74, 1.82, 0.18);
+        break;
+    }
+  }
   return cues;
 }
 
@@ -448,30 +577,31 @@ export function scheduleFilm(ctx, plan, state, buffers, at, output = ctx.destina
     });
   }
   function futureCue(cue, base) {
+    const shot = stageOf(cue);
     const q = (point) => screenTime(point, cue.length);
-    if (projectionShots.has(cue.shot)) {
+    if (projectionShots.has(shot)) {
       // A low rotating triad puts the Meridian replay in the room; its short
       // high doublet follows the hovering pickup without masking testimony.
-      const first = cue.shot === 'evidence' ? 0.38 : 0.108;
-      const core = cue.shot.startsWith('m14') ? [146, 219, 328] : [196, 294, 441];
+      const first = shot === 'evidence' ? 0.38 : 0.108;
+      const core = shot.startsWith('m14') ? [146, 219, 328] : [196, 294, 441];
       for (let at = first, i = 0; at < cue.length; at += 1.36, i++) {
         const span = Math.min(0.78, cue.length - at);
         spectral(base + at, span, -32, [-0.34 + 0.07 * (i % 2), 0.31 - 0.08 * (i % 2)], core, i % 2 ? 0.972 : 1.034);
         if (i % 2 === 0) spectral(base + at + 0.14, Math.min(0.26, cue.length - at - 0.14), -37, [0.18, -0.21], [734, 1101], 1.12);
       }
-      if (cue.shot === 'evidence' || cue.shot.startsWith('m12'))
+      if (shot === 'evidence' || shot.startsWith('m12'))
         spectral(base + first + 0.04, Math.min(1.22, cue.length - first - 0.04), -38, [-0.16, 0.17], [518, 1036], 0.91);
       return;
     }
-    if (cue.shot === 'm9a' || cue.shot === 'm9b') {
-      const first = cue.shot === 'm9b' ? q(0.436) : 0.04;
+    if (shot === 'm9a' || shot === 'm9b') {
+      const first = shot === 'm9b' ? q(0.436) : 0.04;
       const period = tau / cadence.stamp;
       for (let at = first, i = 0; at < cue.length; at += period, i++)
-        spectral(base + at, Math.min(0.12, cue.length - at), cue.shot === 'm9a' ? -28 : -34, [-0.57, 0.5], [880, 1320], 1.14 + 0.018 * i);
+        spectral(base + at, Math.min(0.12, cue.length - at), shot === 'm9a' ? -28 : -34, [-0.57, 0.5], [880, 1320], 1.14 + 0.018 * i);
       spectral(base + first + 0.04, Math.min(q(0.75) - first, cue.length - first - 0.04), -39, [-0.72, 0.72], [222, 444], 3.7);
       return;
     }
-    if (cue.shot === 'm10a') {
+    if (shot === 'm10a') {
       // Sealed O2 cells answer in a small pressure chord as they move ashore.
       for (let i = 0; i < 3; i++) {
         const at = q(0.17 + i * 0.19);
@@ -479,34 +609,68 @@ export function scheduleFilm(ctx, plan, state, buffers, at, output = ctx.destina
       }
       return;
     }
-    if (cue.shot === 'm10b' || cue.shot === 'm10c') {
-      const cap = cue.shot === 'm10c' ? q(cadence.tumble) : q(0.72);
+    if (shot === 'm10b' || shot === 'm10c') {
+      const cap = shot === 'm10c' ? q(cadence.tumble) : q(0.72);
       for (let i = 0; i < 6; i++) {
         const at = 0.06 + ((cap - 0.12) * i) / 6;
         spectral(base + at, Math.min(0.26, cue.length - at), -33, [-0.46 + 0.18 * (i % 3), -0.34 + 0.18 * (i % 3)], [104 + 13 * i, 208 + 26 * i, 416 + 52 * i], 1.06);
       }
-      if (cue.shot === 'm10c') spectral(base + cap, Math.min(0.46, cue.length - cap), -26, [-0.1, 0.27], [128, 256, 512], 1.56);
+      if (shot === 'm10c') spectral(base + cap, Math.min(0.46, cue.length - cap), -26, [-0.1, 0.27], [128, 256, 512], 1.56);
       return;
     }
-    if (cue.shot === 'e24c' || cue.shot === 'e24d') {
+    if (shot === 'e24c' || shot === 'e24d') {
       // The returning escort rises; the looming carrier descends. Both cross
       // the shore late in the shot, leaving the human-scale tide intact.
-      const descent = q(cue.shot === 'e24c' ? 0.42 : 0.48);
+      const descent = q(shot === 'e24c' ? 0.42 : 0.48);
       const span = cue.length - descent;
-      const glide = cue.shot === 'e24c' ? 1.27 : 0.71;
-      spectral(base + descent, span, cue.shot === 'e24c' ? -24 : -20, [-0.78, 0.58], [48, 96, 192], glide, 32);
+      const glide = shot === 'e24c' ? 1.27 : 0.71;
+      spectral(base + descent, span, shot === 'e24c' ? -24 : -20, [-0.78, 0.58], [48, 96, 192], glide, 32);
       spectral(base + descent + span * 0.34, Math.min(0.92, span * 0.48), -31, [0.29, -0.34], [192, 288], glide, 58);
       return;
     }
-    if (!glassSurfaceShots.has(cue.shot)) return;
-    const passes = cue.shot === 'm23b' ? 3 : 1;
+    if (!glassSurfaceShots.has(shot)) return;
+    const passes = shot === 'm23b' ? 3 : 1;
     for (let i = 0; i < passes; i++) {
-      const at = cue.shot === 'm23b' ? q(cadence.pass(i)) : q(0.08);
+      const at = shot === 'm23b' ? q(cadence.pass(i)) : q(0.08);
       spectral(base + at, Math.min(0.42, cue.length - at), -31 - 2 * i, [-0.31 + 0.31 * i, 0.24 - 0.2 * i], [684, 1026, 1539], 1.18 - 0.04 * i);
     }
   }
-  // Each instrumental cue is cut against the entire scene, including any pre-roll.
-  track(plan.music, at, -1, ceiling, 0, plan.length, 1, 0, 0.025, 0.58);
+  function scorePass(start, offset, seconds, db = -1, rise = 0.64, tail = 0.64) {
+    track(plan.music, at + start, db, ceiling, offset, seconds, 1, 0, rise, tail);
+  }
+  function score() {
+    const data = buffers.get(plan.music);
+    if (!data || plan.length <= 0) return;
+    // Preserve the archived cuts byte-for-beat. Reels name themselves, so
+    // their longer locked pictures can make musical edits instead of ending
+    // in the silent tail of a short legacy cue.
+    if (!plan.reel) return scorePass(0, 0, plan.length, -1, 0.025, 0.58);
+    if (plan.reel === 'm1') {
+      // The existing M1 cue already builds from pulse to pressure. Its tail
+      // clears just as Sen identifies the families; a restrained fragment
+      // returns only for Vale's decision before the protective counterfire.
+      scorePass(0, 0, Math.min(18.2, plan.length), -1.4, 0.04, 0.72);
+      scorePass(17.54, Math.min(14.2, data.duration * 0.72), Math.min(5.84, Math.max(0, plan.length - 17.54)), -5.5, 0.7, 0.84);
+      scorePass(30.9, Math.min(10.8, data.duration * 0.54), Math.min(5.9, Math.max(0, plan.length - 30.9)), -16, 0.9, 0.95);
+      scorePass(39.16, Math.min(0.68, data.duration * 0.04), Math.max(0, plan.length - 39.16), -3.2, 0.92, 1.04);
+      scorePass(57.56, Math.min(14.4, data.duration * 0.73), Math.max(0, plan.length - 57.56), -7.5, 0.88, 1.06);
+      return;
+    }
+    const overlap = Math.min(0.94, Math.max(0.38, data.duration * 0.047));
+    let start = 0;
+    for (let pass = 0; start < plan.length - 0.015; pass++) {
+      // Change the entrance point after every edit. A crossfade masks the
+      // join, and the non-periodic offset avoids the audible loop a replay
+      // would otherwise expose during a longer modern reel.
+      const offset = pass ? Math.min(data.duration * 0.42, 0.67 + ((pass * 1.37) % Math.max(0.7, data.duration * 0.24))) : 0;
+      const span = Math.min(data.duration - offset, plan.length - start);
+      if (span <= 0.015) break;
+      scorePass(start, offset, span, -1.7, pass ? overlap : 0.04, overlap);
+      if (span >= plan.length - start - 0.015) break;
+      start += Math.max(0.18, span - overlap);
+    }
+  }
+  score();
   for (const cue of plan.shots) {
     const base = at + cue.start;
     for (const fx of shotSounds(cue, state.factions, state.choice)) {

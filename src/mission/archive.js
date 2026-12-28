@@ -1,3 +1,4 @@
+import { reelPlan } from './film/reels.js';
 import { archive as campaign, archiveKey, read, number } from './campaign.js';
 import { histories, witnesses, dispatches } from './chronicle.js';
 
@@ -77,8 +78,8 @@ function derelictCreditPanel() {
   const credits = node('details', 'archive-credits');
   const summary = node('summary');
   summary.append(
-    node('span', null, 'Mission 07 / The Derelict — licensed asset credits'),
-    node('small', null, '6 source works'),
+    node('span', null, 'The Ninth Fleet — cinematic credits'),
+    node('small', null, 'Adapted models'),
   );
   const body = node('div', 'archive-credits-body');
   body.append(
@@ -99,9 +100,9 @@ function derelictCreditPanel() {
   const drone = node('p', 'archive-credit-item archive-credit-drone');
   drone.append(
     external('SciFi Drone', 'https://sketchfab.com/3d-models/scifi-drone-e5efecf43ca74d2898a9053bd51f7f76'),
-    ' by Badge (@badge3dart) appears only as rendered footage in The Derelict. Used under ',
+    ' by Badge (@badge3dart) appeared in an earlier cut of The Derelict. Used under ',
     external('Sketchfab Free Standard terms', 'https://sketchfab.com/licenses'),
-    '; Starfall adds lighting, staging and animation.',
+    '. Starfall added lighting, staging and animation.',
   );
   const command = node('p', 'archive-credit-item archive-credit-command');
   command.append(
@@ -123,7 +124,7 @@ const recording = node('details', 'archive-film');
 const reel = node('video');
 reel.controls = reel.playsInline = true;
 reel.setAttribute('aria-label', 'The Derelict, opening of The Grave of Fleets');
-recording.append(node('summary', null, 'Watch The Derelict   /   Mission 07   ·   22 sec'), reel);
+recording.append(node('summary', null, 'Watch The Derelict   /   Mission 07   ·   ' + Math.round(reelPlan({ mission: 7 }).length) + ' sec'), reel);
 recording.addEventListener('toggle', () => {
   if (!recording.open) return reel.pause();
   if (!reel.src) {
@@ -132,9 +133,9 @@ recording.addEventListener('toggle', () => {
     track.srclang = 'en';
     track.label = 'English';
     track.default = true;
-    track.src = 'src/mission/derelict.vtt?v=43280666d7fa';
+    track.src = 'src/mission/derelict.vtt?v=7ffd6755df5b';
     reel.append(track);
-    reel.src = 'src/mission/derelict.mp4?v=811b15ed819a';
+    reel.src = 'src/mission/derelict.mp4?v=2606852684af';
   }
   recording.scrollIntoView({ block: 'nearest' });
   reel.play().catch(() => {}); // Native controls remain available if autoplay is blocked.

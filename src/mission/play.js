@@ -1,3 +1,4 @@
+import { reelPlan, speaker as filmSpeaker, rate } from './film/reels.js';
 import { loadSen } from './film/sen.js';
 import { effectCounts, effectText, territoryFor } from './territory.js';
 import { campaignOnly, loadModel } from '../field/cargo.js';
@@ -76,8 +77,8 @@ function backdrop() {
   else siege.play().catch(() => {}); // The poster stays up when autoplay is disabled.
 }
 if (mission === 1) {
-  siege.poster = 'src/mission/ember-rift.jpg?v=ae750c62421d';
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) siege.src = 'src/mission/ember-rift.mp4?v=fb330e717126';
+  siege.poster = 'src/mission/ember-rift.jpg?v=5e06a88d5310';
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) siege.src = 'src/mission/ember-rift.mp4?v=2bdc98ea84cc';
   const menuAudio = $('menuAudio');
   menuAudio.hidden = !siege.src;
   menuAudio.onclick = () => {
@@ -92,7 +93,7 @@ if (mission === 1) {
 // The long rescue edit has its own picture-clock captions. Its short
 // live alternative still uses the four cues from the campaign timeline.
 const rescueFilm = mission === 9;
-const master = { 1: 'src/mission/last-light.mp4?v=9f2c96ff2c9f', 7: 'src/mission/derelict.mp4?v=811b15ed819a', 9: video.querySelector('source').src }[mission];
+const master = { 1: 'src/mission/last-light.mp4?v=a28fa96d5cae', 7: 'src/mission/derelict.mp4?v=2606852684af', 9: video.querySelector('source').src }[mission];
 prologue.setAttribute('aria-label', chapter.title);
 if (rescueFilm) {
   const captions = video.querySelector('track').cloneNode();
@@ -240,16 +241,20 @@ async function boot() {
     if ($('launch').disabled) launchLabel.textContent = loadingLabel;
     if (waiting) $('skip').textContent = loadingLabel;
   }
+  // Recorded opening screens can run while terrain streams. Load a cast
+  // for their live reshoot only if the browser actually needs that cut.
+  const rig = (name) => loadModel(new URL('./film/assets/' + name + '.glb', import.meta.url).href);
+  async function prepareCast() {
+    [dock.sen, dock.warden, dock.skiff] = await Promise.all([
+      [4, 7, 15, 21].includes(mission) ? null : loadSen(),
+      rig('warden'),
+      [1, 2, 3, 4, 5, 6, 7, 9, 10, 23, 24].includes(mission) ? rig('skiff') : null,
+    ]);
+  }
   const preparation = Promise.all([
     field.init(SIZE, { ...terrain, nodes: s.nodes, factions: s.factions }, progress),
     loadHarbor(pair[0]),
-    loadSen(mission),
-    [7, 9, 13].includes(mission) ? loadModel(new URL('./film/assets/skiff.glb', import.meta.url).href) : null,
-    mission === 20 ? loadModel(new URL('./film/assets/pickets.glb', import.meta.url).href) : null,
-    // Only chapters with an officer on camera need this 9 MB skeletal rig.
-    [9, 10, 11, 12, 13, 14, 17, 19, 20, 22, 23].includes(mission)
-      ? loadModel(new URL('./film/assets/warden.glb', import.meta.url).href)
-      : null,
+    mission !== 1 ? prepareCast() : null,
   ]);
   let fallback, income;
   let dress, filmPlan, drawFilm, filmClock, closing, currentLine, report, credit, dispatchQueue, radioAt;
@@ -911,7 +916,7 @@ async function boot() {
       ? 'Act ' + numerals[actIndex(mission)] + '   /   ' + codas[actIndex(mission)]
       : heading;
     backdrop();
-    filmPlan = timeline(s, closing);
+    filmPlan = rescueFilm ? timeline(s) : reelPlan(s, closing);
     drawFilm?.dispose();
     drawFilm = null;
     if (master && !closing && !prologue.error && prologue.querySelector('track')?.readyState !== HTMLTrackElement.ERROR) {
@@ -941,8 +946,23 @@ async function boot() {
   prologue.onended = () => {
     if (!prologue.hidden) command();
   };
-  function liveFilm() {
+  let castLoad;
+  async function liveFilm() {
     if (!status.ready) return;
+    if (mission === 1 && !dock.warden) {
+      const request = filmPlan;
+      try {
+        await (castLoad ??= prepareCast());
+      } catch (error) {
+        castLoad = null;
+        if (scene === 'cut' && filmPlan === request) {
+          $('skip').textContent = 'Film unavailable · Continue';
+          console.error(error);
+        }
+        return;
+      }
+      if (scene !== 'cut' || filmPlan !== request || !prologue.hidden) return;
+    }
     drawFilm = createCinema({
       field,
       dock,
@@ -1000,11 +1020,13 @@ async function boot() {
     }
   });
 
+  const backdropPlan = mission === 1 || rescueFilm ? null : reelPlan(s);
   function orbit() {
     // Later chapters use their own establishing shot as the backdrop.
     drawFilm ??= createCinema({ field, dock, optics, s });
     const position = 0.46 + 0.18 * Math.sin(elapsed * 0.12);
-    drawFilm(chapter.film[0][0], position * 7, 7);
+    const establishing = rescueFilm ? 'm9a' : backdropPlan.shots[0].shot;
+    drawFilm(establishing, position * 7, 7);
   }
   function film() {
     // Drive captions from the picture clock, including during buffering.
@@ -1036,12 +1058,18 @@ async function boot() {
     const remaining = filmPlan.length - elapsed;
     const fade = recordedFilm ? remaining / 0.42 : Math.min(elapsed / 0.7, remaining / (closing ? 2 : 0.75));
     $('dissolve').style.opacity = 1 - Math.min(1, Math.max(0, fade));
-    const speaking = local >= cue.lead && local < cue.lead + VOICE_SECONDS[cue.key];
+    const speaking = local >= cue.lead && (filmPlan.reel
+      ? cue.text && local < cue.length - 4 / rate
+      : local < cue.lead + VOICE_SECONDS[cue.key]);
     $('caption').hidden = !speaking;
-    if (speaking && currentLine !== cue.key) {
-      currentLine = cue.key;
-      subtitle($('caption'), cue.key);
-      if (cue.shot === 'evidence') $('caption').querySelector('b').textContent += ' · Weapons telemetry';
+    if (speaking && currentLine !== cue.shot) {
+      currentLine = cue.shot;
+      if (filmPlan.reel) {
+        const card = $('caption');
+        card.dataset.actor = cue.role;
+        card.querySelector('b').textContent = filmSpeaker(filmPlan.reel, cue.role);
+        card.querySelector('p').textContent = cue.text;
+      } else subtitle($('caption'), cue.key);
     }
     if (!recordedFilm) drawFilm(cue.shot, local, cue.length);
   }
@@ -1194,7 +1222,7 @@ async function boot() {
     );
   };
   $('resume').onclick = () => launch(true);
-  if (master || ledger.cleared[mission]) {
+  if (!flightNumber) {
     $('opening').hidden = false;
     $('opening').onclick = () => {
       screening = true;
@@ -1219,7 +1247,7 @@ async function boot() {
     };
   }
   frame(performance.now());
-  [, field.harbor, dock.sen, dock.skiff, dock.pickets, dock.warden] = await preparation;
+  [, field.harbor] = await preparation;
   last = performance.now();
   status.ready = true;
   $('explore').disabled = $('launch').disabled = $('resume').disabled = false;

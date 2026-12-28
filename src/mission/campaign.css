@@ -24,6 +24,8 @@
 #cut #caption{display:block;text-align:center;width:min(89vw,860px);padding:0 18px;bottom:7%;left:50%;transform:translateX(-50%);text-shadow:0 2px 4px #000,0 0 16px #000}
 #pilot{justify-content:center;letter-spacing:.19em;margin-bottom:.48em;color:#ffd598}
 #caption[data-actor=sen] #pilot{color:#99e0ed}
+#caption[data-actor=choir] #pilot{color:#ff9585}
+#caption[data-actor=hand] #pilot{color:#ffc4f0}
 #caption[data-actor=ana] #pilot{color:#72ffe4}
 #caption[data-actor=voss] #pilot{color:#d4c2ff}
 #line{font-size:clamp(17px,1.55vw,25px);line-height:1.36;text-wrap:balance;font-weight:550}

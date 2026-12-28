@@ -1,5 +1,5 @@
 import { exchange, mounts } from './film/salvo.js';
-import { odyssey, locations } from './film/odyssey.js';
+import { odyssey, locations, isReelShot } from './film/odyssey.js';
 import { orbit, escort } from '../field/orbit.js';
 import { registration } from './film/orrery.js';
 import { modelSlot } from '../armada/catalog.js';
@@ -684,7 +684,7 @@ export function createCinema({ field, dock, optics, s, leaveOrbit, drawGround })
   let space, signal;
   function draw(shot, t, length) {
     const p = Math.max(0, Math.min(1, t / length));
-    if (spaceShots.has(shot) || (s.mission > 6 && !locations[shot])) {
+    if (isReelShot(shot) || spaceShots.has(shot) || (s.mission > 6 && !locations[shot])) {
       space ??= flight(field, dock, optics, !drawGround);
       space.render(shot, t, p, s);
       return;

@@ -269,8 +269,8 @@ function derelict(rig, close) {
   return body;
 }
 
-export function ghost(stage, close = false) {
-  const rig = stage.field.roster[modelSlot(13, 0)];
+export function ghost(stage, close = false, side = 0) {
+  const rig = stage.field.roster[modelSlot(13, side)];
   if (rig) return derelict(rig, close);
   // A harbor-only scene can salvage its local hull without a fleet roster.
   const { body, identify, detail } = createFerry(stage.field, 0x2877bc);

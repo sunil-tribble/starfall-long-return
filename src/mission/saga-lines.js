@@ -95,7 +95,7 @@ export const sagaLines = {
   m22c: ['voss', 'I found the crew list. Do you want me to stop at her name?'],
   m22d: ['vale', 'No. Stay on the line. Read every name.'],
   q22: ['voss', 'The families want the wrecks untouched. We need the metal.'],
-  r22: ['vale', 'Your sister held the hatch for me. I was the last one through.'],
+  r22: ['sen', 'Your sister held the hatch for me. I was the last one through.'],
   m23a: ['voss', 'The Choir will spare one world for every house that gives up its allies.'],
   m23b: ['sen', 'Who said yes?'],
   m23c: ['voss', 'Nobody yet. Now the envoy’s threatening to kill the prisoners.'],

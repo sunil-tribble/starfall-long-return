@@ -77,13 +77,13 @@ export const entries = {
     'The beachhead holds. A Serein scout recognizes her own dead double in the wreckage. The gate has replayed this battle before, and this time the Ninth is still alive to change it.',
   ],
   8: [
-    'The beachhead exposes an Oruun prison below the drowned garrison. The Still Court, an Oruun faction that seals dangerous gates, trapped people from failed crossings here. Floodwater is waking its control system. Break the seal before it reaches the surface.',
+    'An Oruun prison lies beneath the flooded garrison. The Still Court held people there after the gate failed. The records could tell us what happened to them. Open both spillways before the pumps flood the archive.',
     3,
     'The prison under the flood',
     'The Ninth opens the outer locks. Behind them, Ivo finds a list of people who disappeared at the gate. Someone went to the trouble of crossing out every name.',
   ],
   9: [
-    'The guns at Bell Cut are firing on our fleet. Vale sent missiles to destroy them. The guns stand over an Oruun prison. The Choir said its cells were empty. Now a rescue team has picked up a heartbeat. Get the prisoners out of all three vaults before the tide seals them in.',
+    'The rescue team has picked up a heartbeat at Bell Cut. This is where Ivo lost his wife. Reach all three vaults before the tide seals them shut.',
     3,
     'Ana comes back from the vault',
     'Ana survives. She is Ivo’s wife, and the Oruun forced her to maintain the prison controls. She carries memories from two crossings and can trace the gate system that trapped her.',
@@ -104,7 +104,7 @@ export const entries = {
     'The evidence proves that Vale gave the Choir emergency authority at Carthis. She must decide whether to broadcast her testimony or trust it to the Serein. Two Choir censor ships are coming to kill the judges, the accused, and every witness. Hold the tribunal long enough to put the truth on record.',
     2,
     'Vale faces the court',
-    'The tribunal hears Vale’s order and removes her command. Her ship refuses the transfer. Then a second Meridian arrives with the same command key, proving the gate has copied more than one battle.',
+    'The tribunal hears Vale’s order and removes her command. The crews elect Captain Voss. She asks Vale to stay as an adviser. Then a second Meridian arrives with the same command key, proving the gate has copied more than one battle.',
   ],
   13: [
     'One Meridian is with the Ninth. A second Meridian has arrived from another version of the war. Both ships carry the same command key and fear a trap. Board the duplicate before either captain fires.',
@@ -116,7 +116,7 @@ export const entries = {
     'Six duplicate wrecks carry the Meridian command key. Their memory cores can show who wrote the future orders. The Choir has sent a salvage wing to melt them before the tribunal can hear them. Recover the cores and the flight log.',
     3,
     'Find who is writing the orders',
-    'The cores show the same command arriving in every history. The voices change, but the pause before the order does not. The signal is coming through the gate, not from a living admiral.',
+    'The cores show the same command arriving in every history. The command uses the same recording of Voss in every copy. The signal is coming through the gate, not from a living admiral.',
   ],
   15: [
     'The recovered signal leads to three Serein moons. Oren Voss created a private challenge to tell his daughter from a copy. The same signal is now asking the Ninth to prove it is real. Decode it before the Choir reaches the transmitters.',
@@ -128,7 +128,7 @@ export const entries = {
     'Oren’s cipher opens the next gate control. The Choir uses it to lock pilots inside their own interceptors. Cross the lunar listening field, cut the signal, and take the cipher before it reaches the Ninth.',
     3,
     'The gate is draining Carthis',
-    'The cipher works, but Ana finds the cost. The gate is drawing power from Carthis’s ocean. Every attempt to rewrite the war makes the world below the gate less survivable.',
+    'The cipher works, but Ana finds the cost. Each reset copies the fleet at the start of the crossing. The wrecks from earlier attempts stay behind. It draws power from the ocean of Carthis. Every attempt to rewrite the war makes the world below the gate less survivable.',
   ],
   17: [
     'The cipher leads to Perigee Yard. The Open Hand, an Oruun faction, keeps replaying the war and discarding histories in which it fails. It has left dead patrols on duty here. Hunt down the ships running those patrols before they carry out another false order.',
@@ -173,16 +173,16 @@ export const entries = {
     'The houses reject the Choir’s bargain. The dead Combine crews also ask to be counted as people instead of property. The coalition now has allies on both sides of the old war.',
   ],
   24: [
-    'The gate will close at dawn. Ana can use its emergency system only if the Combine, Serein, and Oruun each provide a key. Share the road and all three species can travel it. Destroy the ring and the Open Hand loses it forever, but eighty worlds lose their fastest route home. The Choir is moving to take the choice away.',
+    'The Oruun pilots who rose against the Open Hand bring the third key. The Combine, Serein, and Oruun each provide a key. Ana can destroy the reset circuit and leave the gate open for travel. Share the road and all three species can travel it. Destroy the ring and the Open Hand loses it forever, but eighty worlds lose their fastest route home. The Choir is moving to take the choice away.',
     2,
     'Three keys, one final order',
-    'The coalition holds the ring. Ana is ready at the controls. The player now decides whether the road belongs to all three species or to no one.',
+    'The coalition holds the ring. Ana is ready at the controls. The three fleets wait for your decision.',
   ],
 };
 export function lastPage(s) {
   if (s.mission !== 24) return entries[s.mission][3];
   const gate = s.choice === 'commons'
-    ? 'Ana turns three keys together. The Combine, Serein, and Oruun now share the gate. A joint fleet leaves to find the colonies that were cut off.'
+    ? 'With all three fleets in agreement, Ana turns three keys together. She burns out the reset circuit. The Combine, Serein, and Oruun now share the gate. A joint fleet leaves to find the colonies that were cut off.'
     : 'The ring dies. The Open Hand loses its machine, but the Ninth must take a thirty-year flight to the nearest colony. Eighty worlds wait under an empty sky.';
   const witness = s.history[12] === 'public'
     ? 'Vale’s Carthis order is public. The dead Combine crews vote to release their children from military debt.'

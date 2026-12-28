@@ -1,0 +1,399 @@
+// Bay Six lies between the two broken arms of the orbital elevator. Keep
+// the incoming salvo travelling down/right. The screen direction flips
+// only when the Ninth turns its batteries to protect the launch.
+import { label, hands, parts, seeded, smooth, ink, steel, iron, brass, silver, cream, white, signal, gold, orange } from './workshop.js';
+import { moon, skiff } from './orrery.js';
+import { shieldShip, missile } from './interception.js';
+import { interceptFx } from './intercept-fx.js';
+import { debrisField } from './fleet-foundry.js';
+import { mina } from './crew-mina.js';
+import { officer } from './officer.js';
+import { scar } from './scars.js';
+
+const T = globalThis.THREE;
+const { sin, cos, PI } = Math;
+const axial = [0, 0, PI / 2];
+
+function dock(stage) {
+  const root = new T.Group(), b = parts(stage), rng = seeded(442);
+  // The drydock has separate pressure hulls, gantry rails, lamp bays and
+  // articulated transfer bridges. Distinct window pitches give scale.
+  for (const sign of hands) {
+    const z = 2.36 * sign;
+    const keel = skiff(stage);
+    keel.scale.set(21, 4.1, 3.5);
+    keel.position.set(0,-1.15,z);
+    root.add(keel);
+    b.block(iron,0,-.75,z,16,.59,.83,.16);
+    b.block(ink,0,-.43,z,15.4,.21,.78,.055);
+    for (let i = 0; i < 29; i++) {
+      const x=(i-14)*.51;
+      const y = -.41 + .18*rng();
+      b.block(i%6 ? steel : orange,x,y,z,.48,.23,.65,.036);
+      b.block(i%4 ? silver : steel,x,y+.118,z,.41,.038,.58,.014);
+      for (let j=0;j<7;j++) {
+        b.block(rng()>.3 ? gold : ink, x-.186+j*.056,-.487,z-sign*.411,.038,.023,.015);
+        b.block(rng()>.54 ? white : steel,x-.181+j*.056,-.69,z+sign*.427,.038,.022,.017);
+      }
+      if (i%3) continue;
+      const high=.51+rng()*.67;
+      b.block(iron,x,high*.44-.13,z,.142,high+.28,.21,.032);
+      b.block(steel,x,high-.19,z-sign*.31,.142,.096,.92,.019);
+      b.rod(silver,[x,high-.23,z-sign*.6],[x,.03,z],.034);
+      b.block(signal,x,high-.121,z-sign*.7,.092,.04,.066);
+      b.rod(ink,[x,high-.12,z],[x,high+.22,z],.01);
+      b.block(gold,x,high+.23,z,.025,.035,.025);
+      b.block(ink,x,-.31,z-sign*.67,.27,.082,.97,.031);
+      b.block(white,x,-.263,z-sign*.93,.21,.01,.024);
+    }
+  }
+  // Looking down the throat of this structure shows the planet through
+  // six open spans instead of a continuous launch pad.
+  for (let i=0; i<7; i++) {
+    const x = (i-3)*1.79;
+    b.block(iron,x,-1.27,0,.42,.21,4.8,.077);
+    for (const sign of hands) {
+      b.rod(steel,[x,-1.31,sign*1.88],[x,-1.9,0],.07);
+      b.block(gold,x,-1.16,sign*.9,.047,.024,1.43);
+    }
+  }
+  b.build(root);
+  return root;
+}
+
+// A transport is a rescue tender stripped down to its two outriggers.
+// Its lit observation deck is the only warm window band on the flight line.
+function tender(stage) {
+  const root=new T.Group(), body=skiff(stage), b=parts(stage), bells=[];
+  body.scale.set(1.58,.9,.92);
+  root.add(body);
+  for (const s of hands) {
+    const z=s*.213;
+    for (const [x,l,r,c] of [[-.18,.73,.106,ink],[-.52,.106,.121,iron],[-.59,.028,.103,brass],[-.61,.025,.078,-0x9cdfff],[.19,.192,.109,steel]])
+      b.tube(c,x,-.012,z,r,l,r,axial);
+    for(let i=0;i<12;i++){
+      const x=-.41+i*.061;
+      b.block(i===3||i===4||i===9 ? 0x893123:i%3 ? steel : iron,x,.063,z,.058,.081,.171,.014);
+      b.block(i%3 ? gold:white,x,-.009,z+s*.11,.034,.012,.008);
+    }
+    // Split the propulsion jacket into radiator leaves, inspection
+    // strips and a recessed throat. Coolant manifolds join the hull.
+    for(let k=0;k<22;k++){
+      const a=2*PI*k/22;
+      b.block(k%3?steel:iron,-.56,.118*sin(a)-.012,z+.118*cos(a),.125,.022,.016,.005,[-a,0,0]);
+      b.block(k%3?iron:brass,-.478,.113*sin(a)-.012,z+.113*cos(a),.029,.009,.012,.003,[-a,0,0]);
+    }
+    for (const [at,radius,length,color] of [[-.617,.105,.008,ink],[-.623,.076,.009,silver],[-.632,.058,.01,ink],[-.639,.049,.01,-0x67ceff]]) {
+      b.tube(color,at,-.012,z,radius,length,radius,axial,28);
+    }
+    for(let i=0;i<9;i++){
+      const x=-.37+i*.079;
+      b.block(i===2||i===3?0x943322:iron,x,.113,z,.075,.014,.123,.006);
+      for (const sign of hands) {
+        b.block(i%2?steel:ink,x,.121,z+sign*.042,.054,.004,.031,.002);
+        b.rod(silver,[x,.06,z+sign*.11],[x,.106,z+sign*.077],.004);
+      }
+    }
+    b.hose(brass,[[-.45,.059,z],[-.45,.138,z-.052*s],[-.27,.161,z-.083*s],[-.17,.085,0]],.008,16);
+    for(let k=0;k<4;k++) {
+      const plume=stage.lamp(root,-.64-k*.091,-.012,z,false,.53);
+      plume.material.color.setHex(k ? 0x1c9bff : 0xa4dfff);
+      plume.userData.taper=k;
+      bells.push(plume);
+    }
+    b.rod(silver,[-.27,.079,z],[-.44,.231,z],.009,.003);
+    b.block(signal,-.44,.231,z,.019,.019,.019);
+  }
+  b.build(root);
+  root.throttle=(phase,t)=>bells.forEach(l=>{
+    const k=l.userData.taper;
+    l.material.opacity=(k ? phase*.43 : .21+phase*.76)+phase*.05*sin(57*t+k);
+    l.scale.setScalar((.24+.76*phase)*(1-k*.12));
+  });
+  return root;
+}
+
+function flight(stage, phase, step=0) {
+  for(let i=0;i<6;i++) {
+    const f=Math.max(0,phase-step*i);
+    const advance=f*f*1.46;
+    const a=stage.put('evac'+i,tender,(i%3-1)*2.2+advance,.13+.047*sin(stage.t*1.32+i)+advance*.49,
+      i<3?-.76:.76,1.11,-.08,0,.061+.39*smooth(0,1.6,f));
+    a.throttle(smooth(0,.45,f),stage.t+i);
+  }
+}
+
+function strike(stage,id,x,y,z,age,size=1) {
+  if(age<-.04||age>4) return;
+  const fx=stage.put('salvo'+id,interceptFx,x,y,z,size);
+  fx.hit(age);
+  const tremor=Math.exp(-Math.max(0,age)*4.1)*size;
+  stage.camera.position.x+=.088*tremor*sin(stage.t*73);
+  stage.camera.rotateZ(.014*tremor*sin(stage.t*47));
+}
+
+function rocket(stage,i,x,y,z,age,scale,reverse=false) {
+  if(age>0||age< -1.75)return;
+  const d=reverse?-1:1;
+  const shot=stage.put('round'+i,missile,x+age*8*d,y-age*6.42*d,z-age*2.32,scale);
+  shot.fly(stage.t+i);
+  if(reverse)shot.rotateOnWorldAxis(new T.Vector3(0,0,1),PI);
+}
+
+function airlock(stage) {
+  const root = new T.Group(), b=parts(stage);
+  for(let i=0;i<22;i++){
+    b.block(i%5===0?steel:iron,0,-.062,-i*.18+.76,4,.11,.172,.013);
+    for(const side of hands) {
+      b.block(i%3?gold:ink, side*1.07,0,-i*.18+.76,.046,.01,.137);
+      b.block(ink,side*1.17,0,-i*.18+.76,.09,.018,.085);
+    }
+  }
+  for(const side of hands){
+    const x=side*1.31;
+    for(const z of [.26,-2.06]){
+      b.block(iron,x,.88,z,.23,2,.23,.041);
+      b.block(steel,x-side*.108,.92,z,.09,1.66,.164,.021);
+      for(let i=0;i<9;i++)b.block(i===6?gold:silver,x,.16+.19*i,z+.13,.16,.06,.04,.01);
+    }
+    b.rod(steel,[x,1.73,.3],[x,.18,-1.93],.061);
+    b.rod(brass,[x,.88,-2.01],[x,.88,.27],.031);
+    b.rod(ink,[x,.31,-2.01],[x,.31,.27],.04);
+    for(let i=0;i<3;i++) b.rod(i===1?steel:ink,[x+side*.06*i,.05,-2.1],[x+side*.06*i,.05,.3],.03);
+  }
+  b.build(root);
+  return root;
+}
+
+// Sen's optical stream. Keep the child's movement in real space so the
+// countershot remains a new angle on the same two bodies.
+function lens(stage) {
+  const root=new T.Group(), b=parts(stage);
+  label(root,'SEN    /    BAY 06',-.196,.137,0,.116,.021,'#bcffff',54);
+  label(root,'LIVE',.22,.137,0,.062,.018,'#ff8564');
+  for(const x of hands)for(const y of hands){
+    b.block(-0xa2eaff,.242*x,.122*y,0,.031,.00065,.0001);
+    b.block(-0xa2eaff,.257*x,.11*y,0,.00063,.024,.0001);
+    b.block(-0x6dabbc,.05*x,.064*y,0,.012,.00054,.0001);
+    b.block(-0x6dabbc,.056*x,.058*y,0,.00048,.012,.0001);
+  }
+  b.build(root);
+  return root;
+}
+
+// Point defence racks, hollow armour skirts and two banks of guide
+// lights cast their own shadows on the command ship as it rolls.
+function batteries(stage) {
+  const root=shieldShip(stage), b=parts(stage), flares=[];
+  const rng=seeded(219);
+  for(const s of hands) {
+    for(let i=0;i<26;i++) {
+      const z=-1.17+i*.085, x=s*(.546-Math.max(0,-z-.77)*.56);
+      const deck=.076-.097*z*z;
+      const gap=i===5||i===16;
+      b.block(ink,x,deck-.099,z,.073,.157,.078,.006);
+      for(const rank of [-1,0,1]){
+        const y=deck+rank*.056-.102;
+        const tint=rng();
+        b.block(gap?brass:tint<.21?iron:tint>.78?0x433935:steel,x+.04*s,y,z,.018,.051,.077,.004);
+        if(tint>.33)b.block(tint>.81?white:gold,x+.052*s,y+.006,z,.004,.006,.027);
+      }
+      if(i%5===0){
+        b.tube(iron,x*.92,deck+.028,z,.058,.051,.046,null,14);
+        for(const side of hands)b.rod(silver,[x*.92,deck+.056,z+.016*side],[x*1.16,deck+.127,z-.035+.016*side],.009,.006);
+      }
+      if(i>2&&i<23) {
+        const w=.11+.03*rng();
+        b.block(i%3?iron:0x655443,x*.71,deck+.09,z,w,.026,.064,.005,[.04,0,-s*.4]);
+        b.block(steel,x*.69,deck+.106,z,.059,.008,.06,.002,[.04,0,-s*.4]);
+      }
+    }
+    for(let j=0;j<3;j++){
+      b.rod(j===1?brass:steel,[s*.205,-.118-.018*j,-1.18],[s*.26,-.129-.018*j,.95],.01);
+      b.rod(iron,[.101*s,.225+j*.037,.64],[.334*s,.165+j*.038,.83],.013);
+    }
+    flares.push(stage.lamp(root,s*.31,-.041,1.47,false,1.58));
+    flares.push(stage.lamp(root,s*.416,.562,1.015,true,.45));
+  }
+  b.build(root);
+  const tick=root.animate;
+  root.animate=t=>{
+    tick(t);
+    flares.forEach((a,i)=>a.material.opacity=i%2?.23+.63*Math.pow(Math.max(0,cos(t*6.33)),11):.52+.1*sin(31*t));
+  };
+  return root;
+}
+
+function portAtDistance(stage) {
+  stage.put('highline',dock,0,-2.68,-6.57,1.14);
+  stage.ship(1,stage.t,1.07,-.65,-5.23,4.73,1.81,.073,.12);
+}
+
+const spaceShots = new Set(['b-black','b-guns','b-impact','b-truth','b-eye','b-counter','b-sweep','b-launch','b-climb','b-handoff']);
+export function exterior(stage,set,shot) {
+  if(!spaceShots.has(shot))return false;
+  const {t,q,put,travel} = stage;
+  set.orbit([.08,.29,.52],[-.39,.117,-1],[.12,-.825,-.553]);
+  stage.light(0xffdbb6,3.23,1.85,-.78,.44,-.59);
+  stage.fill.intensity=.39;
+  stage.rim.color.setHex(0x8bcfff);
+  put('bay-moon',moon,9.1,4.65,-38,7.46).signal(.13);
+  // The shadow side of the moving hull catches red kick from the
+  // batteries. Volumetric dust hangs where the rounds first hit the quay.
+  if(['b-counter','b-sweep','b-launch','b-climb'].includes(shot)) {
+    stage.light(0xffc498,3.95,2.62,-.81,.61,.24);
+    stage.rim.color.setHex(0x73dbff);
+    stage.fill.color.setHex(0x729edc);
+    stage.fill.intensity=.48;
+    put('wake-light',st=>{
+      const body=new T.Group();
+      for (const [x,y,z,r,c] of [[-3,0,-2,11,0xff5724],[4,.23,-4,9,0x56aeff]]) {
+        const vapor=st.lamp(body,x,y,z,false,r);
+        vapor.material.color.setHex(c);
+        vapor.material.opacity=.33;
+      }
+      return body;
+    },-.51*q,.14*q,-.32);
+  }
+  const port=()=>put('highline', dock);
+  const ship=(x,y,z,r,yaw,pitch,bank)=>put('breakwater',batteries,x,y,z,r,yaw,pitch,bank).animate(t);
+  const shrapnel=()=>put('debris',debrisField,0,0,.09,1.07).tumble(t);
+  const flames=()=>{
+    for(let i=0;i<3;i++)put('fires'+i,scar,-2.85+.94*i,-.19,2.61,.55-i*.07,0,-.39,.05*i).burn(t+3+i);
+  };
+  switch(shot){
+    case 'b-black':
+      port();flight(stage,0);
+      stage.ship(1,t,2.1-q,1.86,-1.9,5.9,-1.17,.037,.12);
+      ship(-3.6+q,.84,6.1,1.68,-1.89,.03,-.16);
+      travel([-6,2.8,9.8,-2,.76,2,-.12,40],[-1.3,3.9,8.8,1.1,.37,.3,.038,39]);
+      break;
+    case 'b-guns':
+      ship(.2+.72*q,.37-.55*q,-.8,2.3,-1.83,-.17,-.13);
+      stage.boat(2,t,-3.86,1.99,-6.2,3.32,1.39,.16,.04);
+      travel([3.47,1.88,6.43,.26,.1,-.3,.07,37],[.67,1.35,4.17,1.12,-.18,-.71,-.09,40]);
+      for(const [i,at] of [.43,1.31,2.07,2.79].entries()){
+        const d=t-at;
+        if(d<0||d>1.1)continue;
+        const x=-1.51+i*.87+.72*q,y=.49-.55*q-.03*i;
+        put('launch'+i,missile,x+8*d,y-6.42*d,.52-2.32*d,.57).fly(t);
+        strike(stage,i,x,y,.44,d*4,.35);
+      }
+      break;
+    case 'b-impact':
+      port();flight(stage,0);shrapnel();
+      travel([4.1,2.44,7.1,-1.07,-.04,1.01,-.19,36],[.47,1.3,4.37,-1.4,.11,1.1,.07,39]);
+      for(const [i,at] of [.18,1.12,2.44,3.03].entries()){
+        const x=-2.85+i*.94,age=t-at;
+        rocket(stage,i,x,-.06,2.22,age,.34);
+        strike(stage,i,x,-.06,2.22,age,.8);
+        if(age>=0)put('fires'+i,scar,x,-.2,2.61,.59,0,-.39).burn(age);
+      }
+      break;
+    case 'b-truth': {
+      // A family in the Serein launch cradle, seen at a child's eye level.
+      // The escort crosses behind them and catches a round in their place.
+      put('ramp',airlock);
+      put('highline',dock,0,-1.36,-5.34,1.2);
+      const mother=put('civilian',s=>officer(s,'dock'),-.36,.012,-.68,.83,.53,-.025);
+      mother.act(t,-.16+.41*q,.34,-.25+.61*q,.21);
+      const child=put('small',mina,.12,.01,-.42,.989,-1.13-1.24*q,0,-.06);
+      child.watch(t);
+      stage.ship(1,t,1.27-q*2.76,2.28-q*.24,-6.12,9.26,1.37,.022,-.29+.55*q);
+      travel([.53,.59,1.32,-.16,.807,-.57,.038,47],[.86,.9,2.48,-.21,.95,-.62,-.037,41]);
+      stage.focus(2.14+1.09*q,1.38);
+      for (let i=0;i<3;i++) {
+        const dt=t-1.45-.36*i, x=1.68-.61*i;
+        rocket(stage,i,x,2.25,-4.8,dt,.49);
+        strike(stage,i,x,2.25,-4.8,dt,.68+.18*i);
+      }
+      break;
+    }
+    case 'b-eye': {
+      put('ramp',airlock);
+      put('highline',dock,0,-1.36,-5.34,1.2);
+      const flash=Math.exp(-Math.max(0,t-1.2)*3.76)*smooth(1.07,1.21,t);
+      const flinch=smooth(1.12,1.48,t)*(1-smooth(1.9,3.6,t));
+      stage.light(0xffc990,2.74+flash*7,2.28,-.63,.33,.59);
+      const mother=put('civilian',s=>officer(s,'dock'),-.36,.012,-.68,.83,.53,-.025);
+      mother.act(t+4,.25-.53*q,.3+.18*flinch,.36+.78*flinch,.17+.23*flinch);
+      const child=put('small',mina,.12,.01,-.42,.989,-.87+.86*q,0,-.06);
+      child.watch(t+4);
+      child.rotation.x=.37*flinch;
+      child.rotation.z=.23*flinch;
+      const flare=put('airlock-flash',st=>{
+        const view=new T.Group();
+        view.spark=st.lamp(view,-.83,1.3,-1.65,true,3.68);
+        view.spark.material.color.setHex(0xff921f);
+        return view;
+      });
+      flare.spark.material.opacity=flash;
+      stage.ship(1,t,-1.43-q*2.4,2.46,-6.12,9.26,1.37,.022,.26);
+      travel([.77,1.04,1.2,-.06,.91,-.47,.033,32],[.43,.76,.57,.118,.806,-.398,-.017,21]);
+      const hud=put('sen-lens',lens);
+      const d=.68;
+      hud.position.copy(stage.camera.position).addScaledVector(stage.camera.getWorldDirection(new T.Vector3()),d);
+      hud.quaternion.copy(stage.camera.quaternion);
+      hud.scale.setScalar(d*Math.tan(stage.camera.fov*PI/360)*6);
+      stage.focus(1.79-.79*q,2.12);
+      break;
+    }
+    case 'b-counter':
+      set.orbit([.15,.52,.79],[-.31,.212,-1],[.19,-.73,-.66]);
+      stage.light(0xffb675,4.37,2.98,-.72,-.21,.42);
+      portAtDistance(stage);
+      ship(.68-1.66*q,.24+.24*q,-.12,1.91,-1.41-2.03*q,-.15+.29*q,.11-.46*q);
+      stage.boat(0,t,3.74-3*q,1.34,-6.9,4.46,-1.7,.06,.41);
+      stage.boat(2,t,-6.1+3*q,2.41,-9.63,3.12,-1.27,-.16,-.26);
+      shrapnel();
+      travel([-2.86,1.78,5.04,.24,.38,-.33,.18,37],[2.48,2.04,7.41,-.61,.61,-.29,-.24,35]);
+      for(const [i,at] of [.52,1.46,2.45].entries()) {
+        const age=t-at, x=.45-1.43*q+i*.16, y=.64+.43*q;
+        if(age<0||age>.95)continue;
+        strike(stage,i,x,y,.75,age*4,.39);
+        const salvo=put('cover'+i,missile,x-age*6,y+age*3.5,.75-age*1.9,.53);
+        salvo.fly(t);
+        salvo.rotateOnWorldAxis(new T.Vector3(0,0,1),PI+.15);
+      }
+      rocket(stage,5,2.49,-.81,1.6,t-3.61,.66);
+      break;
+    case 'b-sweep':
+      set.orbit([.15,.52,.79],[-.31,.212,-1],[.19,-.73,-.66]);
+      stage.boat(2,t,-5.91+t*.69,2.56,-6.7,3.37,-1.34,-.03,.13);
+      stage.boat(0,t,1.56-t*1.41,2.95,-7.6,3.97,-1.76,.03,-.33);
+      port();flight(stage,0);flames();
+      stage.ship(1,t,1.52-q*.95,1.49,-.1,3.98,1.73,.16,.03);
+      ship(-1.56-4.2*t,1.49+.64*t,2.09-1.5*t,1.04,-3.44-.44*q,.12+.14*q,-.35+.28*q);
+      travel([-.82,1.83,6.63,-1.03,1.21,.62,.08,38],[-2.21,2.14,6.8,1.12,1.31,.61,-.1,39]);
+      for(let i=0;i<4;i++){
+        const age=t-[.42,1.41,2.45,3.14][i],x=-2.19+i*1.28,y=1.59+.28*cos(3*i);
+        rocket(stage,i,x,y,1.42,age,.59);
+        rocket(stage,i+4,x,y,1.42,age,.59,true);
+        strike(stage,i,x,y,1.42,age,.86);
+      }
+      break;
+    case 'b-launch': {
+      port();flight(stage,t*.55,.118);flames();
+      shrapnel();
+      // Stay astern of one tender through ignition. The launch pad slips
+      // away in the lower third, then the other five form up alongside.
+      const f=Math.max(0,t*.55-3*.118), a=f*f*1.46;
+      stage.look(-3.86+a-.53*q,.67+a*.49+.88*q,1.38+2.29*q,-2.31+a+.74*q,.16+a*.49,.72,.14-.39*q,32+13*q);
+      stage.focus(1.97+q*1.83,1.6+q*3.6);
+      break;
+    }
+    case 'b-climb':
+      shrapnel();
+      ship(-1.9+q*4.64,-1.04+q*2.29,-1.12,1.19,-1.61,.05,.32+.41*q);
+      for(let i=0;i<6;i++)put('evac'+i,tender,(i%3-1)*2.5+t*1.3-3.23,(i<3?-1.22:.12)+t*.47,-4+i%3,.99,0,0,.3).throttle(1,t+i);
+      travel([-2.47,.35,4.68,-.97,-.28,-.53,-.14,37],[1.57,1.15,4.47,1.39,.72,-.53,.16,44]);
+      break;
+    case 'b-handoff':
+      port();flames();
+      stage.ship(1,t,-1.83-1.15*q,1.83,.64,5.18,-1.52,-.02,.1);
+      for(let i=0;i<6;i++)put('evac'+i,tender,(i%3-1)*2.5+1.33+t*.83,(i<3?1.11:2.17)+t*.45,-1+i%3,1.08,0,0,.47).throttle(1,t+i);
+      travel([-2.79,4.9,9.7,0,.64,.04,.12,39],[4.46,8.02,15.18,1.23,1.33,-.1,-.08,41]);
+      break;
+  }
+  return true;
+}

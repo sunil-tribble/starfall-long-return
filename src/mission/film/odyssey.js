@@ -1,3 +1,5 @@
+import { boards } from './boards.js';
+import { directions } from './directions.js';
 import { blocking } from './blocking.js';
 import { rescue } from './rescue.js';
 import { salt } from './salt.js';
@@ -82,6 +84,9 @@ export const locations = {
   ],
 };
 
+const staged = new Set(Object.values(boards).flatMap((cuts) => cuts.map(([id]) => id)));
+export const isReelShot = (shot) => staged.has(shot);
+
 export function odyssey(api) {
   const stage = studio(api),
     set = blocking(stage);
@@ -89,6 +94,7 @@ export function odyssey(api) {
     if (shot === 'rescue') return rescue(stage, set, t);
     stage.begin(t, p);
     stage.shot = shot;
+    if (isReelShot(shot)) return directions[shot[0]](stage, set, shot, s);
     if (s.mission <= 12) return salt(stage, set, shot);
     if (s.mission <= 18) return glass(stage, set, shot);
     homecoming(stage, set, shot, s.choice);

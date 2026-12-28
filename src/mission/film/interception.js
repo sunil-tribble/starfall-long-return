@@ -16,7 +16,7 @@ const impacts = [
 const heading = new T.Vector3(0.76, -0.61, -0.22).normalize();
 const orientation = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), heading);
 
-function missile(stage) {
+export function missile(stage) {
   const root = new T.Group(),
     shell = parts(stage);
   shell.tube(ink, 0, -0.05, 0, 0.069, 1.38, 0.07, null, 42);
@@ -70,7 +70,7 @@ function missile(stage) {
 
 // Vale's Breakwater is a converted rescue tender. The twin service bays
 // beneath its deck armour remain visible on both sides during the roll.
-function shieldShip(stage) {
+export function shieldShip(stage) {
   const root = new T.Group(),
     b = parts(stage),
     lamps = [];
