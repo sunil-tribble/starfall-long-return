@@ -2,6 +2,7 @@
 // suit: smooth ceramic muscle shells expose the same dark service anatomy as
 // the adult cast without reading as a toy astronaut.
 import { group, mount, parts, hands, ink, steel, iron, silver, cream, orange, signal } from './workshop.js';
+import { watchPerformance } from './motion.js';
 
 const T = globalThis.THREE;
 const { sin, cos, PI } = Math;
@@ -109,10 +110,23 @@ export function mina(stage) {
   mask.build(head);
 
   root.gripPoint = mount(torsoRoot, new T.Object3D(), 0.155, 0.122, -0.07);
-  root.watch = (t) => {
-    torsoRoot.rotation.set(-0.043 + 0.029 * cos(t * 0.79), 0.13 * sin(t * 0.713), -0.022 * cos(t * 1.11));
-    head.rotation.set(-0.05 + 0.072 * sin(t * 0.71), 0.15 * cos(t * 0.61), 0.026 * sin(t * 0.73));
-    mantle.rotation.set(0.015 * cos(t * 1.33), 0.018 * sin(t * 1.04), 0);
+  root.watch = (t, cue = stage.shot ?? '') => {
+    const motion = watchPerformance(t, cue);
+    const bodyScale = motion.active ? 0.71 + motion.body * 0.2 : 1;
+    const headScale = motion.active ? 0.87 + motion.head * 0.1 : 1;
+    // Preserve the authored eyeline. Only the response timing changes: the
+    // optics lead, the compact torso follows, and the mantle catches up.
+    torsoRoot.rotation.set(
+      -0.043 + 0.029 * cos(t * 0.79) * bodyScale,
+      0.13 * sin(t * 0.713) * (motion.active ? 0.66 + motion.body * 0.24 : 1),
+      -0.022 * cos(t * 1.11) + motion.accent * 0.22,
+    );
+    head.rotation.set(
+      -0.05 + 0.072 * sin(t * 0.71) * headScale,
+      0.15 * cos(t * 0.61) * (motion.active ? 0.9 + motion.head * 0.08 : 1),
+      0.026 * sin(t * 0.73) - motion.accent * 0.34,
+    );
+    mantle.rotation.set(0.015 * cos(t * 1.33), 0.018 * sin(t * 1.04) + motion.transfer * 0.008, 0);
   };
   return root;
 }

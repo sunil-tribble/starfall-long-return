@@ -51,3 +51,9 @@ export const salvos = [
   [7.94, 0.29, 0, 2, 2, 0.85],
   [8.02, 0.27, 0, 2, 3, 0.79],
 ].map(([start, flight, from, to, mount, power]) => ({ start, hit: start + flight, from, to, mount, power }));
+
+// Seconds from the start of each shot. The arm, switch, explosions and
+// sound envelopes all read these marks, including during an offline print.
+export const bayContact = { verify: 0.86, cancel: 0.43 };
+export const bayInterceptions = [0.42, 1.41, 2.45, 3.14];
+export const carrierHits = [1.58, 2.24, 2.69, 3.2];

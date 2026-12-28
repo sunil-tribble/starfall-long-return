@@ -1,5 +1,6 @@
 import { loadModel } from '../../field/cargo.js';
 import { group, parts, ink, steel, iron, brass, hands } from './workshop.js';
+import { performance } from './motion.js';
 
 const T = globalThis.THREE;
 const { sin, cos, PI } = Math;
@@ -176,26 +177,42 @@ export function commander(stage, source) {
     return { shoulder, forearm, hand };
   });
   root.gripPoint = root.arms[0].hand;
-  root.act = (t, turn = 0, nod = 0, reach = 0, lean = 0) => {
+  root.act = (t, turn = 0, nod = 0, reach = 0, lean = 0, cue = '') => {
+    const motion = performance(t, 'sen', cue);
     const pressure = sin(t * 1.2 + 1.7),
-      yaw = sin(0.76 * t);
+      yaw = sin(0.76 * t + motion.accent * 9.1);
+    const bodyTurn = turn * motion.body;
+    const headTurn = turn * motion.head;
+    const bodyLean = motion.active ? lean * (0.48 + motion.body * 0.55) : lean;
+    const counterTurn = motion.active ? bodyTurn : 0;
     trunk.rotation.set(
-      lean * 0.88 + 0.012 * pressure,
-      turn * 0.21 + 0.016 * yaw,
-      -0.026 * lean + 0.008 * pressure,
+      bodyLean * 0.88 + 0.012 * pressure + motion.transfer * 0.007 * motion.weight,
+      bodyTurn * 0.21 + 0.016 * yaw,
+      -0.026 * bodyLean + 0.008 * pressure + motion.accent * 0.18,
     );
-    trunk.position.y = 1.082 + 0.004 * pressure;
-    lower.rotation.y = -0.026 * turn;
+    trunk.position.y = 1.082 + 0.004 * pressure - (motion.active ? Math.abs(reach) * 0.007 * motion.body : 0);
+    lower.rotation.y = -0.026 * bodyTurn + motion.transfer * 0.008 * motion.weight;
     head.rotation.set(
-      0.012 + nod * 0.85 + 0.015 * cos(0.93 * t),
-      turn * 0.78 + 0.024 * yaw,
-      -0.023 * turn + 0.009 * pressure,
+      0.012 + nod * 0.85 * motion.head + 0.015 * cos(0.93 * t),
+      headTurn * 0.78 + 0.024 * yaw,
+      -0.023 * headTurn + 0.009 * pressure - motion.accent * 0.22,
     );
     root.arms.forEach(({ shoulder, forearm }, i) => {
       const k = hands[i],
-        r = i === 0 ? reach : 0;
-      shoulder.rotation.set(-0.05 - 0.49 * r + 0.018 * pressure, k * 0.047, k * (0.012 + 0.086 * r));
-      forearm.rotation.set(-0.13 - 1.57 * r + 0.019 * yaw, -k * (0.12 + 0.34 * r), k * 0.063);
+        primary = i === 0,
+        r = primary ? reach * motion.hand : reach * motion.support;
+      // The signal arm drives the existing grip point, so cards and cores
+      // remain attached to the hand. The free arm counters the chest turn.
+      shoulder.rotation.set(
+        -0.05 - 0.49 * r + 0.018 * pressure + (primary ? -motion.transfer : motion.transfer) * 0.02,
+        k * (0.047 + motion.accent * 0.2),
+        k * (0.012 + 0.086 * r + counterTurn * 0.028),
+      );
+      forearm.rotation.set(
+        -0.13 - 1.57 * r + 0.019 * yaw + (primary ? -motion.accent : motion.accent) * 0.24,
+        -k * (0.12 + 0.34 * r + counterTurn * 0.045),
+        k * (0.063 + motion.transfer * 0.011),
+      );
     });
   };
   root.act(0);

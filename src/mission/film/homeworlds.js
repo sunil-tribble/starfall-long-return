@@ -215,6 +215,49 @@ function ships(stage, q, arriving = false) {
   scout.rotation.z = 0.04 * sin(stage.t * 1.6);
 }
 
+// The ending needs a real convoy, not one nominal capital against a gate.
+// Every shape has an assigned job in the silhouette: heavy vanguard, two
+// line escorts, civilian recovery ships and a screen that can cross frame.
+function unitedFleet(stage) {
+  const root = new T.Group();
+  root.name = 'Three-world transit convoy';
+  const lead = dreadnought(stage, { cold: true, fleet: false });
+  const port = lead.clone(true), starboard = lead.clone(true);
+  const recovery = [departureShip(stage), departureShip(stage)];
+  const scouts = Array.from({ length: 6 }, () => skiff(stage));
+  root.add(lead, port, starboard, ...recovery, ...scouts);
+  root.transit = (time, q, evacuating = false) => {
+    const split = evacuating ? 0.82 * q : 0.24 * q;
+    const run = -0.36 - q * (evacuating ? 10.25 : 9.48);
+    const capitals = [
+      [lead, -1.26 + q * 2.05, 0.13 + 0.1 * sin(time * 0.64), run, 0.72, -0.03, -0.06],
+      [port, 1.62 + split - q * 0.68, 0.78 + 0.08 * sin(time * 0.57 + 1), run - 1.86, 0.93, 0.018, 0.1],
+      [starboard, -2.84 - split + q * 1.2, -0.57 + 0.08 * sin(time * 0.61 + 2), run - 3.52, 0.51, -0.025, -0.14],
+    ];
+    capitals.forEach(([ship, x, y, z, yaw, pitch, roll]) => {
+      ship.position.set(x, y, z);
+      ship.rotation.set(pitch, yaw, roll, 'YXZ');
+    });
+    lead.scale.setScalar(1.23);
+    port.scale.setScalar(0.88);
+    starboard.scale.setScalar(0.78);
+    lead.animate(time);
+    recovery.forEach((ship, i) => {
+      const side = i ? 1 : -1;
+      ship.position.set(side * (2.25 + split) + q * side * 0.28, -0.08 + i * 0.4 + 0.05 * sin(time * 0.8 + i), run - 1.18 - i * 2.36);
+      ship.rotation.set(0.04 * side, -PI / 2 + side * 0.12, -0.06 * side, 'YXZ');
+      ship.scale.setScalar(0.75 - i * 0.08);
+    });
+    scouts.forEach((ship, i) => {
+      const side = i % 2 ? 1 : -1, row = Math.floor(i / 2);
+      ship.position.set(side * (0.68 + row * 1.16) + q * side * (0.38 + row * 0.12), 0.44 + (i % 3) * 0.31 + 0.055 * sin(time * 1.1 + i), run - 0.47 - row * 1.62 - (i % 2) * 0.34);
+      ship.rotation.set(-0.035 * side, 0.36 + side * 0.21, 0.085 * side, 'YXZ');
+      ship.scale.setScalar(0.86 - row * 0.09);
+    });
+  };
+  return root;
+}
+
 export function direct(stage, set, shot, s = {}) {
   const { t, q, put, travel, particles } = stage;
   const dismantle = s.choice === 'dismantle';
@@ -357,32 +400,28 @@ export function direct(stage, set, shot, s = {}) {
       break;
     case 'h24j':
       spaceStage(stage, set, dismantle);
+      // Put the first three hulls in the camera's light before they reach the
+      // gate. Their depth is the point of this cut; the ring must not swallow
+      // the convoy into a single dark silhouette.
+      stage.light(dismantle ? 0xffa15b : 0xc9ecff, 2.58, 1.82, -0.1, 0.33, -1);
+      stage.fill.intensity = 0.16;
       put('h-world', moon, -5.8, 1.28, -19.4, 5.7, 0.14).signal(dismantle ? 0.18 : 0.46);
-      put('h-gate', accordGate, 0, 0.03, -11.7, 2.23).state(t, q, dismantle ? 'dismantle' : 'commons');
-      if (dismantle) {
-        put('h-slowship', departureShip, -3.3 + 4.6 * q, -0.58 + q * 0.21, -4.3 - 5.2 * q, 2.16, -0.34).cruise(t, q);
-        put('h-scout', skiff, 2.8 - q, 0.47, -4.6, 1.56, -0.42).rotation.z = 0.06 * sin(t);
-      } else {
-        const capital = put('h-space-capital', () => dreadnought(stage, { fleet: false }), -3.68 + 2.18 * q, -0.6 + 0.13 * q, -5.42 - 2.1 * q, 5.2, 0.18);
-        capital.animate(t);
-        put('h-scout', skiff, 2.76 - 1.8 * q, 0.36, -5.2 - 2.5 * q, 1.83, -0.29).rotation.z = 0.025 * sin(t * 1.6);
-      }
-      travel([6.88, 3.16, 11.8, 0, 0.25, -9.78, 0.034, 43], [3.2, 1.52, 6.7, 0, 0.08, -8.77, -0.018, 39]);
+      put('h-gate', accordGate, 0, 0.03, -15.8, 1.82).state(t, q, dismantle ? 'dismantle' : 'commons');
+      put('h24-united-fleet', unitedFleet, -2.8, -0.44, -1.82, 1.08, -0.025).transit(t, 0.08 + q * 0.64, dismantle);
+      travel([2.82, 1.58, 5.82, -2.72, 0.03, -7.12, 0.034, 39], [-0.42, 0.76, 3.14, -1.58, 0.05, -8.92, -0.018, 37]);
       break;
     case 'h24k':
       spaceStage(stage, set, dismantle);
+      stage.light(dismantle ? 0xffa15b : 0xc9ecff, 2.62, 1.88, -0.1, 0.33, -1);
+      stage.fill.intensity = 0.16;
       put('h-world', moon, -5.8, 1.28, -19.4, 5.7, 0.14).signal(dismantle ? 0.12 : 0.51);
       if (dismantle) {
         put('h-gate', accordGate, -4.2, 0.72, -15.3, 2.01).state(t, q, 'dismantle');
-        put('h-slowship', departureShip, -4.8 + 10.5 * q, -0.64 + 1.35 * q, -5.3 - 10.4 * q, 2.42, -0.29).cruise(t, q);
-        put('h-scout', skiff, 1.3 + 3.2 * q, 0.46 + q, -4.8 - 5 * q, 1.32, -0.35);
       } else {
         put('h-gate', accordGate, 0, 0.03, -13.08, 2.45).state(t, q, 'commons');
-        const capital = put('h-space-capital', () => dreadnought(stage, { fleet: false }), -5.1 + 7.4 * q, -0.62 + 0.29 * q, -5.3 - 6.6 * q, 5.63, 0.19);
-        capital.animate(t);
-        put('h-scout', skiff, 0.3 + 4.2 * q, 0.38 + q, -5.6 - 3.8 * q, 2.03, -0.29);
       }
-      travel([10.2, 4.78, 19.8, 0, 0.8, -12.15, 0.028, 47], [5.34, 2.5, 13.6, 0, 0.34, -11.0, -0.018, 42]);
+      put('h24-united-fleet', unitedFleet, -1.25, -0.44, -3.2, 1.02, -0.025).transit(t, 0.68 + q * 0.32, dismantle);
+      travel([5.84, 2.74, 13.1, -1.42, 0.38, -10.82, 0.028, 45], [1.92, 1.17, 6.9, -0.2, 0.14, -12.34, -0.018, 40]);
       break;
     case 'h24l':
       dock(stage, set, 'morning');

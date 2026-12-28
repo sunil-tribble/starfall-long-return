@@ -1,4 +1,4 @@
-import { cadence, salvos, screenTime } from './beats.js';
+import { bayContact, bayInterceptions, carrierHits, cadence, salvos, screenTime } from './beats.js';
 import { clips, harbor } from './harbor.js';
 
 export const effectsURL = new URL(harbor, import.meta.url);
@@ -59,7 +59,20 @@ export function shotSounds(cue, pair, choice) {
   const home = pair[0],
     other = pair[1];
   if (originalShot === 'b-black') return cues;
-  if (originalShot.startsWith('b-')) {
+  // These proof cuts deliberately leave air around a single visual fact.
+  // Their IDs are camera-specific, so do not let a broad legacy stage bed
+  // turn an archive room or a wreck field into wallpaper.
+  if (originalShot.startsWith('u7-')) {
+    bed('ring', -27, 0.69);
+    bed('gale', -34, 0.76, -0.08);
+  } else if (originalShot === 'r18-sea') {
+    bed('bath', -24, 0.77, -0.11);
+    bed('gale', -29, 0.72, 0.17);
+  } else if (originalShot === 'r18-mina' || originalShot === 'r18-order') {
+    bed('interior', -27, 0.86, -0.12);
+  } else if (originalShot === 'r18-answer') {
+    bed('ring', -25, 0.73, 0.08);
+  } else if (originalShot.startsWith('b-')) {
     if (shot === 'evidence' || shot === 'order') bed('interior', -23, 0.9);
     else if (shot === 'orbit' || shot === 'home') bed('ring', -24, 0.72);
     else bed('gale', -26, 0.76);
@@ -428,6 +441,7 @@ export function shotSounds(cue, pair, choice) {
         fire(0.43, -0.54, -5.5);
         fire(1.31, 0.41, -7);
         fire(2.07, -0.18, -9);
+        fire(2.79, 0.57, -11.5);
         // This near miss lands at 10.60 seconds in the locked 24 fps cut.
         const gunsNear = master(10.6, 2.8);
         add('rush', gunsNear, -10.5, [-0.72, 0.68], 0.9, 0.58, 0.018);
@@ -437,6 +451,7 @@ export function shotSounds(cue, pair, choice) {
         strike(0.18, 0.16, -4.5);
         strike(1.12, -0.15, -11);
         strike(2.44, 0.32, -10);
+        strike(3.03, -0.48, -14);
         // The distant second impact is exactly 14.20 seconds in the master.
         const impactNear = master(14.2, 3);
         add('blast', impactNear, -12, -0.46, 0.83, 0.36, 0.015);
@@ -458,7 +473,7 @@ export function shotSounds(cue, pair, choice) {
         add('ripple', q(0.57), -26, [0.04, -0.09], 0.82, 1.14, 0.16);
         break;
       case 'b-verify':
-        add('relay', 0.19, -17, 0.16, 0.76);
+        add('relay', bayContact.verify, -17, 0.16, 0.76);
         add('sonar', q(0.62), -24, [-0.1, 0.14], 0.71, 1.14, 0.12);
         break;
       case 'b-eye':
@@ -467,7 +482,9 @@ export function shotSounds(cue, pair, choice) {
         add('harmonic', q(0.7), -28, -0.09, 0.73, 1.18, 0.18);
         break;
       case 'b-decide':
-        add('lock', 0.18, -13, -0.2, 0.84);
+        add('lock', bayContact.cancel, -13, -0.2, 0.84);
+        add('shell', 3.05, -19, -0.6, 0.64, 1, 0.012);
+        add('hull', 3.57, -21, -0.24, 0.71, 0.63, 0.024);
         add('hull', q(0.56), -22, 0.11, 0.78, 1.16, 0.12);
         break;
       case 'b-counter':
@@ -476,10 +493,14 @@ export function shotSounds(cue, pair, choice) {
         fire(2.45, -0.17, -8);
         break;
       case 'b-sweep':
-        strike(0.42, -0.31, -6);
-        strike(1.41, -0.16, -10.5);
-        strike(2.45, 0.38, -10.5);
-        strike(3.14, 0.5, -9);
+        strike(bayInterceptions[0], -0.31, -6);
+        add('implode', bayInterceptions[0] + 0.035, -11.5, -0.31, 0.72, 1.58, 0.018);
+        strike(bayInterceptions[1], -0.16, -10.5);
+        add('implode', bayInterceptions[1] + 0.035, -16, -0.16, 0.72, 1.42, 0.018);
+        strike(bayInterceptions[2], 0.38, -10.5);
+        add('implode', bayInterceptions[2] + 0.035, -16, 0.38, 0.72, 1.42, 0.018);
+        strike(bayInterceptions[3], 0.5, -9);
+        add('implode', bayInterceptions[3] + 0.035, -14.5, 0.5, 0.7, 1.44, 0.018);
         break;
       case 'b-launch':
         add('turbine', 0.11, -15, [-0.48, 0.42], 0.72, 2.64, 0.15);
@@ -495,6 +516,113 @@ export function shotSounds(cue, pair, choice) {
         break;
     }
   }
+  // Named proof shots earn their own acoustic punctuation. Keep the quiet
+  // before a discovery, then put the transient on the visual mechanism—not
+  // on a subtitle or a generic battle loop.
+  switch (originalShot) {
+    case 'u7-void':
+      add('sonar', 0.38, -24, [-0.19, 0.16], 0.72, 1.24, 0.12);
+      add('ripple', q(0.66), -29, -0.08, 0.8, 1.18, 0.16);
+      break;
+    case 'u7-mark':
+      add('contact', q(0.41), -21, -0.27, 0.79, 0.39, 0.06);
+      add('hull', q(0.72), -27, 0.28, 0.88, 0.72, 0.04);
+      break;
+    case 'u7-scar':
+      add('scrape', q(0.34), -16, [-0.43, 0.21], 0.84, 0.94, 0.025);
+      add('hull', q(0.55), -23, -0.18, 0.89, 1.08, 0.04);
+      break;
+    case 'u7-count':
+      for (let i = 0; i < 6; i++) {
+        add('ping', q(0.18 + i * 0.116), i === 2 ? -19 : -26, (i - 2.5) * 0.25, 0.82 + i * 0.035, 0.19, 0.018);
+      }
+      break;
+    case 'u7-grave':
+      add('harmonic', q(0.38), -26, [-0.26, 0.19], 0.76, 1.48, 0.12);
+      add('undertow', q(0.71), -30, 0.09, 0.79, 1.34, 0.1);
+      break;
+    case 'u7-record':
+      add('relay', q(0.18), -21, -0.18, 0.76, 0.32, 0.05);
+      for (let i = 0; i < 6; i++) add('echo', q(0.14 + i * 0.118), i === 5 ? -22 : -28, (i - 2.5) * 0.22, 0.73 + i * 0.035, 0.48, 0.05);
+      add('undertow', q(0.73), -29, [0.14, -0.1], 0.82, 1.22, 0.1);
+      break;
+    case 'u7-landing':
+      sweep(q(0.23), 1, -18);
+      add('pressure', q(0.62), -20, [0.42, -0.17], 0.84, 0.78, 0.07);
+      break;
+    case 'u7-order':
+      add('charge', q(0.48), -23, -0.14, 0.82, 0.58, 0.06);
+      add('lock', q(0.7), -18, 0.18, 0.85, 0.32, 0.05);
+      break;
+    case 'r18-mina':
+      // Hologram begins at 1.00; tactile projection follows from 2.20–3.20.
+      add('relay', 1, -22, -0.15, 0.78, 0.29, 0.05);
+      add('ripple', 1.02, -28, [-0.19, 0.15], 0.83, 1.12, 0.13);
+      add('glassTone', 2.2, -25, 0.24, 0.8, 0.68, 0.1);
+      add('prism', 3.56, -27, [-0.12, 0.28], 0.78, 0.52, 0.11);
+      break;
+    case 'r18-order':
+      add('contact', 0.2, -24, -0.19, 0.78, 0.34, 0.05);
+      add('glassTone', 1.64, -28, 0.17, 0.76, 0.62, 0.11);
+      add('prism', 3.6, -24, [0.17, -0.26], 0.79, 0.6, 0.1);
+      break;
+    case 'r18-answer': {
+      const hit = (time, pan, db) => {
+        add('blast', time, db, pan, 0.83, 1.16, 0.014);
+        add('implode', time + 0.03, db - 2.5, pan, 0.72, 1.52, 0.018);
+        add('peel', time + 0.025, db - 3, pan, 0.88, 0.7, 0.018);
+        add('undertow', time + 0.07, db - 7, [pan, -pan], 0.82, 1.28, 0.04);
+      };
+      add('charge', 1.29, -22, -0.37, 0.84, 0.42, 0.045);
+      add('lance', 1.46, -13, -0.34, 0.88, 0.7, 0.012);
+      add('lance', 2.12, -15, 0.18, 0.9, 0.62, 0.012);
+      add('burst', 2.57, -17, -0.11, 0.86, 0.58, 0.014);
+      hit(carrierHits[0], -0.3, -12);
+      hit(carrierHits[1], 0.18, -14);
+      hit(carrierHits[2], -0.12, -16);
+      hit(carrierHits[3], 0.47, -10);
+      break;
+    }
+    case 'r18-vault':
+      add('foldgate', q(0.28), -20, [-0.22, 0.19], 0.72, 1.45, 0.12);
+      sweep(q(0.61), 1, -22);
+      break;
+    case 'r18-order2':
+      add('lock', q(0.22), -19, -0.13, 0.82, 0.35, 0.04);
+      add('charge', q(0.68), -22, 0.18, 0.82, 0.56, 0.06);
+      break;
+    case 'd6-guns':
+      add('charge', 0.6, -20, -0.38, 0.82, 0.54, 0.05);
+      add('lance', 1.6, -12, -0.31, 0.87, 0.76, 0.012);
+      add('blast', 2.92, -14, 0.3, 0.82, 0.98, 0.015);
+      add('hull', 3.18, -23, 0.21, 0.87, 0.86, 0.04);
+      break;
+    case 'd6-breach':
+      add('charge', 0.6, -21, 0.31, 0.82, 0.54, 0.05);
+      add('lance', 1.6, -13, 0.27, 0.87, 0.76, 0.012);
+      add('blast', 2.8, -13, -0.21, 0.82, 1.04, 0.015);
+      add('undertow', 3.18, -21, [-0.16, 0.22], 0.8, 1.1, 0.05);
+      break;
+    case 'd6e-order':
+    case 'd6e-cross':
+      add('charge', 0.6, -24, -0.25, 0.82, 0.52, 0.05);
+      add('jet', 1.6, -19, [-0.31, 0.42], 0.78, 0.94, 0.06);
+      add('foldgate', 2.9, -18, [0.18, -0.16], 0.74, 1.1, 0.09);
+      add('undertow', 3.25, -24, [0.12, -0.1], 0.8, 0.62, 0.07);
+      break;
+    case 'h24j':
+      add('charge', 0.6, -25, -0.15, 0.82, 0.52, 0.05);
+      add('lance', 1.6, -19, 0.08, 0.87, 0.72, 0.012);
+      add('blast', 2.86, -19, -0.18, 0.82, 0.92, 0.015);
+      add('foldgate', 3.24, -21, [0.12, -0.16], 0.75, 0.72, 0.08);
+      break;
+    case 'h24k':
+      add('charge', 0.6, -26, 0.11, 0.82, 0.52, 0.05);
+      add('jet', 1.6, -20, [-0.17, 0.34], 0.79, 0.82, 0.06);
+      add('foldgate', 2.9, -18, [0.15, -0.21], 0.73, 1.02, 0.09);
+      add('undertow', 3.26, -24, [0.08, -0.11], 0.8, 0.62, 0.07);
+      break;
+  }
   return cues;
 }
 
@@ -503,6 +631,7 @@ export function shotSounds(cue, pair, choice) {
 export function scheduleFilm(ctx, plan, state, buffers, at, output = ctx.destination) {
   const master = ctx.createGain(),
     ceiling = ctx.createWaveShaper(),
+    scoreBus = ctx.createGain(),
     nodes = [];
   // Round just the coincident peaks of a broadside and the orchestra.
   ceiling.curve = Float32Array.from({ length: 2049 }, (_, i) => {
@@ -511,6 +640,7 @@ export function scheduleFilm(ctx, plan, state, buffers, at, output = ctx.destina
     return a <= 0.74 ? x : Math.sign(x) * (0.74 + 0.21 * Math.tanh((a - 0.74) / 0.21));
   });
   ceiling.connect(master).connect(output);
+  scoreBus.connect(ceiling);
   const end = at + plan.length;
   function track(id, start, db, bus, offset = 0, seconds = Infinity, rate = 1, pan = 0, rise = 0, tail = 0.01) {
     const data = buffers.get(id);
@@ -636,7 +766,7 @@ export function scheduleFilm(ctx, plan, state, buffers, at, output = ctx.destina
     }
   }
   function scorePass(start, offset, seconds, db = -1, rise = 0.64, tail = 0.64) {
-    track(plan.music, at + start, db, ceiling, offset, seconds, 1, 0, rise, tail);
+    track(plan.music, at + start, db, scoreBus, offset, seconds, 1, 0, rise, tail);
   }
   function score() {
     const data = buffers.get(plan.music);
@@ -670,7 +800,28 @@ export function scheduleFilm(ctx, plan, state, buffers, at, output = ctx.destina
       start += Math.max(0.18, span - overlap);
     }
   }
+  function duckScore(start, db, hold = 0.14, release = 0.38) {
+    const lead = 0.045,
+      floor = 10 ** (db / 20),
+      begin = Math.max(at, start - lead);
+    scoreBus.gain.setValueAtTime(1, begin);
+    scoreBus.gain.linearRampToValueAtTime(floor, start);
+    scoreBus.gain.setValueAtTime(floor, start + hold);
+    scoreBus.gain.linearRampToValueAtTime(1, start + hold + release);
+  }
+  function scoreDucks() {
+    for (const cue of plan.shots) {
+      const base = at + cue.start;
+      if (cue.shot === 'b-sweep') {
+        for (const hit of bayInterceptions) duckScore(base + hit, -8.5, 0.18, 0.46);
+      } else if (cue.shot === 'r18-answer') {
+        for (const hit of carrierHits.slice(0, 3)) duckScore(base + hit, -7.5, 0.16, 0.24);
+        duckScore(base + carrierHits[3], -11, 0.24, 0.58);
+      }
+    }
+  }
   score();
+  scoreDucks();
   for (const cue of plan.shots) {
     const base = at + cue.start;
     for (const fx of shotSounds(cue, state.factions, state.choice)) {

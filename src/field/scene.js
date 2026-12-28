@@ -287,12 +287,14 @@ export class Field {
         speed,
         recoil,
       } = pose;
-      const action = rig.animation && motionSample(rig.unit, id, tick, pose, catalog);
       const x = pathX + span * shiftX,
         z = pathZ + span * shiftZ;
       const air = airborne(kind);
       const fixed = kind === 6 || kind === 10;
       const floating = air || hover;
+      // Only floating hulls need their animated heave to establish the
+      // precise cull point. Grounded rigs sample after the exact cull.
+      let action = floating && rig.animation ? motionSample(rig.unit, id, tick, pose, catalog) : null;
       const support = floating || fixed ? ground : fordHeight;
       const ride = catalog?.ground ?? support(x, z);
       const clearance = floating || fixed ? 0.022 : 0.004;
@@ -309,6 +311,7 @@ export class Field {
         (Math.abs(delta.x) > 1.35 || Math.abs(delta.y) > 1.5 || Math.abs(delta.z) > 1)
       )
         continue;
+      if (rig.animation && !action) action = motionSample(rig.unit, id, tick, pose, catalog);
       // Use the view-space depth already needed to project the health bar.
       delta.set(x, base + high * 0.62, z).applyMatrix4(camera.matrixWorldInverse);
       const pixels = (span * focal) / -delta.z;

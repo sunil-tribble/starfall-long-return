@@ -1,3 +1,5 @@
+import { carrierHits } from './beats.js';
+import { interceptFx } from './intercept-fx.js';
 import { mina } from './crew-mina.js';
 import { bridge, worktop } from './quay.js';
 import { lerp, smooth, parts, mount, ink, iron, steel, silver, brass, cyan, gold, signal } from './workshop.js';
@@ -176,6 +178,36 @@ function handPatrol(stage, seed = 0, hostile = false) {
   return root;
 }
 
+// The weapon is attached to the patrol, while the target is fixed at
+// the carrier's predicted position on the impact frame. Let the tail
+// catch up to the strike before the firing ship passes the camera.
+function executionRay(stage) {
+  const root = new T.Group();
+  const up = new T.Vector3(0, 1, 0);
+  const segment = new T.Group();
+  root.add(segment);
+  for (const [radius, color, alpha] of [[0.006,0xfff4ce,1],[0.018,0xfa4521,0.57],[0.043,0xff290c,0.12]]) {
+    const m = new T.MeshBasicMaterial({ color, transparent:true, opacity:alpha,
+      blending:T.AdditiveBlending, depthWrite:false, toneMapped:false });
+    segment.add(new T.Mesh(new T.CylinderGeometry(radius, radius * 0.42, 1, 8), m));
+  }
+  const spark = stage.lamp(root, 0, 0, 0, false, 0.36);
+  spark.material.color.setHex(0xff5e37);
+  root.fire = (from, target, age) => {
+    root.visible = age > -0.46 && age < 0.09;
+    if (!root.visible) return;
+    const head = smooth(-0.21, 0, age);
+    const tail = smooth(-0.05, 0.09, age);
+    segment.visible = head > tail;
+    segment.position.lerpVectors(from, target, (tail + head) / 2);
+    segment.quaternion.setFromUnitVectors(up, target.clone().sub(from).normalize());
+    segment.scale.y = Math.max(0.0001, (head - tail) * from.distanceTo(target));
+    spark.position.lerpVectors(from, target, head);
+    spark.material.opacity = (smooth(-0.46, -0.18, age) - tail) * 0.93;
+  };
+  return root;
+}
+
 // Use the very same child from Bay Six. One material ties the scan to
 // her world position as she turns inside the projector.
 function childSignal(stage) {
@@ -202,6 +234,10 @@ function childSignal(stage) {
         float beam = exp(-95. * abs(fract(.38 * clock) - height));
         vec3 c = mix(vec3(.05,.29,.46), vec3(.7,1.,1.), rim);
         c += vec3(.25,.52,.64) * (beam + .3 * wave + .36 * max(n.y,0.));
+        float level = smoothstep(.84, 1.40, clock) - smoothstep(8.84, 9.3, clock);
+        float edge = mix(.19, .85, level) - height;
+        if (edge < 0.) discard;
+        c += vec3(.5,1.3,1.5) * exp(-85. * edge);
         gl_FragColor = vec4(c, .54 + .4 * rim + .06 * wave);
       }`,
   });
@@ -593,13 +629,16 @@ export function direct(stage, set, shot, s) {
       const echo = put('r18-child', childSignal, 0, 0.24, -0.88, 0.46, -0.87 + 0.44 * sin(time));
       echo.watch(time);
       echo.clock.value = time;
+      const signal = smooth(0.8, 1.2, time) - smooth(8.89, 9.31, time);
+      const spill = put('r18-signal-light', () => new T.PointLight(0x58eeff, 0, 1.55, 2), 0, 0.48, -0.88);
+      spill.intensity = signal * (0.53 + 0.06 * sin(19 * time));
       if (reverse) {
         travel([-1.06, 0.96, -0.75, 0.62, 0.74, -1.53, -0.012, 29],
           [-0.08, 0.62, 0.25, 0.33, 0.59, -1.38, 0.014, 34]);
         focus(2.27 - 0.97 * lookDown, 3.6);
       } else {
         travel([0.43, 0.73, 0.32, -0.26, 0.46, -1.16, 0.024, 36],
-          [-0.05, 0.74, -0.26, -0.52, 0.71, -1.55, -0.014, 25]);
+          [-0.05, 0.74, -0.26, -0.52, 0.71, -1.55, -0.014, 25], 0.52 * q + 0.48 * lookUp);
         focus(1.27 + 0.27 * lookUp, 4.2);
       }
       break;
@@ -610,20 +649,46 @@ export function direct(stage, set, shot, s) {
       stage.rim.color.setHex(0x78e4ef);
       stage.fill.color.setHex(0x364b68);
       stage.fill.intensity = 0.31;
-      // The forecast is a crime scene, not another gate postcard. Let the
-      // recognizable Serein carrier fill the frame while Hand drones close in.
-      ship(1, t, 0.04 + 0.08 * q, -0.13, -2.68, 4.22, 1.37, 0.03, -0.05);
-      const execution = [
-        [-1.82, 0.45, -2.06, 0.55, 0.31],
-        [1.88, 0.31, -2.28, 0.51, -0.33],
-        [-1.23, -0.16, -3.21, 0.42, 0.16],
-        [1.27, -0.05, -3.54, 0.42, -0.19],
-      ];
-      execution.forEach(([x, y, z, size, yaw], i) =>
-        put('r18-execution-' + i, () => handPatrol(stage, 61 + i, true), x, y + 0.05 * sin(t + i), z, size, yaw).fly(t, 1),
-      );
-      travel([1.42, 0.68, 3.57, 0.05, 0.03, -2.76, -0.08, 34], [-0.43, 0.34, 2.62, 0.04, -0.03, -2.72, 0.05, 31]);
-      focus(1.06, 2.25);
+      const roll = smooth(carrierHits[0], 5.8, t);
+      const sink = smooth(carrierHits[3], 6.4, t);
+      ship(1, t, -0.38 + 0.14 * t, -0.1 - 0.42 * sink, -2.68, 4.22,
+        1.37 + 0.18 * roll, 0.03 + 0.29 * roll, -0.05 - 0.89 * roll);
+      const patrols = [
+        [-1.82, 0.48, -2.06, 0.56, 0.31],
+        [1.88, 0.33, -2.28, 0.51, -0.33],
+        [-1.23, -0.48, -2.32, 0.44, 0.16],
+        [1.27, -0.28, -3.54, 0.42, -0.19],
+      ].map(([x, y, z, size, yaw], i) => {
+        const pass = smooth(2 + 0.4 * i, 5.95, t);
+        const patrol = put('r18-execution-' + i, () => handPatrol(stage, 61 + i, true),
+          x * (1.21 - 0.16 * t) + pass * yaw * 2, y + 0.09 * sin(t + i) + pass * y, z + pass * 4.1, size, yaw);
+        patrol.fly(t, 1);
+        patrol.rotation.y += yaw * 2.8 * pass;
+        return patrol;
+      });
+      let jolt = 0;
+      for (const [i, [dx, y, z, scale]] of [
+        [-0.73, 0.04, -2.39, 0.29],
+        [0.78, -0.06, -2.28, 0.39],
+        [-0.27, -0.17, -2.31, 0.34],
+        [0.14, 0.08, -2.42, 0.68],
+      ].entries()) {
+        const at = carrierHits[i];
+        const age = t - at;
+        const x = -0.38 + 0.14 * at + dx;
+        if (i < 3) put('r18-ray-' + i, executionRay).fire(patrols[i].position, new T.Vector3(x, y, z), age);
+        const burst = put('r18-burst-' + i, interceptFx, x + 0.13 * age, y - 0.39 * sink, z, scale);
+        burst.hit(age);
+        if (age >= 0) {
+          burst.children.find(n => n.isPointLight).intensity *= scale * scale;
+          jolt += scale * Math.exp(-6 * age) * sin(age * 52);
+        }
+      }
+      travel([1.42, 0.68, 3.57, -0.1, 0.03, -2.76, -0.08, 34],
+        [-0.83, 0.09, 2.42, 0.22, -0.17, -2.72, 0.05, 32]);
+      stage.camera.rotateZ(0.025 * jolt);
+      stage.camera.rotateX(-0.012 * jolt);
+      focus(5.98 - 1.19 * q, 2.25);
       break;
     }
     case 'r18-vault': {

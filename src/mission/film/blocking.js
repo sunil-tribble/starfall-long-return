@@ -42,14 +42,14 @@ export function blocking(stage) {
       0,
       roll,
     );
-    actor.act(stage.t, turn, nod, reach, lean);
+    actor.act(stage.t, turn, nod, reach, lean, stage.shot ?? '');
     return actor;
   }
   // The extras share the same joint contract as the leads. A separate cache
   // key gives each soldier an independent pose in the same shot.
   function formation(id, x, y, z, scale, yaw, turn, nod, reach) {
     const actor = put(id, () => officer(stage, 'dock'), x, y, z, scale, yaw);
-    actor.act(stage.t + x, turn, nod, reach);
+    actor.act(stage.t + x, turn, nod, reach, 0, `${stage.shot ?? 'formation'}:${id}`);
   }
   function screen(mode, x, y, z, scale = 1, yaw = 0, pitch = 0, roll = 0) {
     put(mode, () => terminal(stage, mode), x, y, z, scale, yaw, pitch, roll).read(stage.t, stage.q);

@@ -1,3 +1,4 @@
+import { bayInterceptions } from './beats.js';
 // Bay Six lies between the two broken arms of the orbital elevator. Keep
 // the incoming salvo travelling down/right. The screen direction flips
 // only when the Ninth turns its batteries to protect the launch.
@@ -229,6 +230,40 @@ function portAtDistance(stage) {
   stage.ship(1,stage.t,1.07,-.65,-5.23,4.73,1.81,.073,.12);
 }
 
+// The fleet is a set of actual cinematic hulls, even when it is only a few
+// pixels tall.  Their engine wakes preserve a readable direction of travel
+// through the wide cuts.  That is more useful than a cloud of anonymous dots
+// when the next cut has to keep the Breakwater's position comprehensible.
+function wingWake(stage, id, hull, drive) {
+  const wake = stage.put('wake-' + id, (st) => {
+    const root = new T.Group();
+    const core = st.lamp(root, 0, 0, -0.56, false, 0.26);
+    const tail = st.lamp(root, 0, 0, -0.83, false, 0.15);
+    const heat = st.lamp(root, 0, 0, -0.46, false, 0.17);
+    heat.material.color.setHex(0xcdfcff);
+    root.wake = (time, throttle) => {
+      core.material.opacity = 0.21 + 0.67 * throttle + 0.08 * sin(time * 31 + id);
+      tail.material.opacity = 0.08 + 0.41 * throttle;
+      heat.material.opacity = 0.06 + 0.27 * throttle + 0.04 * sin(time * 47 + id);
+      core.scale.setScalar(0.28 + throttle * 0.29);
+      tail.scale.setScalar(0.29 + throttle * 0.42);
+    };
+    return root;
+  });
+  wake.position.copy(hull.position);
+  wake.quaternion.copy(hull.quaternion);
+  wake.scale.copy(hull.scale);
+  wake.wake(stage.t, drive);
+}
+
+function screenFleet(stage, layout) {
+  // [fleet slot, x, y, z, scale, yaw, pitch, bank, engine drive]
+  for (const [id, x, y, z, size, yaw, pitch, bank, drive] of layout) {
+    const hull = stage.boat(id, stage.t, x, y, z, size, yaw, pitch, bank);
+    wingWake(stage, id, hull, drive);
+  }
+}
+
 const spaceShots = new Set(['b-black','b-guns','b-impact','b-truth','b-eye','b-counter','b-sweep','b-launch','b-climb','b-handoff']);
 export function exterior(stage,set,shot) {
   if(!spaceShots.has(shot))return false;
@@ -271,6 +306,13 @@ export function exterior(stage,set,shot) {
     case 'b-guns':
       ship(.2+.72*q,.37-.55*q,-.8,2.3,-1.83,-.17,-.13);
       stage.boat(2,t,-3.86,1.99,-6.2,3.32,1.39,.16,.04);
+      // The rear screen gives the outgoing guns an understandable owner and
+      // makes the lonely port feel like a battlefield rather than a diorama.
+      screenFleet(stage, [
+        [3, -3.42 + 1.04 * q, 1.18 + 0.18 * q, -4.92, 0.78, 1.61, 0.06, 0.18, 0.84],
+        [4, 2.84 - 0.71 * q, 1.74 - 0.12 * q, -7.24, 0.54, -1.69, 0.02, -0.12, 0.62],
+        [5, 4.33 - 1.12 * q, 0.75 + 0.16 * q, -8.96, 0.37, -1.56, 0.01, -0.06, 0.42],
+      ]);
       travel([3.47,1.88,6.43,.26,.1,-.3,.07,37],[.67,1.35,4.17,1.12,-.18,-.71,-.09,40]);
       for(const [i,at] of [.43,1.31,2.07,2.79].entries()){
         const d=t-at;
@@ -282,6 +324,13 @@ export function exterior(stage,set,shot) {
       break;
     case 'b-impact':
       port();flight(stage,0);shrapnel();
+      // Keep Vale's ship in the same left-hand territory after the firing
+      // cut. It hangs back while the impacts move down the civilian pier.
+      ship(-3.76 + 1.08 * q, 1.16 + 0.26 * q, -4.36, 0.79, -1.56, -0.02, 0.12);
+      screenFleet(stage, [
+        [3, -5.2 + 0.9 * q, 1.95, -8.84, 0.51, 1.68, 0.04, 0.13, 0.71],
+        [4, 3.12 - 0.72 * q, 2.44 - 0.21 * q, -9.72, 0.39, -1.61, 0.02, -0.08, 0.49],
+      ]);
       travel([4.1,2.44,7.1,-1.07,-.04,1.01,-.19,36],[.47,1.3,4.37,-1.4,.11,1.1,.07,39]);
       for(const [i,at] of [.18,1.12,2.44,3.03].entries()){
         const x=-2.85+i*.94,age=t-at;
@@ -345,6 +394,13 @@ export function exterior(stage,set,shot) {
       ship(.68-1.66*q,.24+.24*q,-.12,1.91,-1.41-2.03*q,-.15+.29*q,.11-.46*q);
       stage.boat(0,t,3.74-3*q,1.34,-6.9,4.46,-1.7,.06,.41);
       stage.boat(2,t,-6.1+3*q,2.41,-9.63,3.12,-1.27,-.16,-.26);
+      // A crossing pair stays in the far field. Their blue wakes make the
+      // counter-volley read as a coordinated screen instead of one ship.
+      screenFleet(stage, [
+        [3, 5.23 - t * 2.83, 1.24 + 0.35 * t, -3.56 + t * 0.81, 1.41, -1.23, -0.18, 0.17 - q * 0.86, 0.91],
+        [4, 6.74 - t * 2.83, 1.53 + 0.36 * t, -4.68 + t * 0.74, 1.23, -1.28, -0.21, -0.14 - q * 0.72, 0.87],
+        [5, 7.31 - t * 2.76, 0.94 + 0.42 * t, -4.22 + t * 0.85, 1.15, -1.27, -0.17, 0.29 - q * 0.65, 0.82],
+      ]);
       shrapnel();
       travel([-2.86,1.78,5.04,.24,.38,-.33,.18,37],[2.48,2.04,7.41,-.61,.61,-.29,-.24,35]);
       for(const [i,at] of [.52,1.46,2.45].entries()) {
@@ -357,21 +413,35 @@ export function exterior(stage,set,shot) {
       }
       rocket(stage,5,2.49,-.81,1.6,t-3.61,.66);
       break;
-    case 'b-sweep':
+    case 'b-sweep': {
       set.orbit([.15,.52,.79],[-.31,.212,-1],[.19,-.73,-.66]);
       stage.boat(2,t,-5.91+t*.69,2.56,-6.7,3.37,-1.34,-.03,.13);
       stage.boat(0,t,1.56-t*1.41,2.95,-7.6,3.97,-1.76,.03,-.33);
       port();flight(stage,0);flames();
-      stage.ship(1,t,1.52-q*.95,1.49,-.1,3.98,1.73,.16,.03);
+      // The carrier banks over the interception line as each missile
+      // breaks. Track the ship through the smoke instead of losing it.
+      const evade = smooth(0.28, 3.94, t);
+      stage.ship(1, t, 1.53 - q * 0.27, 1.54 + 0.79 * evade, -0.1 + 0.6 * q,
+        3.92, 1.74 - 0.51 * evade, 0.16 - 0.41 * evade, 0.03 - 0.76 * evade);
       ship(-1.56-4.2*t,1.49+.64*t,2.09-1.5*t,1.04,-3.44-.44*q,.12+.14*q,-.35+.28*q);
-      travel([-.82,1.83,6.63,-1.03,1.21,.62,.08,38],[-2.21,2.14,6.8,1.12,1.31,.61,-.1,39]);
-      for(let i=0;i<4;i++){
-        const age=t-[.42,1.41,2.45,3.14][i],x=-2.19+i*1.28,y=1.59+.28*cos(3*i);
+      // The escort continues the Breakwater's vector across the cut. A
+      // second, farther pair clears the frame before the final detonation.
+      screenFleet(stage, [
+        [3, 3.48 - 3.9 * t, 2.31 + 0.34 * t, -2.5, 1.39, -1.42, -0.1, -0.45, 0.93],
+        [4, 5.36 - 3.9 * t, 2.74 + 0.24 * t, -3.13, 1.16, -1.44, -0.12, -0.32, 0.88],
+        [5, 6.5 - 3.9 * t, 2.24 + 0.26 * t, -3.92, 1.21, -1.44, -0.13, -0.23, 0.87],
+      ]);
+      travel([-.82,1.83,6.63,-1.03,1.21,.62,.08,38],[-1.21,1.65,5.9,1.08,1.79,.61,-.18,38]);
+      for (const [i, at] of bayInterceptions.entries()) {
+        const age=t-at,x=-2.19+i*1.28,y=1.59+.28*cos(3*i);
         rocket(stage,i,x,y,1.42,age,.59);
         rocket(stage,i+4,x,y,1.42,age,.59,true);
-        strike(stage,i,x,y,1.42,age,.86);
+        const drift = Math.max(0, age);
+        strike(stage, i, x - 0.72 * drift, y - 0.31 * drift, 1.42 + 0.69 * drift,
+          age * 1.53, [0.71, 0.44, 0.53, 0.58][i]);
       }
       break;
+    }
     case 'b-launch': {
       port();flight(stage,t*.55,.118);flames();
       shrapnel();
@@ -386,6 +456,14 @@ export function exterior(stage,set,shot) {
       shrapnel();
       ship(-1.9+q*4.64,-1.04+q*2.29,-1.12,1.19,-1.61,.05,.32+.41*q);
       for(let i=0;i<6;i++)put('evac'+i,tender,(i%3-1)*2.5+t*1.3-3.23,(i<3?-1.22:.12)+t*.47,-4+i%3,.99,0,0,.3).throttle(1,t+i);
+      // Once the tenders clear the quay, the fleet fans around them. The
+      // screen ships hold a wider, slower climb so the civilian formation
+      // remains the visual priority.
+      screenFleet(stage, [
+        [3, -5.34 + 1.43 * q, 2.09 + 1.3 * q, -10.72, 0.53, 1.48, 0.05, 0.22, 0.74],
+        [4, 4.81 - 1.58 * q, 2.7 + 1.12 * q, -12.33, 0.46, -1.66, 0.02, -0.18, 0.67],
+        [5, -0.13 + 0.4 * q, 4.13 + 1.42 * q, -16.48, 0.31, 1.62, 0.01, 0.06, 0.49],
+      ]);
       travel([-2.47,.35,4.68,-.97,-.28,-.53,-.14,37],[1.57,1.15,4.47,1.39,.72,-.53,.16,44]);
       break;
     case 'b-handoff':

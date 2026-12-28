@@ -260,7 +260,21 @@ export function studio(api) {
     cinemaEye = new T.Vector3(),
     cinemaUp = new T.Vector3(0, 1, 0);
   const lamp = new T.Object3D();
+  // Cinema already supplies a broad hemisphere. Grade that source instead of
+  // stacking another wash over the set, then use two tiny practical returns
+  // to keep dark enamel from collapsing into a black cutout in close coverage.
+  const hemisphere = scene.children.find((node) => node.isHemisphereLight);
+  const ownHemisphere = !hemisphere;
+  const hemi = hemisphere ?? new T.HemisphereLight(0xb7d9ee, 0x1a202b, 0.39);
+  const hemiStart = ownHemisphere
+    ? undefined
+    : { color: hemi.color.clone(), ground: hemi.groundColor.clone(), intensity: hemi.intensity };
+  const eyeLight = new T.PointLight(0xc5ddf3, 0, 1, 2);
+  const edgeLight = new T.PointLight(0xffc28a, 0, 1, 2);
+  eyeLight.castShadow = edgeLight.castShadow = false;
   scene.add(lamp);
+  if (ownHemisphere) scene.add(hemi);
+  scene.add(eyeLight, edgeLight);
   // Aim every directional source at the active composition. The old rim and
   // fill stayed aimed at the world origin, so close dialogue coverage lost
   // its cheek/shoulder separation whenever the camera moved down the table.
@@ -310,6 +324,32 @@ export function studio(api) {
     key.color.setHex(warm);
     key.intensity = keyStrength;
     rim.intensity = rimStrength;
+  }
+  function sculpt(r) {
+    // Preserve the authored hue hierarchy. The hemisphere is a sky/floor
+    // return, while the camera-side source is deliberately below the direct
+    // key. This makes layered armor legible in a close two-shot without
+    // flattening a distant station or fleet silhouette.
+    const near = 1 - Math.min(1, Math.max(0, (r - 1.05) / 7.8));
+    hemi.color.copy(fill.color).lerp(rim.color, 0.29);
+    hemi.groundColor.copy(key.color).lerp(fill.color, 0.78);
+    hemi.intensity = 0.31 + 0.12 * near + Math.min(0.08, fill.intensity * 0.2);
+    eyeLight.color.copy(fill.color).lerp(key.color, 0.16);
+    eyeLight.intensity = (0.26 + fill.intensity * 0.72) * (0.38 + 0.62 * near);
+    eyeLight.distance = Math.max(2.2, Math.min(10, r * 1.35));
+    eyeLight.position
+      .copy(aim)
+      .addScaledVector(cinemaEye, Math.min(4.8, r * 0.64))
+      .addScaledVector(cinemaSide, -Math.min(0.48, r * 0.075))
+      .addScaledVector(cinemaUp, Math.min(0.35, r * 0.055));
+    edgeLight.color.copy(key.color).lerp(rim.color, 0.22);
+    edgeLight.intensity = (0.075 + rim.intensity * 0.082) * (0.24 + 0.76 * near);
+    edgeLight.distance = Math.max(2.6, Math.min(13, r * 2.08));
+    edgeLight.position
+      .copy(aim)
+      .addScaledVector(cinemaSide, Math.min(2.6, r * 0.48))
+      .addScaledVector(cinemaUp, Math.min(1.34, r * 0.22))
+      .addScaledVector(cinemaEye, -Math.min(1.58, r * 0.31));
   }
   function air(climate, water = true, sunX = -0.31, sunY = 0.094) {
     if (!skyDome) skyDome = mount(scene, atmosphere(sky, uniforms));
@@ -404,6 +444,7 @@ export function studio(api) {
       .addScaledVector(cinemaEye, r * 1.55)
       .addScaledVector(cinemaSide, -r * 0.61)
       .addScaledVector(cinemaUp, r * 0.46);
+    sculpt(r);
     const shadow = key.shadow.camera;
     const w = r * 0.92;
     Object.assign(shadow, { left: -w, right: w, top: w, bottom: -w, near: 0.01, far: r * 6 });
@@ -432,6 +473,13 @@ export function studio(api) {
     optics.dispose();
     key.shadow.dispose();
     enamel.dispose();
+    scene.remove(lamp, eyeLight, edgeLight);
+    if (ownHemisphere) scene.remove(hemi);
+    else {
+      hemi.color.copy(hemiStart.color);
+      hemi.groundColor.copy(hemiStart.ground);
+      hemi.intensity = hemiStart.intensity;
+    }
   }
   const stage = {
     ...api,

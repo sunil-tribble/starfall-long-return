@@ -2,6 +2,7 @@
 // rounded procedural envoy. Keep its own skeleton per officer: reusing the
 // source skeleton lets one actor's pose pull every other actor's skin.
 import { parts, ink, iron, steel, silver, brass, cyan, gold, signal } from './workshop.js';
+import { performance } from './motion.js';
 
 const T = globalThis.THREE;
 const { sin } = Math;
@@ -272,26 +273,53 @@ export function officer(stage, role = 'dock') {
   gripPoint.position.set(0, 0.022, 0.072);
   rightHand.add(gripPoint);
   root.gripPoint = gripPoint;
+  // Solve after breathing and shoulder animation. Both pivots are
+  // rotated in parent space to account for the rig's scaled bone axes.
+  const pivots = [rightFore, rightUpper];
+  const a = new T.Vector3(), b = new T.Vector3(), swing = new T.Quaternion(), restRotation = new T.Quaternion();
+  root.touch = (target, twist, blend) => {
+    if (blend <= 0) return;
+    rightFore.rotateY(twist);
+    for (let pass = 0; pass < 12; pass++) {
+      for (const joint of pivots) {
+        gripPoint.getWorldPosition(a);
+        joint.parent.worldToLocal(a).sub(joint.position).normalize();
+        joint.parent.worldToLocal(b.copy(target)).sub(joint.position).normalize();
+        swing.setFromUnitVectors(a, b).slerp(restRotation, 1 - blend);
+        joint.quaternion.premultiply(swing);
+      }
+    }
+  };
   root.pulse = pulse;
 
   // The source clip walks off its mark. Anchor the legs in the loaded
   // stance and key the upper body from the absolute shot clock so a
   // repeat render, freeze or scrub cannot accumulate joint rotations.
   const pose = [spine, head, rightUpper, rightFore, leftUpper, leftFore].map((bone) => [bone, bone.quaternion.clone()]);
-  root.act = (time, turn = 0, nod = 0, reach = 0, lean = 0) => {
+  root.act = (time, turn = 0, nod = 0, reach = 0, lean = 0, cue = '') => {
+    const motion = performance(time, role, cue);
     const breath = sin(time * 1.12 + spec.phase);
+    const bodyTurn = turn * motion.body;
+    const headTurn = turn * motion.head;
+    const rightReach = reach * motion.hand;
+    const leftReach = reach * motion.support;
+    const leanResponse = motion.active ? 0.37 + motion.body * 0.38 : 1;
+    const counterTurn = motion.active ? bodyTurn : 0;
     for (const [bone, neutral] of pose) bone.quaternion.copy(neutral);
-    spine.rotateX(lean * 0.64 + breath * 0.012);
-    spine.rotateY(turn * 0.17 + sin(time * 0.63 + spec.phase) * 0.012);
-    head.rotateX(nod * 0.68 + breath * 0.018);
-    head.rotateY(turn * 0.79 + sin(time * 1.27 + spec.phase) * 0.022);
-    head.rotateZ(-0.041 * turn);
-    rightUpper.rotateX(0.09 + reach * 0.26);
-    rightUpper.rotateZ(0.23 - reach * 0.11);
-    rightFore.rotateX(0.14 + reach * 0.63);
-    leftUpper.rotateZ(-0.24);
-    leftUpper.rotateX(0.09 + breath * 0.012);
-    leftFore.rotateX(0.16 + breath * 0.009);
+    spine.rotateX(lean * leanResponse + breath * 0.012 + motion.transfer * 0.006 * motion.weight);
+    spine.rotateY(bodyTurn * 0.17 + sin(time * 0.63 + spec.phase) * 0.012);
+    spine.rotateZ(motion.accent * 0.42 - (motion.active ? reach * 0.018 * motion.body : 0));
+    // Optics commit before the armored torso: a decision, then a weighted
+    // response. The right hand itself remains untouched for external IK.
+    head.rotateX(nod * 0.68 * motion.head + breath * 0.018);
+    head.rotateY(headTurn * 0.79 + sin(time * 1.27 + spec.phase) * 0.022);
+    head.rotateZ(-0.041 * headTurn - motion.accent * 0.33);
+    rightUpper.rotateX(0.09 + rightReach * 0.26 - motion.transfer * 0.014);
+    rightUpper.rotateZ(0.23 - rightReach * 0.11 + counterTurn * 0.027);
+    rightFore.rotateX(0.14 + rightReach * 0.63 + motion.accent * 0.18);
+    leftUpper.rotateZ(-0.24 - leftReach * 0.19 - counterTurn * 0.034);
+    leftUpper.rotateX(0.09 + breath * 0.012 + leftReach * 0.13);
+    leftFore.rotateX(0.16 + breath * 0.009 + leftReach * 0.24);
   };
   root.act(0);
   return root;

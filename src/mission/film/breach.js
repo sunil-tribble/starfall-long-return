@@ -271,6 +271,42 @@ function wreckField(stage, id, count = 1) {
   return root;
 }
 
+// A single readable formation is more useful than a pile of unrelated hulls.
+// The lead tells the audience where the line is going; the offset escorts,
+// screens and strike flights create the scale and parallax around that choice.
+function passageFleet(stage) {
+  const root = new T.Group();
+  root.name = 'Meridian response formation';
+  const lead = dreadnought(stage, { cold: true, fleet: false });
+  const port = lead.clone(true), starboard = lead.clone(true);
+  const screen = shieldShip(stage);
+  const wings = [fighterFlight(stage), fighterFlight(stage), fighterFlight(stage)];
+  root.add(lead, port, starboard, screen, ...wings);
+  root.surge = (time, q, urgency = 0) => {
+    const run = -0.45 - q * (2.58 + urgency * 1.12);
+    const ships = [
+      [lead, -1.37 + q * 0.76, 0.16 + 0.1 * sin(time * 0.71), run, 0.71, -0.035, -0.08],
+      [port, 1.51 - q * 0.35, 0.71 + 0.08 * sin(time * 0.59 + 1), run - 1.7, 0.66, 0.022, 0.1],
+      [starboard, -2.86 + q * 1.05, -0.58 + 0.07 * sin(time * 0.63 + 2), run - 3.31, 0.75, -0.026, -0.14],
+    ];
+    ships.forEach(([ship, x, y, z, yaw, pitch, roll]) => {
+      ship.position.set(x, y, z);
+      ship.rotation.set(pitch, yaw, roll, 'YXZ');
+    });
+    lead.animate(time);
+    screen.position.set(0.92 + q * 0.47, -0.08, run - 0.81);
+    screen.rotation.set(0.035, -0.54, 0.075, 'YXZ');
+    screen.animate(time);
+    wings.forEach((wing, i) => {
+      const side = i - 1;
+      wing.position.set(side * 1.57 + q * (side ? -0.42 * side : 0.27), 0.61 + side * 0.31, run - 1.04 - i * 1.18);
+      wing.rotation.set(0.05 * side, 0.3 + side * 0.21, -0.09 * side, 'YXZ');
+      wing.fly(time + i * 0.37, 0.34 + urgency * 0.62);
+    });
+  };
+  return root;
+}
+
 function bridgeShot(stage, set, role, q, screen = 'watch') {
   set.desk('storm');
   set.screen(screen, 0.06, 0.34, -0.52, 1.12, 0.08, -0.05);
@@ -353,21 +389,31 @@ export function direct(stage, set, shot, s = {}) {
     }
     case 'd6-gate': {
       voidLight(stage, set, false);
-      const gate = put('d6-gate', meridianGate, 0, 0.08, -8.5, 1.76, 0.03, 0, 0.01);
-      gate.open(t, 0.12 + q * 0.08);
+      const gate = put('d6-gate', meridianGate, 0, 0.08, -8.82, 1.76, 0.03, 0, 0.01);
+      gate.open(t, 0.11 + q * 0.13);
       put('d6-moon', moon, -4.39, 2.04, -13.8, 3.1, 0.18, -0.11).signal(0.12);
-      capital(stage, 'd6-arrival', -1.69 + q * 0.62, -0.49, -2.34, 1.06, 0.74, 0.03, -0.1, true);
-      travel([3.2, 1.68, 6.45, 0, 0.28, -8.3, -0.08, 42], [-1.78, 0.81, 4.33, 0, 0.19, -8.44, 0.04, 38]);
+      put('d6-arrival-fleet', passageFleet, 0.12, -0.47, -1.16, 0.96, -0.035).surge(t, q, 0.16);
+      travel([4.26, 1.88, 7.08, 0, 0.19, -8.37, -0.075, 42], [-1.92, 0.76, 4.5, 0, 0.12, -8.55, 0.035, 38]);
       break;
     }
     case 'd6-guns': {
       voidLight(stage, set, false);
-      put('d6-gun-gate', meridianGate, 0.43, 0.08, -6.32, 1.34, -0.12).open(t, 0.19);
-      capital(stage, 'd6-gun-blue', -1.63, -0.25, -1.28, 0.84, 0.83, 0.02, -0.13, true);
-      flagship(stage, 'd6-gun-red', 1.6, 0.25, -2.26, 0.71, -0.66, 0.04, 0.09);
-      put('d6-lance-a', () => lance(stage, 0xff642c), 0, 0, 0).strike([0.41, 0.66, -5.47], [-1.1, 0.02, -1.82], 1.1);
-      put('d6-lance-b', () => lance(stage, 0xff642c), 0, 0, 0).strike([-0.28, -0.46, -5.4], [1.16, 0.14, -2.09], 0.76);
-      travel([0.27, 0.57, 3.45, -0.02, 0.02, -2.83, 0.03, 37], [-1.2, 0.21, 2.48, 0.05, 0.07, -3.02, -0.05, 39]);
+      const volley = smooth(0.31, 0.51, q), impact = smooth(0.72, 0.9, q);
+      put('d6-gun-gate', meridianGate, 0.43, 0.08, -6.32, 1.34, -0.12).open(t, 0.2 + volley * 0.19);
+      put('d6-gun-fleet', passageFleet, -0.12, -0.48, -0.45, 0.86, -0.075).surge(t, 0.14 + q * 0.43, 0.92);
+      const lances = [
+        [[0.41, 0.66, -5.47], [-1.1, 0.02, -1.82], 1.12],
+        [[-0.28, -0.46, -5.4], [1.16, 0.14, -2.09], 0.78],
+        [[0.96, 0.21, -5.5], [0.12, 0.58, -2.66], 0.61],
+        [[-0.78, 0.41, -5.42], [-2.03, -0.22, -2.94], 0.55],
+      ];
+      lances.forEach(([from, to, power], i) => {
+        const beam = put(`d6-lance-${i}`, () => lance(stage, 0xff642c), 0, 0, 0);
+        beam.visible = volley > 0.025;
+        beam.strike(from, to, power * volley);
+      });
+      put('d6-gun-fragment', debrisField, -1.14 + impact * 0.22, 0.02 + impact * 0.16, -2.26 - impact * 0.61, 0.37 + impact * 0.18).tumble(t * (1.1 + impact));
+      travel([2.92, 1.06, 4.48, -0.14, 0.08, -3.87, 0.035, 39], [-1.58, 0.34, 2.64, -0.08, 0.02, -3.43, -0.045, 41]);
       break;
     }
     case 'd6-shields': {
@@ -402,13 +448,24 @@ export function direct(stage, set, shot, s = {}) {
       break;
     case 'd6-breach': {
       voidLight(stage, set, false);
+      const breach = smooth(0.28, 0.58, q), collapse = smooth(0.7, 0.93, q);
       put('d6-breach-gate', meridianGate, 0, 0.1, -9.1, 1.47).open(t, 0.33 + q * 0.44);
+      put('d6-breach-fleet', passageFleet, -0.09, -0.48, -1.13, 0.91, -0.06).surge(t, 0.13 + q * 0.65, 1);
       put('d6-breach-left', shieldRelay, -1.94, -0.66, -4.48, 1.03, 0.15).charge(t, 1 - smooth(0.18, 0.61, q));
       put('d6-breach-right', shieldRelay, 1.94, -0.66, -4.48, 1.03, -0.15).charge(t + 0.3, 1 - smooth(0.42, 0.82, q));
-      put('d6-breach-citadel', citadel, 0, -0.99, -5.52, 0.99, 0.08).arm(t, smooth(0.64, 1, q));
-      put('d6-breach-shot', () => lance(stage, 0x6be4ff), 0, 0, 0).strike([-0.84, 0.2, -1.3], [-1.78, 0.08, -4.14], 1.25);
-      put('d6-breach-shot2', () => lance(stage, 0x6be4ff), 0, 0, 0).strike([0.73, -0.1, -1.4], [1.74, 0.03, -4.18], 0.94);
-      travel([2.48, 0.63, 3.53, 0, -0.06, -4.37, 0.04, 40], [-1.08, 0.27, 2.45, 0, -0.2, -5.41, -0.03, 42]);
+      put('d6-breach-citadel', citadel, 0, -0.99, -5.52, 0.99, 0.08).arm(t, collapse);
+      const answer = [
+        [[-0.84, 0.2, -1.3], [-1.78, 0.08, -4.14], 1.25],
+        [[0.73, -0.1, -1.4], [1.74, 0.03, -4.18], 0.94],
+        [[-0.16, 0.64, -1.93], [0.1, 0.61, -4.93], 0.76],
+      ];
+      answer.forEach(([from, to, power], i) => {
+        const beam = put(`d6-breach-shot-${i}`, () => lance(stage, 0x6be4ff), 0, 0, 0);
+        beam.visible = breach > 0.02;
+        beam.strike(from, to, power * breach);
+      });
+      put('d6-breach-debris', debrisField, -0.09, 0.11 + collapse * 0.29, -4.84 - collapse * 0.44, 0.49 + collapse * 0.22).tumble(t * (1.18 + collapse));
+      travel([3.31, 1.0, 4.82, 0, -0.08, -4.88, 0.035, 41], [-1.31, 0.28, 2.58, 0, -0.18, -5.28, -0.03, 43]);
       break;
     }
     case 'd6-beacons': {
@@ -444,12 +501,18 @@ export function direct(stage, set, shot, s = {}) {
     case 'd6e-order': {
       voidLight(stage, set, false);
       put('d6e-order-gate', meridianGate, 0, 0.02, -8.72, 1.64).open(t, 1);
-      const leadX = merged ? -0.42 : -1.31, tailX = merged ? 0.43 : 1.54;
-      capital(stage, 'd6e-order-lead', leadX + q * 0.63, -0.25, -1.85 - q * 2.35, 0.82, 0.75, 0.03, -0.09, true);
-      put('d6e-order-blue', fighterFlight, tailX + q * (merged ? 0.48 : -0.15), 0.24, -2.13 - q * (merged ? 1.85 : 3.17), 0.92, 0.33).fly(t, 1);
-      if (merged) flagship(stage, 'd6e-order-red', 1.08 + q * 0.57, 0.1, -2.12 - q * 2.1, 0.62, 0.66, 0.04, 0.08);
-      else flagship(stage, 'd6e-order-red', 1.92, -0.2, -0.73 + q * 0.64, 0.73, 0.66, 0.04, 0.08);
-      travel([2.11, 0.96, 4.25, 0, -0.02, -4.57, -0.05, 40], [-0.83, 0.44, 3.72, 0, 0.02, -5.79, 0.04, 38]);
+      const order = smooth(0.18, 0.47, q), reply = smooth(0.54, 0.77, q);
+      put('d6e-order-fleet', passageFleet, merged ? -0.12 : -0.46, -0.49, -1.16, 0.92, -0.06).surge(t, 0.12 + q * 0.69, merged ? 0.55 : 0.94);
+      // The two branches retain their tactical meaning: a merged coalition
+      // closes into one moving wall, while the refusal leaves its command ship
+      // visibly exposed to the side of the transit line.
+      if (merged) flagship(stage, 'd6e-order-command', 1.22 + q * 0.35, -0.08, -2.39 - q * 2.04, 0.54, 0.66, 0.04, 0.08);
+      else flagship(stage, 'd6e-order-command', 2.03, -0.2, -0.83 + q * 0.54, 0.69, 0.66, 0.04, 0.08);
+      const orderShot = put('d6e-order-volley', () => lance(stage, merged ? 0x6be4ff : 0xff642c), 0, 0, 0);
+      orderShot.visible = order > 0.02;
+      orderShot.strike([-1.38, 0.12, -2.0], [-0.16, 0.25, -5.22], 0.66 * order);
+      put('d6e-order-scrap', debrisField, -0.12, 0.12 + reply * 0.23, -5.03, 0.31 + reply * 0.14).tumble(t * (0.78 + reply));
+      travel([3.24, 1.26, 5.12, 0, -0.02, -5.41, -0.05, 41], [-1.13, 0.48, 3.7, 0, 0.02, -6.06, 0.04, 39]);
       break;
     }
     case 'd6e-record':
@@ -463,9 +526,13 @@ export function direct(stage, set, shot, s = {}) {
       // Hold the ring in frame while the hull cuts through it. The old
       // push enlarged it past the lens and made the actual passage vanish.
       put('d6e-cross-gate', meridianGate, 0, 0.02, -6.82 + q * 0.66, 1.24 + q * 0.33).open(t, 1);
-      capital(stage, 'd6e-cross-hull', -0.34 + q * 0.37, -0.16, -0.92 - q * 4.75, 0.99, 0.72, 0.04, -0.09, true);
-      put('d6e-cross-wing', fighterFlight, 0.8 - q * 0.16, 0.21, -1.47 - q * 4.64, 0.89, 0.3).fly(t, 1);
-      travel([0.18, 0.5, 5.24, 0, 0, -3.51, 0.02, 42], [0.12, 0.18, 4.12, 0, 0.02, -5.73, -0.01, 44]);
+      put('d6e-cross-fleet', passageFleet, 0.05, -0.28, -2.31, 0.83, -0.025).surge(t, q, 1.16);
+      const crossfire = smooth(0.38, 0.58, q), wake = smooth(0.73, 0.95, q);
+      const beam = put('d6e-cross-cover', () => lance(stage, 0x6be4ff), 0, 0, 0);
+      beam.visible = crossfire > 0.02;
+      beam.strike([0.92, 0.27, -2.47], [-0.44, 0.42, -5.8], 0.78 * crossfire);
+      put('d6e-cross-wake', debrisField, -0.18 + wake * 0.33, 0.01 + wake * 0.19, -5.53 - wake * 0.54, 0.22 + wake * 0.19).tumble(t * (0.9 + wake));
+      travel([1.42, 0.82, 5.62, 0, 0, -4.91, 0.02, 42], [-0.68, 0.18, 4.18, 0, 0.02, -5.94, -0.01, 44]);
       break;
     }
     case 'd6e-static':
