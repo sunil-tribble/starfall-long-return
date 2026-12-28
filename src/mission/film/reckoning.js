@@ -1,3 +1,5 @@
+import { mina } from './crew-mina.js';
+import { bridge, worktop } from './quay.js';
 import { lerp, smooth, parts, mount, ink, iron, steel, silver, brass, cyan, gold, signal } from './workshop.js';
 import { dreadnought, spectralFleet } from './fleet-foundry.js';
 import { flagship, moon } from './orrery.js';
@@ -171,6 +173,44 @@ function handPatrol(stage, seed = 0, hostile = false) {
     rings.rotation.set(time * 0.13, time * 0.08, -time * 0.11);
     glow.emissiveIntensity = (hostile ? 1.15 : 0.82) + q * (0.35 + 0.48 * sin(time * 2.2 + seed) ** 2);
   };
+  return root;
+}
+
+// Use the very same child from Bay Six. One material ties the scan to
+// her world position as she turns inside the projector.
+function childSignal(stage) {
+  const root = mina(stage);
+  const clock = { value: 0 };
+  const light = new T.ShaderMaterial({
+    uniforms: { clock },
+    transparent: true,
+    vertexShader: `varying vec3 n, v;
+      varying float height;
+      void main() {
+        n = normalize(normalMatrix * normal);
+        vec4 p = modelViewMatrix * vec4(position, 1.);
+        v = -p.xyz;
+        height = (modelMatrix * vec4(position, 1.)).y;
+        gl_Position = projectionMatrix * p;
+      }`,
+    fragmentShader: `varying vec3 n, v;
+      varying float height;
+      uniform float clock;
+      void main() {
+        float rim = pow(1. - abs(dot(normalize(n), normalize(v))), 1.45);
+        float wave = .5 + .5 * cos(680. * height - 7. * clock);
+        float beam = exp(-95. * abs(fract(.38 * clock) - height));
+        vec3 c = mix(vec3(.05,.29,.46), vec3(.7,1.,1.), rim);
+        c += vec3(.25,.52,.64) * (beam + .3 * wave + .36 * max(n.y,0.));
+        gl_FragColor = vec4(c, .54 + .4 * rim + .06 * wave);
+      }`,
+  });
+  root.traverse(part => {
+    if (!part.isMesh) return;
+    part.material = light;
+    part.castShadow = false;
+  });
+  root.clock = clock;
   return root;
 }
 
@@ -525,23 +565,43 @@ export function direct(stage, set, shot, s) {
       particles(true);
       break;
     }
-    case 'r18-mina': {
-      orbit(stage, set, [0.15, 0.49, 0.72]);
-      desk();
-      crew('sen', -0.41, -0.9, -1.65, 0.37, -0.2 + 0.38 * q, 0.22, 0.54, 0.07);
-      put('r18-courier', courier, 0.17, 0.1, 0.08, 0.78, 0.32, -0.08).scan(t);
-      put('r18-mina-seal', () => memoryKey(stage), 0.44, 0.24, -0.12, 0.42, 0.21).pulse(t + 0.7);
-      travel([1.02, 0.9, 1.04, -0.15, 0.72, -1.48, 0.08, 33], [-0.47, 0.62, 0.7, -0.11, 0.49, -1.5, -0.05, 30]);
-      focus(1.2, 2.8);
-      break;
-    }
+    case 'r18-mina':
     case 'r18-order': {
-      orbit(stage, set, [0.16, 0.42, 0.7], true);
-      desk();
-      crew('vale', -0.31, -0.9, -1.65, -0.16, 0.31 - 0.4 * q, 0.07, 0.48, 0.03);
-      put('r18-order-courier', courier, 0.38, 0.12, 0.14, 0.63, -0.08).scan(t);
-      put('r18-command-twins', () => memoryTwins(stage), 0.42, 0.24, -1.08, 0.39, 0.25).answer(t);
-      travel([0.85, 0.79, 0.74, -0.14, 0.68, -1.55, 0.04, 29], [-0.35, 0.6, 0.5, -0.12, 0.49, -1.53, -0.04, 28]);
+      // Stay on one side of the line. Match Sen's lifted head across
+      // the reverse, then follow Vale's eyes back down to the child.
+      const reverse = shot === 'r18-order';
+      const time = reverse ? t + 5.5 : t;
+      const lookUp = smooth(3.48, 4.52, time);
+      const answer = smooth(5.6, 6.48, time);
+      const lookDown = smooth(7.36, 8.35, time);
+      orbit(stage, set, [0.12, 0.37, 0.61]);
+      stage.light(0xffc696, 3.46, 2.04, -0.53, 0.44, -0.37);
+      stage.rim.color.setHex(0x72daff);
+      put('r18-gallery', bridge, 0, -0.9, -1.42, 1.38);
+      put('desk', worktop);
+      const sen = crew('sen', -0.67, -0.9, -1.62, 0.84, -0.23 + 0.78 * lookUp,
+        0.38 - 0.49 * lookUp, 0.2, 0.22 - 0.17 * lookUp);
+      // Reach with the hand nearest the projection. He stops short and
+      // drops his hand on the second half of the line.
+      const reach = smooth(0.36, 2.2, time) - smooth(3.21, 4.83, time);
+      const { shoulder, forearm } = sen.arms[1];
+      shoulder.rotation.set(-0.18 - 0.87 * reach, -0.15 - 0.76 * reach, -0.08);
+      forearm.rotation.set(-0.18 - 0.48 * reach, -0.14 - 0.3 * reach, 0.16);
+      crew('vale', 0.76, -0.9, -1.58, -0.89, 0.14 - 0.7 * answer + 0.63 * lookDown,
+        0.34 - 0.39 * answer + 0.43 * lookDown, 0.15 + 0.59 * lookDown, 0.06 + 0.17 * lookDown);
+      put('r18-mina-seal', memoryKey, 0, 0.1, -0.88, 0.27, 0.21).pulse(time);
+      const echo = put('r18-child', childSignal, 0, 0.24, -0.88, 0.46, -0.87 + 0.44 * sin(time));
+      echo.watch(time);
+      echo.clock.value = time;
+      if (reverse) {
+        travel([-1.06, 0.96, -0.75, 0.62, 0.74, -1.53, -0.012, 29],
+          [-0.08, 0.62, 0.25, 0.33, 0.59, -1.38, 0.014, 34]);
+        focus(2.27 - 0.97 * lookDown, 3.6);
+      } else {
+        travel([0.43, 0.73, 0.32, -0.26, 0.46, -1.16, 0.024, 36],
+          [-0.05, 0.74, -0.26, -0.52, 0.71, -1.55, -0.014, 25]);
+        focus(1.27 + 0.27 * lookUp, 4.2);
+      }
       break;
     }
     case 'r18-answer': {
