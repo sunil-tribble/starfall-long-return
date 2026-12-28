@@ -1,5 +1,5 @@
 import { groundLight } from './verdant/irradiance.js';
-import { bindUnitShadows, bindMobileShadow, shadowDensity } from './unit-shadows.js';
+import { bindUnitShadows, bindMobileShadow, shadowDetailDensity } from './unit-shadows.js';
 import { contact } from './contact.js';
 import { mountTools } from './mounts.js';
 import { airborne, altitude, fieldKinds, frameSlot, slotKind, rigSpan } from '../armada/catalog.js';
@@ -415,7 +415,10 @@ export class Field {
         this.selection.visible = true;
       }
     }
-    const density = tactical ? shadowDensity(this.key.shadow) : Infinity;
+    // PCF Soft already filters across four depth texels. Use its legal
+    // sub-texel detail bound only in the depth pass, keeping color geometry
+    // and close hero views at their authored resolution.
+    const density = tactical ? shadowDetailDensity(this.key.shadow, this.renderer.shadowMap.type) : Infinity;
     if (!catalog) {
       this.afterPose?.(screen);
       this.fx.draw(replay, tick, this);

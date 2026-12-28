@@ -10,6 +10,39 @@ import { flagship, moon, skiff } from './orrery.js';
 
 const { PI, sin, cos } = Math;
 
+// The buoy is the first thing in the debris field that answers. Match the
+// three pulses and horizontal scan line to the medical display on the cut.
+function survivorBeacon(stage) {
+  const T=globalThis.THREE;
+  const root = new T.Group(), b = parts(stage);
+  const axis = [PI/2,0,0];
+  for(const [z,r,d,c] of [[-.171,.059,.22,iron],[-.106,.113,.019,brass],[-.022,.106,.144,steel],[.059,.125,.021,ink],[.071,.12,.007,brass],[.086,.088,.021,ink],[.102,.059,.01,-0x2cc9ba]]){
+    b.tube(c,0,0,z,r,d,r,axis,48);
+  }
+  for(let i=0;i<12;i++){
+    const a=i*PI/6;
+    b.block(i%3?steel:brass,.107*cos(a),.107*sin(a),-.032,.019,.022,.104,.003,[0,0,a]);
+    if(i%4)continue;
+    b.rod(steel,[.09*cos(a),.09*sin(a),-.068],[.36*cos(a),.36*sin(a),-.201],.008,.004);
+    b.block(ink,.247*cos(a),.247*sin(a),-.143,.141,.076,.013,.005,[0,.45,a,'ZYX']);
+    for(let k=0;k<6;k++){
+      const r=.19+.022*k;
+      b.block(0x3f5b78,r*cos(a),r*sin(a),-.13-(r-.18)*.46,.016,.066,.006,0,[0,.45,a,'ZYX']);
+    }
+  }
+  b.build(root);
+  const beam=stage.lamp(root,0,0,.131,false,.62), bloom=stage.lamp(root,0,0,.14,false,1.1);
+  for(const glow of [beam,bloom])glow.material.color.setHex(0x47ffdd);
+  root.acquire=q=>{
+    const gain=smooth(.24,.9,q);
+    const pulse=Math.exp(-540*(q-.45)**2)+Math.exp(-540*(q-.66)**2)+Math.exp(-300*(q-.926)**2);
+    beam.material.opacity=.2+.68*gain+pulse*.68;
+    bloom.material.opacity=gain*.06+pulse*.81;
+    bloom.scale.set(1.25+2*pulse,.058+.08*pulse,1);
+  };
+  return root;
+}
+
 function queue(stage) {
   const root = new globalThis.THREE.Group();
   for (let i = 0; i < 8; i++) {
@@ -129,7 +162,10 @@ export function salt(stage, set, shot) {
         stage.rim.color.setHex(0x64acdf);
         put('moon', moon, 6.83, 3.1, -34, 11.72).signal(0.17);
         put('shards', debrisField, 0, -0.1, 0, 0.94).tumble(t);
-        put('ninth', skiff, -0.58, 0.08, -4.6, 3.82, 0.53, 0.58, -0.31 + 0.077 * drift);
+        put('ninth', skiff, -1.66+1.51*drift, .5-.56*drift, -2.7-4.83*drift, 3.86,
+          .97-.73*drift,.09+.63*drift,-.51+.71*drift);
+        put('locator',survivorBeacon,1.69-1.51*drift,-.17+.22*drift,-3.18+3.06*drift,
+          1.26,-.52+.18*drift,.19,-.79+1.12*drift).acquire(drift);
         travel([-1.49, 0.33, 1.87, 0.05, 0.17, -2.12, -0.052, 38],
           [-0.73, 0.21, 1.27, 0.187, 0.14, -2.47, -0.024, 38], drift);
         break;
@@ -184,14 +220,19 @@ export function salt(stage, set, shot) {
     }
     case 'm9c': {
       air('lamps', false);
-      light(0x76dfff, 1.21 + 0.25 * sin(t * 2.28), 2.4, 0.67, 0.81, -0.13);
-      stage.fill.intensity = 0.24;
+      const knock = (at) => Math.exp(-970 * (q - at) ** 2);
+      // Each tap wakes the one thing that distinguishes Ana from a dock
+      // worker: her recovered vault key and its three-lens witness head.
+      const impulse = Math.max(...cadence.taps.map(knock));
+      light(0x76dfff, 1.14 + 2.73 * impulse, 2.4, 0.67, 0.81, -0.13);
+      stage.fill.intensity = 0.17 + 0.13 * impulse;
       stage.rim.color.setHex(0x4ec3f2);
       put('seal', porthole);
-      crew('dock', -0.107, -1.657, -0.39 + 0.04 * q, 0.18, 0.11 - 0.23 * q, 0.16 - 0.24 * q, 0.19);
-      const knock = (at) => Math.exp(-970 * (q - at) ** 2);
+      // Hold her in the clear space to the left of the hand. No reflected
+      // command face crosses the reveal: the cell opens on Ana herself.
+      const ana = crew('ana', -0.139, -1.657, -0.42 + 0.031 * q, 0.18, 0.08 - 0.17 * q, 0.09 - 0.11 * q, 0.112, 0.024);
+      ana.pulse(0.08 + 0.92 * impulse);
       // Stay in contact after the third knock for the reverse.
-      const impulse = Math.max(...cadence.taps.map(knock));
       const tap = q >= cadence.taps.at(-1) ? 1 : impulse;
       const lift = smooth(0.15, 0.51, q);
       const fingers = put(
@@ -388,6 +429,9 @@ export function salt(stage, set, shot) {
       break;
     case 'm12a':
       hearing();
+      light(0x4eb9e8, 1.18, 1.54, -0.31, 0.52, -0.37);
+      stage.rim.color.setHex(0xc78344);
+      stage.fill.intensity = 0.094;
       // Place both witnesses before cutting in. The machine, between them,
       // is the one thing neither can talk over.
       crew('vale', 0.098, -0.9, -1.689, 0.29, -0.579 + 1.318 * q, 0.388 - 0.268 * q, 0.64 - 0.42 * q, 0.067);
@@ -408,6 +452,11 @@ export function salt(stage, set, shot) {
       const turn = smooth(0.24, 0.73, q);
       const recoil = question ? 0 : smooth(0.07, 0.24, q) - smooth(0.45, 0.81, q);
       hearing();
+      // Cold archive light hits Vale from the record while a warm edge holds
+      // Sen's reaction apart. The reverse reads as an argument, not a room.
+      light(question ? 0x5ec9f3 : 0xff9a4b, question ? 1.46 : 1.71, 1.35, question ? 0.57 : -0.66, 0.56, -0.42);
+      stage.rim.color.setHex(question ? 0x6ed7ff : 0xe97a42);
+      stage.fill.intensity = question ? 0.084 : 0.11;
       letter('filter', -0.096, -0.079, 0.57, 0.144);
       put('stylus', pen, 0.507, 0.051, -0.168, 0.91, 0, PI / 2, -0.15);
       reconstruction(false, -0.414, 0.181, -0.691, 0.571, 0.088, -0.24);
@@ -439,10 +488,15 @@ export function salt(stage, set, shot) {
     }
     case 'm12d':
       hearing();
+      light(0xffa143, 1.91, 1.23, -0.72, 0.41, -0.36);
+      stage.rim.color.setHex(0xf5b44b);
+      stage.fill.intensity = 0.102;
       reconstruction(false, -0.414, 0.181, -0.691, 0.571, 0.088, -0.24);
       put('mic', pickup, 0.263, 0.007, -0.942, 1.13).track(t);
-      crew('vale', 0.098, -0.9, -1.689, 0.042, 0.47, 0.21, 0.23);
-      crew('voss', -0.916, -0.9, -1.711, 0.638, 0.59 - 0.66 * q, 0.22, 0.42 * q);
+      const vale = crew('vale', 0.098, -0.9, -1.689, 0.042, 0.47, 0.21, 0.23);
+      const voss = crew('voss', -0.916, -0.9, -1.711, 0.638, 0.59 - 0.66 * q, 0.22, 0.42 * q);
+      vale.pulse(0.16);
+      voss.pulse(0.23 + 0.19 * smooth(0.42, 0.78, q));
       travel(
         [-0.37, 0.247, 0.028, -0.42, 0.179, -0.611, 0.011, 36],
         [-0.256, 0.691, 0.917, -0.42, 0.565, -1.103, -0.038, 36],

@@ -132,7 +132,7 @@ recording.addEventListener('toggle', () => {
     track.srclang = 'en';
     track.label = 'English';
     track.default = true;
-    track.src = 'src/mission/derelict.vtt?v=2a350e9d763e';
+    track.src = 'src/mission/derelict.vtt?v=43280666d7fa';
     reel.append(track);
     reel.src = 'src/mission/derelict.mp4?v=811b15ed819a';
   }

@@ -29,7 +29,7 @@ let camera = 'auto',
   drag,
   last,
   acc = 0;
-const wide = { x: 32, z: 32, d: 46, pitch: 1.04 };
+const wide = { x: 32, z: 32, d: 46, pitch: 1.04, yaw: 0.12 };
 let shot = wide,
   nextShot,
   x = 32,
@@ -56,17 +56,33 @@ let recent = [],
   shotIndex = 0,
   lastCut = -Infinity;
 let take;
-function filmCamera(tick) {
-  if (!take || (s.tick - take.start) * DT >= take.duration) {
-    take = trackingShot(s, feed, recent, shotIndex++, wide);
+const turn = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+function filmCamera(tick, dt) {
+  const elapsed = take && (s.tick - take.start) * DT;
+  // An active relay earns one extended take. Hold the firing lane across a
+  // response volley, then release it when the actor falls or the front moves.
+  if (
+    take &&
+    elapsed >= take.duration &&
+    elapsed < take.maxDuration &&
+    take.alive(tick) &&
+    front(s, feed, [])?.id === take.site
+  )
+    take.duration = Math.min(take.maxDuration, take.duration + 3.2);
+  if (!take || elapsed >= take.duration || !take.alive(tick)) {
+    take = trackingShot(s, feed, recent, shotIndex++, wide, take);
     if (take.site != null) recent = [take.site, recent[0]];
   }
   shot = take.pose(tick, field.camera.aspect);
-  field.distance = shot.d;
-  field.pitch = shot.pitch;
-  field.yaw = shot.yaw ?? 0;
-  x = shot.x;
-  z = shot.z;
+  // Blend all four pose channels with wall time. A fixed simulation step here
+  // snapped the lens on high-refresh displays and made a calm cut read as a
+  // sudden reframe.
+  const ease = 1 - Math.exp(-dt * 3.6);
+  field.distance += (shot.d - field.distance) * ease;
+  field.pitch += (shot.pitch - field.pitch) * ease;
+  field.yaw += turn(field.yaw, shot.yaw ?? 0) * ease;
+  x += (shot.x - x) * ease;
+  z += (shot.z - z) * ease;
 }
 function directCamera() {
   if (camera !== 'auto' || s.time < nextShot) return;
@@ -79,7 +95,10 @@ function directCamera() {
     recent = [subject.id, recent[0]];
     const close = shotIndex % 2 === 0;
     const d = close ? 10.2 : 15.6;
-    shot = { ...subject, d, pitch: close ? 0.56 : 0.77, lift: close ? 0.61 : 0.38 };
+    const yaw = Number.isFinite(subject.bearing)
+      ? subject.bearing + (shotIndex % 2 ? Math.PI / 2 : -Math.PI / 2)
+      : field.yaw;
+    shot = { ...subject, d, pitch: close ? 0.56 : 0.77, lift: close ? 0.61 : 0.38, yaw };
     nextShot = s.time + (close ? 6 : 7);
   } else {
     shot = wide;
@@ -89,7 +108,7 @@ function directCamera() {
 }
 function setCamera(mode, target = wide) {
   if (mode !== 'follow') ui?.detach();
-  if (mode === 'wide' || camera === 'cinema') field.yaw = 0;
+  if (mode === 'wide') field.yaw = target.yaw ?? 0;
   field.filming = mode === 'cinema';
   field.director = mode === 'auto';
   if (!live) field.world.weather.darkness = field.filming ? 0.68 : field.world.baseline.darkness;
@@ -277,7 +296,7 @@ function frame(now) {
   }
   const tick = feed.time(s.result ? 1 : acc / DT);
   ui?.update(dt);
-  if (field.filming) filmCamera(tick);
+  if (field.filming) filmCamera(tick, dt);
   else {
     directCamera();
     const ease = 1 - Math.exp(-dt * (camera === 'auto' ? speed * 0.98 : 6));
@@ -285,6 +304,7 @@ function frame(now) {
     z += (shot.z - z) * ease;
     field.distance += (shot.d - field.distance) * ease;
     field.pitch += (shot.pitch - field.pitch) * ease;
+    field.yaw += turn(field.yaw, shot.yaw ?? field.yaw) * ease;
   }
   field.pose(x, z, false, shot.lift ?? 0.23);
   field.scene.userData.expand(s);

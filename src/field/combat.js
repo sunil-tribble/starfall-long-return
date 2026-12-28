@@ -36,6 +36,12 @@ const vec = new T.Vector3(),
 const teamHeat = [0x47c7ff, 0xff5924, 0xb775ff],
   teamCore = [0xd2f8ff, 0xffeda1, 0xfce1ff];
 const corona = [0x0f97ff, 0xff3109, 0x9530ff];
+// A firing lane is the tactical sentence in a wide battle.  The outer halo
+// identifies the faction, while each inner signature stays deliberately
+// sparse so a line still reads from its firing socket to its victim.
+const impactHeat = [0x8edfff, 0xd82f20, 0xe8b1ff],
+  impactCore = [0xe8fbff, 0xffbd9c, 0xfff1ff],
+  impactSoot = [0x27313a, 0x39171b, 0x29233c];
 const coals = new T.Color(0xff2805);
 const hash = (k) => {
   const x = Math.sin(k * 126.34) * 35387.12;
@@ -71,6 +77,151 @@ function overlap(cells, x, z) {
   let count = 0;
   for (const offset of neighbors) count = Math.max(count, cells.get(key + offset) ?? 0);
   return limit((count - 2) / 6);
+}
+
+// Keep all three factions readable in the same engagement without adding UI.
+// Combine rounds carry a cold machined core, Serein shots pulse as organic
+// knots and Oruun fire resolves into a few precise, separated prisms.  The
+// signatures are drawn only inside the tracer already budgeted by the replay.
+function flightSignature(hot, ax, ay, az, bx, by, bz, side, size, power, seed, crowd) {
+  const dx = bx - ax,
+    dy = by - ay,
+    dz = bz - az;
+  const length = Math.hypot(dx, dy, dz);
+  if (length < 0.045 || power < 0.02) return;
+  const clear = power * (1 - 0.36 * crowd);
+  if (side === 0) {
+    // The hard blue bolt has a single cold leading diode.  Keep it a round
+    // emitter so the ordinary streak and its impact keep their own stream
+    // identities for replay and the barrage budget.
+    hot.write(ax + dx * 0.82, ay + dy * 0.82, az + dz * 0.82, size * 0.064, size * 0.064, teamCore[side], 1.14 * clear);
+    return;
+  }
+  const point = (u) => [ax + dx * u, ay + dy * u, az + dz * u];
+  if (side === 1) {
+    // Two moving nodules make the direction legible without a long, flat
+    // neon beam.  The smaller rear nodule disappears first at impact.
+    for (const [u, scale] of [[0.68, 1], [0.31, 0.61]]) {
+      const [x, y, z] = point(u);
+      hot.write(x, y, z, size * (0.093 + 0.026 * scale), size * (0.093 + 0.026 * scale), teamHeat[side], clear * scale, 0, seed * 17 + u, u);
+    }
+    return;
+  }
+  // Oruun crystal fire has intentional gaps.  A broken violet line lets the
+  // eye follow the shooter and destination through dust and other tracers.
+  for (const u of [0.28, 0.68]) {
+    const a = Math.max(0, u - 0.105),
+      b = Math.min(1, u + 0.105);
+    const [x, y, z] = point(a),
+      [X, Y, Z] = point(b);
+    hot.line(x, y, z, X, Y, Z, size * 0.036, impactCore[side], 0.94 * clear);
+  }
+}
+
+// Capital hulls are the focal points of a wide shot.  Effects may frame their
+// silhouette, never turn their middle into an opaque filter for a fight behind
+// them.  Oruun hulls reach this threshold sooner because their profiles are
+// deliberately broad at tactical distance.
+function silhouetteRadius(span, side) {
+  const threshold = side === 2 ? 1.84 : 2.15;
+  if ((span ?? 0) < threshold) return 0;
+  return span * (side === 2 ? 0.61 : 0.54) + 0.28;
+}
+
+function silhouetteCover(screen, x, z, first = -1, second = -1) {
+  let cover = 0;
+  for (const [id, view] of screen) {
+    if (id === first || id === second) continue;
+    const radius = silhouetteRadius(view.span, view.u?.[2]);
+    if (!radius) continue;
+    cover = Math.max(cover, limit(1 - Math.hypot(x - view.x, z - view.z) / (radius + 0.64)));
+  }
+  return cover;
+}
+
+function laneGaps(screen, ax, az, bx, bz, first, second) {
+  const dx = bx - ax,
+    dz = bz - az,
+    length = Math.hypot(dx, dz);
+  if (length < 0.01) return [];
+  const gaps = [];
+  for (const [id, view] of screen) {
+    if (id === first || id === second) continue;
+    const radius = silhouetteRadius(view.span, view.u?.[2]);
+    if (!radius) continue;
+    const u = ((view.x - ax) * dx + (view.z - az) * dz) / (length * length);
+    if (u <= 0.035 || u >= 0.965) continue;
+    const nearX = ax + dx * u,
+      nearZ = az + dz * u;
+    const offset = Math.hypot(view.x - nearX, view.z - nearZ);
+    if (offset >= radius) continue;
+    const half = Math.min(0.21, (radius - offset) / length + 0.04);
+    gaps.push([Math.max(0.035, u - half), Math.min(0.965, u + half)]);
+  }
+  return gaps.toSorted((a, b) => a[0] - b[0]);
+}
+
+function hotLine(hot, ax, ay, az, bx, by, bz, side, size, fade, gaps = []) {
+  const outer = side === 0 ? 0x29b9ff : side === 1 ? 0xd52b31 : 0xb36bff;
+  const core = side === 0 ? 0xe0f8ff : side === 1 ? 0xffc1a3 : 0xf7e5ff;
+  // The bore-tongue keeps a physical launch at the source; the beaded spine
+  // below carries that relationship all the way to the struck plate.  Using
+  // separate quads makes the lane survive both smoke and a crowded hot batch.
+  const dx = bx - ax,
+    dy = by - ay,
+    dz = bz - az;
+  const bore = Math.max(0.045, Math.min(0.86, (gaps[0]?.[0] ?? 0.86) - 0.014));
+  hot.line(ax, ay, az, ax + dx * bore, ay + dy * bore, az + dz * bore, size * 0.071, outer, 0.71 * fade, 19);
+  hot.line(ax, ay, az, ax + dx * bore, ay + dy * bore, az + dz * bore, size * 0.019, core, 1.16 * fade, 19);
+  const distance = Math.hypot(dx, dy, dz);
+  // Eight to twelve cells keep a lane continuous at battle distance without
+  // turning nine selected relations into a screen-wide picket fence.  Their
+  // reduced opacity leaves silhouettes and impact timing intact.
+  const cells = Math.min(12, Math.max(8, Math.ceil(distance / 1.08)));
+  for (let i = 0; i < cells; i++) {
+    const u = (i + 0.5) / cells;
+    if (gaps.some(([from, to]) => u > from && u < to)) continue;
+    const pulse = 0.78 + 0.22 * Math.sin((i + 1) * 2.73 + side * 1.19);
+    const x = ax + dx * u,
+      y = ay + dy * u,
+      z = az + dz * u;
+    hot.write(x, y, z, size * 0.106, size * 0.106, outer, 0.58 * fade * pulse);
+    hot.write(x, y, z, size * 0.032, size * 0.032, core, 1.08 * fade * pulse);
+  }
+  if (side === 1) {
+    // Serein paths throb toward their victim in three visible biological
+    // knots.  They retain a readable route after the ordinary projectile has
+    // arrived and the central impact is already fading.
+    for (const [u, scale] of [[0.22, 0.54], [0.52, 0.82], [0.82, 1]])
+      hot.write(
+        ax + dx * u,
+        ay + dy * u,
+        az + dz * u,
+        size * (0.06 + scale * 0.034),
+        size * (0.06 + scale * 0.034),
+        outer,
+        fade * scale * 0.94,
+      );
+  } else if (side === 2) {
+    // The Oruun route keeps three narrow prismatic seams over the shared
+    // filament, producing a crisp segmented spine through dense effects.
+    for (const u of [0.17, 0.47, 0.77]) {
+      const a = Math.max(0, u - 0.052),
+        b = Math.min(1, u + 0.052);
+      hot.line(
+        ax + dx * a,
+        ay + dy * a,
+        az + dz * a,
+        ax + dx * b,
+        ay + dy * b,
+        az + dz * b,
+        size * 0.044,
+        0xffdc91,
+        fade * 0.96,
+        19,
+      );
+    }
+  }
 }
 
 function place(batch, x, y, z, rx, ry, rz, sx, sy, sz, heat = 0, paint = 0) {
@@ -472,6 +623,40 @@ export class BattleEffects {
     hot.write(bx, by, bz, 0.63, 0.63, color, 0.67 * spill);
     this.light(mx, (ay + by) * 0.5 + 0.31, mz, 0.92 * spill, 1.86, color);
   }
+  // A small number of sustained firing lanes are a diegetic substitute for
+  // tactical arrows.  They are selected from actual recent shots, begin at a
+  // rendered weapon socket and end on the struck plate.  The thin white core
+  // survives haze while the wider faction color still says who owns the fire.
+  relation(shot, age, screen, crowd = 0) {
+    const { x, z, tx, tz, from, to } = shot;
+    const side = from?.[2] ?? 0,
+      kind = from?.[1] ?? 8;
+    const source = screen.get(from?.[0]),
+      contact = screen.get(to?.[0]);
+    if (!source || !contact) return;
+    const unit = this.roster[modelSlot(kind, side)],
+      target = this.roster[frameSlot(to)];
+    const dx = tx - x,
+      dz = tz - z,
+      range = Math.max(0.01, Math.hypot(dx, dz));
+    const reach = Math.min(range * 0.46, rigSpan(unit, kind) * (kind === 9 ? 0.37 : kind === 8 ? 0.455 : 0.32));
+    const ax = source.tip?.x ?? source.x + (dx * reach) / range,
+      az = source.tip?.z ?? source.z + (dz * reach) / range;
+    const ay =
+      source.tip?.y ??
+      Math.max(
+        this.stream.hot.ground(ax, az) + 0.095,
+        (source.base ?? 0) + (altitude(kind) || (unit.hover ? 0.113 * rigSpan(unit, kind) : 0)) + unit.high * 0.68,
+      );
+    const bx = contact.x,
+      bz = contact.z,
+      by = plateHeight(to, contact.base, target.high);
+    const fade = limit((4.9 - age) / 2.25) * (1 - 0.38 * crowd);
+    if (fade < 0.03) return;
+    const size = heavyShot(shot) ? 1 : 0.7;
+    const gaps = laneGaps(screen, ax, az, bx, bz, from?.[0], to?.[0]);
+    hotLine(this.stream.hot, ax, ay, az, bx, by, bz, side, size, fade, gaps);
+  }
   volley(shot, t, age, screen, arc, crowd = 0) {
     const { x, z, tx, tz, from, to } = shot;
     const { hot } = this.stream;
@@ -547,15 +732,19 @@ export class BattleEffects {
     const size = heavyShot(shot) ? 1 : 0.67;
     const power = limit(1 - (age - delay) / 0.65);
     if (power) {
-      hot.line(bx, by, bz, ex, ey, ez, size * 0.115, corona[side], power * 0.87);
-      hot.line(bx, by, bz, ex, ey, ez, size * 0.055, teamHeat[side], power * 1.95);
+      // Do not let a dense volley become a single white sheet.  The broad
+      // faction halo sits behind a narrow readable center, then the faction
+      // signature gives the moving head a different cadence for each army.
+      hot.line(bx, by, bz, ex, ey, ez, size * 0.1, corona[side], power * 0.68);
+      hot.line(bx, by, bz, ex, ey, ez, size * 0.046, teamHeat[side], power * 1.48);
+      flightSignature(hot, bx, by, bz, ex, ey, ez, side, size, power, seed, crowd);
       if (age < delay) {
         // One short exposure aligned to the bore, with a grazing reflection
         // that travels with the shell across the wet apron.
         const shutter = Math.min(head - tail, 0.14);
         hot.line(
           ex - ux * shutter, ey - uy * shutter, ez - uz * shutter,
-          ex, ey, ez, size * 0.078, teamCore[side], 1.96,
+          ex, ey, ez, size * 0.071, teamCore[side], 1.72,
         );
         if (k === 3) {
           const wet = shallows(ex, ez, sample(ex, ez));
@@ -566,7 +755,7 @@ export class BattleEffects {
 
     if (flash) {
       hot.write(ax, ay, az, 0.64 * size, 0.64 * size, teamHeat[side], (gun ? 0.74 : 1.37) * flash);
-      if (!gun) hot.write(ax, ay, az, 0.31 * size, 0.31 * size, 0xffedbc, 2.24 * flash);
+      if (!gun) hot.write(ax, ay, az, 0.29 * size, 0.29 * size, teamCore[side], 1.86 * flash);
       this.light(ax, ay + 0.09, az, size * size * 1.76 * flash, 1.46 * size, teamHeat[side]);
     }
     if (k !== 3 || unit.armada) return;
@@ -742,6 +931,7 @@ export class BattleEffects {
   strike(shot, t, age, screen, retain = false, crowd = 0) {
     const { tx, tz, from, to } = shot;
     const { hot, marks, smoke } = this.stream;
+    const side = from?.[2] ?? 0;
     const seed = hash(t * 73 + (from?.[0] ?? 0) * 19 + tx + tz * 37);
     const heavy = heavyShot(shot);
     const size = heavy ? 1 : 0.68;
@@ -757,6 +947,13 @@ export class BattleEffects {
     const y = recordedHeight(to, target, ground);
     const bearing = Math.atan2(shot.z - tz, shot.x - tx);
     const targetSpan = target ? rigSpan(target, to[1]) : size;
+    const targetView = screen.get(to?.[0]);
+    const protectedHull = targetView && silhouetteRadius(targetView.span ?? targetSpan, to?.[2]) ? 0.58 : 0;
+    // Keep impact energy on the armor, but peel back secondary debris when a
+    // capital hull occupies the same central fight. This prevents a purple
+    // capital or any future large rig from becoming a smoke-shaped occluder.
+    const silhouette = Math.max(protectedHull, silhouetteCover(screen, tx, tz, to?.[0]));
+    const debrisClarity = 1 - 0.62 * silhouette;
     const edge = shot.vertical ? 0 : faceOffset(targetSpan);
     const dx = Math.cos(bearing) * edge,
       dz = Math.sin(bearing) * edge;
@@ -793,16 +990,18 @@ export class BattleEffects {
       // The projectile drives debris, but the exposed plate limits the
       // luminous area. A cannon strike must leave a suit's outline visible.
       const flareSize = Math.min(size, targetSpan) * (1 - 0.27 * crowd);
-      const body = screen.get(to?.[0]);
-      const px = (body?.x ?? tx) + dx,
-        pz = (body?.z ?? tz) + dz;
-      const py = body ? plateHeight(to, body.base, high) : y;
+      const px = (targetView?.x ?? tx) + dx,
+        pz = (targetView?.z ?? tz) + dz;
+      const py = targetView ? plateHeight(to, targetView.base, high) : y;
       const u = a / duration;
       // Offset the peak, never the hit or the launch of the first chip.
       const peak = 0.12 + (0.33 + 0.34 * crowd) * seed;
       const flash = limit(1 - Math.abs(a - peak) / (1.04 - 0.31 * glance - 0.39 * crowd)) ** 1.61;
       const heat = (1 - u) ** 1.36 * exposure;
-      const tint = wet ? 0xff9424 : glance > 0.62 ? 0xff891b : 0xff5b0c;
+      // The armor damage is still hot metal, but its first reflected color
+      // belongs to the weapon that arrived.  That links an impact back to
+      // a firing lane before the physical orange afterglow takes over.
+      const tint = wet ? impactCore[side] : impactHeat[side];
       const glow = flareSize * (0.91 + 1.09 * u) * this.spill;
       hot.write(px, py, pz, glow, glow, tint, 0.37 * heat + 0.28 * flash);
       const width = flareSize * (0.38 + 0.44 * glance);
@@ -814,15 +1013,15 @@ export class BattleEffects {
         pz - oz * shear * u,
         width,
         flareSize * (1.18 - 0.65 * glance),
-        0xffd564,
-        1.16 * heat + 0.68 * flash,
+        impactCore[side],
+        1.02 * heat + 0.62 * flash,
         2,
         seed * 12,
         u,
         shear,
       );
-      hot.write(px, py, pz, 0.42 * flareSize, 0.42 * flareSize, 0xffee93, 1.91 * flash + 0.35 * heat);
-      hot.line(px - ox, py, pz + oz, px + ox, py, pz - oz, 0.135 * flareSize, 0xffd274, flash * glance * 1.78);
+      hot.write(px, py, pz, 0.37 * flareSize, 0.37 * flareSize, impactCore[side], 1.57 * flash + 0.31 * heat);
+      hot.line(px - ox, py, pz + oz, px + ox, py, pz - oz, 0.112 * flareSize, impactCore[side], flash * glance * 1.34);
       const energy = (heat + 0.74 * flash) * flareSize * flareSize;
       this.light(px, py + 0.23, pz, 2.77 * energy, 2.81 * flareSize, tint);
       if (!air)
@@ -850,7 +1049,7 @@ export class BattleEffects {
     }
     // The long, fast sparks cool first. Heavier chips tumble down through
     // the spray and lift a small puff of dust at their own landing time.
-    const count = age >= 5 ? 1 : Math.round((heavy ? 34 : 21) * (0.56 + 0.44 * seed) * exposure);
+    const count = age >= 5 ? 1 : Math.round((heavy ? 34 : 21) * (0.56 + 0.44 * seed) * exposure * debrisClarity);
     for (let i = plate ? 1 : 0; i < count; i++) {
       const n = hash(seed * 991 + i),
         chip = i < (heavy ? 3 : 2);
@@ -946,16 +1145,18 @@ export class BattleEffects {
       );
     }
     const u = limit(a / 5);
-    const w = size * (0.43 + 1.35 * Math.sqrt(u));
+    // An impact needs a brief breath of debris, never a full-height opaque
+    // column that hides the attacker, victim and the new persistent lane.
+    const w = size * (0.27 + 0.79 * Math.sqrt(u)) * (1 - 0.28 * silhouette);
     const soot = limit((a - 0.15) * 2.2) * (1 - u) ** 1.32 * exposure;
     smoke.write(
-      tx + dx + 0.53 * u,
-      y + u * size * 0.86,
-      tz + dz - 0.31 * u,
-      w,
-      w * 1.12,
-      0x312e30,
-      0.56 * soot,
+      tx + dx + 0.43 * u,
+      y + u * size * 0.72,
+      tz + dz - 0.23 * u,
+      w * 0.72,
+      w * 0.74,
+      impactSoot[side],
+      0.19 * soot * debrisClarity,
       1,
       seed * 17,
       u,
@@ -967,10 +1168,10 @@ export class BattleEffects {
         tx + dx,
         ground + 0.145 + 0.17 * u,
         tz + dz,
-        w * 1.62,
-        w * 0.63,
+        w * 0.9,
+        w * 0.42,
         wet ? 0x92bfc7 : 0xbe9d76,
-        0.56 * soot * dust,
+        0.17 * soot * dust * debrisClarity,
         1,
         seed * 11,
         u,
@@ -1006,7 +1207,7 @@ export class BattleEffects {
     this.deaths.set(event, lost);
     return lost;
   }
-  blast(lost, age, crowd = 0) {
+  blast(lost, age, crowd = 0, silhouette = 0) {
     const { id, kind, span, yaw, vx, vz, fire } = lost;
     const { hot, smoke, marks } = this.stream;
     const progress = 1 - Math.exp(-age * 0.48);
@@ -1023,7 +1224,14 @@ export class BattleEffects {
     // Separate the initial white flash from the longer amber afterglow.
     // All playback speeds sample the same heat curve at each replay time.
     const flash = limit(1 - Math.abs(age - 0.43 * hashId) / (0.75 + 0.32 * hashId)) ** 2;
-    const exposure = 1 - 0.42 * crowd;
+    // A battle can hold dozens of simultaneous wrecks.  Compress background
+    // fire into embers before it turns every firing lane into a gray wall.
+    // The closest and newest breaches still get their complete pressure and
+    // debris language through the draw-level blaze budget below.
+    const exposure = 1 - 0.58 * crowd;
+    // A wide wreck can remain spectacular without a vertical soot curtain
+    // over the nearby capital whose silhouette tells the battle story.
+    const haze = (1 - 0.72 * crowd) * (1 - 0.74 * silhouette);
     const heat = limit(1 - age / fire.life) ** 1.19;
     const slot = lost.slot ?? (kind === undefined ? -1 : modelSlot(kind, lost.side ?? 0));
     const rig = this.roster[slot];
@@ -1203,7 +1411,8 @@ export class BattleEffects {
           slopeX,
           slopeZ,
         );
-      for (let i = 0; i < fire.cores; i++) {
+      const cores = Math.max(1, Math.ceil(fire.cores * (1 - 0.54 * crowd)));
+      for (let i = 0; i < cores; i++) {
         const seed = hash(id + i * 73);
         const angle = seam + (fire.split ? i * Math.PI + (seed - 0.5) * 0.58 : i * 2.399);
         const delayed = fire.split && i % 2 === 1;
@@ -1333,11 +1542,11 @@ export class BattleEffects {
       // Expanding fuel vapor outruns the narrow jets and cools to soot.
       if (kind === 8 || kind === 3 || span > 1.2) {
         const roll = 1 - fresh ** 2.1;
-        const radius = (0.71 + 2.48 * roll) * size * (1 - 0.26 * crowd);
+        const radius = (0.71 + 2.48 * roll) * size * (1 - 0.43 * crowd);
         smoke.write(
           hotX + fire.draft * f * f, hotY + size * (0.17 + f * 0.92), hotZ - 0.14 * f,
           radius, radius * (0.8 + 0.21 * fire.height), 0xff3808,
-          limit(f * 9) * (1 - f * f) * exposure * (1 - 0.26 * crowd), 20, id, f, turning * f,
+          limit(f * 9) * (1 - f * f) * exposure * haze, 20, id, f, turning * f,
         );
       }
       const r = (0.43 + (2.4 + 0.92 * fire.spread) * (1 - fresh ** (1.5 + 1.59 * fire.width))) * size;
@@ -1379,7 +1588,7 @@ export class BattleEffects {
             w,
             w * (spray ? 1.32 : 0.66),
             spray ? 0x9dcad6 : 0xc49c77,
-            dust * 0.71,
+            dust * (0.31 + 0.4 * haze),
             1,
             id + i,
             f,
@@ -1483,7 +1692,7 @@ export class BattleEffects {
         const pz = hotZ - 0.47 * drift + curl * Math.sin(roll);
         const py = hotY + 0.17 + u * (0.55 + 1.37 * fire.height + seed * 0.75);
         const color = seed < 0.31 ? 0x161514 : seed < 0.66 ? 0x262621 : 0x383531;
-        const alpha = (0.78 + hashId * 0.26) * (1 - u) ** 1.26 * limit(a / 1.42) * smokeFade * (1 - 0.42 * crowd);
+        const alpha = (0.78 + hashId * 0.26) * (1 - u) ** 1.26 * limit(a / 1.42) * smokeFade * haze;
         const light = (0.26 * heat + 0.27 * fresh + 0.09 * cinder) * (1 - u) ** 2 * (0.47 + seed) * exposure;
         // Project alternating tufts along the key light. These soft shadows
         // move independently of the persistent scorch on the ground.
@@ -1536,6 +1745,49 @@ export class BattleEffects {
       scarLimit = 36;
     const links = new Map(),
       strikes = new Map();
+    const lanes = [[], [], []],
+      laneSources = new Set();
+    // Let a handful of foreground wrecks breathe.  Later deaths retain their
+    // hulls, scars, lights and embers, while their wide smoke rolls into a
+    // restrained background layer that cannot hide every target relation.
+    const blazeCells = new Set(),
+      blazeLimit = 10;
+    // Reserve the causal graph before lower-priority sparks can fill the hot
+    // stream.  This is only the newest five replay ticks, so it costs almost
+    // nothing while guaranteeing that dense barrages never erase who hit whom.
+    for (let t = now; t >= Math.max(1, now - 5); t--) {
+      const frame = replay.get(t);
+      if (!frame?.shots.length) continue;
+      const age = tick - t;
+      const cells = salvo(replay, frame, t);
+      for (const s of shotActors(frame)) {
+        const side = s.from?.[2];
+        const id = s.from?.[0];
+        if (
+          side === undefined ||
+          id === undefined ||
+          laneSources.has(id) ||
+          !s.to ||
+          !field.screen.has(id) ||
+          !field.screen.has(s.to[0])
+        )
+          continue;
+        laneSources.add(id);
+        const shotRange = Math.hypot(s.tx - s.x, s.tz - s.z);
+        lanes[side].push({
+          shot: s,
+          age,
+          crowd: overlap(cells, s.tx, s.tz),
+          score: shotRange + (heavyShot(s) ? 4.4 : 0) + (kinetic(s) ? 0.8 : 0) - age * 0.26,
+        });
+      }
+    }
+    // Three lanes per faction keep the battle's causal graph readable without
+    // building a screen-wide fence of effects. Emit them before ordinary fire
+    // so they retain a batch slot even at the peak of a Confluence barrage.
+    for (const faction of lanes)
+      for (const lane of faction.toSorted((a, b) => b.score - a.score).slice(0, 3))
+        this.relation(lane.shot, lane.age, field.screen, lane.crowd);
     for (let t = now; t >= Math.max(1, now - 370); t--) {
       const frame = replay.get(t);
       if (!frame) continue;
@@ -1596,8 +1848,17 @@ export class BattleEffects {
         }
       }
       for (const event of frame.events)
-        if (event[0] === 1 && active(event[2], event[3]))
-          this.blast(this.lost(replay, event, t), age, overlap(cells, event[2], event[3]));
+        if (event[0] === 1 && active(event[2], event[3])) {
+          const cell = Math.round(event[2] * 0.7) * 65536 + Math.round(event[3] * 0.7);
+          const packed = blazeCells.has(cell) || blazeCells.size >= blazeLimit;
+          if (!packed) blazeCells.add(cell);
+          this.blast(
+            this.lost(replay, event, t),
+            age,
+            Math.max(overlap(cells, event[2], event[3]), packed ? 0.9 : 0),
+            silhouetteCover(field.screen, event[2], event[3], event[1]),
+          );
+        }
     }
   }
 }

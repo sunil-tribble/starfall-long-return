@@ -12,7 +12,7 @@ export const chapters = [
     place: 'Ember Rift',
     operation: 'Fleet extraction',
     brief:
-      'The admirals of the Cairn Combine have been dead for nine years. Tonight they ordered the Ninth Fleet to fire on itself. Six ships still answer to you. Hold Ember Rift until they reach orbit.',
+      'The Choir is the Combine fleet computer. It runs on the memories of dead admirals. Tonight it ordered Commander Sera Vale to fire on Bay Six. It says the bay is empty. A Serein rescue ship just called for help from inside. Keep the route open until six ships reach orbit.',
     goal: 'Defend your Citadel for 20 minutes or destroy the red Citadel.',
     film: [
       ['orbit', 'count'],
@@ -30,14 +30,14 @@ export const chapters = [
       [1010, 'bus'],
       [1150, 'whole'],
     ],
-    heading: 'Six against the dead',
+    heading: 'The Choir turns on the Ninth',
   },
   {
     title: 'The Seventh Voice',
     place: 'Dovetail Ice',
     operation: 'Signal recovery',
     brief:
-      'Three relays on Dovetail Ice are transmitting a distress call from the Meridian. Captain Nera Voss of the Serein Pale Houses is aboard. The Senate has posted a bounty on her ship. Your own guns are trying to collect.',
+      'Captain Nera Voss is calling from the Serein carrier Meridian. The Choir has marked the ship empty and sent your own guns to collect a bounty on it. Take the relays. Prove that civilians are alive aboard and open a route to Voss.',
     goal:
       'Hold each marked relay with troops for ' +
       CAPTURE_SECONDS +
@@ -54,14 +54,14 @@ export const chapters = [
       [102, 'belong'],
       [183, 'ice'],
     ],
-    heading: 'The silent flagship',
+    heading: 'Find Voss before the Choir does',
   },
   {
     title: 'Mutineers',
     place: 'Marlow Salt',
     operation: 'Refueling',
     brief:
-      'The war dead see an empty battleship. Voss is still asking for permission to dock. To turn the fleet around against orders, you need enough propellant to outrun your own escorts.',
+      'The relays prove that the Meridian is full of survivors. The Choir still refuses to recognize it. Voss needs fuel to turn away from her pursuers, and the Ninth needs fuel to follow her toward the gate. Secure both reserves before the escorts arrive.',
     goal:
       'Build an Outpost inside the east ring. Keep it standing and bank ' +
       FUEL.minerals +
@@ -80,14 +80,14 @@ export const chapters = [
       [135, 'skiff'],
       [217, 'bank'],
     ],
-    heading: 'Desertion',
+    heading: 'Fuel for the living fleet',
   },
   {
     title: 'The Last Ancestors',
     place: 'The Narrows',
     operation: 'Convoy escort',
     brief:
-      'The Clade keep their history in living nervous tissue. Three carriers are moving the last memories of three blood houses through the Narrows. Oren Voss is aboard one of them.',
+      'With fuel secured, Voss moves three Serein memory carriers through the Narrows. Each carrier holds a living record of a blood house. Her father, Oren, is aboard the rear carrier. Escort the convoy before the Choir closes the passage.',
     goal: 'Keep the Citadel standing and escort at least one transport to extraction. The convoy moves on its own after 60 seconds.',
     film: [
       ['storm-orbit', 'list'],
@@ -101,14 +101,14 @@ export const chapters = [
       [76, 'heard'],
       [160, 'cargo'],
     ],
-    heading: 'Inherited memory',
+    heading: 'Bring Oren through the Narrows',
   },
   {
     title: 'Vale’s Warrant',
     place: 'Cinder Array',
     operation: 'Blackout',
     brief:
-      'A signal from the Oruun has split the Senate. Half the captains want the fleet back under human command. The other half want Vale to explain what she did at Carthis. Get her testimony through.',
+      'The convoy exposes Vale’s old Carthis order. In the emergency, she gave the Choir authority to choose targets. The Senate now wants her silenced before she can explain it. Destroy the jammers and transmit her testimony to the fleet.',
     goal: 'Destroy all three marked jammers in any order. Protect your Citadel.',
     film: [
       ['ash-orbit', 'silence'],
@@ -120,14 +120,14 @@ export const chapters = [
       [0, 'jammers'],
       [136, 'seats'],
     ],
-    heading: 'The first defection',
+    heading: 'Vale’s order goes public',
   },
   {
     title: 'The Meridian Breach',
     place: 'Meridian Gate',
     operation: 'Breakthrough',
     brief:
-      'There is one road through the dying stars. The Oruun who guarded it are gone. The guns they left behind will accept orders only from the dead. A storm will close the breach in twelve minutes.',
+      'Vale’s evidence splits the living fleet from the Choir. Voss leads the survivors to Meridian Gate, the only route away from the dead admirals. The Oruun built the gate. Its abandoned guns obey the Choir, and a storm will seal the breach in twelve minutes. Break the shield and force a passage.',
     goal: 'Destroy both marked shield relays, then bring down the red Citadel. Your own Citadel must survive.',
     film: [
       ['dawn-orbit', 'red'],
@@ -142,7 +142,7 @@ export const chapters = [
       [311, 'day'],
       [590, 'late'],
     ],
-    heading: 'Through the killing line',
+    heading: 'Force the Meridian Gate',
   },
   ...Array.from({ length: 18 }, (_, i) => {
     const m = i + 7;
@@ -340,44 +340,44 @@ export function ending(s) {
   if (s.mission > 6) return lastPage(s);
   switch (s.mission) {
     case 2:
-      return 'The relays catch a sound the Choir has stripped from every distress call since Carthis. Someone on the other side of the hull is knocking. A second voice answers. Then a hundred.';
+      return 'The relays prove that the Meridian is alive. The Choir has been removing survivors from its reports since Carthis. Voss can now guide the Ninth toward the gate.';
     case 3:
       return s.choice === 'share'
-        ? 'Two survivors of the Red Houses swear a blood debt. Their kin will be waiting at the first bend.'
-        : 'The Ninth can make the crossing. On the gantry two soldiers with torn seals watch the last interceptor lift off.';
+        ? 'The Ninth gives the Serein survivors air and repairs. In return, Voss sends people to defend the convoy at the Narrows.'
+        : 'The Ninth keeps the fuel it needs. Voss still has a route through the Narrows, but the convoy will have fewer defenders.';
     case 4:
       return s.objective.survivors === 3
-        ? 'All three transports made it. Oren is still conscious. The Clade surrender their launch reserves in payment. +100 gas next mission.'
+        ? 'All three carriers reach extraction. Oren is still alive. The Serein give the Ninth their launch reserve so Vale can send her Carthis order to the fleet.'
         : s.objective.survivors +
-            ' of 3 transports survived the crossing. Voss is still at the ramp, counting everyone who comes down.';
+            ' of 3 carriers reach extraction. Voss stays at the ramp to count the survivors. The Ninth has enough proof to force Vale’s hearing.';
     case 5:
       return s.choice === 'name'
-        ? 'Vale’s confession reaches the Senate. Three patrol leaders renounce the Choir. Two interceptor pilots volunteer to fly with Vale at the gate.'
-        : 'The Senate receives the casualty feed. Only Ivo keeps the key that could convict Vale.';
+        ? 'Vale’s Carthis order reaches the whole fleet. Three patrol leaders leave the Choir, and two interceptor pilots join the assault on Meridian Gate.'
+        : 'The Senate receives the casualty feed but not Vale’s signature. Ivo keeps the evidence, and the Choir keeps its story intact.';
     case 6:
       return (
         (s.history[1] === 'rescue'
           ? 'The surgical cruiser takes the wounded aboard. '
           : s.history[1] === 'salvage'
-            ? 'The last distress call from the surgical cruiser cuts off mid-word. '
-            : 'Six captains report in. ') +
+            ? 'The distress call from the surgical cruiser cuts off. The ship is gone. '
+            : 'The evacuation fleet reports in. ') +
         (s.history[4] === 'all'
-          ? 'Oren recognizes the signal beyond the gate. '
-          : 'Voss sends a final challenge into the dark. ') +
+          ? 'Oren recognizes a signal from beyond the gate. '
+          : 'Voss sends a challenge through the breach. ') +
         (s.choice === 'merge'
-          ? 'Two fleets emerge together among the ruins of a thousand identical fleets.'
-          : 'The Combine take the breach first. Beyond it, a thousand wrecks wear the same scars.')
+          ? 'The Combine and Serein cross together. On the far side, they find the wrecks of earlier crossings.'
+          : 'The Combine cross first. On the far side, they find the wrecks of earlier crossings and a war that is still running.')
       );
     default:
       return (
         (s.time < DURATION
-          ? 'The censor fleet breaks formation. Your crews are free of the blockade. '
+          ? 'The Choir attack breaks apart. '
           : 'All six ships reach orbit. ') +
         (s.choice === 'rescue'
-          ? 'Sen clears the casualty deck by hand. One of the survivors is carrying a fragment of an Oruun gate.'
+          ? 'Vale’s order to stop firing saves the rescue ship. Sen clears the casualty deck by hand. One survivor carries a fragment of an Oruun gate. The Ninth now knows the Choir can be disobeyed.'
           : s.choice === 'salvage'
-            ? 'The surgeons are still on the emergency band when the fleet jumps.'
-            : 'Then the dead order you to turn back.')
+            ? 'The surgeons are still on the emergency band when the fleet jumps. The Choir orders the Ninth to turn back.'
+            : 'Vale stops the barrage after Ivo sees survivors. The Choir orders the Ninth to turn back.')
       );
   }
 }

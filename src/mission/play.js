@@ -89,9 +89,17 @@ if (mission === 1) {
   };
   backdrop();
 }
-// Both masters use the campaign timeline for subtitles. Other chapters
-// continue to render live, as do replays if a master fails to decode.
-const master = { 1: 'src/mission/last-light.mp4?v=9f2c96ff2c9f', 7: 'src/mission/derelict.mp4?v=811b15ed819a' }[mission];
+// The long rescue edit has its own picture-clock captions. Its short
+// live alternative still uses the four cues from the campaign timeline.
+const rescueFilm = mission === 9;
+const master = { 1: 'src/mission/last-light.mp4?v=9f2c96ff2c9f', 7: 'src/mission/derelict.mp4?v=811b15ed819a', 9: video.querySelector('source').src }[mission];
+prologue.setAttribute('aria-label', chapter.title);
+if (rescueFilm) {
+  const captions = video.querySelector('track').cloneNode();
+  prologue.append(captions);
+  captions.track.mode = 'hidden';
+  captions.onerror = () => prologue.onerror?.();
+}
 if (master) prologue.src = master;
 $('trailer').hidden = mission !== 1 && !!ledger.cleared[mission];
 $('trailer').onclick = () => {
@@ -906,7 +914,7 @@ async function boot() {
     filmPlan = timeline(s, closing);
     drawFilm?.dispose();
     drawFilm = null;
-    if (master && !closing && !prologue.error) {
+    if (master && !closing && !prologue.error && prologue.querySelector('track')?.readyState !== HTMLTrackElement.ERROR) {
       prologue.hidden = false;
       prologue.currentTime = 0;
       playPrologue();
@@ -1001,6 +1009,23 @@ async function boot() {
   function film() {
     // Drive captions from the picture clock, including during buffering.
     const recordedFilm = !prologue.hidden;
+    if (recordedFilm && rescueFilm) {
+      // A trailer ends on a title. In the campaign that cut hands control
+      // straight to the player, who must open the three prison vaults.
+      if (prologue.currentTime >= 1759 / 24) return command();
+      $('dissolve').style.opacity = 0;
+      const cue = prologue.textTracks[0].activeCues?.[0];
+      const caption = $('caption');
+      caption.hidden = !cue;
+      if (cue && currentLine !== cue) {
+        currentLine = cue;
+        const [name, ...words] = cue.text.split('\n');
+        caption.dataset.actor = name === 'Ivo Sen' ? 'sen' : name === 'Ana' ? 'ana' : 'vale';
+        caption.querySelector('b').textContent = name;
+        caption.querySelector('p').textContent = words.join(' ');
+      }
+      return;
+    }
     if (recordedFilm) elapsed = prologue.currentTime;
     else {
       elapsed = filmClock?.() ?? elapsed;

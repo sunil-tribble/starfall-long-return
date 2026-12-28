@@ -1,4 +1,5 @@
 import { blocking } from './blocking.js';
+import { rescue } from './rescue.js';
 import { salt } from './salt.js';
 import { glass } from './glass.js';
 import { homecoming } from './return.js';
@@ -85,6 +86,7 @@ export function odyssey(api) {
   const stage = studio(api),
     set = blocking(stage);
   function act(shot, t, p, s) {
+    if (shot === 'rescue') return rescue(stage, set, t);
     stage.begin(t, p);
     stage.shot = shot;
     if (s.mission <= 12) return salt(stage, set, shot);

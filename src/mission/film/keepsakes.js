@@ -507,17 +507,6 @@ export function weddingBand(stage) {
 }
 
 const sheets = {
-  ledger: [
-    'NINTH FLEET  /  COMBAT MEDICAL',
-    'BIOSIGNAL REGISTER',
-    'DEAD RECKONING  /  DEPTH SCAN 041',
-    [
-      'STRIKE TEAM     DEAD RECKONING',
-      'ANA SEN         LOST  /  DEPTH 041',
-      'LAST PULSE      03:14:08',
-      'IFF GHOST       CONTACT RETAINED',
-    ],
-  ],
   filter: [
     'NINTH FLEET  /  IFF CONTROL',
     'PREDICTED TREASON',
@@ -565,11 +554,11 @@ const sheets = {
   roster: [
     'NINTH FLEET  /  FLAGSHIP',
     'KILL ORDER',
-    'MERIDIAN  /  SENTENCE IN ADVANCE',
+    'PREDICTED MUTINY IN SIX HOURS',
     [
-      'VALE            KILLED TOMORROW',
-      'SEN             ACCOMPLICE',
-      'VOSS            MUTINY  +06 H',
+      'SERA VALE       EXECUTE',
+      'IVO SEN         EXECUTE',
+      'NERA VOSS       EXECUTE',
       'ISSUED BY       THE CHOIR',
     ],
   ],
@@ -614,9 +603,51 @@ const sheets = {
   ],
 };
 
+// The rescue insert gets less than three seconds. Put the name, live
+// waveform and cell together in the middle third seen by the moving lens.
+function pulseMonitor() {
+  return paint(1024, 1280, (g,w,h) => {
+    g.fillStyle = '#04121a';
+    g.fillRect(0,0,w,h);
+    for (let i=0; i<32; i++) {
+      g.fillStyle = i%4 ? '#0b2832' : '#163c46';
+      g.fillRect(i*32,0,1,h);
+      g.fillRect(0,i*40,w,1);
+    }
+    g.fillStyle='#86e6ea';
+    g.font='600 29px monospace';
+    g.fillText('RESCUE TEAM     /     LIFE SIGNS',75,320);
+    g.fillRect(75,350,874,3);
+    g.fillStyle='#f1ffff';
+    g.font='700 123px Arial';
+    g.fillText('ANA SEN',68,505);
+    g.fillStyle='#5ef1c3';
+    g.font='700 45px monospace';
+    g.fillText('ALIVE     /     CELL 03',78,590);
+    g.strokeStyle='#55ffdb';
+    g.lineWidth=7;
+    g.shadowBlur=21;
+    g.shadowColor='#1ee6df';
+    g.beginPath();
+    for(let i=0;i<=870;i++) {
+      const t=(i+11)%290;
+      const pulse=(c,v)=>Math.exp(-(((t-c)/v)**2));
+      g.lineTo(76+i,770+2*sin(i/3)-18*pulse(34,10)+22*pulse(80,5)-122*pulse(90,5)+52*pulse(106,7)-29*pulse(172,16));
+    }
+    g.stroke();
+    g.shadowBlur=0;
+    g.fillStyle='#87adbd';
+    g.font='600 32px monospace';
+    g.fillText('PULSE    78 / MIN',78,915);
+    g.fillRect(75,950,874,3);
+    for(let i=0;i<60;i++)g.fillRect(77+i*14.5,1020, i%5?2:7,i%5?14:30);
+  });
+}
+
 function printPage(id) {
+  if (id === 'ledger') return pulseMonitor();
   const [masthead, title, code, rows] = sheets[id] ?? sheets.filter;
-  const danger = ['ledger', 'filter', 'market', 'roster'].includes(id),
+  const danger = ['filter', 'market', 'roster'].includes(id),
     accent = danger ? '#ff9d55' : '#67e8ff',
     hot = danger ? '#ff5b3a' : '#f4b95f';
   return paint(1024, 1280, (g, w, h) => {
@@ -674,9 +705,7 @@ function printPage(id) {
     g.font = "700 49px 'Arial Narrow',monospace";
     g.fillText(
       danger
-        ? id === 'ledger'
-          ? 'TRACK LOST'
-          : id === 'market'
+        ? id === 'market'
             ? 'LOCKED'
             : id === 'roster'
               ? 'FORECAST'
@@ -708,7 +737,7 @@ function printPage(id) {
 
 export function page(id) {
   const root = new T.Group(),
-    danger = ['ledger', 'filter', 'market', 'roster'].includes(id),
+    danger = ['filter', 'market', 'roster'].includes(id),
     accent = danger ? 0xff7848 : 0x4eeaff,
     shell = new T.MeshStandardMaterial({ color: graphite, metalness: 0.78, roughness: 0.28 }),
     rim = new T.MeshStandardMaterial({ color: tungsten, metalness: 0.9, roughness: 0.23 }),

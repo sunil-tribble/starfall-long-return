@@ -71,125 +71,125 @@ export const votes = {
 // by a successful crossing and can be read again from the flight log.
 export const entries = {
   7: [
-    'The Ninth emerges above Carthis’s mirror graveyard. Every wreck broadcasts a friendly hull code and an order that predates the breach. Establish a beachhead on the shore your earlier self never reached.',
+    'The Ninth crosses Meridian Gate and enters a copy of the war at Carthis. The Choir sees wrecks from earlier crossings as friendly ships. Establish a beachhead before it can use those wrecks against the survivors.',
     2,
-    'The shore that remembers',
-    'A Serein scout opens the memory-sac of her own dead double. It remembers watching this base burn. In this iteration she stands inside the command post, alive enough to warn you.',
+    'The gate has replayed the war',
+    'The beachhead holds. A Serein scout recognizes her own dead double in the wreckage. The gate has replayed this battle before, and this time the Ninth is still alive to change it.',
   ],
   8: [
-    'Floodwater reaches the hangars of the drowned garrison. Oruun geometry welded the gates from below, then something began drawing power beneath the spillways. Break the seal before the thing reaches the surface.',
+    'The beachhead exposes an Oruun prison below the drowned garrison. The Still Court, an Oruun faction that seals dangerous gates, trapped people from failed crossings here. Floodwater is waking its control system. Break the seal before it reaches the surface.',
     3,
-    'The drowned archive',
-    'Nine prison columns wait beneath the locks. In every column, nine captives answer to the same name. Ivo takes the first watch because the names include members of the Ninth.',
+    'The prison under the flood',
+    'The Ninth opens the outer locks. Behind them, Ivo finds a list of people who disappeared at the gate. Someone went to the trouble of crossing out every name.',
   ],
   9: [
-    'Three Oruun prison-vaults surface at Bell Cut. The Still Court orders every cell sealed before dawn. A dissident judge sends the coordinates engraved into a plate cut from his own face.',
+    'The guns at Bell Cut are firing on our fleet. Vale sent missiles to destroy them. The guns stand over an Oruun prison. The Choir said its cells were empty. Now a rescue team has picked up a heartbeat. Get the prisoners out of all three vaults before the tide seals them in.',
     3,
-    'A survivor twice',
-    'Ana remembers the moon breaking beneath her boots. She remembers years in a vault after that, harvesting dead memories for a voice that wore Ivo’s cadence.',
+    'Ana comes back from the vault',
+    'Ana survives. She is Ivo’s wife, and the Oruun forced her to maintain the prison controls. She carries memories from two crossings and can trace the gate system that trapped her.',
   ],
   10: [
-    'The siege breaches the air grid. The delta’s last refinery can supply three garrisons if its oxygen carriers survive the crossing. In the final prison cell, a pilot and an enemy officer share one mask.',
+    'Ana traces the prison controls to the delta air grid. Its last refinery can make oxygen for trapped civilians or thrust for the Ninth. Protect the carriers across the siege so the fleet can choose what to save.',
     2,
-    'Common breath',
-    'A Combine prisoner gives the woman who saved him an hour of memory. Through his eyes she watches Carthis burn. He knew which habitat would ignite first because he was sent to seal its exits.',
+    'Air for the people or fuel for the fleet',
+    'The carriers cross the delta. A prisoner and a Serein officer share a breathing mask, proving the war has put enemies on the same side of the airlock. Ana’s route continues toward the Choir.',
   ],
   11: [
-    'Ana follows an Oruun nerve beneath Lantern Grid to the Choir. Two channels command guns and drives. A third continues executing an order Vale signed when Carthis burned.',
+    'Ana finds an Oruun control line beneath Lantern Grid. It feeds future battle outcomes into the Choir. The Choir uses those outcomes to kill people before they make a choice. Cut the line before it carries out Vale’s old Carthis order again.',
     2,
-    'Sentence before birth',
-    'The dead strike people who might rebel in futures only the Oruun have measured. Commander Vale is the next name carried on the sentence channel.',
+    'The Choir is receiving orders from tomorrow',
+    'The Ninth cuts the line long enough to read it. The Choir has been selecting targets from futures supplied by the gate. Vale’s name is next on its execution list.',
   ],
   12: [
-    'The first joint tribunal in eighty worlds convenes under fire. Vale faces execution. Two censor ships carry orders to kill the judges, the accused and every witness capable of remembering the trial.',
+    'The evidence proves that Vale gave the Choir emergency authority at Carthis. She must decide whether to broadcast her testimony or trust it to the Serein. Two Choir censor ships are coming to kill the judges, the accused, and every witness. Hold the tribunal long enough to put the truth on record.',
     2,
-    'The second Meridian',
-    'The court strips Vale of her commission. Her warship refuses the transfer. Then a second Meridian arrives above Nacre with the correct command key and an impossible crew manifest.',
+    'Vale faces the court',
+    'The tribunal hears Vale’s order and removes her command. Her ship refuses the transfer. Then a second Meridian arrives with the same command key, proving the gate has copied more than one battle.',
   ],
   13: [
-    'One Meridian is under your feet. The other is in orbit over a moon that casts two shadows. Neither captain will lower her shields. Find a way aboard before one fires.',
+    'One Meridian is with the Ninth. A second Meridian has arrived from another version of the war. Both ships carry the same command key and fear a trap. Board the duplicate before either captain fires.',
     5,
-    'Six hours from now',
-    'The second flagship has orders for a mutiny six hours away. The orders name Nera Voss as its leader and give Vale the exact minute she will die.',
+    'The duplicate ship has tomorrow’s orders',
+    'The crews stop the first shot. The duplicate carries an order that names Voss as a future mutineer and schedules Vale’s death. Someone is using the gate to turn predictions into commands.',
   ],
   14: [
-    'Six wrecks in the Tern Graveyard carry the Meridian’s command key. Each fired on its own fleet. The Choir has sent a salvage wing to melt the memory cores before the tribunal can hear them.',
+    'Six duplicate wrecks carry the Meridian command key. Their memory cores can show who wrote the future orders. The Choir has sent a salvage wing to melt them before the tribunal can hear them. Recover the cores and the flight log.',
     3,
-    'The seventh voice',
-    'The Clade compare the memories of the dead. The speaker changes, even the language changes. The silence before the order lasts exactly seven heartbeats every time.',
+    'Find who is writing the orders',
+    'The cores show the same command arriving in every history. The voices change, but the pause before the order does not. The signal is coming through the gate, not from a living admiral.',
   ],
   15: [
-    'Three moons issue an extinct Serein challenge. The answer was kept out of every military database. Oren Voss used it to tell his daughter from the things that might one day speak in her voice.',
+    'The recovered signal leads to three Serein moons. Oren Voss created a private challenge to tell his daughter from a copy. The same signal is now asking the Ninth to prove it is real. Decode it before the Choir reaches the transmitters.',
     2,
-    'The broken breath',
-    'Nera hears a flaw in the signal, a breath caught against a broken nose. The voice was taken from her father while he was still alive.',
+    'Oren’s test proves a voice is stolen',
+    'Nera hears the answer only Oren could give. The gate copied his voice while he was alive. His identity is now a key to the system that is directing the Choir.',
   ],
   16: [
-    'A single voice has grounded every interceptor on Umbra. The pilots are locked inside their own cockpits. Cross the lunar listening field and cut the link before the order reaches your ships.',
+    'Oren’s cipher opens the next gate control. The Choir uses it to lock pilots inside their own interceptors. Cross the lunar listening field, cut the signal, and take the cipher before it reaches the Ninth.',
     3,
-    'A world on the meter',
-    'The first gate used the mass of a star. This one draws from the ocean on Carthis. Against the current, Ivo sees the outline of his childhood home.',
+    'The gate is draining Carthis',
+    'The cipher works, but Ana finds the cost. The gate is drawing power from Carthis’s ocean. Every attempt to rewrite the war makes the world below the gate less survivable.',
   ],
   17: [
-    'At Perigee Yard the Open Hand has kept a patrol on duty long after the crews died. Every night the ships return to collect a child from a station that was never built. Tonight they have asked to speak to Nera.',
+    'The cipher leads to Perigee Yard. The Open Hand, an Oruun faction, keeps replaying the war and discarding histories in which it fails. It has left dead patrols on duty here. Hunt down the ships running those patrols before they carry out another false order.',
     6,
-    'Silence on the line',
-    'Five copies of Oren die within range of one another. In their last seconds each asks the same question. Did she live?',
+    'The Open Hand keeps the war running',
+    'The last command ship falls, and the patrols go quiet. Its records show that the Open Hand is sending future outcomes into the Choir so the current war matches the version it wants.',
   ],
   18: [
-    'Beneath the Glass Sea, the Open Hand keeps a record of every war it claims to have prevented. A courier has slipped through the vault doors. Its cargo outranks every officer in the Ninth.',
+    'The Ninth reaches the Open Hand archive beneath the Glass Sea. It contains every version of the war the Open Hand has tested. Get the record before its courier carries the next execution order to the Choir.',
     5,
-    'The price of victory',
-    'The Ninth has fought this war thousands of times. Each defeat costs Carthis another measure of ocean. In the only victory, Admiral Mina Sen orders the extermination of the Clade.',
+    'The Open Hand’s victory is a massacre',
+    'The archive shows the Open Hand’s preferred victory. It saves Carthis by ordering the extermination of the Serein Clade. The Ninth rejects that future and returns to a Carthis already damaged by the resets.',
   ],
   19: [
-    'You left Carthis nine days ago. The defenders have aged twenty years. The sea has fallen a mile and the Choir is harvesting the last water beneath three districts.',
+    'The Ninth returns to Carthis nine days later. The defenders have lived twenty years. The repeated gate crossings have drained the sea, and the Choir is harvesting the water beneath the last districts. Save the garrison before the city loses its air and power.',
     2,
-    'Time served',
-    'One garrison kept a chair empty for the officer who promised to return before dawn. Vale sits in it while the survivors name their dead.',
+    'Carthis paid for every reset',
+    'The garrison survives. Vale sees the people left behind by her Carthis order and accepts that the Ninth must end the loop instead of finding a clean victory inside it.',
   ],
   20: [
-    'The Senate has foreclosed on the Ninth Fleet. By sunrise the last mobile foundry will be cutting up our ships to pay the debt. A pilot inside the yard has a plan to steal it.',
+    'The Senate has ordered the last mobile foundry to cut up the Ninth Fleet for debt. A pilot inside the yard has a plan to turn the foundry against the Choir. Take the yard before sunrise so the coalition can build the force it needs for the gate.',
     3,
-    'Two lives in one hull',
-    'Both copies of the pilot answer roll call. For the first time in the history of the Combine, a dead officer has refused a lawful order to kill her living self.',
+    'A dead pilot refuses the Choir',
+    'The foundry turns. A dead pilot and her living copy refuse the same order to kill each other. The Choir is losing the obedience that made it dangerous.',
   ],
   21: [
-    'A mining engine is stripping the seabed beneath the old capital. Each time its blade rises the fleet hears a reply from the sediment. Stop it before it reaches the buried command vault.',
+    'The foundry reveals the Choir’s next fuel source. A mining dredger is cutting through the seabed toward Bellhaven’s seawall. Each strike answers a trapped signal from below. Stop the pumps, break its escorts, and stop the hull before it reaches the city.',
     3,
-    'The last diversion',
-    'Vale admits what happened in the fire. Her sister turned back for a platoon Vale had written off. Ivo was the last man she pulled aboard.',
+    'Vale names the cost of Carthis',
+    'The engine stops. Vale finally tells the crew that her sister returned for soldiers Vale had written off, including Ivo. The crew learns why Ivo kept the old order hidden for so long.',
   ],
   22: [
-    'The first gate fused an entire squadron into glass. Divers have picked up a series of knocks from inside the hulls. Three at a time. A demolition wing is inbound to silence them.',
+    'The first gate fused a squadron into glass. Divers hear survivors knocking inside the hulls. A Choir demolition wing is coming to erase the evidence. Reach the wrecks before it does.',
     4,
-    'One seat short',
-    'The keeper tells Vale how her sister held the hatch. The man she saved went on to build the beacon that led the Ninth Fleet home.',
+    'The wrecks answer back',
+    'The squadron survives in fragments. A keeper confirms that Vale’s sister held the hatch long enough to save the engineer who built the Ninth’s beacon. Vale’s past is no longer only a sealed record.',
   ],
   23: [
-    'An envoy of the Choir has gone alone to the nine blood houses. The price of a separate peace is the surrender of every crew that fought beside us at Carthis. Free the prisoners before the houses vote.',
+    'The Choir offers each Serein blood house one safe world in exchange for the crews that fought beside the Ninth. Its envoy holds prisoners while it demands a vote. Free the dockers, foundry workers, and pilots at Union Quay, then light both quay signals and turn their uprising on the fleet Citadel.',
     2,
-    'The living vote',
-    'In the envoy’s blood the Clade find nine promises of refuge, all on the same world. The houses vote as one. A final signal arrives from the Choir. The dead ask to be counted separately from their creditors.',
+    'The Serein choose the living alliance',
+    'The houses reject the Choir’s bargain. The dead Combine crews also ask to be counted as people instead of property. The coalition now has allies on both sides of the old war.',
   ],
   24: [
-    'The Fold will close at dawn. Share the gate among three hostile species and any one can strand the others. Destroy it and eighty worlds will wait decades for help. The dead are moving to secure the ring.',
+    'The gate will close at dawn. Ana can use its emergency system only if the Combine, Serein, and Oruun each provide a key. Share the road and all three species can travel it. Destroy the ring and the Open Hand loses it forever, but eighty worlds lose their fastest route home. The Choir is moving to take the choice away.',
     2,
-    'The last order',
-    'The fleets hold fire. Somewhere beyond the breach a new signal is crossing the dark.',
+    'Three keys, one final order',
+    'The coalition holds the ring. Ana is ready at the controls. The player now decides whether the road belongs to all three species or to no one.',
   ],
 };
 export function lastPage(s) {
   if (s.mission !== 24) return entries[s.mission][3];
   const gate = s.choice === 'commons'
-    ? 'Three keys turn for the first time. The Combine, the Clade and the Fold dispatch a joint recovery fleet to the outer colonies. Any one of them can strand the expedition.'
-    : 'The ring dies. The Ninth leaves on a thirty-year burn to the nearest colony. On eighty worlds, a generation will grow up under an empty sky.';
+    ? 'Ana turns three keys together. The Combine, Serein, and Oruun now share the gate. A joint fleet leaves to find the colonies that were cut off.'
+    : 'The ring dies. The Open Hand loses its machine, but the Ninth must take a thirty-year flight to the nearest colony. Eighty worlds wait under an empty sky.';
   const witness = s.history[12] === 'public'
-    ? 'Every surviving mind can now hear Vale’s order. The dead vote to release their children from service.'
-    : 'The blood houses keep the testimony. They will decide, one funeral at a time, who inherits the truth.';
+    ? 'Vale’s Carthis order is public. The dead Combine crews vote to release their children from military debt.'
+    : 'The Serein blood houses keep Vale’s testimony. They will decide how it is carried into the new alliance.';
   const signal = s.history[22] === 'graves'
-    ? 'The beacon above the wrecks lights up. On the command band, Vale hears her sister asking permission to land.'
-    : 'Five salvaged hulls answer an approaching signal. It bears the seal of Admiral Mina Sen.';
+    ? 'The beacon over the wrecks lights up. Vale hears her sister ask for permission to land.'
+    : 'Five salvaged hulls answer an approaching signal. It carries Admiral Mina Sen’s seal.';
   return [gate, witness, signal].join(' ');
 }
 

@@ -118,6 +118,15 @@ export function shadowDensity({ camera, mapSize }) {
   return 0.5 * Math.max(mapSize.x * Math.abs(p[0]), mapSize.y * Math.abs(p[5]));
 }
 
+// PCF Soft resolves each receiver from a four-by-four texel neighborhood.
+// The color-tier error stays at 0.65 pixels, while the shadow-only tier can
+// tolerate a sub-texel wider bound inside that existing filter footprint.
+// Other shadow modes retain the exact color-tier bound.
+export function shadowDetailDensity(shadow, type) {
+  const density = shadowDensity(shadow);
+  return type === globalThis.THREE.PCFSoftShadowMap ? density * 0.8 : density;
+}
+
 function casterGroups(roster, bodies) {
   const groups = [];
   bodies.forEach((batches, slot) => {
