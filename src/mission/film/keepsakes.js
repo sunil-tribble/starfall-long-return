@@ -1,4 +1,17 @@
-import { parts, mount, group, paint, tau, hands, ink, iron, steel, silver, brass, seeded } from './workshop.js';
+import {
+  parts,
+  mount,
+  group,
+  paint,
+  tau,
+  hands,
+  ink,
+  iron,
+  steel,
+  silver,
+  brass,
+  seeded,
+} from './workshop.js';
 const T = globalThis.THREE;
 const { sin, cos, PI } = Math;
 const graphite = 0x151d25,
@@ -8,90 +21,320 @@ const graphite = 0x151d25,
   cyan = -0x54e7ff,
   amber = -0xffbd50;
 
-// The legacy export name remains at the call sites, but the object is now the
-// fleet's palm-sized autonomous rescue skiff. Its long axis preserves every
-// water, desk and launch mark without retaining the old folded silhouette.
-export function paperBoat(stage) {
+// The courier has a stabilized glass eye. All the armor and thrusters share a
+// single rigid batch. The independently tracked optical drum is the second.
+export function courier(stage) {
   const root = new T.Group(),
-    b = parts(stage);
-  b.block(graphite, 0, 0.105, 0, 0.93, 0.14, 0.29, 0.038);
-  b.block(tungsten, 0, 0.158, 0, 0.72, 0.07, 0.22, 0.024);
-  b.block(ink, 0, 0.193, 0, 0.48, 0.04, 0.148, 0.012);
-  b.block(ochre, 0.106, 0.219, 0, 0.174, 0.026, 0.106, 0.007);
-  b.block(amber, 0.108, 0.237, 0.079, 0.104, 0.009, 0.008, 0.002);
-  b.block(amber, 0.108, 0.237, -0.079, 0.104, 0.009, 0.008, 0.002);
-  for (const side of hands) {
-    b.block(tungsten, side * 0.254, 0.099, 0, 0.176, 0.095, 0.365, 0.019, [0, 0, -side * 0.11]);
-    b.block(graphite, side * 0.291, 0.125, 0, 0.126, 0.052, 0.296, 0.012, [0, 0, -side * 0.16]);
-    b.block(cyan, side * 0.325, 0.135, 0.112, 0.061, 0.011, 0.01, 0.002);
-    b.block(cyan, side * 0.325, 0.135, -0.112, 0.061, 0.011, 0.01, 0.002);
-    b.tube(iron, side * 0.387, 0.108, 0, 0.071, 0.113, 0.061, [0, 0, PI / 2], 10);
-    b.tube(amber, side * 0.454, 0.108, 0, 0.042, 0.012, 0.042, [0, 0, PI / 2], 10);
-    b.rod(steel, [side * 0.199, 0.19, 0.112], [side * 0.424, 0.116, 0.148], 0.012, 0.008, 6);
-    b.rod(steel, [side * 0.199, 0.19, -0.112], [side * 0.424, 0.116, -0.148], 0.012, 0.008, 6);
+    chassis = group(root, 0, 0.161, 0);
+  const b = parts(stage),
+    lens = parts(stage),
+    night = 0x222b40,
+    scarlet = 0xa42721;
+  const axial = [PI / 2, 0, 0];
+  // Milled armor panels with a common edge radius and a satin ceramic finish.
+  function plate(color, xy, z, depth, bevel = 0.003) {
+    const face = new T.Shape(xy.map(([x, y]) => new T.Vector2(x, y)));
+    b.add(
+      new T.ExtrudeGeometry(face, { depth, bevelSegments: 2, bevelThickness: bevel, bevelSize: bevel }),
+      color,
+      0,
+      0,
+      z,
+      null,
+      1,
+      1,
+      1,
+      0.54,
+    );
   }
-  b.block(tungsten, -0.402, 0.1, 0, 0.09, 0.138, 0.23, 0.016);
-  b.block(ember, -0.455, 0.1, 0, 0.016, 0.049, 0.086, 0.003);
-  b.build(root);
-  return root;
-}
-
-function legacyWhistle(stage) {
-  const root = new T.Group(),
-    b = parts(stage),
-    along = [0, 0, PI / 2];
-  const body = new T.Shape();
-  body.moveTo(-0.42, -0.081);
-  body.lineTo(0.36, -0.081);
-  body.lineTo(0.48, -0.035);
-  body.lineTo(0.48, 0.035);
-  body.lineTo(0.36, 0.081);
-  body.lineTo(-0.42, 0.081);
-  body.closePath();
-  for (const x of [-0.246, -0.067, 0.116]) {
-    const hole = new T.Path();
-    hole.absarc(x, 0, 0.041, 0, tau);
-    body.holes.push(hole);
-    b.tube(ink, x, 0, 0, 0.043, 0.063, 0.043, [PI / 2, 0, 0]);
-    b.rim(0xe2af6f, x, 0, 0.061, 0.049, 0.0064);
-    for (let i = 0; i < 12; i++) {
-      const a = (i * tau) / 12;
-      b.block(0x85432c, x + 0.063 * cos(a), 0.063 * sin(a), 0.055, 0.008, 0.003, 0.002, 0, [0, 0, a]);
+  b.dome(ink, 0, 0, -0.022, 0.198, 0.126, 0.161);
+  b.tube(iron, 0, 0, 0.038, 0.132, 0.138, 0.116, axial, 48);
+  b.rim(steel, 0, 0, 0.103, 0.114, 0.005, null, tau, 64);
+  b.rim(ink, 0, 0, 0.111, 0.106, 0.009);
+  b.rim(ember, 0, 0, 0.117, 0.102, 0.0015);
+  for (const side of hands) {
+    const fin = (c, points, ...rest) =>
+      plate(
+        c,
+        points.map(([x, y]) => [side * x, y]),
+        ...rest,
+      );
+    const x = side * 0.285;
+    b.rod(iron, [side * 0.096, 0, 0], [side * 0.329, 0.008, -0.054], 0.07, 0.046, 12);
+    b.tube(steel, x, 0, -0.04, 0.077, 0.22, 0.067, axial, 24);
+    b.tube(ink, x, 0, 0.074, 0.066, 0.024, 0.074, axial, 24);
+    b.rim(brass, x, 0, 0.089, 0.056, 0.003);
+    b.rim(iron, x, 0, 0.093, 0.068, 0.006);
+    for (let j = 0; j < 20; j++) {
+      const a = (j * tau) / 20;
+      b.block(j % 5 ? iron : steel, x + 0.047 * cos(a), 0.047 * sin(a), 0.093, 0.017, 0.005, 0.012, 0, [
+        0,
+        0,
+        a + 0.4,
+      ]);
+    }
+    b.tube(iron, x, 0, 0.09, 0.035, 0.036, 0.023, axial, 28);
+    b.rim(steel, x, 0, 0.11, 0.024, 0.0025);
+    b.dome(cyan, x, 0, 0.111, 0.009, 0.004, 0.004);
+    fin(
+      night,
+      [
+        [0.117, 0.046],
+        [0.185, 0.119],
+        [0.378, 0.123],
+        [0.47, 0.059],
+        [0.387, 0.043],
+        [0.315, 0.071],
+        [0.239, 0.063],
+        [0.204, 0.022],
+      ],
+      -0.128,
+      0.192,
+    );
+    fin(
+      steel,
+      [
+        [0.164, 0.103],
+        [0.191, 0.131],
+        [0.393, 0.135],
+        [0.481, 0.064],
+        [0.35, 0.106],
+      ],
+      -0.14,
+      0.13,
+    );
+    fin(
+      scarlet,
+      [
+        [0.208, 0.115],
+        [0.351, 0.12],
+        [0.376, 0.095],
+        [0.271, 0.083],
+        [0.199, 0.068],
+      ],
+      0.065,
+      0.007,
+    );
+    fin(
+      iron,
+      [
+        [0.115, -0.051],
+        [0.207, -0.001],
+        [0.229, -0.053],
+        [0.321, -0.092],
+        [0.413, -0.074],
+        [0.365, -0.119],
+        [0.231, -0.109],
+      ],
+      -0.065,
+      0.13,
+    );
+    fin(
+      steel,
+      [
+        [0.229, -0.074],
+        [0.313, -0.101],
+        [0.367, -0.093],
+        [0.348, -0.108],
+        [0.261, -0.111],
+      ],
+      0.07,
+      0.009,
+    );
+    // Inset heater vanes sit between the cheek guards and the turbine.
+    for (let j = 0; j < 4; j++) {
+      const u = side * (0.345 + 0.021 * j);
+      b.block(iron, u, 0.052 + j * 0.003, 0.065, 0.019, 0.066 - j * 0.008, 0.031, 0.002, [
+        0,
+        0,
+        -side * 0.59,
+      ]);
+      b.block(steel, u, 0.052 + j * 0.003, 0.081, 0.006, 0.057 - j * 0.008, 0.005, 0, [0, 0, -side * 0.59]);
+      b.rod(
+        j === 0 ? brass : steel,
+        [side * (0.108 + j * 0.009), 0.086, 0.096],
+        [side * (0.035 + j * 0.009), 0.147, 0.109],
+        0.0014,
+      );
+    }
+    fin(
+      iron,
+      [
+        [0.281, 0.057],
+        [0.371, 0.079],
+        [0.478, 0.057],
+        [0.547, 0.004],
+        [0.409, 0.024],
+        [0.322, 0.014],
+      ],
+      0.085,
+      0.02,
+    );
+    fin(
+      steel,
+      [
+        [0.299, 0.049],
+        [0.379, 0.057],
+        [0.511, 0.014],
+        [0.411, 0.031],
+        [0.328, 0.023],
+      ],
+      0.108,
+      0.005,
+      0.001,
+    );
+    fin(
+      ink,
+      [
+        [0.237, -0.031],
+        [0.311, -0.046],
+        [0.397, -0.105],
+        [0.297, -0.079],
+        [0.226, -0.052],
+      ],
+      0.085,
+      0.021,
+    );
+    b.hose(
+      steel,
+      [
+        [side * 0.17, 0.031, 0.106],
+        [side * 0.189, 0.056, 0.113],
+        [side * 0.222, 0.051, 0.109],
+        [x, 0.031, 0.067],
+      ],
+      0.003,
+    );
+    b.hose(
+      brass,
+      [
+        [side * 0.17, 0.018, 0.104],
+        [side * 0.189, 0.043, 0.11],
+        [side * 0.222, 0.041, 0.106],
+        [x, 0.023, 0.062],
+      ],
+      0.002,
+    );
+    fin(
+      night,
+      [
+        [0.219, 0.073],
+        [0.333, 0.222],
+        [0.35, 0.227],
+        [0.327, 0.102],
+      ],
+      -0.136,
+      0.047,
+    );
+    b.rod(ember, [side * 0.336, 0.204, -0.083], [side * 0.29, 0.142, -0.083], 0.002);
+    b.hose(
+      ink,
+      [
+        [side * 0.123, -0.025, 0.03],
+        [side * 0.155, -0.121, 0.067],
+        [side * 0.238, -0.088, 0.026],
+        [x, -0.036, -0.021],
+      ],
+      0.009,
+    );
+    b.rod(silver, [side * 0.117, -0.02, 0.091], [side * 0.237, -0.088, 0.091], 0.006);
+    b.rod(brass, [side * 0.117, -0.02, 0.091], [side * 0.182, -0.057, 0.091], 0.012);
+    fin(
+      steel,
+      [
+        [0.004, 0.12],
+        [0.06, 0.153],
+        [0.199, 0.084],
+        [0.158, 0.046],
+        [0.091, 0.079],
+      ],
+      -0.035,
+      0.13,
+    );
+    fin(
+      night,
+      [
+        [0.008, 0.119],
+        [0.059, 0.143],
+        [0.17, 0.089],
+        [0.143, 0.064],
+        [0.104, 0.08],
+      ],
+      0.102,
+      0.018,
+    );
+    fin(
+      iron,
+      [
+        [0.079, -0.108],
+        [0.123, -0.007],
+        [0.135, 0.041],
+        [0.201, 0.028],
+        [0.185, -0.044],
+        [0.13, -0.112],
+      ],
+      0.014,
+      0.083,
+    );
+    for (let j = 0; j < 5; j++) {
+      b.block(
+        j === 0 ? amber : ink,
+        side * (0.118 + 0.008 * j),
+        -0.078 + j * 0.022,
+        0.103,
+        0.031,
+        0.01,
+        0.006,
+        0.002,
+        [0, 0, side * 0.36],
+      );
+      b.block(ink, side * (0.256 + 0.016 * j), 0.139, 0.009, 0.009, 0.003, 0.081, 0);
+    }
+    for (const [u, v] of [
+      [0.06, 0.119],
+      [0.167, 0.016],
+      [0.224, 0.088],
+      [0.343, 0.103],
+    ]) {
+      const z = u > 0.21 ? 0.077 : u > 0.1 ? 0.106 : 0.127;
+      b.tube(ink, side * u, v, z, 0.007, 0.005, 0.007, axial, 10);
+      b.tube(silver, side * u, v, z + 0.004, 0.004, 0.003, 0.004, axial, 6);
     }
   }
-  b.add(
-    new T.ExtrudeGeometry(body, { depth: 0.09, bevelThickness: 0.013, bevelSize: 0.011, bevelSegments: 3 }),
-    brass,
-    0,
-    0,
-    -0.045,
-  );
-  for (const side of hands)
-    b.rod(0xecd5a2, [-0.42, 0.085 * side, 0.019], [0.367, 0.085 * side, 0.019], 0.008);
-  for (const x of [-0.401, -0.363, 0.229, 0.265, 0.312])
-    b.block(0x925324, x, 0, 0.049, 0.009, 0.158, 0.02, 0.002);
-  b.block(ink, 0.362, 0, 0.055, 0.047, 0.08, 0.012);
-  b.block(brass, 0.355, 0, 0.063, 0.043, 0.076, 0.008, 0.002, [0, 0.24, 0]);
-  b.block(iron, 0.476, 0, 0, 0.029, 0.094, 0.095, 0.016);
-  b.rim(brass, -0.485, 0, 0, 0.075, 0.014);
-  b.rim(0xe1ac6f, -0.535, 0, 0, 0.041, 0.009, [PI / 2, 0, 0]);
-  for (const k of hands)
-    b.hose(
-      0x59291c,
-      [
-        [-0.571, 0, k * 0.018],
-        [-0.804, -0.132, k * 0.024],
-        [-1.33, -0.163, k * 0.052],
-        [-1.87, 0.081, k * 0.032],
-      ],
-      0.011,
-    );
-  b.build(root);
+  lens.dome(ink, 0, 0, 0, 0.101, 0.101, 0.087);
+  for (const [r, z, c, d] of [
+    [0.091, 0.036, steel, 0.006],
+    [0.08, 0.05, brass, 0.002],
+    [0.075, 0.06, iron, 0.005],
+    [0.066, 0.07, ember, 0.002],
+    [0.054, 0.08, steel, 0.003],
+    [0.042, 0.089, ink, 0.009],
+    [0.035, 0.097, ember, 0.002],
+  ]) {
+    lens.rim(c, 0, 0, z, r, d, null, tau, 64);
+  }
+  for (let i = 0; i < 36; i++) {
+    const a = (tau * i) / 36;
+    lens.block(i % 9 ? steel : amber, 0.085 * cos(a), 0.085 * sin(a), 0.05, 0.007, 0.003, 0.009, 0, [
+      0,
+      0,
+      a,
+    ]);
+  }
+  lens.dome(0x310813, 0, 0, 0.091, 0.035, 0.035, 0.019);
+  lens.dome(ember, 0, 0, 0.102, 0.02, 0.02, 0.014);
+  lens.dome(-0xffe8bd, 0, 0, 0.115, 0.009, 0.009, 0.003);
+  lens.dome(-0xffc0a1, -0.017, 0.018, 0.105, 0.004, 0.004, 0.003);
+  b.build(chassis);
+  const eye = lens.build(chassis, 0, 0, 0.099);
+  root.scan = (t) => {
+    chassis.position.y = 0.175 + 0.012 * sin(2.54 * t);
+    chassis.rotation.z = 0.032 * cos(t * 2);
+    eye.rotation.set(0.097 * sin(1.9 * t), 0.22 * Math.tanh(3 * sin(1.53 * t)), 0.53 * t);
+  };
   return root;
 }
 
-// Phase locator: the old audio role remains, but its visible body is a fleet
-// oscillator with recessed ports and a shielded data lead.
 export function whistle(stage) {
   const root = new T.Group(),
     b = parts(stage);
@@ -169,107 +412,6 @@ export function drops(stage) {
   return swarm;
 }
 
-function legacyBoots(stage) {
-  const root = new T.Group();
-  for (const side of hands) {
-    const shoe = group(root, side * 0.166, 0, -side * 0.14),
-      b = parts(stage);
-    shoe.rotation.y = 0.31 * side;
-    b.loft(ink, [
-      [0.005, 0.03, 0.09, 0.064],
-      [0.008, 0.132, 0.22, 0.067],
-      [0.037, 0.134, 0.221, 0.067],
-      [0.061, 0.13, 0.216, 0.067],
-    ]);
-    b.loft(
-      0x6a3325,
-      [
-        [0.057, 0.129, 0.216, 0.067],
-        [0.082, 0.126, 0.211, 0.065],
-        [0.139, 0.12, 0.193, 0.058],
-        [0.165, 0.116, 0.166, 0.036],
-        [0.246, 0.104, 0.117, -0.023],
-        [0.29, 0.11, 0.105, -0.038],
-        [0.34, 0.103, 0.114, -0.043],
-        [0.434, 0.116, 0.115, -0.041],
-        [0.459, 0.118, 0.121, -0.044],
-        [0.478, 0.122, 0.128, -0.04],
-        [0.482, 0.113, 0.112, -0.04],
-      ],
-      28,
-      0.048,
-    );
-    b.tube(0x155569, 0, 0.473, -0.04, 0.113, 0.011);
-    b.rim(0x779993, 0, 0.477, -0.04, 0.11, 0.002, [PI / 2, 0, 0]);
-    // Worn toe welt, saddle seams and wrinkled ankle bellows.
-    b.loft(
-      0x412d28,
-      [
-        [0.048, 0.132, 0.22, 0.067],
-        [0.061, 0.133, 0.218, 0.067],
-        [0.073, 0.13, 0.215, 0.067],
-      ],
-      28,
-      0.043,
-    );
-    b.loft(
-      0x6e2e24,
-      [
-        [0.39, 0.114, 0.117, -0.044],
-        [0.406, 0.118, 0.12, -0.043],
-        [0.416, 0.115, 0.118, -0.042],
-      ],
-      32,
-      0.054,
-    );
-    for (const k of hands) {
-      b.hose(
-        0x46291f,
-        [
-          [0.104 * k, 0.074, 0.183],
-          [0.114 * k, 0.13, 0.108],
-          [0.084 * k, 0.181, 0.112],
-          [0.067 * k, 0.254, 0.048],
-          [0.069 * k, 0.394, 0.051],
-        ],
-        0.0053,
-      );
-      b.hose(
-        0x3f221a,
-        [
-          [0.099 * k, 0.077, -0.064],
-          [0.098 * k, 0.17, -0.048],
-          [0.1 * k, 0.24, -0.038],
-          [0.114 * k, 0.428, -0.043],
-        ],
-        0.0043,
-      );
-      for (let j = 0; j < 13; j++) {
-        const y = 0.256 + j * 0.012;
-        b.rod(0xaf8057, [0.075 * k, y, 0.047], [0.075 * k, y + 0.006, 0.047], 0.0012, 0.0012, 5);
-      }
-    }
-    for (let j = 0; j < 37; j++) {
-      const a = (j * tau) / 37;
-      const v = (h) => [0.132 * cos(h), 0.068, 0.067 + 0.217 * sin(h)];
-      b.rod(0xb27d4d, v(a), v(a + 0.079), 0.0019, 0.0019, 5);
-    }
-    b.rim(0x40291e, 0, 0.48, -0.04, 0.119, 0.011, [PI / 2, 0, 0]);
-    b.tube(0xc05b31, 0, 0.432, -0.041, 0.117, 0.03, 0.119);
-    b.block(0x744532, 0, 0.494, -0.15, 0.043, 0.091, 0.019, 0.007);
-    for (let i = 0; i < 5; i++) {
-      const y = 0.222 + 0.038 * i;
-      const z = i === 0 ? 0.116 : 0.074;
-      for (const k of hands) {
-        b.rim(brass, k * 0.044, y, z, 0.012, 0.003, undefined, tau, 14);
-        b.rod(0xb87443, [k * 0.044, y, z + 0.005], [-k * 0.044, y + 0.031, 0.078], 0.004);
-      }
-    }
-    b.build(shoe);
-  }
-  return root;
-}
-
 export function boots(stage) {
   const root = new T.Group();
   for (const side of hands) {
@@ -296,23 +438,6 @@ export function boots(stage) {
   return root;
 }
 
-function legacyMinnow(stage) {
-  const root = new T.Group(),
-    b = parts(stage);
-  b.dome(silver, 0, 0, 0, 0.096, 0.033, 0.021);
-  b.dome(0x22766c, 0, 0.013, 0, 0.086, 0.025, 0.021);
-  b.rod(brass, [-0.084, 0.002, 0], [-0.134, 0.036, 0], 0.012, 0.004);
-  b.rod(brass, [-0.084, 0.002, 0], [-0.134, -0.036, 0], 0.012, 0.004);
-  for (const side of hands) b.dome(ink, 0.063, 0.01, 0.016 * side, 0.006, 0.006, 0.004);
-  const fish = b.build(root);
-  fish.scale.setScalar(0.59);
-  root.swim = (t) => {
-    fish.position.set(0.021 * cos(t * 3), 0.006 + 0.011 * sin(t * 5.1), 0.029 * sin(t * 2));
-    fish.rotation.set(-0.167 * cos(t * 4), t * 2.74 + 0.091 * sin(t * 13), 0.119 * cos(t * 7));
-  };
-  return root;
-}
-
 export function minnow(stage) {
   const root = new T.Group(),
     b = parts(stage);
@@ -333,46 +458,6 @@ export function minnow(stage) {
   return root;
 }
 
-function legacyLoaf(stage) {
-  const root = new T.Group();
-  const flour = paint(512, 512, (g) => {
-    const rnd = seeded(944);
-    g.fillStyle = '#a65220';
-    g.fillRect(0, 0, 512, 512);
-    for (let j = 0; j < 53000; j++) {
-      const white = rnd() > 0.75;
-      g.fillStyle = white ? '#ffdf9d34' : '#4627141a';
-      const r = 1.2 + rnd() * 2;
-      g.fillRect(rnd() * 512, rnd() * 512, r, r);
-    }
-  });
-  const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.924, map: flour });
-  const crust = new T.SphereGeometry(1, 128, 72);
-  const p = crust.attributes.position,
-    c = [];
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i),
-      y = p.getY(i),
-      z = p.getZ(i);
-    const u = 3.28 * (x - 0.27 * z + 0.021 * sin(z * 7.23));
-    const line = Math.abs(Math.sin(u * PI));
-    const cut =
-      (1 - smooth(0.072, 0.67, line)) * smooth(0.392, 0.752, y) * (1 - smooth(0.361, 0.816, Math.abs(z)));
-    const bake = 0.742 + 0.472 * y + 0.18 * cos(z * 8.047 + x * 13) * cos(z * 13.28);
-    const score = 0.266 * cut + 0.771 * smooth(0.451, 0.94, cut);
-    c.push(bake + score, bake + 1.62 * score, bake + 1.99 * score);
-    const h = 0.066 + 0.119 * y + 0.00196 * sin(z * 17.3) * sin(x * 26.4) - 0.012 * cut;
-    p.setXYZ(i, 0.236 * x, Math.max(-0.041, h), 0.157 * z);
-  }
-  crust.setAttribute('color', new T.Float32BufferAttribute(c, 3));
-  crust.computeVertexNormals();
-  const bread = mount(root, new T.Mesh(crust, mat));
-  bread.castShadow = bread.receiveShadow = true;
-  return root;
-}
-
-// The small desk objects retain their footprint but now read as emergency
-// oxygen cells, with a valve pair and live capacity strip instead of food.
 export function loaf(stage) {
   const root = new T.Group(),
     b = parts(stage);
@@ -390,41 +475,6 @@ export function loaf(stage) {
   return root;
 }
 
-function legacyWeddingBand(stage) {
-  const root = new T.Group();
-  const metal = new T.MeshStandardMaterial({
-    color: 0xffad44,
-    metalness: 0.98,
-    roughness: 0.179,
-    envMap: stage.probe,
-    envMapIntensity: 2.84,
-  });
-  const cross = [
-    [0.097, -0.019],
-    [0.099, -0.021],
-    [0.112, -0.021],
-    [0.117, -0.016],
-    [0.117, 0.017],
-    [0.112, 0.023],
-    [0.099, 0.023],
-    [0.097, 0.019],
-    [0.097, -0.019],
-  ];
-  const geo = new T.LatheGeometry(
-    cross.map((a) => new T.Vector2(...a)),
-    64,
-  );
-  const ring = mount(root, new T.Mesh(geo, metal));
-  ring.castShadow = true;
-  for (const y of [0.012, -0.012]) {
-    const seam = mount(root, new T.Mesh(new T.TorusGeometry(0.117, 0.0025, 6, 64), metal), 0, y, 0);
-    seam.rotation.x = Math.PI / 2;
-  }
-  return root;
-}
-
-// A spent command band: segmented, blackened and carrying one faint diagnostic
-// sector rather than a decorative wedding-metal read.
 export function weddingBand(stage) {
   const root = new T.Group(),
     b = parts(stage),
@@ -439,7 +489,17 @@ export function weddingBand(stage) {
     b.block(i % 3 ? graphite : tungsten, x, 0, z, 0.091, 0.043, 0.039, 0.008, turn);
     b.block(iron, 0.091 * cos(a), 0.023, 0.091 * sin(a), 0.048, 0.008, 0.018, 0.003, turn);
     if (i === 1 || i === 6)
-      b.block(i === 1 ? ember : ochre, 0.112 * cos(a), 0.027, 0.112 * sin(a), 0.035, 0.009, 0.009, 0.002, turn);
+      b.block(
+        i === 1 ? ember : ochre,
+        0.112 * cos(a),
+        0.027,
+        0.112 * sin(a),
+        0.035,
+        0.009,
+        0.009,
+        0.002,
+        turn,
+      );
   }
   b.rim(ink, 0, 0, 0, 0.083, 0.009, [PI / 2, 0, 0], tau, segments);
   b.build(root);
@@ -462,28 +522,89 @@ const sheets = {
     'NINTH FLEET  /  IFF CONTROL',
     'PREDICTED TREASON',
     'AUTO-RETASK ORDER  /  ACTIVE',
-    ['MERIDIAN        FRIEND  /  FLAGSHIP', 'TREASON MODEL   97.2% CONFIDENCE', 'IFF TURN        ARMED ON TRIGGER', 'ESCORTS         REASSIGN TO FOE'],
+    [
+      'MERIDIAN        FRIEND  /  FLAGSHIP',
+      'TREASON MODEL   97.2% CONFIDENCE',
+      'IFF TURN        ARMED ON TRIGGER',
+      'ESCORTS         REASSIGN TO FOE',
+    ],
   ],
-  medical: ['NINTH FLEET  /  MEDICAL', 'RECOVERY PROTOCOL', 'SEN  /  TRIAGE CHANNEL 07', ['OXYGEN RESERVE  64%', 'NEURAL LINK     VERIFIED', 'FIELD TEAM      EN ROUTE', 'CLEARANCE       NINTH FLEET']],
-  market: ['FLEET COMMAND  /  SEALED', 'KILL ORDER', 'SIGNED  /  MINA SEN  /  ADMIRAL  /  +20 Y', ['SUBJECT         MERIDIAN COMMAND', 'AUTHORITY       NINTH FLEET', 'PREDICTION      TREASON CONFIRMED', 'SIGNATURE       MINA SEN  /  +20 Y']],
+  medical: [
+    'NINTH FLEET  /  MEDICAL',
+    'RECOVERY PROTOCOL',
+    'SEN  /  TRIAGE CHANNEL 07',
+    [
+      'OXYGEN RESERVE  64%',
+      'NEURAL LINK     VERIFIED',
+      'FIELD TEAM      EN ROUTE',
+      'CLEARANCE       NINTH FLEET',
+    ],
+  ],
+  uplink: [
+    'NINTH FLEET  /  VAULT ACCESS',
+    'SEALED DISPATCH',
+    'GLASS SEA  /  LOCAL LINK',
+    [
+      'BEARER          CIVILIAN DRONE',
+      'ACCESS          FLAG OFFICER',
+      'SIGNATURE       DECODING',
+      'CONTENTS        SEALED',
+    ],
+  ],
+  market: [
+    'FLEET COMMAND  /  SEALED',
+    'SEALED ORDERS',
+    'SIGNED  /  MINA SEN  /  ADMIRAL  /  +20 Y',
+    [
+      'SIGNATURE       ADMIRAL MINA SEN',
+      'AUTHORITY       NINTH FLEET',
+      'ISSUED          +20 YEARS',
+      'CORES           THREE REQUIRED',
+    ],
+  ],
   roster: [
     'NINTH FLEET  /  FLAGSHIP',
     'KILL ORDER',
     'MERIDIAN  /  SENTENCE IN ADVANCE',
-    ['VALE            KILLED TOMORROW', 'SEN             ACCOMPLICE', 'VOSS            MUTINY  +06 H', 'ISSUED BY       THE CHOIR'],
+    [
+      'VALE            KILLED TOMORROW',
+      'SEN             ACCOMPLICE',
+      'VOSS            MUTINY  +06 H',
+      'ISSUED BY       THE CHOIR',
+    ],
   ],
   charter: [
     'NINTH FLEET  /  COMMAND',
     'AUTHORITY KEY',
     'MERIDIAN  /  COMMAND LINK 03',
-    ['COMMANDER       OREN VOSS', 'KEYSPACE        FLEET RELAY 03', 'TRANSFER        COMPLETE', 'IFF PROFILE     NINTH FLEET'],
+    [
+      'COMMANDER       OREN VOSS',
+      'KEYSPACE        FLEET RELAY 03',
+      'TRANSFER        COMPLETE',
+      'IFF PROFILE     NINTH FLEET',
+    ],
   ],
-  pass: ['NINTH FLEET  /  TRANSIT', 'ACCESS VECTOR', 'FLEET GATE  /  CLEARANCE 01', ['ROUTE           LAST VECTOR', 'DESTINATION     MERIDIAN', 'CLEARANCE       ONE OPERATOR', 'GATE            ARMED']],
+  pass: [
+    'NINTH FLEET  /  TRANSIT',
+    'ACCESS VECTOR',
+    'FLEET GATE  /  CLEARANCE 01',
+    [
+      'ROUTE           LAST VECTOR',
+      'DESTINATION     MERIDIAN',
+      'CLEARANCE       ONE OPERATOR',
+      'GATE            ARMED',
+    ],
+  ],
   ticket: [
     'NINTH FLEET  /  COMMAND',
     'VOTE TOKEN',
     'MERIDIAN  /  FINAL COMMAND',
-    ['VOSS            VERIFIED', 'DECISION        ONE COMMAND', 'COMMAND BUS     READY', 'ISSUED          NINTH FLEET'],
+    [
+      'VOSS            VERIFIED',
+      'DECISION        ONE COMMAND',
+      'COMMAND BUS     READY',
+      'ISSUED          NINTH FLEET',
+    ],
   ],
   memorial: [
     'NINTH FLEET  /  HONOR ROLL',
@@ -552,7 +673,15 @@ function printPage(id) {
     g.fillStyle = hot;
     g.font = "700 49px 'Arial Narrow',monospace";
     g.fillText(
-      danger ? (id === 'ledger' ? 'TRACK LOST' : id === 'market' ? 'EXECUTE' : id === 'roster' ? 'FORECAST' : 'TARGETING') : 'VERIFIED',
+      danger
+        ? id === 'ledger'
+          ? 'TRACK LOST'
+          : id === 'market'
+            ? 'LOCKED'
+            : id === 'roster'
+              ? 'FORECAST'
+              : 'TARGETING'
+        : 'VERIFIED',
       82,
       1036,
     );
@@ -592,7 +721,13 @@ export function page(id) {
       depthWrite: false,
       toneMapped: false,
     });
-  const chassis = mount(root, new T.Mesh(new T.BoxGeometry(0.816, 1.035, 0.071, 3, 3, 2), shell), 0, 0, -0.034);
+  const chassis = mount(
+    root,
+    new T.Mesh(new T.BoxGeometry(0.816, 1.035, 0.071, 3, 3, 2), shell),
+    0,
+    0,
+    -0.034,
+  );
   chassis.castShadow = chassis.receiveShadow = true;
   const bezel = mount(root, new T.Mesh(new T.BoxGeometry(0.785, 1.005, 0.031, 3, 3, 1), rim), 0, 0, 0.006);
   bezel.castShadow = bezel.receiveShadow = true;
@@ -609,16 +744,22 @@ export function page(id) {
   });
   for (const side of hands) {
     for (const [x, y, w, h, a] of [
-      [side * 0.267, 0.244, 0.13, 0.006, -side * 0.45],
-      [side * 0.235, -0.271, 0.108, 0.006, side * 0.52],
-      [side * 0.285, -0.007, 0.008, 0.392, 0],
+      [side * 0.357, 0.288, 0.026, 0.005, -side * 0.45],
+      [side * 0.357, -0.288, 0.026, 0.005, side * 0.52],
+      [side * 0.368, -0.007, 0.004, 0.557, 0],
     ]) {
       const line = mount(root, new T.Mesh(new T.BoxGeometry(w, h, 0.007), trace), x, y, 0.067);
       line.rotation.z = a;
       line.renderOrder = 2;
     }
     for (const y of [-0.361, 0.361]) {
-      const cap = mount(root, new T.Mesh(new T.BoxGeometry(0.063, 0.014, 0.012), trace), side * 0.353, y, 0.055);
+      const cap = mount(
+        root,
+        new T.Mesh(new T.BoxGeometry(0.063, 0.014, 0.012), trace),
+        side * 0.353,
+        y,
+        0.055,
+      );
       cap.renderOrder = 2;
     }
   }

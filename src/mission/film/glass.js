@@ -1,6 +1,6 @@
 import { cadence } from './beats.js';
 import { smooth, lerp } from './workshop.js';
-import { drops, whistle, paperBoat } from './keepsakes.js';
+import { drops, whistle, courier } from './keepsakes.js';
 import { coffee } from './quay.js';
 import { brokenFerry, flagship, stranded, spindrift, graveyard, lifeline, projections, moon } from './orrery.js';
 
@@ -257,9 +257,11 @@ export function glass(stage, set, shot) {
     case 'm18a':
       orbit(mint, [0.256, 0.071, -1], [-0.15, -0.731, -0.621], { ice: 1 });
       desk();
-      put('card', paperBoat, 0.063, 0.027, 0.106, 0.676, 0.8 - 0.682 * q);
-      put('cup', coffee, -0.476, 0.014, -0.279, 1.273, -0.024);
-      letter('market', 0.094, 0.121, 0.4, 0.041, 0.012);
+      light(0xffcdaa, 3.87, 3.19, 0.84, 0.53, -0.17);
+      stage.fill.intensity = 0.14;
+      stage.rim.color.setHex(0x49a3de);
+      put('courier', courier, 0.063, 0.057, 0.106, 0.676, 0.8 - 0.682 * q).scan(t);
+      letter('uplink', 0.094, 0.121, 0.4, 0.041, 0.012);
       travel(
         [1.289, 0.492, 1.381, 0.066, 0.171, 0.053, -0.061, 34],
         [0.039, 0.188, 0.991, 0.053, 0.127, 0.163, 0.008, 32],
@@ -269,8 +271,11 @@ export function glass(stage, set, shot) {
     case 'm18b':
       orbit(mint);
       desk();
-      put('card', paperBoat, 0.063, 0.027, 0.106, 0.676, 0.118);
-      letter('market', 0.094, 0.121, 0.4, 0.041, 0.012);
+      light(0xffcdaa, 3.87, 3.19, 0.84, 0.53, -0.17);
+      stage.fill.intensity = 0.14;
+      stage.rim.color.setHex(0x49a3de);
+      put('courier', courier, 0.063, 0.057, 0.106, 0.676, 0.118).scan(t);
+      letter('uplink', 0.094, 0.121, 0.4, 0.041, 0.012);
       travel(
         [-0.17, 0.304, 0.681, 0.034, 0.156, 0.137, 0.064, 37],
         [-0.512, 0.271, 0.292, 0.071, 0.155, 0.14, -0.138, 32],
@@ -279,11 +284,14 @@ export function glass(stage, set, shot) {
     case 'm18c':
       orbit(mint);
       desk();
-      put('card', paperBoat, 0.063, 0.027, 0.106, 0.676, 0.118);
+      light(0xffcdaa, 3.87, 3.19, 0.84, 0.53, -0.17);
+      stage.fill.intensity = 0.14;
+      stage.rim.color.setHex(0x49a3de);
+      put('courier', courier, 0.063, 0.057, 0.106, 0.676, 0.118).scan(t);
       letter('market', 0.094, 0.121 + 0.427 * smooth(0.041, 0.617, q), 0.4, 0.041, 0.012);
       travel(
         [0.087, 0.837, 0.611, 0.074, 0.09, 0.345, 0.053, 38],
-        [0.121, 0.489, 0.717, 0.092, 0.042, 0.571, -0.038, 34],
+        [0.121, 0.596, 0.762, 0.092, 0.042, 0.537, -0.038, 37],
         smooth(0, 0.56, q),
       );
       break;

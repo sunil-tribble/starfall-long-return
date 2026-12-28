@@ -122,7 +122,7 @@ export const missions = {
     place: 'Sawgrass Reach',
     operation: 'Oxygen convoys',
     duration: 1200,
-    goal: 'Mine supplies and send troops to the loading yard. Escort a oxygen convoy to each of the three garrisons.',
+    goal: 'Mine supplies and send troops to the loading yard. Escort an oxygen convoy to each of the three garrisons.',
     waves: [
       [60, { Causeway: scouts }],
       [148, { East: patrol }],

@@ -37,7 +37,7 @@ export const chapters = [
     place: 'Dovetail Ice',
     operation: 'Signal recovery',
     brief:
-      'Captain Voss holds the ice with the last of the Serein houses. Her battleship knows the Ninth Fleet challenge. The only survivor who could have taught it to her is serving on your bridge.',
+      'Three relays on Dovetail Ice are transmitting a distress call from the Meridian. Captain Nera Voss of the Serein Pale Houses is aboard. The Senate has posted a bounty on her ship. Your own guns are trying to collect.',
     goal:
       'Hold each marked relay with troops for ' +
       CAPTURE_SECONDS +
@@ -61,7 +61,7 @@ export const chapters = [
     place: 'Marlow Salt',
     operation: 'Refueling',
     brief:
-      'The war dead see an empty battleship. You hear 312 people hammering on the hull. To turn the fleet around against orders, you need enough propellant to outrun your own escorts.',
+      'The war dead see an empty battleship. Voss is still asking for permission to dock. To turn the fleet around against orders, you need enough propellant to outrun your own escorts.',
     goal:
       'Build an Outpost inside the east ring. Keep it standing and bank ' +
       FUEL.minerals +
@@ -258,7 +258,7 @@ export function choose(s, first) {
       return note(s, 'Cruiser stripped. +280 minerals and +90 gas.');
     case 'share':
       squad(s, 5);
-      return note(s, 'Two Vespra volunteers joined the front line.');
+      return note(s, 'Seals holding. Two volunteers from the Red Houses joined your line.');
     case 'keep':
       s.minerals += 200;
       s.gas += 100;
@@ -340,7 +340,7 @@ export function ending(s) {
   if (s.mission > 6) return lastPage(s);
   switch (s.mission) {
     case 2:
-      return 'Both dishes lock on the Meridian. The ship reports 312 lives. The Choir reports none. Someone on the other side of the hull is knocking in perfect time with your own pulse.';
+      return 'The relays catch a sound the Choir has stripped from every distress call since Carthis. Someone on the other side of the hull is knocking. A second voice answers. Then a hundred.';
     case 3:
       return s.choice === 'share'
         ? 'Two survivors of the Red Houses swear a blood debt. Their kin will be waiting at the first bend.'

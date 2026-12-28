@@ -36,9 +36,9 @@ export const histories = [
     chapters: [
       ['The observatory', 'Before the Combine kept time, the Oruun built a lens around a dying sun. At the instant of collapse the lens showed them two endings. In one, the sun died. In the other, their descendants reached back through the lens to save it. The Fold spent eleven thousand years building the machine it had already seen.'],
       ['The price of a road', 'A gate brings distant places together by discarding every history in which the passage fails. The obsidian along its edges is the residue of abandoned worlds. Strike a shard and it will sing in the voices of inhabitants who never lived. The Oruun build their bodies from it, one mourning plate at a time.'],
-      ['Starfall', 'Three centuries ago the makers tried to save all eighty worlds of the Pale in one passage. From Earth, eighty stars winked out. Inside the Fold, the same hour began again. The only surviving observer carved nineteen million marks into the inside of his shell. He refused to say which mark was ours.'],
-      ['Two schools of mercy', 'The Still Court would seal the gates forever. Its judges wear the faces of the civilizations they failed to save. The architects of the Open Hand insist that one perfect history can redeem every sacrifice. Their agents purchase memories from the Clade and rent the minds of dead admirals from the Combine.'],
-      ['The bargain at Meridian', 'The architects have offered the Ninth Fleet a route home. In exchange they ask for the final second of every soldier’s life. Ivo Sen found his own death in the first shipment, stamped with a date that has yet to pass. He has kept the fragment sealed in his jaw ever since.'],
+      ['Starfall', 'Three centuries ago the makers tried to save all eighty worlds of the Pale in one passage. From Earth, eighty stars winked out. The only observer to return had carved nineteen million marks inside his shell. The Court asked how many ships had made the crossing. He said the marks were all for one ship.'],
+      ['Two schools of mercy', 'The Still Court would seal the gates forever. Its judges wear the faces of the civilizations they failed to save. The architects of the Open Hand insist that one perfect history can redeem every sacrifice. At every port they keep a room for travelers lost in passage. The rent has been paid for eleven thousand years.'],
+      ['The bargain at Meridian', 'The architects offered the Ninth Fleet a route home in exchange for the final second of every soldier’s life. The Senate agreed before the ships left port. At the signing, a judge of the Still Court broke her own face in two. One half signed as witness. The other asked for asylum.'],
     ],
     maxim: 'A door is a grave seen from the other side.',
   },
@@ -151,7 +151,7 @@ const testimony = {
   },
   16: {
     wages: [
-      'We sent the rebels our payroll codes. By tomorrow every gun on Carthis will know exactly what it costs to rent its crew.',
+      'We slipped Oren’s cipher into the rebels’ payroll. By tomorrow every gun on Carthis will know exactly what it costs to rent its crew.',
       'The rebels have given us the first meal of their republic. Salt, water and one memory of its founding. We were in the room.',
       'The revolt spread through the listening field along a frequency reserved for prayers. The Court has ordered a census of believers.',
     ],
@@ -187,7 +187,7 @@ const testimony = {
   },
   22: {
     metal: [
-      'We melted the pods. The last sound through the hull was someone testing the latch. It may have been the heat.',
+      'We cut the wrecks apart after the last lift. The last sound through the hull was someone testing a latch. It may have been the heat.',
       'Our house has refused the salvage. There are silences the living should be able to visit.',
       'Five hulls have become one antenna. All five still point at the place the gate will open.',
     ],

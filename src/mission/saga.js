@@ -56,7 +56,7 @@ export const votes = {
   22: vote(
     22,
     'The resting place',
-    ['metal', 'Recover the metal', '100 minerals for the guilds. The pods will be lost.'],
+    ['metal', 'Recover the metal', '100 minerals for the guilds. Strip the wrecks after extraction.'],
     ['graves', 'Preserve the graves', 'The keeper sends two soldiers to the uprising.'],
   ),
   24: vote(
@@ -80,10 +80,10 @@ export const entries = {
     'Floodwater reaches the hangars of the drowned garrison. The Oruun welded the gates shut from below. Someone is drawing power beneath the spillways.',
     3,
     'The drowned cells',
-    'Beyond the locks is a prison built to hold the same prisoners many times over. Ivo recognizes the identification pulse of his wife, Ana.',
+    'The cells below the locks are stacked nine deep. In each column, nine prisoners answer to the same name. Ivo takes the next watch alone.',
   ],
   9: [
-    'The Combine watched Strike Team Nine die on a moon nine years ago. Now their suits are transmitting from three submerged Oruun prisons. The Fold has dispatched a force to silence them.',
+    'Three submerged Oruun prisons have surfaced in Bell Cut. The Still Court wants every cell sealed before dawn. A dissident judge has sent you the coordinates, carved into a plate from his own face.',
     3,
     'A survivor twice',
     'Ana remembers the moon breaking beneath her boots. She also remembers years in a vault, removing the memories of the dead for a voice that sounded like her husband.',
@@ -92,7 +92,7 @@ export const entries = {
     'The siege has breached the air grid. The only refinery left on the delta can supply three garrisons if its oxygen carriers survive the crossing. In the last cell a pilot and an enemy officer share a mask.',
     2,
     'Common breath',
-    'A Combine prisoner offers the woman who saved him an hour of his memory. She learns that the attack on the capital was authorized before the Serein were born.',
+    'A Combine prisoner offers the woman who saved him an hour of his memory. She sees the attack on Carthis through his eyes. He knew which habitat would burn first. He had been sent to seal the exits.',
   ],
   11: [
     'Ana follows a nerve under Lantern Grid to the Choir. Two channels run the guns and drives. A third channel is still executing an order Vale signed on the night Carthis burned.',
@@ -113,7 +113,7 @@ export const entries = {
     'The second flagship has orders for a mutiny six hours away. The orders name Nera Voss as its leader and give Vale the exact minute she will die.',
   ],
   14: [
-    'The Tern Graveyard contains six versions of the flagship. In each, a different voice spoke the order to fire. Recover the neural cores before the Choir erases the evidence.',
+    'Six wrecks in the Tern Graveyard carry the Meridian’s command key. Each fired on its own fleet. The Choir has sent a salvage wing to melt the memory cores before the tribunal can hear them.',
     3,
     'The seventh voice',
     'The Clade compare the memories of the dead. The speaker changes, even the language changes. The silence before the order lasts exactly seven heartbeats every time.',
@@ -125,20 +125,20 @@ export const entries = {
     'Nera hears a flaw in the signal, a breath caught against a broken nose. The voice was taken from her father while he was still alive.',
   ],
   16: [
-    'The Oruun copied Oren to authorize passage. His voice now commands the gate and the guns that guard it. Cross the lunar listening field before he can call the entire fleet down on you.',
+    'A single voice has grounded every interceptor on Umbra. The pilots are locked inside their own cockpits. Cross the lunar listening field and cut the link before the order reaches your ships.',
     3,
     'A world on the meter',
     'The first gate used the mass of a star. This one draws from the ocean on Carthis. Against the current, Ivo sees the outline of his childhood home.',
   ],
   17: [
-    'Five flagships have held the same orbit for eighty years. Each believes itself the last survivor of the siege. Their commander uses a private name for Nera that only her father knew.',
-    4,
+    'At Perigee Yard the Open Hand has kept a patrol on duty long after the crews died. Every night the ships return to collect a child from a station that was never built. Tonight they have asked to speak to Nera.',
+    6,
     'Silence on the line',
     'Five copies of Oren die within range of one another. In their last seconds each asks the same question. Did she live?',
   ],
   18: [
-    'The Fold keeps the orders of every war it prevented. A drone on the command deck bears the seal of an admiral who is six years old in your world. Break into the archive.',
-    4,
+    'Beneath the Glass Sea, the Open Hand keeps a record of every war it claims to have prevented. A courier has slipped through the vault doors. Its cargo outranks every officer in the Ninth.',
+    5,
     'The price of victory',
     'The Ninth has fought this war thousands of times. Each defeat costs Carthis another measure of ocean. In the only victory, Admiral Mina Sen orders the extermination of the Clade.',
   ],
@@ -149,7 +149,7 @@ export const entries = {
     'One garrison kept a chair empty for the officer who promised to return before dawn. Vale sits in it while the survivors name their dead.',
   ],
   20: [
-    'A mobile foundry has broken its chains. Inside the machine an old pilot must challenge her own enlisted mind for command. Steal the yard and make the Combine build its own defeat.',
+    'The Senate has foreclosed on the Ninth Fleet. By sunrise the last mobile foundry will be cutting up our ships to pay the debt. A pilot inside the yard has a plan to steal it.',
     3,
     'Two lives in one hull',
     'Both copies of the pilot answer roll call. For the first time in the history of the Combine, a dead officer has refused a lawful order to kill her living self.',
@@ -161,16 +161,16 @@ export const entries = {
     'Vale admits what happened in the fire. Her sister turned back for a platoon Vale had written off. Ivo was the last man she pulled aboard.',
   ],
   22: [
-    'Five escape pods hang in the glass left by the first gate. Vale knows the number on the middle one. The Choir has sent a demolition wing to make sure no witness returns.',
+    'The first gate fused an entire squadron into glass. Divers have picked up a series of knocks from inside the hulls. Three at a time. A demolition wing is inbound to silence them.',
     4,
     'One seat short',
     'The keeper tells Vale how her sister held the hatch. The man she saved went on to build the beacon that led the Ninth Fleet home.',
   ],
   23: [
-    'The dead offer one surviving world to every house that breaks ranks. The Serein consume the envoy and discover that each house has been promised the same world. Free the captive crews and call a joint strike.',
+    'An envoy of the Choir has gone alone to the nine blood houses. The price of a separate peace is the surrender of every crew that fought beside us at Carthis. Free the prisoners before the houses vote.',
     2,
     'The living vote',
-    'Eighty worlds send their votes. A final signal arrives from the Choir. For the first time the dead ask to be counted separately from their creditors.',
+    'In the envoy’s blood the Clade find nine promises of refuge, all on the same world. The houses vote as one. A final signal arrives from the Choir. The dead ask to be counted separately from their creditors.',
   ],
   24: [
     'The Fold will close at dawn. Share the gate among three hostile species and any one can strand the others. Destroy it and eighty worlds will wait decades for help. The dead are moving to secure the ring.',

@@ -1,5 +1,5 @@
 import { suit } from './crew.js';
-import { page, paperBoat } from './keepsakes.js';
+import { page, courier } from './keepsakes.js';
 import { terminal, tacticalMemory } from './instruments.js';
 import { bridge, worktop, shore, rushes, jetty } from './quay.js';
 import { ring } from './orrery.js';
@@ -60,7 +60,7 @@ export function blocking(stage) {
     const forward = (seaLevel(x + 0.13 * sin(yaw), z + 0.13 * cos(yaw)) - y) / 0.13;
     const across = (seaLevel(x + 0.13 * cos(yaw), z - 0.13 * sin(yaw)) - y) / 0.13;
     stage.keel.set(x, z, yaw, scale);
-    put('card', paperBoat, x, y + 0.003 * scale, z, scale, yaw, -forward, across);
+    put('courier', courier, x, y + 0.003 * scale, z, scale, yaw, -forward, across);
   }
   function reeds() {
     put('plants', rushes, 0, seaLevel() * 0.73, 0, 1, 0, 0.03 * sin(stage.t));

@@ -579,7 +579,7 @@ function lifeboats(s, o) {
         'Two escape pods went quiet. Clear the wreck and the route back before you send an engineer to start a lift.',
       );
     if (o.stage === 1 && o.safe >= 2) next(s, 'Two pods recovered. Keep searching the wrecks.');
-    if (o.safe >= 4) next(s, 'A sixth signal! Send an engineer to the lighthouse.');
+    if (o.safe >= 4) next(s, 'A sixth signal! Send an engineer to the orbital beacon.');
   } else {
     lift(s, o.keeper);
     if (o.keeper.lost)
