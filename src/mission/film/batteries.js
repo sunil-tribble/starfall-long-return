@@ -225,6 +225,21 @@ function shelter(stage, close) {
   mother.act(age, .41 - .63*shock, .48 + .16*shock, .28 + .7*shock, .25 + .29*shock);
   const crown = child.crown.getWorldPosition(new T.Vector3());
   mother.shelter(crown.add(new T.Vector3(.078, .043, -.02)), cover);
+
+  // Each explosion backlights the figures before the deck bounces a
+  // broader warm reflection up under their chins.
+  const pulse = (time, fall) => smooth(-.042, .033, time) * Math.exp(-Math.max(0, time) * fall);
+  const spill = (d) => close ? pulse(t - 1.2 - d, 5.7)
+    : pulse(t - 1.45 - d, 4.7) + .53*pulse(t - 1.81 - d, 7.3) + .78*pulse(t - 2.17 - d, 5.4);
+  const blast = spill(0);
+  const source = put('cradle-fire', () => new T.PointLight(0xff6a21, 0, 4, 2),
+    close ? -.92 : 1.06 - .83 * (t - 1.45), 1.53, -1.24);
+  source.intensity = 16.8 * blast;
+  const bounce = put('cradle-spill', () => new T.PointLight(0xff9c4e, 0, 3.4, 2),
+    close ? -.48 : .48, .17, .2);
+  bounce.intensity = 4.9 * spill(.064);
+  stage.rim.color.lerp(new T.Color(0xff8520), Math.min(1, 1.6 * blast));
+  stage.rim.intensity += 5.2 * blast;
 }
 
 // Sen's optical stream. Keep the child's movement in real space so the
@@ -514,12 +529,28 @@ function screenFleet(stage, layout) {
 
 function carrier(t,q) {
   const evade=smooth(.28,3.94,t);
+  // The engine hit drops the stern and rolls the near flank away. The
+  // surviving drives correct slowly, still fighting the roll at midships.
+  const age=t-bayInterceptions[1];
+  const stern=smooth(0,.17,age)*(1-.79*smooth(.17,1.34,age));
   const jolt=smooth(bayInterceptions[2],3.28,t);
   const dive=smooth(bayInterceptions[3],4.06,t);
-  return [1.53-.27*q+.34*jolt,1.54+.79*evade-.22*jolt-.48*dive,-.1+.6*q,3.92,
-    1.74-.51*evade+.13*jolt,.16-.41*evade+.42*dive,.03-.76*evade+.21*jolt];
+  return [1.53-.27*q+.34*jolt,1.54+.79*evade-.16*stern-.22*jolt-.48*dive,-.1+.6*q,3.92,
+    1.74-.51*evade+.13*jolt+.09*stern,.16-.41*evade+.42*dive-.17*stern,
+    .03-.76*evade+.21*jolt+.57*stern];
 }
-const cover = (t,q)=>[-1.56-4.2*t,1.49+.64*t,2.09-1.5*t,1.04,-3.44-.44*q,.12+.14*q,-.35+.28*q];
+
+function cover(t,q) {
+  // Breakwater loses lateral speed at contact. Kick the near rail down,
+  // then let the whole ship keep falling out of the line of fire.
+  const age=t-bayInterceptions[0];
+  const kick=smooth(0,.15,age);
+  const drift=Math.max(0,age);
+  const bank=kick*(1-.42*smooth(.16,.62,age));
+  return [-1.56-4.2*t+1.95*drift,1.49+.64*t-.51*kick-1.56*drift,
+    2.09-1.5*t-.24*kick,1.04,-3.44-.44*q-.23*kick,.12+.14*q+.19*bank,
+    -.35+.28*q+.68*bank];
+}
 
 // First contact grazes Breakwater. The others run from engine to bow
 // along Meridian's near ribs, measured on the normalized carrier mesh.
@@ -555,11 +586,7 @@ function protect(stage) {
     }
     const {point,rotation}=surfaceAt(i,t,q);
     const hit=put('wound'+i,st=>hitEffect(st,i),origin.x,origin.y,origin.z);
-    const flare=hit.detonate(age,point.clone().sub(origin),rotation);
-    bounce.position.copy(point);
-    bounce.position.z+=.56;
-    bounce.color.setHex(i===1 ? 0x63baff : 0xff7b37);
-    bounce.intensity=10*flare;
+    const flare=hit.detonate(age,point.clone().sub(origin),rotation,bounce);
     stage.camera.position.x+=.046*flare*sin(74*t);
     stage.camera.rotateZ(.008*flare*sin(52*t));
   }

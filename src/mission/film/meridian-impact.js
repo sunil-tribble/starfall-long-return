@@ -26,7 +26,7 @@ export function deflection(z, t) {
     const rebound = 0.79 + 0.41 * exp(-age * 2.4) * cos(age * 10 - 1.2);
     return depth * smooth(0, 0.104, age) * rebound * exp(-((distance / width) ** 2));
   }
-  return -buckle(1, -0.2, 0.13, 0.029) - buckle(2, 0.04, 0.155, 0.133) - buckle(3, 0.24, 0.151, 0.071);
+  return -buckle(1, -0.2, 0.138, 0.049) - buckle(2, 0.04, 0.155, 0.133) - buckle(3, 0.24, 0.151, 0.071);
 }
 
 export function woundedCarrier(stage) {
@@ -216,7 +216,8 @@ export function hitEffect(stage, index) {
     shower.material.dispose();
   });
   const pose = new T.Object3D();
-  root.detonate = (age, anchor, rotation) => {
+  const whiteHot = new T.Color(cold ? 0xdffbff : 0xffe6b6);
+  root.detonate = (age, anchor, rotation, bounce) => {
     const aftershock = index === 3 ? exp(-22 * Math.abs(age - 0.2)) : 0;
     const flare = power * (exp(-age * 11) + 0.61 * aftershock);
     flash.position.copy(anchor);
@@ -234,6 +235,17 @@ export function hitEffect(stage, index) {
     // Thrust from the puncture outlives the flash. The brief bow
     // flare comes from a second pocket igniting along the fracture.
     const pulse = age / burn;
+    // The most recent blast owns the point light. Its centre travels with
+    // the hot gas, raking the turning armour after the white flash clears.
+    const spread = travel * 0.43 * (1 - exp(-age * 7));
+    bounce.position.copy(root.position).add(anchor);
+    bounce.position.x += ax * spread;
+    bounce.position.y += ay * spread;
+    bounce.position.z += 0.55 + 0.26 * spread;
+    bounce.color.setHex(cold ? 0x328fff : 0xff5616).lerp(whiteHot, 0.8 * exp(-age * 13) + 0.44 * aftershock);
+    const flicker = 0.91 + 0.13 * cos(39 * age) + 0.09 * sin(25 * age);
+    bounce.intensity = 8 * flare + 11 * power * flicker * (exp(-1.32 * pulse) + 0.43 * aftershock);
+
     spray.material.uniforms.age.value = 0.63 * pulse - 0.41 * aftershock;
     spray.visible = index !== 0 || pulse < 3.4;
     if (spray.visible) {

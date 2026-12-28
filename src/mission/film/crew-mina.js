@@ -61,6 +61,7 @@ export function mina(stage) {
   torso.rim(steel, 0, 0.17, 0.091, 0.047, 0.008);
   torso.rim(ink, 0, 0.17, 0.096, 0.039, 0.005);
   torso.rim(amber, 0, 0.17, 0.098, 0.031, 0.0018, null, PI * 1.34);
+  const arms = [];
   for (const side of hands) {
     torso.hose(iron, [[side * 0.036, 0.32, 0.01], [side * 0.065, 0.284, 0.032],
       [side * 0.11, 0.228, 0.034], [side * 0.058, 0.172, 0.089]], 0.008);
@@ -69,30 +70,37 @@ export function mina(stage) {
     torso.loft(eggshell, [[0.188, 0.05, 0.049, 0, side * 0.148], [0.205, 0.058, 0.058, 0, side * 0.148],
       [0.251, 0.042, 0.046, 0, side * 0.144], [0.269, 0.005, 0.004, 0, side * 0.142]], 24);
     joint(torso, iron, side * 0.139, 0.209, 0.002, 0.053, 0.062, 0.051);
-    capsule(torso, slate, side * 0.183, 0.098, 0.019, 0.025, 0.166, 0.022, [0, 0, side * 0.1]);
+    const upper = parts(surface), fore = parts(surface);
+    const shoulder = group(torsoRoot, side * 0.163, 0.203, 0.013);
+    const elbow = group(shoulder, side * 0.023, -0.14, 0.012);
+    arms.push({ side, shoulder, elbow });
+    capsule(upper, slate, side * 0.18, 0.127, 0.019, 0.025, 0.136, 0.022, [0, 0, side * 0.1]);
     const x = side * 0.186;
     for (let i = 0; i < 4; i++)
-      torso.rim(i === 1 ? brass : iron, x, 0.072 + i * 0.007, 0.025, 0.028, 0.003, [PI / 2, 0, 0], PI * 2, 18);
-    torso.loft(steel, [[-0.041, 0.021, 0.022, 0.044, x], [0.008, 0.035, 0.036, 0.032, x],
+      upper.rim(i === 1 ? brass : iron, x, 0.072 + i * 0.007, 0.025, 0.028, 0.003, [PI / 2, 0, 0], PI * 2, 18);
+    upper.dome(iron, x, 0.063, 0.025, 0.035, 0.033, 0.032);
+    upper.rod(silver, [side * 0.181, 0.072, 0.047], [side * 0.185, 0.174, 0.05], 0.004, 0.0025, 8);
+    fore.loft(steel, [[-0.041, 0.021, 0.022, 0.044, x], [0.008, 0.035, 0.036, 0.032, x],
       [0.059, 0.027, 0.027, 0.024, x]], 16);
-    torso.dome(iron, x, -0.054, 0.047, 0.025, 0.027, 0.031);
+    fore.dome(iron, x, -0.054, 0.047, 0.025, 0.027, 0.031);
     for (let digit = 0; digit < 4; digit++) {
       const z = 0.026 + digit * 0.014;
-      torso.rod(steel, [x, -0.061, z], [x, -0.088, z], 0.007, 0.006);
-      torso.rod(iron, [x, -0.088, z], [x - 0.014 * side, -0.101, z], 0.0065, 0.005);
+      fore.rod(steel, [x, -0.061, z], [x, -0.088, z], 0.007, 0.006);
+      fore.rod(iron, [x, -0.088, z], [x - 0.014 * side, -0.101, z], 0.0065, 0.005);
     }
-    torso.rod(ink, [x, -0.051, 0.07], [x - 0.018 * side, -0.076, 0.085], 0.009, 0.007);
-    torso.rod(silver, [side * 0.181, 0.034, 0.047], [side * 0.185, 0.174, 0.05], 0.004, 0.0025, 8);
-    torso.hose(
+    fore.rod(ink, [x, -0.051, 0.07], [x - 0.018 * side, -0.076, 0.085], 0.009, 0.007);
+    upper.hose(
       ink,
       [
         [side * 0.136, 0.197, -0.025],
         [side * 0.188, 0.111, -0.048],
-        [side * 0.174, 0.025, -0.03],
+        [side * 0.174, 0.063, -0.03],
       ],
       0.004,
       10,
     );
+    upper.build(shoulder, -side * 0.163, -0.203, -0.013);
+    fore.build(elbow, -x, -0.063, -0.025);
   }
   torso.build(torsoRoot);
 
@@ -226,6 +234,17 @@ export function mina(stage) {
     const blink = smooth(5.1, 5.2, t) - smooth(5.29, 5.5, t);
     const glance = smooth(6.35, 6.5, t) - smooth(6.83, 7.14, t);
     const duck = cue === 'b-truth' ? smooth(1.43, 1.62, t) - smooth(2.11, 2.77, t) : 0;
+    // Raise the forearms in sequence. The near hand lingers beside the
+    // visor until the child recognises the lens and starts to look up.
+    for (const { side, shoulder, elbow } of arms) {
+      const delay = side === 1 ? 0 : 0.09;
+      const startle = (u) => cue === 'b-truth'
+        ? smooth(1.44, 1.86, u) - smooth(2.33, 4.24, u) * 0.72
+        : cue === 'b-eye' ? 0.31 + 0.69 * smooth(5.12, 5.46, u) - smooth(5.98 - delay, 7.12, u) : 0;
+      const lift = startle(t - delay);
+      shoulder.rotation.set(-1.86 * lift, -side * 0.36 * lift, side * 0.06 * lift, 'YXZ');
+      elbow.rotation.x = -1.01 * startle(t - 0.097 - delay);
+    }
     torsoRoot.rotation.x += 0.11 * duck;
     head.rotation.z += 0.12 * duck - 0.105 * turn;
     head.rotation.x += 0.19 * impact - 0.065 * turn + 0.16 * duck;

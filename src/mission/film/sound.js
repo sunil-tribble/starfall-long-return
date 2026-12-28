@@ -14,6 +14,9 @@ const glassSurfaceShots = new Set('m11a m13b m13c m16a m18a m18b m18c m23b m24a'
 // replacement cut inherit a proven sound family without teaching this mixer
 // every production-only shot name.
 const stageOf = ({ shot, fx }) => fx ?? shot;
+// The camera feed sees the launch cradle from inside. Keep the airlock
+// rumble but leave the repeating relay chatter on the bridge.
+const inCradle = (shot) => shot === 'b-truth' || shot === 'b-eye';
 
 // Ambiences crossfade instead of looping a seam. A camera crossing a hull
 // pans the take, while impacts remain fixed to the point of contact.
@@ -91,7 +94,8 @@ export function shotSounds(cue, pair, choice) {
     add(engine[side], 0.03, -14, [-0.32, 0.29], 0.78, length, 0.35);
     add(power[side], length * 0.49, -16, 0.23, 0.77);
   }
-  if (shot === 'evidence' || shot.startsWith('m12')) bed('shower', -24, 0.83, -0.12);
+  if (!inCradle(originalShot) && (shot === 'evidence' || shot.startsWith('m12')))
+    bed('shower', -24, 0.83, -0.12);
   switch (shot) {
     case 'orbit':
     case 'ice-orbit':
@@ -484,6 +488,8 @@ export function shotSounds(cue, pair, choice) {
         add('sonar', 0.34, -23, [-0.42, 0.22], 0.72, 1.31, 0.11);
         iris(0.4, 0.13, -14, 1.62);
         shift(0.85, -0.13, -18, 1.31);
+        add('knuckle', 1.67, -12, -0.26, 0.72);
+        add('drill', 1.67, -17, -0.26, 0.91, 0.24);
         add('cloth', 2.1, -20, [0.18, -0.09], 1.11, 0.39, 0.028, 0.31);
         add('pressure', q(0.56), -21, [0.38, -0.17], 0.89, 0.84, 0.08);
         iris(3.25, -0.09, -21, 1.28);
@@ -498,11 +504,16 @@ export function shotSounds(cue, pair, choice) {
         add('harmonic', q(0.68), -24, [0.29, -0.16], 0.77, 1.38, 0.12);
         break;
       case 'b-truth':
-        strike(1.45, 0.58, -14);
-        strike(1.81, 0.36, -16);
-        strike(2.17, 0.17, -12);
-        add('contact', q(0.49), -19, 0.13, 0.82, 0.42, 0.08);
-        add('ripple', q(0.57), -26, [0.04, -0.09], 0.82, 1.14, 0.16);
+        add('cloth', 1.03, -23, [-0.29, 0.05], 0.9, 0.43, 0.05, 0.18);
+        // The first hit drives the floor. Loose plating answers later,
+        // with smaller reports travelling back along the escort.
+        add('shell', 1.45, -9, 0.52, 0.81, 0.52, 0.004);
+        add('blast', 1.45, -10, 0.28, 0.76, 0.91, 0.006);
+        add('undertow', 1.469, -12, 0.08, 0.97, 1.64, 0.015);
+        add('hull', 1.65, -15, [0.38, -0.12], 0.78, 0.89, 0.012, 0.416);
+        add('implode', 1.81, -14, 0.36, 1.07, 0.52, 0.009);
+        add('blast', 2.17, -12, 0.17, 0.95, 1.41, 0.008);
+        add('ice', 2.24, -19, [0.21, -0.52], 0.74, 1.33, 0.016);
         break;
       case 'b-verify':
         press(bayContact.verify, 0.16, false);
@@ -512,9 +523,13 @@ export function shotSounds(cue, pair, choice) {
         iris(3.35, 0.07, -20, 1.23);
         break;
       case 'b-eye':
-        add('blast', 1.2, -14, -0.44, 0.85, 0.86, 0.018);
-        add('sonar', 0.31, -19, [0.18, -0.17], 0.69, 1.44, 0.13);
-        add('harmonic', q(0.7), -28, -0.09, 0.73, 1.18, 0.18);
+        // Felt through the glove. The mother holds through the flash,
+        // then opens her hand as Mina turns back toward the camera.
+        add('cloth', 1.12, -17, [-0.21, 0.04], 1.04, 0.38, 0.032, 0.31);
+        add('blast', 1.2, -15, -0.44, 0.85, 0.86, 0.018);
+        add('rush', 1.46, -19, 0.04, 0.71, 0.31, 0.021, 0.64);
+        add('cloth', 2.64, -21, [0.06, -0.27], 0.83, 0.45, 0.039, 0.124);
+        iris(3.05, 0.09, -16, 1.36);
         break;
       case 'b-decide':
         press(bayContact.cancel, -0.2, true);
@@ -555,14 +570,16 @@ export function shotSounds(cue, pair, choice) {
         add('brass', flank + 0.14, -19, [0.21, -0.5], 0.78, 0.37);
 
         // Leave a breath before the bow goes. The secondary ignition is
-        // 200 ms later. Cut the roar short to expose the ringing.
+        // 200 ms later. Let the low wave roll under the falling fragments.
         add('jet', bow - 0.32, -13, [-0.52, 0.54], 2.24, 0.26, 0.045, 0.61);
         add('shell', bow, -6, 0.48, 0.76, 0.43, 0.004);
-        add('undertow', bow, -7, 0.08, 1.21, 0.5, 0.01);
+        add('undertow', bow, -7, 0.08, 1.21, length - bow, 0.01);
         add('peel', bow, -11, 0.46, 0.76, 0.32, 0.003, 0.021);
         add('blast', bow + 0.2, -9, 0.37, 0.72, 0.23, 0.005);
         add('spark', bow + 0.2, -16, [0.47, -0.16], 1.61, 0.19, 0.012);
         add('brass', bow + 0.24, -21, [0.52, -0.23], 2.01, 0.66, 0.049, 0.023);
+        add('crack', bow + 0.39, -20, [0.46, -0.5], 1.36, 0.51, 0.014);
+        add('hull', bow + 0.57, -22, -0.31, 0.76, 0.35, 0.012, 1.33);
         break;
       }
       case 'b-launch':
@@ -770,6 +787,7 @@ export function scheduleFilm(ctx, plan, state, buffers, at, output = ctx.destina
     });
   }
   function futureCue(cue, base) {
+    if (inCradle(cue.shot)) return;
     const shot = stageOf(cue);
     const q = (point) => screenTime(point, cue.length);
     if (cue.shot === 'b-sweep') {
