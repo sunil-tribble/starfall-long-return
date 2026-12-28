@@ -91,7 +91,7 @@ if (mission === 1) {
 }
 // Both masters use the campaign timeline for subtitles. Other chapters
 // continue to render live, as do replays if a master fails to decode.
-const master = { 1: 'src/mission/last-light.mp4?v=72a8332544ab', 7: 'src/mission/derelict.mp4?v=f349c3a9c776' }[mission];
+const master = { 1: 'src/mission/last-light.mp4?v=72a8332544ab', 7: 'src/mission/derelict.mp4?v=2f81bc446c0e' }[mission];
 if (master) prologue.src = master;
 $('trailer').hidden = mission !== 1 && !!ledger.cleared[mission];
 $('trailer').onclick = () => {
