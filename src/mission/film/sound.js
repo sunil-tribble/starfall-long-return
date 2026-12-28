@@ -8,7 +8,7 @@ const weapon = ['shell', 'burst', 'lance', 'blast'];
 const armor = ['scrape', 'peel', 'crack', 'implode'];
 const power = ['drill', 'sap', 'fold'];
 const projectionShots = new Set('evidence m12a m12b m12c m12d m14b m14c'.split(' '));
-const glassSurfaceShots = new Set('m7b m11a m13b m13c m16a m18a m18b m18c m23b m24a'.split(' '));
+const glassSurfaceShots = new Set('m11a m13b m13c m16a m18a m18b m18c m23b m24a'.split(' '));
 
 // Ambiences crossfade instead of looping a seam. A camera crossing a hull
 // pans the take, while impacts remain fixed to the point of contact.
@@ -18,10 +18,10 @@ const interiors = new Set(
   ),
 );
 const piers = new Set(
-  'm7a m7b m8a m8b m10a m19a m19b m19c m20a m21c m21d m22a m23a m23b m23c m24c e24a e24b e24c e24d'.split(' '),
+  'm8a m8b m10a m19a m19b m19c m20a m21c m21d m22a m23a m23b m23c m24c e24a e24b e24c e24d'.split(' '),
 );
 const orbits = new Set(
-  'orbit ice-orbit storm-orbit rust-orbit ash-orbit dawn-orbit fleet after passage homebound coda e12b e12c e12d m13a m13d m14a m14b m14c m15a m15c m16b m16c m17a m17c e18a e18c e18d'.split(
+  'orbit ice-orbit storm-orbit rust-orbit ash-orbit dawn-orbit fleet after passage homebound coda e12b e12c e12d m7a m7b m13a m13d m14a m14b m14c m15a m15c m16b m16c m17a m17c e18a e18c e18d'.split(
     ' ',
   ),
 );
@@ -180,10 +180,10 @@ export function shotSounds({ shot, length }, pair, choice) {
       break;
     case 'm7a':
       sweep(q(0.24));
-      add('timber', 0.3, -20, 0.41);
+      add('sonar', 1.67, -16, 0.41);
       break;
     case 'm7b':
-      add('bubble', q(0.67), -12, 0.26);
+      add('jet', q(0.35), -15, [0.72,-0.53]);
       break;
     case 'm8a':
     case 'm8b':

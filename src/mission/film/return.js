@@ -7,6 +7,43 @@ import { keys } from './instruments.js';
 import { lowWater, foundry, dredger, lifeboat, capsule, pennants } from './foundry.js';
 const { sin, cos, PI } = Math;
 
+// Each picket has its own glTF scene and boot sockets. Set the
+// sentries at the waterline in front of the foundry as it crosses.
+function outriders(stage) {
+  const line = new globalThis.THREE.Group();
+  for (const [i, model] of stage.dock.pickets.scenes.entries()) {
+    model.position.set((i - 2) * 3.8, 0, 0.35 * Math.cos(i * 1.7));
+    model.rotation.y = 0.21 * (2 - i);
+    model.scale.setScalar(1.67);
+    model.traverse((m) => {
+      if (m.isMesh) {
+        m.material.envMap = stage.probe;
+        m.castShadow = true;
+      }
+    });
+    line.add(model);
+  }
+  return line;
+}
+
+function warden(stage) {
+  const { scene, animations } = stage.dock.warden;
+  const actor = new globalThis.THREE.Group();
+  scene.traverse((m) => {
+    if (!m.isMesh) return;
+    m.castShadow = true;
+    m.material.envMap = stage.probe;
+    m.material.envMapIntensity = 1.02;
+    m.material.metalness = 0.63;
+    m.material.emissiveIntensity = 82;
+  });
+  const mixer = new globalThis.THREE.AnimationMixer(scene);
+  mixer.clipAction(animations[0]).play();
+  actor.add(scene);
+  actor.signal = (t) => mixer.setTime(0.37 * t);
+  return actor;
+}
+
 export function homecoming(stage, set, shot, choice) {
   const { t, q, put, air, particles, travel, boat, light } = stage;
   const { harbor, pier, desk, crew, formation, letter, screen, engine } = set;
@@ -48,6 +85,7 @@ export function homecoming(stage, set, shot, choice) {
       put('industry', shore, 0, -0.147, -8.147, 0.671).tide(t);
       const x = -1.439 + 0.5497 * t;
       put('walker', foundry, x, -0.143, 0).walk(t);
+      put('tenders', outriders, 0, -0.065, 4.85);
       travel(
         [8.752, 1.217, 17.459, -0.597, 3.77, 0.21, -0.061, 38],
         [-5.88, 2.042, 14.717, x, 3.547, 0, 0.051, 41],
@@ -55,14 +93,20 @@ export function homecoming(stage, set, shot, choice) {
       break;
     }
     case 'm20b':
-      desk('dusk');
-      crew('dock', 0.042, -0.9, -1.627, -0.281, 0.031 + 0.65 * q, 0.168 - 0.214 * q, 0.819 * q);
+      air('dusk', false, 0.31);
+      desk();
+      put('works', foundry, -0.42, -3.7, -7.2, 1.22, -0.57).walk(t);
+      light(0xbce7ff, 4.8, 3.7, 0.47, 0.79, 0.54);
+      stage.rim.color.setHex(0xff8b47);
+      stage.fill.color.setHex(0xb8d2ff);
+      stage.fill.intensity = 0.49;
+      put('commander', warden, 0.068, -0.9, -1.627, 0.56, 0.29 - 0.54 * q).signal(t);
       screen('call', -0.743, 0.279, -0.618, 0.769, 0.532, -0.184);
       travel(
-        [0.536, 0.348, 0.131, 0.057, 0.591, -1.478, 0.144, 34],
-        [-0.283, 0.701, -0.6, 0.013, 0.729, -1.499, -0.067, 36],
+        [0.691, 0.586, -0.168, 0.024, 0.58, -1.52, 0.092, 32],
+        [-0.26, 0.592, -0.812, 0.043, 0.629, -1.52, -0.039, 32],
       );
-      particles();
+      stage.focus(undefined, 2.53);
       break;
     case 'm21a':
       desk('lamps');
@@ -227,10 +271,10 @@ export function homecoming(stage, set, shot, choice) {
         put('bell', bell, 0, 2.01, 0.012, 0.793, 0.17, 0, 0.143 * sin(cadence.bell * t)).ring(t);
         put('lights', pierLights);
         pier(0, 0.136, 2.946, 0.771);
-      for (let i = 0; i < 4; i++) {
-        const u = q - i * 0.115;
-        boat(i, t, 8.4 - 24 * u, 5.8 - 4.2 * u, -11.4 + 1.57 * i, 3.45, -1.18, -0.15, -0.26 + 0.22 * u);
-      }
+        for (let i = 0; i < 4; i++) {
+          const u = q - i * 0.115;
+          boat(i, t, 8.4 - 24 * u, 5.8 - 4.2 * u, -11.4 + 1.57 * i, 3.45, -1.18, -0.15, -0.26 + 0.22 * u);
+        }
         travel(
           [-0.872, 1.148, 1.969, 0.006, 1.523, 0, 0.07, 32],
           [1.146, 1.623, 2.927, -0.023, 1.65, -0.18, -0.047, 35],

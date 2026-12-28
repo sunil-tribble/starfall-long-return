@@ -1,3 +1,4 @@
+import { debrisField, dreadnought } from './fleet-foundry.js';
 import { cadence } from './beats.js';
 import { smooth, parts, ink, iron, steel, brass, gold } from './workshop.js';
 import { diveGlove, flood } from './depths.js';
@@ -60,18 +61,55 @@ export function salt(stage, set, shot) {
   }
   switch (shot) {
     case 'm7a':
-      harbor('morning', -0.19);
-      set.reeds();
-      set.boat(0.126 * q - 0.069, 0.018 * sin(t), -0.31 + 0.57 * q);
-      boat(2, t, -5.7 + 7 * q, 1.51 + 0.23 * sin(t), -10, 2.94, 1.32, 0.071, -0.045);
-      travel([0.624, 0.49, 1.77, 0, 0.132, 0, -0.046, 34], [-0.169, 0.308, 1.27, 0.052, 0.163, 0, 0, 35]);
+    case 'm7b': {
+      const reverse = shot === 'm7b';
+      orbit([0.234, 0.52, 0.84], [0.37, 0.25, -1], [-0.22, -0.76, -0.41]);
+      light(0xffcca2, 2.88, 1.42, 0.81, 0.58, 0.22);
+      put('shards', debrisField, 0, 0, 0, 0.57).tumble(t);
+      put(
+        'ruin',
+        (s) => dreadnought(s, { cold: true, wreck: true, fleet: false }),
+        0.12,
+        0.36,
+        -2.8,
+        1.31,
+        1.05,
+        0.34,
+        -0.23,
+      );
+      put(
+        'interceptor',
+        (s) => {
+          const ship = s.dock.skiff.scene;
+          const span = new globalThis.THREE.Box3()
+            .setFromObject(ship)
+            .getSize(new globalThis.THREE.Vector3()).x;
+          ship.scale.multiplyScalar(1 / span);
+          ship.traverse((m) => {
+            if (m.isMesh) {
+              m.material.envMap = s.probe;
+              m.castShadow = true;
+            }
+          });
+          return new globalThis.THREE.Group().add(ship);
+        },
+        0.25 - 0.53 * q,
+        0.064 * sin(t * 1.74),
+        0.31 * q,
+        1.6,
+        -0.36 + q * 0.67,
+        0.12,
+        -0.24 + 0.39 * q,
+      );
+      if (reverse)
+        travel([0.3, 0.76, -1.47, 0, 0.3, -0.17, 0.036, 39], [-1.18, 0.49, -0.98, 0, 0.02, 0, -0.15, 42]);
+      else
+        travel(
+          [0.87, 0.61, 1.48, 0, 0.12, -0.08, -0.08, 39],
+          [-0.84, 0.22, 2.43, -0.12, 0.06, -0.48, 0.1, 37],
+        );
       break;
-    case 'm7b':
-      harbor('morning', 0.41);
-      set.reeds();
-      set.boat(0, 0, 0.87 + 2.33 * smooth(0, 0.67, q));
-      travel([0.12, 1.87, 1.167, 0, 0.138, 0, 0.093, 39], [-0.316, 0.577, 1.24, 0, 0.154, 0, -0.027, 34]);
-      break;
+    }
     case 'm8a':
       harbor('storm');
       pier(0, -0.096, 0, 0.72, -0.31);
@@ -437,7 +475,10 @@ export function salt(stage, set, shot) {
       put('moon', moon, 9.4, 1.3, -32, 9.93).signal(0.18);
       put('ghost', flagship, 1.08 - 0.31 * q, 0.44, -0.47, 1, -0.74 - 0.22 * q, 0.17, -0.24);
       boat(1, t, -3.13 + 1.91 * q, -0.577, 2.18 - 1.83 * q, 2.18, 2.04, -0.062, -0.126);
-      travel([0.41, 0.344, 7.82, 0, 0, -1, 0.078, 38], [-0.877, 0.461, 5.61, 0.09, 0.098, -0.467, -0.048, 33]);
+      travel(
+        [0.41, 0.344, 7.82, 0, 0, -1, 0.078, 38],
+        [-0.877, 0.461, 5.61, 0.09, 0.098, -0.467, -0.048, 33],
+      );
       break;
     case 'e12c':
       orbit([0.119, 0.365, 0.563], [-0.43, 0.17, -1]);

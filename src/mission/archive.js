@@ -30,6 +30,116 @@ function node(tag, className, text) {
   return out;
 }
 
+function external(text, href) {
+  const link = node('a', null, text);
+  link.href = href;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  return link;
+}
+
+const ccBy = 'https://creativecommons.org/licenses/by/4.0/';
+const derelictCredits = [
+  {
+    title: 'XYZSchool_HW9',
+    artist: 'Kotyambuss (@k.suhoveev2000)',
+    source: 'https://sketchfab.com/3d-models/xyzschool-hw9-3184d9aaf534443fb30348e2c4f3b1f8',
+    changes: 'Adapted for Starfall with a new finish, cinematic lighting, staging and animation.',
+  },
+  {
+    title: 'FREE CHARACTER BOT BLAST R-325 BY Oscar CREATIVO',
+    artist: 'OSCAR CREATIVO (@oscar_creativo)',
+    source:
+      'https://sketchfab.com/3d-models/free-character-bot-blast-r-325-by-oscar-creativo-7c3843d203aa4044ae38f7a74645b345',
+    changes: 'Adapted for Starfall with a texture revision, cinematic lighting, staging and animation.',
+  },
+  {
+    title: 'Sci-Fi Thing 01',
+    artist: 'Giimann (@giimann)',
+    source: 'https://sketchfab.com/3d-models/sci-fi-thing-01-9e92d6930e27476ca3fe1837c962a724',
+    changes: 'Adapted for Starfall with a new finish, cinematic lighting, staging and animation.',
+  },
+  {
+    title: 'T-108 BV',
+    artist: 'Se_Oscar_Ya (@Se_Oscar_Ya)',
+    source: 'https://sketchfab.com/3d-models/t-108-bv-364ede4b2b5648559cd462d9890ffefc',
+    changes: 'Adapted for Starfall with cinematic lighting, staging and animation.',
+  },
+  {
+    title: 'Machinery',
+    artist: 'zhuoyi0904',
+    source: 'https://sketchfab.com/3d-models/machinery-fb088e01bbbb4c41b97c2f2e4df85884',
+    changes: 'Adapted for Starfall with cinematic lighting, staging and animation.',
+  },
+];
+
+function derelictCreditPanel() {
+  const credits = node('details', 'archive-credits');
+  const summary = node('summary');
+  summary.append(
+    node('span', null, 'Mission 07 / The Derelict — licensed asset credits'),
+    node('small', null, '6 source works'),
+  );
+  const body = node('div', 'archive-credits-body');
+  body.append(
+    node(
+      'p',
+      'archive-credits-intro',
+      'Official Sketchfab downloads adapted for the Cairn Combine film sequence. Source titles, creators, licenses and Starfall changes are recorded below.',
+    ),
+  );
+  const list = node('ul', 'archive-credit-list');
+  derelictCredits.forEach(({ title, artist, source, changes }) => {
+    const item = node('li', 'archive-credit-item');
+    const meta = node('p', 'archive-credit-meta');
+    meta.append(external(title, source), ' by ', artist, ' · ', external('CC BY 4.0', ccBy));
+    item.append(meta, node('p', null, changes));
+    list.append(item);
+  });
+  const drone = node('p', 'archive-credit-item archive-credit-drone');
+  drone.append(
+    external('SciFi Drone', 'https://sketchfab.com/3d-models/scifi-drone-e5efecf43ca74d2898a9053bd51f7f76'),
+    ' by Badge (@badge3dart) appears only as rendered footage in The Derelict. Used under ',
+    external('Sketchfab Free Standard terms', 'https://sketchfab.com/licenses'),
+    '; Starfall adds lighting, staging and animation.',
+  );
+  const command = node('p', 'archive-credit-item archive-credit-command');
+  command.append(
+    'Sen’s command-frame armor adapts ',
+    external(
+      'IRONVEX // The Bronze Colossus',
+      'https://sketchfab.com/3d-models/ironvex-the-bronze-colossus-b9624e5b205f4da8b732ac7b76f06179',
+    ),
+    ' by 6 (@Atahan3D), licensed under ',
+    external('CC BY 4.0', ccBy),
+    '. Starfall adjusts the proportions and finish, splits the sculpt into seven moving sections and adds mechanical joints, cabling, a receiver and a signal charge.',
+  );
+  body.append(list, drone, command);
+  credits.append(summary, body);
+  return credits;
+}
+
+const recording = node('details', 'archive-film');
+const reel = node('video');
+reel.controls = reel.playsInline = true;
+reel.setAttribute('aria-label', 'The Derelict, opening of The Grave of Fleets');
+recording.append(node('summary', null, 'Watch The Derelict   /   Mission 07   ·   22 sec'), reel);
+recording.addEventListener('toggle', () => {
+  if (!recording.open) return reel.pause();
+  if (!reel.src) {
+    const track = node('track');
+    track.kind = 'captions';
+    track.srclang = 'en';
+    track.label = 'English';
+    track.default = true;
+    track.src = 'src/mission/derelict.vtt?v=8a513893456d';
+    reel.append(track);
+    reel.src = 'src/mission/derelict.mp4?v=f349c3a9c776';
+  }
+  recording.scrollIntoView({ block: 'nearest' });
+  reel.play().catch(() => {}); // Native controls remain available if autoplay is blocked.
+});
+
 function portrait(index) {
   const frame = node('figure', 'archive-portrait archive-portrait-' + index);
   const image = document.createElement('img');
@@ -41,6 +151,7 @@ function portrait(index) {
 }
 
 function show(index, focus = false) {
+  recording.open = false;
   active = (index + histories.length) % histories.length;
   tabButtons.forEach((tab, n) => {
     const selected = n === active;
@@ -117,24 +228,8 @@ histories.forEach((history, index) => {
   signals.hidden = true;
   panel.append(hero, signals, chronicle, maxim);
   if (index === 0) {
-    const credit = node('p', 'archive-credit');
-    const source = node('a', null, 'Ironvex // The Bronze Colossus');
-    source.href =
-      'https://sketchfab.com/3d-models/ironvex-the-bronze-colossus-b9624e5b205f4da8b732ac7b76f06179';
-    const license = node('a', null, 'CC BY 4.0');
-    license.href = 'https://creativecommons.org/licenses/by/4.0/';
-    for (const link of [source, license]) {
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-    }
-    credit.append(
-      'Sen’s armor adapts ',
-      source,
-      ' by 6 (@Atahan3D), licensed under ',
-      license,
-      '. Starfall changed the proportions, surface finish and joints and animated the model.',
-    );
-    panel.append(credit);
+    hero.after(recording);
+    panel.append(derelictCreditPanel());
   }
   scroll.append(panel);
   panels.push(panel);
@@ -173,6 +268,8 @@ archive.addEventListener('cancel', (event) => {
   archive.close();
 });
 archive.addEventListener('close', () => {
+  recording.open = false;
+  reel.pause();
   resumeVideo();
   if (returnFocus?.isConnected) returnFocus.focus();
   returnFocus = undefined;

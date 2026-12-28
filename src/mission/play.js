@@ -1,6 +1,6 @@
 import { loadSen } from './film/sen.js';
 import { effectCounts, effectText, territoryFor } from './territory.js';
-import { campaignOnly } from '../field/cargo.js';
+import { campaignOnly, loadModel } from '../field/cargo.js';
 import { design, factions, mobile, portrait, installations } from '../armada/catalog.js';
 import { adjutantFor, commandLink, director } from './adjutant.js';
 import { commandZoom } from './controls.js';
@@ -87,9 +87,12 @@ if (mission === 1) {
     menuAudio.querySelector('use').setAttribute('href', siege.muted ? '#mute' : '#audio');
     backdrop();
   };
-  prologue.src = 'src/mission/last-light.mp4?v=72a8332544ab';
   backdrop();
 }
+// Both masters use the campaign timeline for subtitles. Other chapters
+// continue to render live, as do replays if a master fails to decode.
+const master = { 1: 'src/mission/last-light.mp4?v=72a8332544ab', 7: 'src/mission/derelict.mp4?v=f349c3a9c776' }[mission];
+if (master) prologue.src = master;
 $('trailer').hidden = mission !== 1 && !!ledger.cleared[mission];
 $('trailer').onclick = () => {
   trailer.showModal();
@@ -233,6 +236,9 @@ async function boot() {
     field.init(SIZE, { ...terrain, nodes: s.nodes, factions: s.factions }, progress),
     loadHarbor(pair[0]),
     loadSen(mission),
+    mission === 7 ? loadModel(new URL('./film/assets/skiff.glb', import.meta.url).href) : null,
+    mission === 20 ? loadModel(new URL('./film/assets/pickets.glb', import.meta.url).href) : null,
+    mission === 20 ? loadModel(new URL('./film/assets/warden.glb', import.meta.url).href) : null,
   ]);
   let fallback, income;
   let dress, filmPlan, drawFilm, filmClock, closing, currentLine, report, credit, dispatchQueue, radioAt;
@@ -913,7 +919,7 @@ async function boot() {
     filmPlan = timeline(s, closing);
     drawFilm?.dispose();
     drawFilm = null;
-    if (mission === 1 && !closing && !prologue.error) {
+    if (master && !closing && !prologue.error) {
       prologue.hidden = false;
       prologue.currentTime = 0;
       playPrologue();
@@ -1133,11 +1139,11 @@ async function boot() {
   const flightNumber = query.get('tour');
   // The recorded prologue and personal briefing don't depend on WebGL assets.
   // Keep resume and destructive restarts gated on a working battlefield.
-  if (mission === 1 && !saved && !flightNumber) {
+  if (master && !saved && !flightNumber) {
     launchLabel.textContent = 'Begin mission';
     $('launch').disabled = false;
   }
-  $('opening').disabled = mission !== 1;
+  $('opening').disabled = !master;
   $('epilogue').disabled = $('resume').disabled = true;
   if (saved) {
     $('resume').textContent = 'Resume  ·  ' + clock(saved.time);
@@ -1176,7 +1182,7 @@ async function boot() {
     );
   };
   $('resume').onclick = () => launch(true);
-  if (mission === 1 || ledger.cleared[mission]) {
+  if (master || ledger.cleared[mission]) {
     $('opening').hidden = false;
     $('opening').onclick = () => {
       screening = true;
@@ -1201,7 +1207,7 @@ async function boot() {
     };
   }
   frame(performance.now());
-  [, field.harbor, dock.sen] = await preparation;
+  [, field.harbor, dock.sen, dock.skiff, dock.pickets, dock.warden] = await preparation;
   last = performance.now();
   status.ready = true;
   $('explore').disabled = $('launch').disabled = $('resume').disabled = false;

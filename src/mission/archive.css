@@ -68,5 +68,23 @@
 .archive-signals h4{margin:0 0 12px;font-size:15px;color:#e8ebef}
 .archive-signals summary{padding-block:8px;color:var(--archive-accent);font-size:11px;text-transform:uppercase;letter-spacing:.14em;cursor:pointer}
 .archive-signals p{margin:4px 0 12px;color:#edf1f3;font:italic 19px/1.45 Georgia,serif}
-.archive-credit{max-width:65ch;margin:24px auto 0;color:#a4b7c8;font-size:12px;line-height:1.6;text-align:center}
-.archive-credit a{color:#e3edf6;text-underline-offset:3px}
+.archive-credits{max-width:760px;margin:26px auto 0;border:1px solid color-mix(in srgb,var(--archive-accent) 34%,#7792a8);background:linear-gradient(110deg,color-mix(in srgb,var(--archive-deep) 30%,#071321),#07111bdf);color:#b5c5d1;font-size:12px;line-height:1.58}
+.archive-credits>summary{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 16px;color:#eaf3f8;font-size:10px;font-weight:800;letter-spacing:.11em;line-height:1.35;text-transform:uppercase;cursor:pointer}
+.archive-credits>summary::marker{color:var(--archive-accent)}
+.archive-credits>summary small{flex:none;color:var(--archive-accent);font-size:9px;letter-spacing:.14em;white-space:nowrap}
+.archive-credits[open]>summary{border-bottom:1px solid color-mix(in srgb,var(--archive-accent) 23%,#638197)}
+.archive-credits-body{padding:15px 17px 17px}
+.archive-credits-intro{margin:0 0 13px;color:#9db0bf}
+.archive-credit-list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.archive-credit-item{margin:0;padding:9px 11px;border-left:2px solid color-mix(in srgb,var(--archive-accent) 65%,#7898a9);background:#06111c9e}
+.archive-credit-item p{margin:4px 0 0;color:#aebeca}
+.archive-credit-meta{font-weight:650;color:#e5eef4!important}
+.archive-credit-item a{color:#f2f7fa;text-decoration-color:color-mix(in srgb,var(--archive-accent) 66%,#fff);text-underline-offset:3px}
+.archive-credit-item a:hover{color:var(--archive-accent)}
+.archive-credit-drone,.archive-credit-command{margin-top:10px;border-left-color:#7895a6;background:#07121e}
+.archive-credit-command{color:#afc0cc}
+
+.archive-film{margin:1.35rem 0;border-block:1px solid #c2dfa625;background:#050f19}
+.archive-film summary{cursor:pointer;padding:14px 18px;text-transform:uppercase;letter-spacing:.11em;color:var(--archive-accent);font-size:12px;font-weight:700}
+.archive-film summary:hover{background:#b3e4ff14;color:white}
+.archive-film video{width:100%;display:block;aspect-ratio:16/9;max-height:49dvh;background:#01050a}
