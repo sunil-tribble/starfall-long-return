@@ -1,5 +1,5 @@
 import { commander } from './sen.js';
-import { suit } from './crew.js';
+import { officer } from './officer.js';
 import { page, courier } from './keepsakes.js';
 import { terminal, tacticalMemory } from './instruments.js';
 import { bridge, worktop, shore, rushes, jetty } from './quay.js';
@@ -33,7 +33,7 @@ export function blocking(stage) {
   function crew(role, x, y, z, yaw, turn, nod, reach, lean = 0, scale = 1, roll = 0) {
     const actor = put(
       role,
-      () => (role === 'sen' ? commander(stage, stage.dock.sen) : suit(stage, role)),
+      () => (role === 'sen' ? commander(stage, stage.dock.sen) : officer(stage, role)),
       x,
       y,
       z,
@@ -48,7 +48,7 @@ export function blocking(stage) {
   // The extras share the same joint contract as the leads. A separate cache
   // key gives each soldier an independent pose in the same shot.
   function formation(id, x, y, z, scale, yaw, turn, nod, reach) {
-    const actor = put(id, () => suit(stage, 'dock'), x, y, z, scale, yaw);
+    const actor = put(id, () => officer(stage, 'dock'), x, y, z, scale, yaw);
     actor.act(stage.t + x, turn, nod, reach);
   }
   function screen(mode, x, y, z, scale = 1, yaw = 0, pitch = 0, roll = 0) {

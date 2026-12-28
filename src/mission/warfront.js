@@ -288,6 +288,9 @@ function frame(now) {
   }
   field.pose(x, z, false, shot.lift ?? 0.23);
   field.scene.userData.expand(s);
+  // Lens owns this quality tier. Limit the native-resolution plate to moving
+  // spectator shots, leaving a paused frame and player-controlled view intact.
+  field.motionPlate = !paused && (camera === 'auto' || camera === 'cinema');
   field.draw(feed, tick, null);
   overlay();
   sound?.update({

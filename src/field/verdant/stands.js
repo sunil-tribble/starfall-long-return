@@ -8,20 +8,23 @@ export function queueStand(scene, geometry, cells) {
   planting.get(scene).push({ geometry, cells });
 }
 
-// Intersect the caster’s swept sphere with the eye frustum. The sweep
-// extends indefinitely away from the sun, including haze and offscreen
-// receivers projected into the view. Normal bias and the PCF kernel can
-// reach slightly to either side of the geometric shadow.
-export function reachesView(sphere, camera, ray, pad) {
+// Intersect the caster’s swept sphere with the eye frustum. A directional
+// atlas can only shade receivers in its own finite projection too, so an
+// optional receiver frustum bounds the sweep to their real overlap. Normal
+// bias and the PCF kernel can reach slightly to either side of the geometry.
+export function reachesView(sphere, camera, ray, pad, receiver) {
   let entry = 0,
     exit = Infinity;
-  for (const plane of camera.planes) {
-    const d = plane.distanceToPoint(sphere.center) + sphere.radius + pad;
-    const speed = plane.normal.dot(ray);
-    if (speed < 0) exit = Math.min(exit, -d / speed);
-    else if (speed > 0) entry = Math.max(entry, -d / speed);
-    else if (d < 0) return false;
-    if (exit < entry) return false;
+  for (let f = 0; f < (receiver ? 2 : 1); f++) {
+    const planes = (f ? receiver : camera).planes;
+    for (const plane of planes) {
+      const d = plane.distanceToPoint(sphere.center) + sphere.radius + pad;
+      const speed = plane.normal.dot(ray);
+      if (speed < 0) exit = Math.min(exit, -d / speed);
+      else if (speed > 0) entry = Math.max(entry, -d / speed);
+      else if (d < 0) return false;
+      if (exit < entry) return false;
+    }
   }
   return true;
 }
@@ -62,7 +65,7 @@ function stand(scene, { geometry, cells }, add) {
         cluster = clusters[c];
       // A distant hillside can hold thousands of stems. Reject its cells
       // before visiting individual rows, preserving the source draw order.
-      if (!frustum.intersectsSphere(cluster) || (ray && !reachesView(cluster, camera, ray, pad))) {
+      if (!frustum.intersectsSphere(cluster) || (ray && !reachesView(cluster, camera, ray, pad, frustum))) {
         row += cell.count;
         continue;
       }
@@ -70,7 +73,7 @@ function stand(scene, { geometry, cells }, add) {
         rgb = cell.instanceColor.array;
       for (let i = 0; i < cell.count; i++, row++) {
         if (!frustum.intersectsSphere(bounds[row])) continue;
-        if (ray && !reachesView(bounds[row], camera, ray, pad)) continue;
+        if (ray && !reachesView(bounds[row], camera, ray, pad, frustum)) continue;
         for (let j = 0; j < 16; j++) to[16 * count + j] = from[16 * i + j];
         if (colors) for (let j = 0; j < 3; j++) colors[3 * count + j] = rgb[3 * i + j];
         count++;

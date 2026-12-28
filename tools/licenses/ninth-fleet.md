@@ -1,6 +1,6 @@
-# Mission 07 — The Derelict
+# Starfall — The Ninth Fleet
 
-This notice records the third-party source works used by the Cairn Combine film sequence. The Warden and pickets also appear in Mission 20.
+This notice records the third-party source works used by the Cairn Combine film sequence. The Warden and pickets also appear in Mission 20. Vale, Voss and the vault survivors use independently posed R-325 chassis with new metal finishes and optics. The interdiction skiff in Missions 7, 9 and 13 and The Long Return uses the Sci-Fi Thing 01 hull.
 
 ## CC BY 4.0 adaptations
 

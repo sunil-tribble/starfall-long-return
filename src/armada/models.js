@@ -33,6 +33,67 @@ const motion = [
 function linear(color) {
   return T.ColorManagement.legacyMode ? color.clone().convertSRGBToLinear() : color;
 }
+
+// Field batches flatten many separately-authored plates into one material.
+// Merge only byte-identical shader rows: this preserves every hard normal,
+// finish, animation pivot and plate mask while avoiding repeated vertex work.
+function compactVertices(geometry, indices) {
+  const entries = Object.entries(geometry.attributes);
+  const count = geometry.attributes.position.count;
+  if (!count) return indices;
+  const streams = entries.map(([, attr]) => ({
+    attr,
+    raw: attr.array instanceof Float32Array
+      ? new Uint32Array(attr.array.buffer, attr.array.byteOffset, attr.array.length)
+      : attr.array,
+  }));
+  const position = streams.find(({ attr }) => attr === geometry.attributes.position),
+    normal = streams.find(({ attr }) => attr === geometry.attributes.normal),
+    joint = streams.find(({ attr }) => attr === geometry.attributes.joint);
+  const capacity = 2 ** (33 - Math.clz32(count));
+  const slots = new Uint32Array(capacity);
+  const rows = new Uint32Array(count), remap = new Uint32Array(count);
+  const mask = capacity - 1;
+  let unique = 0;
+  function same(a, b) {
+    for (const { attr, raw } of streams) {
+      const width = attr.itemSize, A = a * width, B = b * width;
+      for (let i = 0; i < width; i++) if (raw[A + i] !== raw[B + i]) return false;
+    }
+    return true;
+  }
+  for (let row = 0; row < count; row++) {
+    let h = 0x811c9dc5;
+    for (const { attr, raw } of [position, normal, joint]) {
+      const offset = row * attr.itemSize;
+      for (let i = 0; i < attr.itemSize; i++) h = Math.imul(h ^ raw[offset + i], 0x01000193);
+    }
+    let slot = h & mask;
+    while (slots[slot]) {
+      const source = slots[slot] - 1;
+      if (same(row, source)) break;
+      slot = (slot + 1) & mask;
+    }
+    if (!slots[slot]) {
+      rows[unique] = row;
+      slots[slot] = row + 1;
+      remap[row] = unique++;
+    } else remap[row] = remap[slots[slot] - 1];
+  }
+  if (unique === count) return indices;
+  for (const [name, attr] of entries) {
+    const width = attr.itemSize, array = new attr.array.constructor(unique * width);
+    for (let row = 0; row < unique; row++) {
+      const source = rows[row] * width, target = row * width;
+      for (let i = 0; i < width; i++) array[target + i] = attr.array[source + i];
+    }
+    geometry.setAttribute(name, new T.BufferAttribute(array, width, attr.normalized));
+  }
+  const Index = unique > 65534 ? Uint32Array : Uint16Array;
+  const compact = new Index(indices.length);
+  for (let i = 0; i < indices.length; i++) compact[i] = remap[indices[i]];
+  return compact;
+}
 export function articulation(mesh) {
   for (let m = mesh; m; m = m.parent) if (m.userData.motion) return m.userData;
   return { motion: 'rest' };
@@ -135,7 +196,7 @@ function batch(meshes, unit, origin, size) {
     }
     base += p.count;
   }
-  g.setIndex(new T.BufferAttribute(indices, 1));
+  g.setIndex(new T.BufferAttribute(compactVertices(g, indices), 1));
   return g;
 }
 export function assemble(obj, unit) {
@@ -246,8 +307,17 @@ function skin(unit, side, transparent, clock, animation) {
             ? `
           // Keep the machined silhouette and hot sights visible against dark ground
           // when the full-resolution materials collapse below a pixel.
-          float tactical=smoothstep(.006,.026,pixels);
-          totalEmissiveRadiance+=tactical*(.075*rim*rim*vec3(.98,.82,.68)+vGlow*.42);
+          float tactical=smoothstep(.004,.023,pixels);
+          // Broad sky and deck reflections separate plates in shadow. Resolve
+          // the cold strip on the shoulder and the warm return below it.
+          vec3 reflected=reflect(-normalize(vViewPosition),normal);
+          float sky=smoothstep(-.23,.74,reflected.y-.25*reflected.x);
+          float deck=smoothstep(.35,.85,-reflected.y);
+          vec3 steel=mix(vec3(.032),sqrt(max(vec3(0.),diffuseColor.rgb)),.76);
+          float polish=metalnessFactor*(1.-.56*roughnessFactor);
+          vec3 sheen=vec3(.44,.62,.86)*sky+vec3(.46,.25,.13)*deck;
+          totalEmissiveRadiance+=steel*(.073+.19*max(0.,normal.y)+sheen*(.56+polish));
+          totalEmissiveRadiance+=tactical*(.12*rim*rim*vec3(.98,.82,.68)+vGlow*.54);
         `
             : ''
         }
@@ -264,7 +334,12 @@ function skin(unit, side, transparent, clock, animation) {
         `
             : ''
         }
-        totalEmissiveRadiance+=teamLight*(.016+.21*rim*rim)*smoothstep(.002,.026,pixels);
+        // Resolve fleet color on opposing shoulders, keeping the center
+        // of each plate clear for its own material and damage response.
+        float flank=clamp(.72*normal.x+.46*normal.y+.14,0.,1.);
+        float distanceMix=smoothstep(.002,.025,pixels);
+        totalEmissiveRadiance+=teamLight*((.011+.065*flank)*flank+
+          distanceMix*(.025+.26*rim*rim+.18*flank*flank));
         totalEmissiveRadiance+=vec3(.73,.15,.012)*vHealth.x*vHealth.y;
       `,
         );

@@ -49,7 +49,7 @@ export function glass(stage, set, shot) {
       stage.rim.color.setHex(0x58b9dc);
       stage.fill.intensity = 0.189;
       const scale = [3.37, 4.02, 3.124][stage.field.roster[0].unit.faction];
-      put('stranded', stranded, 2.99, 1.402, -11.35, scale, -0.847 - 0.49 * q, 0.157, -0.327).flash(t);
+      put('stranded', stranded, 2.99, 1.402, -11.35, scale * 1.57, -0.38 - 0.24 * q, 0.52, -0.327).flash(t);
       put('drift', spindrift, -0.34 * q, 0.016 * q, 0.51 - 0.15 * q, 1, 0, 0, 0.067 * q);
       const vale = crew(
         'vale',
@@ -109,7 +109,7 @@ export function glass(stage, set, shot) {
     case 'm13d': {
       const eclipse = smooth(0.18, 0.83, q);
       orbit(mint, [0.226, 0.012, -1], [-0.21, -0.73, -0.683], { ice: 1 });
-      put('stranded', stranded, -0.46, 0.97, -12, 1.77, -1.33 - 0.073 * q, 0.115, -0.286).flash(t);
+      put('stranded', stranded, -0.46, 0.97, -12, 4.38, -0.62 - 0.073 * q, 0.49, -0.286).flash(t);
       crew('vale', 0.14, -1.59, 0.047, -0.76, -0.31 + 0.76 * q, -0.21 + 0.47 * q, 0.16, 0.07, 1, -0.066);
       light(0xff9139, 4.31 - 3.97 * eclipse, 1.21, -0.77, 0.02, -0.48);
       stage.rim.color.setHex(0x51b8f7);

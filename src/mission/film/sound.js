@@ -50,7 +50,7 @@ export function shotSounds({ shot, length }, pair, choice) {
   }
   const home = pair[0],
     other = pair[1];
-  if (dialogueSpace(shot) === 'helmet') bed('bath', shot === 'm9c' ? -12 : -15, 0.84);
+  if (shot === 'm9c' || shot === 'm9d') bed('bath', shot === 'm9c' ? -12 : -15, 0.84);
   else if (interiors.has(shot)) bed('interior', -19, 0.91);
   else if (piers.has(shot)) bed('tide', -15, 0.88);
   else if (orbits.has(shot)) bed('ring', -18, 0.69);
@@ -369,80 +369,20 @@ export function shotSounds({ shot, length }, pair, choice) {
   return cues;
 }
 
-// Direct consonants stay centred. Early reflections depend on the dimensions
-// of the set; the denser tail falls away before the next line. Both tracks
-// return to the same master so skipping the film also stops its reverberation.
-function dialogueSpace(shot) {
-  if (shot === 'm9c' || shot === 'm9d') return 'helmet';
-  if (shot === 'evidence' || shot.startsWith('m12')) return 'court';
-  return interiors.has(shot) ? 'cabin' : null;
-}
-
-function room(ctx, place, master) {
-  // Delay to the walls in ms, diffuse decay time in seconds, wall return.
-  const [walls, decay, level] = {
-    helmet: [[1.6, 3.1, 6.3], 0.068, 0.071],
-    court: [[15, 24, 33, 48, 59], 0.59, 0.115],
-    cabin: [[6.8, 12, 19, 25], 0.24, 0.074],
-  }[place];
-  const hz = ctx.sampleRate;
-  const ir = ctx.createBuffer(2, Math.ceil(decay * hz), hz);
-  let seed = 42731;
-  for (let channel = 0; channel < 2; channel++) {
-    const side = ir.getChannelData(channel);
-    walls.forEach((ms, i) => {
-      const near = i % 2 === channel;
-      side[Math.round(((ms + (near ? 0 : 0.48)) * hz) / 1000)] = (level * (near ? 1 : 0.65)) / (1 + i * 0.31);
-    });
-    const onset = Math.floor((walls[1] * hz) / 1000);
-    const gain = level * Math.sqrt(48 / (side.length - onset));
-    for (let i = onset; i < side.length; i++) {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      side[i] += (seed / 2147483648 - 1) * gain * Math.exp((-6.91 * (i - onset)) / (side.length - onset));
-    }
-  }
-  const wall = ctx.createConvolver(),
-    tone = ctx.createBiquadFilter(),
-    input = ctx.createGain();
-  wall.normalize = false;
-  wall.buffer = ir;
-  tone.type = 'lowpass';
-  tone.frequency.value = place === 'helmet' ? 2500 : 4800;
-  if (place === 'helmet') {
-    const link = ctx.createBiquadFilter();
-    link.type = 'peaking';
-    link.frequency.value = 820;
-    link.Q.value = 1.54;
-    link.gain.value = 2.3;
-    input.connect(link).connect(master);
-  } else input.connect(master);
-  input.connect(tone).connect(wall).connect(master);
-  return input;
-}
-
 // Build the graph once per screening. All tracks use one sample clock, even
 // when a shot needs a new shader or the player backgrounds the tab.
 export function scheduleFilm(ctx, plan, state, buffers, at, output = ctx.destination) {
   const master = ctx.createGain(),
     ceiling = ctx.createWaveShaper(),
     nodes = [];
-  // Round just the coincident peaks of a broadside and dialogue.
+  // Round just the coincident peaks of a broadside and the orchestra.
   ceiling.curve = Float32Array.from({ length: 2049 }, (_, i) => {
     const x = i / 1024 - 1,
       a = Math.abs(x);
     return a <= 0.74 ? x : Math.sign(x) * (0.74 + 0.21 * Math.tanh((a - 0.74) / 0.21));
   });
   ceiling.connect(master).connect(output);
-  // Leave bass and stereo motion intact. Pull the speech band out of
-  // the score and effects together only while a real voice is present.
-  const bed = ctx.createGain();
-  const space = ctx.createBiquadFilter();
-  space.type = 'peaking';
-  space.frequency.value = 2180;
-  space.Q.value = 0.62;
-  space.connect(bed).connect(ceiling);
   const end = at + plan.length;
-  const rooms = new Map();
   function track(id, start, db, bus, offset = 0, seconds = Infinity, rate = 1, pan = 0, rise = 0, tail = 0.01) {
     const data = buffers.get(id);
     if (!data) return;
@@ -494,7 +434,7 @@ export function scheduleFilm(ctx, plan, state, buffers, at, output = ctx.destina
     filter.Q.value = 0.707;
     stereo.pan.setValueAtTime(from, start);
     stereo.pan.linearRampToValueAtTime(to, start + span * 0.82);
-    mix.connect(envelope).connect(filter).connect(stereo).connect(space);
+    mix.connect(envelope).connect(filter).connect(stereo).connect(ceiling);
     partials.forEach((hz, i) => {
       const source = ctx.createOscillator();
       source.type = i ? 'sine' : 'triangle';
@@ -565,49 +505,16 @@ export function scheduleFilm(ctx, plan, state, buffers, at, output = ctx.destina
       spectral(base + at, Math.min(0.42, cue.length - at), -31 - 2 * i, [-0.31 + 0.31 * i, 0.24 - 0.2 * i], [684, 1026, 1539], 1.18 - 0.04 * i);
     }
   }
-  // Play the flight recording alone in court. The score enters with Vale.
-  const opening = plan.shots[0];
-  const musicIn = opening.shot === 'evidence' ? opening.length : 0;
-  track(plan.music, at + musicIn, -1.8, space, 0, plan.length, 1, 0, musicIn ? 1.6 : 0, 1.45);
+  // Each instrumental cue is cut against the entire scene, including any pre-roll.
+  track(plan.music, at, -1, ceiling, 0, plan.length, 1, 0, 0.025, 0.58);
   for (const cue of plan.shots) {
     const base = at + cue.start;
-    const speech = buffers.get(cue.key);
-    if (speech) {
-      const start = base + cue.lead;
-      const stop = start + speech.duration;
-      space.gain.setValueAtTime(0, start - 0.13);
-      space.gain.linearRampToValueAtTime(-4.8, start);
-      space.gain.setValueAtTime(-4.8, stop - 0.06);
-      space.gain.linearRampToValueAtTime(0, stop + 0.19);
-      // The two crossing broadsides can mask the control tower order even
-      // below the speech band. Let the last volley return to full level.
-      if (cue.shot === 'fleet') {
-        bed.gain.setValueAtTime(1, base);
-        bed.gain.linearRampToValueAtTime(0.62, start);
-        bed.gain.setValueAtTime(0.62, stop);
-        bed.gain.linearRampToValueAtTime(1, stop + 0.44);
-      }
-      const place = dialogueSpace(cue.shot);
-      if (place && !rooms.has(place)) rooms.set(place, room(ctx, place, ceiling));
-      const target = rooms.get(place) ?? ceiling;
-      let bus = target;
-      if (cue.shot === 'evidence') {
-        // The recovered call remains intelligible while its tactical replay
-        // gives it a clean projected edge rather than a period-media filter.
-        bus = ctx.createBiquadFilter();
-        bus.type = 'highpass';
-        bus.frequency.value = 175;
-        bus.Q.value = 0.707;
-        bus.connect(target);
-      }
-      track(cue.key, start, bus === target ? -0.8 : -0.45, bus);
-    }
     for (const fx of shotSounds(cue, state.factions, state.choice)) {
       track(
         effectsURL,
         base + fx.at,
         fx.db,
-        space,
+        ceiling,
         fx.offset,
         fx.seconds,
         fx.rate,

@@ -91,7 +91,7 @@ if (mission === 1) {
 }
 // Both masters use the campaign timeline for subtitles. Other chapters
 // continue to render live, as do replays if a master fails to decode.
-const master = { 1: 'src/mission/last-light.mp4?v=72a8332544ab', 7: 'src/mission/derelict.mp4?v=2f81bc446c0e' }[mission];
+const master = { 1: 'src/mission/last-light.mp4?v=9f2c96ff2c9f', 7: 'src/mission/derelict.mp4?v=811b15ed819a' }[mission];
 if (master) prologue.src = master;
 $('trailer').hidden = mission !== 1 && !!ledger.cleared[mission];
 $('trailer').onclick = () => {
@@ -236,9 +236,12 @@ async function boot() {
     field.init(SIZE, { ...terrain, nodes: s.nodes, factions: s.factions }, progress),
     loadHarbor(pair[0]),
     loadSen(mission),
-    mission === 7 ? loadModel(new URL('./film/assets/skiff.glb', import.meta.url).href) : null,
+    [7, 9, 13].includes(mission) ? loadModel(new URL('./film/assets/skiff.glb', import.meta.url).href) : null,
     mission === 20 ? loadModel(new URL('./film/assets/pickets.glb', import.meta.url).href) : null,
-    mission === 20 ? loadModel(new URL('./film/assets/warden.glb', import.meta.url).href) : null,
+    // Only chapters with an officer on camera need this 9 MB skeletal rig.
+    [9, 10, 11, 12, 13, 14, 17, 19, 20, 22, 23].includes(mission)
+      ? loadModel(new URL('./film/assets/warden.glb', import.meta.url).href)
+      : null,
   ]);
   let fallback, income;
   let dress, filmPlan, drawFilm, filmClock, closing, currentLine, report, credit, dispatchQueue, radioAt;
@@ -311,7 +314,7 @@ async function boot() {
 
   function audio(on) {
     silent = !on;
-    link.mute(silent);
+    link.mute(true);
 
     if (!on) {
       sound?.dispose();
@@ -341,8 +344,7 @@ async function boot() {
     );
     const signal = nextSignal(s, onAir || time < credit, index >= 0);
     if (signal) {
-      // The warning replaces a routine transmission. Keep the interrupted
-      // crew recording in the flight log and never talk over a decision.
+      // Keep the displaced caption in the signal log when a warning takes priority.
       if (signal.urgent) radio.clear(0.08, true);
       link.show(signal);
       return;
@@ -354,8 +356,8 @@ async function boot() {
     }
     if (time < credit || index < 0) return;
     const [[, id]] = dispatchQueue.splice(index, 1);
-    radio.play(id);
     if (id === 'knocks') {
+      radio.play(id);
       credit = time + 1.7;
       return;
     }
@@ -484,6 +486,7 @@ async function boot() {
     const act = actIndex(mission);
     let personal = false;
     const transmit = () => {
+      link.mute(true);
       const key = personal ? 'log' + (act + 1) : 'mission' + mission;
       $('chapter').textContent = personal ? 'Adjutant  /  Personal log' : chapter.place + '  /  Mission briefing';
       $('title').textContent = personal ? actName(act) : chapter.title;
@@ -493,13 +496,15 @@ async function boot() {
     };
     dialog(heading, chapter.title, '<p id="ordersBrief">' + chapter.goal + '</p>', [
       ['Return', close],
-      ['Replay', transmit],
+      ['Play with voice', () => {
+        transmit();
+        link.mute(false);
+      }],
       [logLabel, () => {
         personal = !personal;
         transmit();
       }],
     ]);
-    link.mute(false);
     transmit();
   };
   function deliveries(row) {
@@ -513,53 +518,36 @@ async function boot() {
       ' gas</span></div>'
     );
   }
-  function recordings(row) {
+  function transcripts(row) {
     if (!row?.radio?.length) return '';
     return (
-      '<details class="tapes"><summary>Radio archive · ' +
+      '<details class="transcripts"><summary>Signal log · ' +
       row.radio.length +
       '</summary>' +
       row.radio
         .map((id) => {
           const [actor, text] = lines[id];
           return (
-            '<button data-take="' +
-            id +
-            '" data-actor="' +
+            '<div data-actor="' +
             actor +
-            '"><i class="face"></i><span><b>▶ ' +
+            '"><i class="face"></i><span><b>' +
             speaker(id, row) +
             '</b>' +
             text +
-            '</span></button>'
+            '</span></div>'
           );
         })
         .join('') +
       '</details>'
     );
   }
-  let review = false;
-  $('copy').addEventListener('click', (ev) => {
-    const button = ev.target.closest('[data-take]');
-    if (!button) return;
-    if (silent) {
-      $('saveStatus').textContent = 'Audio is muted. Turn it on to listen to the archive.';
-      return;
-    }
-    radio.set(true);
-    link.stop();
-    review = true;
-    radio.play(button.dataset.take);
-  });
   $('screen').addEventListener('close', () => {
     if ($('screen').open) return;
     if (scene === 'orbit') {
       link.stop();
+      link.mute(true);
       backdrop();
-    }
-    else if (scene === 'play') link.suspend(document.hidden || tour.active);
-    if (review) radio.clear(0.08);
-    review = false;
+    } else if (scene === 'play') link.suspend(document.hidden || tour.active);
   });
   function logbook(source) {
     const rows = Object.entries(source.cleared).map(([idx, id]) => {
@@ -583,7 +571,7 @@ async function boot() {
         '</time></summary><p>' +
         story +
         '</p>' +
-        (row ? '<p>' + matchup(row.factions) + '</p>' + deliveries(row) + recordings(row) : '') +
+        (row ? '<p>' + matchup(row.factions) + '</p>' + deliveries(row) + transcripts(row) : '') +
         '</details>'
       );
     });
@@ -643,7 +631,7 @@ async function boot() {
         chapter.goal +
         '</p>' +
         deliveries(debrief(s)) +
-        recordings(s) +
+        transcripts(s) +
         '<dl><dt>Select</dt><dd>Click or drag a box. Shift adds units.</dd><dt>Give orders</dt><dd>Right-click terrain, deposits or enemies. Shift + right-click terrain to queue squad waypoints. X stops. On touch, choose an action then tap a target.</dd><dt>Camera</dt><dd>WASD, middle drag or minimap. Scroll or pinch to zoom.</dd><dt>Shortcuts</dt><dd>H base · O objectives · F army · I idle engineer · Q attack-move · L supply lines · Space tactical pause · U follow unit · V city flyover</dd><dt>Territory</dt><dd>Armed ground units gain a green + on friendly ground. Combine ' + effectText(0) + ', Serein ' + effectText(1) + ', Oruun ' + effectText(2) + '. A gold × marks contested ground where both sides lose their bonus. Destroy the opposing outpost to reclaim it. Expect a counterattack.</dd><dt>Supply raids</dt><dd>Enemy ground troops can shut down an exposed mine. Press L to locate a cut route. Send armed ground troops to the deposit to resume extraction.</dd><dt>Transports</dt><dd>T selects transports. B loads nearby ground units. N unloads them. G launches interceptors from selected carriers.</dd><dt>Groups</dt><dd>Ctrl + 1–9 assigns. Press the number to recall.</dd></dl>',
       [
         ['Return', close],
@@ -698,7 +686,6 @@ async function boot() {
     link.stop();
     $('comms').hidden = true;
     (s.radio ??= []).push(d.cue);
-    radio.play(d.cue);
     dialog(
       chapter.place + '   /   ' + speaker(d.cue, s),
       d.title,
@@ -1012,7 +999,7 @@ async function boot() {
     drawFilm(chapter.film[0][0], position * 7, 7);
   }
   function film() {
-    // Drive speech and captions from one clock, including during buffering.
+    // Drive captions from the picture clock, including during buffering.
     const recordedFilm = !prologue.hidden;
     if (recordedFilm) elapsed = prologue.currentTime;
     else {
@@ -1024,7 +1011,7 @@ async function boot() {
     const remaining = filmPlan.length - elapsed;
     const fade = recordedFilm ? remaining / 0.42 : Math.min(elapsed / 0.7, remaining / (closing ? 2 : 0.75));
     $('dissolve').style.opacity = 1 - Math.min(1, Math.max(0, fade));
-    const speaking = local >= cue.lead && local < cue.lead + VOICE_SECONDS[cue.key] + 0.42;
+    const speaking = local >= cue.lead && local < cue.lead + VOICE_SECONDS[cue.key];
     $('caption').hidden = !speaking;
     if (speaking && currentLine !== cue.key) {
       currentLine = cue.key;

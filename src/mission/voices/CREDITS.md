@@ -1,10 +1,14 @@
 # STARFALL · English voices
 
-The game plays finished recordings offline. The three crew roles were synthesized locally without voice cloning. The adjutants’ dialogue and memories are fictional.
+The films and campaign radio present the crew's dialogue as subtitles. The previous English performances are archived in the source project. Their timings still define the picture edits.
 
-This personal edition features Sunil as the Cairn Combine adjutant with his permission. His existing private Fish Audio S3 Pro voice performs the briefings, logs, reports and alerts. A portrait based on his photos anchors the Muse Video 2 performances. The player uses the Fish recordings for the soundtrack. It contains no source photos, training clips, model credentials or synthesis client.
+The personal briefing has a separate “Play with voice” control. The adjutants’ dialogue and memories are fictional.
+
+This personal edition features Sunil as the Cairn Combine adjutant with his permission. His existing private Fish Audio S3 Pro voice performs the briefings, logs, reports and alerts. A portrait based on his photos anchors the Muse Video 2 performances. The briefing video includes its own audio. It contains no source photos, training clips, model credentials or synthesis client.
 
 Vesh of the Serein Clade and Ilyr of the Oruun Fold share the script. Their performances use local pitch, resonance and timing effects on Sunil’s recordings. Vesh has a low growl and Ilyr speaks in layers. Speech drives the Serein jaw and the Oruun aperture in the rendered portraits.
+
+## Archived dialogue
 
 | Character | Voice direction and source |
 | --- | --- |

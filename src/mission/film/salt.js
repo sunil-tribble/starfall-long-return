@@ -2,20 +2,19 @@ import { debrisField, dreadnought } from './fleet-foundry.js';
 import { cadence } from './beats.js';
 import { smooth, parts, ink, iron, steel, brass, gold } from './workshop.js';
 import { diveGlove, flood } from './depths.js';
-import { suit } from './crew.js';
+import { officer } from './officer.js';
 import { boots, minnow, drops, loaf, weddingBand, whistle } from './keepsakes.js';
 import { crate, coffee, rainGlass } from './quay.js';
 import { scanner, porthole, pen, wireRun, pickup, badge } from './instruments.js';
-import { flagship, moon } from './orrery.js';
+import { flagship, moon, skiff } from './orrery.js';
 
 const { PI, sin, cos } = Math;
 
 function queue(stage) {
-  const root = new globalThis.THREE.Group(),
-    first = suit(stage, 'dock');
+  const root = new globalThis.THREE.Group();
   for (let i = 0; i < 8; i++) {
-    first.act(i * 0.74, 0.12 * cos(i), 0.18 * sin(i), 0.46 * sin(i) ** 2, 0.021);
-    const worker = first.clone();
+    const worker = officer(stage, 'dock');
+    worker.act(i * 0.74, 0.12 * cos(i), 0.18 * sin(i), 0.46 * sin(i) ** 2, 0.021);
     const k = 0.84 + i * 1.12;
     worker.position.set(0.172 * cos(i), 0, -k);
     worker.rotation.y = sin(i * 2.13) * 0.62;
@@ -79,20 +78,7 @@ export function salt(stage, set, shot) {
       );
       put(
         'interceptor',
-        (s) => {
-          const ship = s.dock.skiff.scene;
-          const span = new globalThis.THREE.Box3()
-            .setFromObject(ship)
-            .getSize(new globalThis.THREE.Vector3()).x;
-          ship.scale.multiplyScalar(1 / span);
-          ship.traverse((m) => {
-            if (m.isMesh) {
-              m.material.envMap = s.probe;
-              m.castShadow = true;
-            }
-          });
-          return new globalThis.THREE.Group().add(ship);
-        },
+        skiff,
         0.25 - 0.53 * q,
         0.064 * sin(t * 1.74),
         0.31 * q,
@@ -135,9 +121,22 @@ export function salt(stage, set, shot) {
       particles(true);
       break;
     case 'm9a': {
+      // Put the wreck against the moon before cutting to the one live pulse.
+      if (q < 0.65) {
+        const drift = q / 0.65;
+        orbit([0.128, 0.38, 0.68], [0.36, 0.29, -1], [-0.37, -0.51, -0.87]);
+        light(0xffc693, 3.25, 1.73, 0.71, 0.43, -0.6);
+        stage.rim.color.setHex(0x64acdf);
+        put('moon', moon, 6.83, 3.1, -34, 11.72).signal(0.17);
+        put('shards', debrisField, 0, -0.1, 0, 0.94).tumble(t);
+        put('ninth', skiff, -0.58, 0.08, -4.6, 3.82, 0.53, 0.58, -0.31 + 0.077 * drift);
+        travel([-1.49, 0.33, 1.87, 0.05, 0.17, -2.12, -0.052, 38],
+          [-0.73, 0.21, 1.27, 0.187, 0.14, -2.47, -0.024, 38], drift);
+        break;
+      }
       desk('dusk');
       put('bioscan', scanner).scan(t);
-      const advance = smooth(0, 0.94, q);
+      const advance = smooth(0.65, 0.97, q);
       letter('ledger', 0, 0.147 + 0.57 * advance, 0.92, 0, 0.015);
       put('brass', whistle, -0.72, 0.042, 0.32, 0.39, -0.51, -PI / 2);
       travel(
@@ -186,10 +185,10 @@ export function salt(stage, set, shot) {
     case 'm9c': {
       air('lamps', false);
       light(0x76dfff, 1.21 + 0.25 * sin(t * 2.28), 2.4, 0.67, 0.81, -0.13);
-      stage.fill.intensity = 0.082;
+      stage.fill.intensity = 0.24;
       stage.rim.color.setHex(0x4ec3f2);
       put('seal', porthole);
-      crew('dock', -0.119, -1.635, -0.41, 0.27, 0.2 + 0.14 * q, 0.09, 0.35);
+      crew('dock', -0.107, -1.657, -0.39 + 0.04 * q, 0.18, 0.11 - 0.23 * q, 0.16 - 0.24 * q, 0.19);
       const knock = (at) => Math.exp(-970 * (q - at) ** 2);
       // Stay in contact after the third knock for the reverse.
       const impulse = Math.max(...cadence.taps.map(knock));
@@ -207,6 +206,9 @@ export function salt(stage, set, shot) {
         -0.09,
       );
       fingers.grip(0.04, -0.135 * tap);
+      // Shift focus from the survivor to her fingertips on the first knock.
+      const pane = smooth(0.33, 0.62, q);
+      stage.focus?.(0.892 - 0.389 * q + 0.32 - 0.282 * pane, 2.6);
       put('flood', flood).flow(t, 0, impulse);
       travel(
         [-0.192, 0.04, 0.892, 0.011, 0, 0, 0.047, 41],
@@ -429,8 +431,8 @@ export function salt(stage, set, shot) {
         );
       } else {
         travel(
-          [1.867, 0.748, -1.029, 0.232, 0.681, -1.643, 0.012, 24],
-          [0.576, 0.716, -0.937, 0.134, 0.706, -1.56, -0.009, 30],
+          [1.867, 0.748, -1.029, 0.232, 0.735, -1.685, 0.012, 24],
+          [0.576, 0.716, -0.937, 0.134, 0.765, -1.63, -0.009, 30],
         );
       }
       break;

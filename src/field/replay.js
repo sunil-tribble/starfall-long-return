@@ -121,8 +121,92 @@ export class Replay {
 }
 
 // Follow a spatially coherent fight. Never average two distant fronts into
-// an empty midpoint. With no exchanges, follow the closest opposing pair.
-export function focus(frame) {
+// an empty midpoint. Between volleys, use supported opposing formations—not
+// a stray scout pair—so the wide director does not abandon the surviving army.
+const formationGap = 1600;
+const stagedReach = 5600;
+const duelReach = 1200;
+
+function formations(units) {
+  const troops = units.filter((u) => u[5] > 0 && u[1] !== 0 && u[1] !== 6 && u[1] !== 10);
+  const seen = new Set(), groups = [];
+  for (const seed of troops) {
+    if (seen.has(seed[0])) continue;
+    const members = [], queue = [seed];
+    seen.add(seed[0]);
+    while (queue.length) {
+      const one = queue.pop();
+      members.push(one);
+      for (const two of troops) {
+        if (seen.has(two[0]) || one[2] !== two[2]) continue;
+        if ((one[3] - two[3]) ** 2 + (one[4] - two[4]) ** 2 > formationGap ** 2) continue;
+        seen.add(two[0]);
+        queue.push(two);
+      }
+    }
+    groups.push(members);
+  }
+  return groups;
+}
+
+function formationPair(a, b) {
+  let distance = Infinity, point;
+  for (const one of a)
+    for (const two of b) {
+      const dx = one[3] - two[3], dz = one[4] - two[4], next = dx * dx + dz * dz;
+      if (next < distance) {
+        distance = next;
+        point = [(one[3] + two[3]) / 200, (one[4] + two[4]) / 200];
+      }
+    }
+  return [Math.sqrt(distance), point];
+}
+
+function groupCenter(group) {
+  const x = group.reduce((sum, u) => sum + u[3], 0) / (100 * group.length);
+  const z = group.reduce((sum, u) => sum + u[4], 0) / (100 * group.length);
+  return [x, z];
+}
+
+function formationFocus(units, around) {
+  const groups = formations(units);
+  let best = -Infinity, center;
+  for (let i = 0; i < groups.length; i++)
+    for (let j = 0; j < i; j++) {
+      const a = groups[i], b = groups[j];
+      if (a[0][2] === b[0][2]) continue;
+      const [distance, point] = formationPair(a, b);
+      const support = Math.min(a.length, b.length);
+      // A lone pair only earns the lens while it is already exchanging fire.
+      if (distance > stagedReach || (support < 2 && distance > duelReach)) continue;
+      // A quiet formation may continue the held fight, but cannot steal the
+      // director from a distant front. A fresh volley remains free to cut.
+      if (around && Math.hypot(point[0] - around[0], point[1] - around[1]) > 32) continue;
+      const score = support * (2 - distance / stagedReach) + Math.min(a.length, b.length) * 0.12;
+      if (score > best) {
+        best = score;
+        center = point;
+      }
+    }
+  if (center) return center;
+  // Once a front collapses there is no enemy pair to anchor it. Stay with the
+  // substantial surviving formation close to the current shot, never midway
+  // between a retreating column and a distant base.
+  let survivors = -Infinity;
+  for (const group of groups) {
+    const point = groupCenter(group);
+    const distance = around && Math.hypot(point[0] - around[0], point[1] - around[1]);
+    if (distance > 48) continue;
+    const score = group.length - (distance || 0) * 0.08;
+    if (score > survivors) {
+      survivors = score;
+      center = point;
+    }
+  }
+  return center;
+}
+
+export function focus(frame, around) {
   if (frame.shots.length) {
     const points = frame.shots;
     let best = 0,
@@ -144,24 +228,7 @@ export function focus(frame) {
     }
     return center;
   }
-  const a = [],
-    b = [];
-  for (const u of frame.units) (u[2] ? b : a).push(u);
-  let nearest = Infinity,
-    front = a[0] || b[0],
-    other = front;
-  for (const one of a)
-    for (const two of b) {
-      const d = (one[3] - two[3]) ** 2 + (one[4] - two[4]) ** 2;
-      if (d < nearest) {
-        nearest = d;
-        front = one;
-        other = two;
-      }
-    }
-  if (!front) return null;
-  if (nearest > 1000000) return [front[3] / 100, front[4] / 100];
-  return [(front[3] + other[3]) / 200, (front[4] + other[4]) / 200];
+  return formationFocus(frame.units, around);
 }
 
 // Hold the current formation through isolated volleys on a distant front.

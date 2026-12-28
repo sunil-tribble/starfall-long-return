@@ -221,7 +221,7 @@ export function prepareVisibility({ scene, camera, key, renderer }, layers) {
     }
   };
   const envelope = new T.Sphere();
-  let pad;
+  let pad, light;
   function project() {
     view.setFromProjectionMatrix(
       projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
@@ -233,6 +233,7 @@ export function prepareVisibility({ scene, camera, key, renderer }, layers) {
     // and shadow filter footprint, including immediately after a camera cut.
     const { camera: sun, normalBias, mapSize } = key.shadow;
     pad = normalBias + 3 * (sun.right - sun.left) / (sun.zoom * mapSize.x);
+    light = key.shadow.getFrustum();
     ray.subVectors(key.target.position, key.position).normalize();
   }
   // The tactical margin also drives the HUD, terrain traffic and particles.
@@ -242,13 +243,15 @@ export function prepareVisibility({ scene, camera, key, renderer }, layers) {
     envelope.center.set(x, y, z);
     envelope.radius = radius;
     const seen = view.intersectsSphere(envelope);
-    const casts = key.shadow.getFrustum().intersectsSphere(envelope) &&
-      (seen || reachesView(envelope, view, ray, pad));
+    // An off-camera hull is worth a depth draw only when its projected
+    // shadow can reach a visible receiver inside this finite sun atlas.
+    // The overlap test is conservative by the PCF/bias pad in reachesView.
+    const casts = light.intersectsSphere(envelope) &&
+      (seen || reachesView(envelope, view, ray, pad, light));
     return (seen ? 1 : 0) | (casts ? 2 : 0);
   }
   function update() {
     collectStands(scene, add);
-    const light = key.shadow.getFrustum();
     for (const batch of batches) {
       batch.update(view, light, ray, pad);
       batch.apply(false);

@@ -949,10 +949,81 @@ function capDeck(){
 
 export const views=[[.676,.497],[.67,.47],[.655,.357],[.914,.344],[.541,.54],[.779,.394]]
 
+// High-LOD service hardware is deliberately built into the existing colour
+// batches.  These are functional load paths rather than surface noise: each
+// run either braces a weapon/fan, carries coolant to a hot section, or gives
+// a crew-accessible rail around a real service deck.  Keeping it here means
+// a battle formation pays triangles, not a fresh draw-call family.
+function flightHardware(index){
+ if(!D)return
+ // This pass runs after a craft closes its jet shell batch, so retain a
+ // standalone cylinder implementation rather than reopening that builder.
+ const piston=(a,b,r)=>{
+  const at=t=>mix(a,b,t)
+  rod(a,b,r*.56,steel,r*.56,9)
+  rod(at(.045),at(.52),r,iron,r*.9,10)
+  rod(at(.11),at(.19),r*1.04,brass,r*1.04,10)
+  rod(at(.5),at(.57),r*.97,edge,r*.97,10)
+  rod(at(.81),at(.96),r*.88,coal,r*.88,9)
+ }
+ const hose=(points,r,m)=>pipe(points,r,m,8)
+ const bus=(x,y,a,b,r=.047)=>{
+  rod([x,y,a],[x,y,b],r,steel,r*.72,8)
+  for(let z=a+.16;z<b-.08;z+=.29)rod([x,y-.018,z],[x,y+.09,z],r*.57,brass,r*.57,7)
+ }
+ const rail=(x,y,a,b)=>{
+  rod([x,y,a],[x,y,b],.034,steel,.027,7)
+  for(let z=a;z<=b+.001;z+=.34)rod([x,y-.12,z],[x,y,z],.025,iron,.025,7)
+ }
+ if(index===0)both(()=>{
+  // Kestrel's guns now visibly hang from two shock-isolated wing roots.
+  piston([1.31,.041,.824],[1.86,.105,1.537],.064)
+  piston([1.48,.064,-.584],[2.17,.106,.034],.057)
+  hose([[1.206,.211,-1.814],[1.43,.335,-1.346],[1.604,.249,-.522],[1.884,.157,.041]],.034,steel)
+  rail(1.076,.587,-1.566,-.412)
+ })
+ else if(index===1)both(()=>{
+  // Bomb-bay pressure pipes and a positive mechanical release rail.
+  bus(1.153,-.613,-2.686,.592,.054)
+  piston([1.384,-.562,-1.892],[1.88,-.913,-.977],.071)
+  hose([[1.099,.126,-3.28],[1.42,.275,-2.391],[1.602,.112,-.873],[1.506,-.113,.37]],.043,brass)
+  rail(1.026,.259,-2.272,.418)
+ })
+ else if(index===2)both(()=>{
+  // Liftgate's cargo tunnel gets handrails and paired ramp locking cylinders.
+  rail(1.103,-1.727,-2.218,2.498)
+  piston([1.263,-1.59,1.664],[1.36,-2.286,2.817],.068)
+  piston([1.474,-1.604,-1.932],[1.528,-2.18,-2.913],.058)
+  hose([[1.118,-.775,-2.097],[1.392,-1.102,-1.202],[1.438,-1.098,.884],[1.29,-.834,1.873]],.048,steel)
+ })
+ else if(index===3)both(()=>{
+  // Lanyard's mast is a pressure-bearing weapons bus, not a decorative sail.
+  bus(1.129,.031,-3.694,.996,.053)
+  piston([1.208,-.408,-2.357],[1.541,-.911,-1.247],.066)
+  hose([[1.052,.487,-3.611],[1.297,.631,-2.611],[1.38,.416,-1.182],[1.265,.132,.317]],.047,brass)
+  rail(1.203,.417,-2.994,-.613)
+ })
+ else if(index===4)both(()=>{
+  // Drydock's flight deck has a flush arrestor/service rail and turret feeds.
+  rail(3.072,1.127,-7.404,7.492)
+  bus(3.457,-.703,-5.906,5.697,.068)
+  piston([3.355,.653,-2.215],[4.111,1.227,-1.371],.081)
+  hose([[3.237,.93,-8.019],[3.566,1.132,-5.921],[3.533,.912,-3.678],[3.217,.651,-1.634]],.058,steel)
+ })
+ else if(index===5)both(()=>{
+  // Deadweight exposes the accelerator's coolant manifolds and rail clamps.
+  bus(2.866,-1.392,-10.428,8.927,.077)
+  rail(2.645,.836,-8.994,8.955)
+  piston([3.009,-1.208,-7.606],[3.596,-.55,-6.204],.091)
+  hose([[2.707,.515,-10.163],[3.091,.716,-7.912],[3.266,.482,-4.516],[3.015,.109,-1.337]],.067,brass)
+ })
+}
+
 export function build(index,detail=true){
  D=detail;seed=442+index;root=new T.Group()
  batches=[];batch={colors:new Map()};batches.push(batch);M=new T.Matrix4();reversed=false
  ;[kestrel,kilnhammer,liftgate,lanyard,drydock,deadweight][index]()
+ flightHardware(index)
  return finishCairn(finish(),detail)
 }
 

@@ -7,8 +7,8 @@ export function diveGlove(stage) {
   if (stage.enamel) stage = { ...stage, skin: stage.enamel };
   const hand = new T.Group(),
     b = parts(stage);
-  const pad = 0x37424a,
-    shell = 0xc5c2ae;
+  const pad = 0x506273,
+    shell = 0x556677;
   // A flexible palm and four separate tendon runs. The three long fingers
   // straighten together on impact. The little finger trails naturally.
   b.loft(iron, [
@@ -76,6 +76,17 @@ export function diveGlove(stage) {
     );
     for (const y of [0.006, 0.052])
       b.tube(silver, 0.027 * side, y, 0.043 - 0.19 * y, 0.0024, 0.002, 0.0024, [1.76, 0, 0], 8);
+  }
+  // An induction coil reads from inside the vault, even in silhouette.
+  const pitch = 0.32;
+  b.tube(ink, 0, 0.048, -0.033, 0.022, 0.007, 0.022, [Math.PI / 2 - pitch, 0, 0], 40);
+  for (const [radius, color, thickness] of [[.021, steel, .002], [.016, brass, .001], [.011, -0x36abf9, .0013]]) {
+    b.rim(color, 0, 0.048, -0.038, radius, thickness, [pitch, 0, 0]);
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = i * tau / 6;
+    const x = 0.019 * Math.cos(a), y = 0.019 * Math.sin(a);
+    b.tube(silver, x, 0.048 + y, -0.039 + y * 0.24, 0.0016, 0.002, 0.0016, [Math.PI / 2 - pitch, 0, 0], 8);
   }
   b.rod(pad, [-0.028, 0.017, -0.004], [-0.063, 0.044, -0.016], 0.022, 0.015, 24);
   b.rod(ink, [-0.063, 0.044, -0.016], [-0.078, 0.074, -0.024], 0.014, 0.012, 24);

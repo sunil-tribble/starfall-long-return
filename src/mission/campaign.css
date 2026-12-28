@@ -21,10 +21,12 @@
 .face{display:inline-block;width:56px;height:56px;background:url('./cast.png') 0 center/300% auto;border:1px solid #accfe568;border-radius:3px}
 [data-actor=sen] .face{background-position:50% center}
 [data-actor=voss] .face{background-position:100% center}
-#cut #caption{display:grid;grid-template-columns:auto 1fr;text-align:left;width:min(86vw,900px);padding:0 18px;bottom:10%;left:50%;transform:translateX(-50%);column-gap:16px;align-items:end}
-#caption i{grid-row:span 2;align-self:center;width:clamp(52px,5.6vw,92px);height:auto;aspect-ratio:1}
-#pilot{justify-content:flex-start;letter-spacing:.22em}
-#line{font-size:clamp(16px,1.46vw,23px);line-height:1.35;align-self:start}
+#cut #caption{display:block;text-align:center;width:min(89vw,860px);padding:0 18px;bottom:7%;left:50%;transform:translateX(-50%);text-shadow:0 2px 4px #000,0 0 16px #000}
+#pilot{justify-content:center;letter-spacing:.19em;margin-bottom:.48em;color:#ffd598}
+#caption[data-actor=sen] #pilot{color:#99e0ed}
+#caption[data-actor=voss] #pilot{color:#d4c2ff}
+#line{font-size:clamp(17px,1.55vw,25px);line-height:1.36;text-wrap:balance;font-weight:550}
+video::cue{font-family:system-ui,sans-serif;color:#fff;background:rgba(0,4,11,.74);text-shadow:0 1px 3px #000}
 #cut{background:radial-gradient(ellipse 74% 65% at 50% 46%,transparent 45%,#0106124a 83%,#01040a85),linear-gradient(#010308 8%,transparent 8%,transparent 60%,#030712cc 88%,#010308 92%)}
 #comms{max-width:min(375px,33vw);padding:12px}
 #comms .face,.dispatch .face{float:left;margin:0 12px 4px 0}
@@ -178,13 +180,12 @@ button.haul-row:disabled{opacity:.4;cursor:default}
 .haul-row span.low{color:var(--warn)}
 #copy .manifest p{font-size:12px;line-height:1.5;margin:12px 0 0}
 @media(max-width:500px){.haul-row{gap:6px}.income{font-size:11px}.income b{font-size:16px}}
-#copy .tapes{margin:12px 0;border:0;padding:0}
-.tapes summary{display:block;color:var(--gold);font-size:13px;font-weight:600}
-.tapes summary:before{content:'+  '}.tapes[open] summary:before{content:'−  '}
-.tapes button{display:flex;align-items:flex-start;width:100%;margin:6px 0;text-align:left;font-size:13px;justify-content:flex-start;line-height:1.4;padding:6px}
-.tapes button:hover,.tapes button:focus-visible{background:#b5d5eb16;color:white}
-.tapes b{display:block;font-size:10px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:3px}
-.tapes .face{flex:0 0 39px;height:39px}
+#copy .transcripts{margin:12px 0;border:0;padding:0}
+.transcripts summary{display:block;color:var(--gold);font-size:13px;font-weight:600}
+.transcripts summary:before{content:'+  '}.transcripts[open] summary:before{content:'−  '}
+.transcripts>div{display:flex;align-items:flex-start;width:100%;margin:6px 0;text-align:left;font-size:13px;justify-content:flex-start;line-height:1.4;padding:6px}
+.transcripts b{display:block;font-size:10px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:3px}
+.transcripts .face{flex:0 0 39px;height:39px}
 #previewFilm{width:min(95vw,148dvh,1440px);padding:0;background:#040b12;overflow:hidden}
 #previewFilm::backdrop{background:#01060ee8}
 #previewFilm video{display:block;width:100%;aspect-ratio:16/9;background:black}
@@ -192,7 +193,7 @@ button.haul-row:disabled{opacity:.4;cursor:default}
 #previewFilm small{color:var(--gold);font-size:clamp(9px,1.1vw,13px)}
 #previewFilm button{padding:4px 6px;font-size:13px}
 
-/* East Pier. Keep the uncropped shot and composite subtitles over the
+/* Ember Rift. Keep the uncropped shot and composite subtitles over the
    lower matte. Only the silent menu loop may fill and crop the viewport. */
 #siege,#prologue{position:fixed;inset:0;width:100%;height:100%;background:#02050a;pointer-events:none}
 #siege{object-fit:cover;object-position:74% 44%}
@@ -200,9 +201,7 @@ button.haul-row:disabled{opacity:.4;cursor:default}
 #prologue:not([hidden])~#cut{background:linear-gradient(transparent 70%,#01050c85 87%,#000207f5)}
 #prologue:not([hidden])~#cut #dissolve{inset:0}
 #prologue:not([hidden])~#cut :is(#slate,.face){display:none}
-#prologue:not([hidden])~#cut #caption{display:block;text-align:center;bottom:4.6%;text-shadow:0 2px 4px #000,0 0 16px #000}
-#prologue:not([hidden])~#cut #line{line-height:1.36;text-wrap:balance;font-weight:500}
-#prologue:not([hidden])~#cut #pilot{justify-content:center;margin-bottom:.5em}
+#prologue:not([hidden])~#cut #caption{bottom:5%}
 #prologue:not([hidden])~#cut #skip{background:#02071180;border-radius:3px;padding:6px 12px}
 @media(max-aspect-ratio:1/1){
   #siege{height:52%;object-position:70% 30%}

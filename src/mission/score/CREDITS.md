@@ -1,64 +1,22 @@
-# STARFALL · Original score
+# STARFALL · The Long Return
 
-## I · The War Dead
+Eleven original instrumental pieces made with OpenAI Sound for Starfall.
+The campaign uses 24 mission edits and four act endings. The trailer has its own continuous score.
 
-The fleet challenge plays F4, A4, then a low D4. It opens the second film just before Sen speaks. Oren taps the same notes on a pipe in the fourth mission. The last piano phrase raises the F by a semitone when the fleets get home.
-
-| Cue | Title | Arrangement |
+| Piece | Picture | Musical direction |
 | --- | --- | --- |
-| 1 | Six Ships to Orbit | Upright piano carries the call over low strings in three. |
-| 2 | The Seventh Voice | The whistle crosses a bed of high tremolo strings. A distant whistle answers. |
-| 3 | Salt Pans | Flute and clarinet trade phrases over harp and log drums. |
-| 4 | The First Name | The storm subsides for a solo piano statement as Voss identifies the rear carrier. |
-| 5 | The Order | Low brass and a five-beat pulse break off during Vale’s confession. |
-| 6 | Light Your Decks | The two string sections meet under a horn fanfare. |
-| 7 | Both Lights | Piano and winds bring the tune from D minor to D major. |
-| knocks | Three Knocks | A short radio reply synthesized from the impact and resonances of a metal pipe. |
+| Breach | Last Light | A low string attack breaks off as Vale orders a cease-fire. |
+| Signal | Missions 2–5 | A distress call travels from a distant high string to a single cello. |
+| Meridian | Mission 6 and act I ending | Brass and drums gather the fleet. A horn reply carries the survivors home. |
+| Ghosts | The Derelict | A low pulse moves through the wrecks. The Warden wakes at the first brass entrance. |
+| Echo | Missions 8–11 | Glass, bowed bass and a hollow pulse leave room for three taps. |
+| Inquest | Mission 12, act II ending and mission 13 | Trembling strings give way to two answering brass sections and a ticking clock. |
+| Fold | Missions 14–17 | Glass harmonics and sliding strings turn an alien signal into a march. |
+| Titan | Mission 18, act III ending and missions 19–20 | Organ pressure, a cello lament and a descending low brass figure. |
+| Inheritance | Missions 21–23 | Woodblock ticks and a single viola lead into the vote. |
+| Ashes | Mission 24 and act IV ending | The final decision cuts across the full orchestra. A high string line rises over the returning horns. |
+| Horizon | The Long Return trailer | The battle gives way to a hearing, a rescue and the discovery of a death order. |
 
-## II · The Drowned Legion
+The four gameplay signals remain separate from the score. Dawn, Noon and Dusk are the playable pitches at the Choir Array. Three Knocks is the crew's reply.
 
-The oboe rises G, B, D, then turns back through C and A. The B falls to B-flat as the flood comes in.
-
-| Cue | Title | Arrangement |
-| --- | --- | --- |
-| m7 | A Grave for Every Fleet | Plucked cellos and violins trade notes across the two banks. |
-| m8 | Water Running Backwards | A bassoon joke gives way to quick strings and low drums. |
-| m9 | Three Fingers | A bell, a solo violin, then three taps on the glass. |
-| m10 | Nine Minutes | The fiddle and wagons stop for a single high ring. |
-| m11 | The Other End | Marimba, glockenspiel and pizzicato strings tap out a bar of seven. |
-| m12 | I Signed Anyway | The organ falls silent. Piano takes up the whistle in the hearing room. |
-| e12 | The Other Meridian | The first four notes from the ring interrupt the river tune. |
-
-## III · The Daughter War
-
-D, C-sharp, A, E. The echo of each note comes *before* the strike, from the opposite side of the ship. The three playable whistles at the Choir Array are Dawn (F4), Noon (A4) and Dusk (D4).
-
-| Cue | Title | Arrangement |
-| --- | --- | --- |
-| m13 | Under Occupation | Muted trumpet, quiet organ and wordless voices meet the flagship. |
-| m14 | The Names of the Drowned | Three copies of a waltz pass from trumpet to harp to solo violin. |
-| m15 | A Breath Between Notes | The first whistle puzzle opens the cue. The answer closes it. |
-| m16 | The Fee | Two ticking parts fall away as the shutters turn. |
-| m17 | Five Captains | Brass calls over five beats to a bar. |
-| m18 | Daughter of the Fleet | The graveyard theme returns on solo violin. |
-| e18 | Where Is the Blue | One glass note hangs in the silence before the horns turn for home. |
-
-## IV · The Long Return
-
-The brass climbs from D through E and F-sharp to A. The fleet call returns as a set of little bells.
-
-| Cue | Title | Arrangement |
-| --- | --- | --- |
-| m19 | A Mile of Air | The trombone drops an octave from the rooftop to the water. |
-| m20 | Blame Me | Two drums walk out of step and slowly come into time. |
-| m21 | A Second Pulse | The crawler stops. The original knocks on the pipe come through. |
-| m22 | The Crooked Number | Five descending bell notes mark five pods. |
-| m23 | Let Them Hear Each Other | Each guild adds an accent to the march. |
-| m24 | A Seat All My Life | Piano, glass, fiddle and brass bring the four acts together. |
-| e24 | The Last Arrival | The flagship signals in D minor. After the last line, the escorts answer in D major. |
-
-## Instruments
-
-The ship whistles, pipe knocks, voices without words and engine sounds are synthesized. The bells combine a model of a ringing bell with tubular chimes.
-
-The acoustic notes come from [VS Chamber Orchestra 2 Community Edition](https://versilian-studios.com/vsco-community/), recorded by Sam Gossner of Versilian Studios and Simon Dalzell of Ivy Audio, with sample editing by Elan Hickler of Soundemote. The [source library](https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e) carries a [CC0 1.0 dedication](https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/LICENSE).
+The release uses stereo masters at 48 kHz. The edit and mix are in `tools/breakwater/print-score.py`. Only the finished cues and films ship in the web build.

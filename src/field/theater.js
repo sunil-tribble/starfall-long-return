@@ -673,7 +673,7 @@ async function boot() {
         if (rethink) lastFocus = frame.t;
         if (auto && playing) {
           const crowd = cinema ? 0 : clamp((field.screen.size - 32) / 48, 0, 1);
-          center = primary.advance(center, rethink ? focus(frame) : null, dt, field.distance, crowd);
+          center = primary.advance(center, rethink ? focus(frame, primary.target) : null, dt, field.distance, crowd);
           if (cinema) field.yaw += dt * 0.052;
         }
         if (dual) {

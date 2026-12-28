@@ -62,10 +62,13 @@ function workshop(detail,number) {
       // Wet tissue needs a layered highlight in a cinematic close shot while
       // retaining the MeshStandard contract used by field packing.
       const wet=['skin','blood','night','spark'].includes(surf);
+      // Rigid plates and teeth are lacquered keratin, not chalk. Keeping the
+      // existing material buckets means this costs no additional draw calls.
+      const lacquer=['shell','spine','bone','tooth'].includes(surf);
       const settings={color:0xffffff,vertexColors:true,
         roughness,metalness,emissive,emissiveIntensity,side:T.DoubleSide};
-      if(wet) Object.assign(settings,{clearcoat:surf==='blood'?.91:.58,clearcoatRoughness:surf==='blood'?.11:.31});
-      matCache.set(surf,new (wet?T.MeshPhysicalMaterial:T.MeshStandardMaterial)(settings));
+      if(wet||lacquer) Object.assign(settings,{clearcoat:surf==='blood'?.91:lacquer?.38:.58,clearcoatRoughness:surf==='blood'?.11:lacquer?.19:.31});
+      matCache.set(surf,new (wet||lacquer?T.MeshPhysicalMaterial:T.MeshStandardMaterial)(settings));
     }
     const tint={skin:.29,shell:.24,bone:.30,blood:.26,spine:.13,tooth:.35,night:.24}[surf]??1;
     const col=geo.attributes.color.array;
@@ -95,8 +98,14 @@ function workshop(detail,number) {
           const s=stain(p),r=signal(p[0]*.036+p[1]*.095+p[2]*.12)-.5;
           const d=surf==='skin'?1.04:surf==='shell'?1.18:surf==='bone'?.65:surf==='spine'?.17:.09;
           const k=(.48*s+1.08*r)*d;
-          p=add(p,[k*sin(.28*p[0]+p[2]),k*cos(.31*p[1]+p[0]),k*sin(.29*p[2]+p[1])]);
+          // Two frequencies separate broad healed scar tissue from the tiny
+          // ridged pores that break up a clean CG silhouette in close shots.
+          const pore=sin(p[0]*1.71+p[1]*.83-p[2]*1.27)*sin(p[2]*1.13-p[1]*1.92);
+          const scar=sin(p[0]*.074-p[2]*.119+sin(p[1]*.082));
+          const k2=(surf==='shell'||surf==='bone'?pore*.21:scar*.16)*d;
+          p=add(p,[k*sin(.28*p[0]+p[2])+k2*sin(p[1]*.63),k*cos(.31*p[1]+p[0])+k2*cos(p[2]*.71),k*sin(.29*p[2]+p[1])+k2*sin(p[0]*.49)]);
           c=mul(rgb(c),max(.12,1+(.44*r+.115*s)*(d*2.5+.5)));
+          if(pore>.72&&surf==='shell')c=mix(c,rgb(0x190d15),.19*(pore-.72)*3.6);
           if(s>1.26)c=mix(c,rgb(surf==='bone'?0x652d24:0x986049),d*(s-1.26)*.33);
         }
         const slot=i*w+j;

@@ -1825,6 +1825,29 @@ export function build(kind, detail = true, side = 0) {
     disc(g, cavity, kind === 10 ? 5.9 : 7.6, high * 0.34, 4.62, detail ? 16 : 8);
     disc(g, core, kind === 10 ? 3.8 : 5.1, high * 0.35, 2.3, detail ? 14 : 7);
     for (const s of sides) pipe(g, lamp, [s * 4.8, high * 0.34, 0], [s * 7.1, high * 0.58, 0], 0.39, 0.39, 6);
+    if (detail) {
+      // A visible utility perimeter lets the terrain-facing sites read as
+      // machines doing work: ore/gas transport, coolant, and structural
+      // reaction loads all meet the same armored root. This also gives the
+      // mobile miner an intelligible destination instead of a generic pad.
+      const utility = node(g, O, O, 'Armored service perimeter');
+      const legs = kind === 6 ? 6 : kind === 'outpost' ? 3 : 4;
+      radial(utility, legs, (p, i) => {
+        const inner = radius * 0.37;
+        const outer = radius + 11;
+        // `radial` already owns the world yaw. These are deliberately local
+        // +Z coordinates so a pipe cannot be rotated around the crown twice.
+        const x0 = 0,
+          z0 = inner,
+          x1 = 0,
+          z1 = outer;
+        pipe(p, graphite, [x0, high * 0.2, z0], [x1, 5.2, z1], 0.62, 0.62, 9);
+        pipe(p, nickel, [x0 * 1.05, high * 0.31, z0 * 1.05], [x1 * 0.92, 7.1, z1 * 0.92], 0.27, 0.27, 8);
+        slab(p, armor, x1, 4.1, z1, 4.1, 2.5, 2.9, 0.18);
+        panel(p, cavity, x1 * 1.01, 4.55, z1 * 1.01, 2.46, 0.52, 0.28);
+        panel(p, ember, x1 * 1.02, 4.56, z1 * 1.03, 0.43, 0.2, 0.1);
+      }, PI / legs);
+    }
   }
 
   if (kind === 'minerals') excavator();

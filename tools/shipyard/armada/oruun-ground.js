@@ -1,4 +1,5 @@
 // Oruun Fold / ground. Obsidian split along iridescent mineral strata.
+import { finish as quarryFinish, mineral as quarryMaterial } from '../../../src/armada/finish.js';
 const T = globalThis.THREE;
 const {sin, cos, PI, abs, max, min, sqrt, floor, pow} = Math;
 const TAU = 2 * PI, X = [1,0,0], Y = [0,1,0], SIDE = [-1,0,0];
@@ -28,7 +29,7 @@ const finishes = {
   // deeply inset mineral seams.
   // Basalt is a dielectric glass, not brushed chrome. Low metalness stops a
   // single studio key from bleaching every broad hull plane into silver paper.
-  stone: [0.35,0.07], shade: [0.42,0.045], ash:[0.44,0.06],
+  stone: [0.48,0.035], shade: [0.56,0.025], ash:[0.52,0.035],
   opal:[0.24,0.47,0x4d3767,0.014], crystal:[0.22,0.51,0x496a82,0.019,0.61],
   gold:[0.24,0.69,0xc46e16,0.72], ice:[0.28,0.44,0x537b9a,0.22],
   fire:[0.23,0.42,0xbe6019,1.12], arc:[0.27,0.31,0x916a45,0.31], spectral:[0.41,0.21,0x9c7044,0.075],
@@ -52,7 +53,7 @@ function surfaceColor(m,p,k=1) {
     // carried by the gold filaments and crystal seams instead.
     // The field key light is intentionally hard; cap basalt albedo here so
     // it stays obsidian at the hottest angle instead of flashing paper-white.
-    k *= m==='shade' ? 0.31 : m==='ash' ? 0.58 : 0.63;
+    k *= m==='shade' ? 0.22 : m==='ash' ? 0.39 : 0.44;
   } else if(m==='crystal'||m==='opal'||m==='lens'||m==='petal') {
     const w = 0.53*band+sin(3.63*y+6.5*x-0.6*z)*0.18+0.065*sin(21*band);
     const r = sin(w*19);
@@ -98,8 +99,14 @@ function makeStudio(detail,{span,width,depth}) {
       emissive:new T.Color(glow[0],glow[1],glow[2]), emissiveIntensity,
       opacity, transparent:opacity<1, side:T.DoubleSide,
     };
-    if(optical) Object.assign(settings,{clearcoat:0.96,clearcoatRoughness:0.11,ior:1.34,reflectivity:0.7});
+    if(optical) Object.assign(settings,{clearcoat:0.96,clearcoatRoughness:0.11,ior:1.34,reflectivity:0.7,transmission:0.045,thickness:0.09});
     const material=new (optical?T.MeshPhysicalMaterial:T.MeshStandardMaterial)(settings);
+    material.name='Oruun '+m;
+    material.dithering=true;
+    // The high LOD adds micro-quarry relief in the shader rather than another
+    // shell of geometry. That keeps the tactic mesh at its existing draw count
+    // while a moving light resolves basalt, crystalline strata and etched age.
+    if(detail) quarryFinish(material,quarryMaterial({name:m}),5.7);
     shellMaterials.set(m,material);
     return material;
   }
@@ -157,8 +164,12 @@ function makeStudio(detail,{span,width,depth}) {
       const settings={
         color:0xffffff, roughness,metalness,emissive,emissiveIntensity,opacity,transparent:opacity<1,vertexColors:true,side:T.DoubleSide
       };
-      if(optical) Object.assign(settings,{clearcoat:0.94,clearcoatRoughness:0.16});
-      const mesh = new T.Mesh(geo,new (optical?T.MeshPhysicalMaterial:T.MeshStandardMaterial)(settings));
+      if(optical) Object.assign(settings,{clearcoat:0.94,clearcoatRoughness:0.16,transmission:0.036,thickness:0.065});
+      const material=new (optical?T.MeshPhysicalMaterial:T.MeshStandardMaterial)(settings);
+      material.name='Oruun '+m;
+      material.dithering=true;
+      if(detail) quarryFinish(material,quarryMaterial({name:m}),5.7);
+      const mesh = new T.Mesh(geo,material);
       mesh.name = 'Oruun / '+m; parent.add(mesh);
     }
     return root;
@@ -581,7 +592,7 @@ export const views = [[-1.184,0.092],[-1.12,0.132],[-1.25,0.136],[-1.084,0.145],
 // The scout, jaws and sails are nearly edge-on from the field camera. Widen
 // those hulls while thickening the individual limbs of the broad tripod instead.
 const proportions = [
-  {span:1,    width:1,    depth:1},    // Votary keeps its crown and foot contact
+  {span:1,    width:1.24, depth:1.18}, // Votary reads as a battle reliquary, not a thin statue
   {span:1.86, width:1.26, depth:1.37},
   {span:1.83, width:1.21, depth:1.41},
   {span:1.06, width:1.58, depth:1.71},
@@ -637,10 +648,61 @@ function foldArmature(S,index) {
     stitch([[0,.91,-2.06],[0,1.76,-1.36],[0,2.61,-.73],[0,3.55,-.31]],'gold');
   }
 }
+
+// Geometry, not a normal-map substitute: each mobile frame carries an
+// optical mechanism in its existing root/material batches, so it adds no draw
+// stream while a close banking camera resolves real nested construction.
+function heroMicrostructure(S,index) {
+  const {root:g,blade,line,tube,detail}=S;
+  const skin=['stone','gold','shade','stone','opal','ash'];
+  const plate=(points,normal=SIDE,steps=4)=>blade(g,points,normal,{
+    skin,steps,edges:[[1,'gold',.56],[5,'opal',.34]],r:detail?.0026:.009,k:.63
+  });
+  const trace=(points,m='gold',r=detail?.00245:.008)=>line(g,m,points,r,.11,2,.72);
+  if(index===0) {
+    // Votary: blind three-channel sternum instrument beneath the mask.
+    for(const s of [-1,0,1]) trace([[s*.10,2.12,.272],[s*.074,2.235,.325],[s*.042,2.36,.286]],s?'gold':'opal');
+    plate([[-.16,2.16,.25,.022,.015],[0,2.30,.33,.096,.057],[.16,2.16,.25,.022,.015]],Y,5);
+  } else if(index===1) {
+    // Parallax: offset rangefinder vanes along the reconnaissance spine.
+    for(const s of [-1,1]) plate([[s*.08,1.73,-.67,.016,.012],[s*.23,1.98,-.24,.073,.042],
+      [s*.18,2.23,.17,.053,.034],[s*.05,2.47,.44,.008,.006]],[s,0,0],4);
+    trace([[0,1.61,-.84],[0,2.09,-.22],[0,2.48,.37],[0,2.76,.65]],'opal');
+  } else if(index===2) {
+    // Weft: paired counter-rotating seam rails inside the folding jaws.
+    for(const s of [-1,1]) {
+      trace([[s*.16,1.36,-.56],[s*.30,1.76,-.13],[s*.24,2.16,.34],[s*.10,2.46,.76]]);
+      plate([[s*.11,1.69,-.20,.017,.012],[s*.31,1.96,.08,.071,.043],
+        [s*.22,2.20,.36,.049,.032],[s*.06,2.42,.60,.007,.005]],[s,0,0],4);
+    }
+  } else if(index===3) {
+    // Fulcrum: load calculator suspended in the central tripod cup.
+    for(const s of [-1,1]) {
+      tube(g,'shade',[[s*.12,2.30,-.12,.021],[s*.21,2.52,.05,.018],[s*.15,2.74,.20,.011]],detail?6:4,2,Y,.68);
+      trace([[s*.16,2.36,-.10],[s*.23,2.58,.04],[s*.15,2.75,.18]],'gold');
+    }
+    plate([[0,2.34,-.14,.018,.011],[0,2.58,.04,.104,.063],[0,2.77,.19,.014,.009]],Y,4);
+  } else if(index===4) {
+    // Stillhouse: buried shield regulator follows the whole central split.
+    for(const s of [-1,1]) {
+      trace([[s*.11,.78,-1.56],[s*.18,.94,-.66],[s*.15,1.03,.21],[s*.09,.92,1.14]],s>0?'gold':'opal');
+      plate([[s*.10,.79,-1.38,.014,.011],[s*.24,.94,-.56,.067,.041],
+        [s*.18,1.06,.22,.061,.038],[s*.07,.92,1.09,.008,.006]],[s,0,0],4);
+    }
+  } else {
+    // Far Chord: nested firing rails resolve its long projector barrel.
+    for(const s of [-1,1]) {
+      trace([[s*.13,1.54,-1.58],[s*.19,2.06,-1.07],[s*.14,2.58,-.61],[s*.05,3.02,-.30]]);
+      plate([[s*.11,1.63,-1.48,.014,.01],[s*.22,2.10,-1.03,.064,.041],
+        [s*.15,2.57,-.62,.052,.035],[s*.04,2.97,-.34,.007,.005]],[s,0,0],4);
+    }
+  }
+}
 export function build(index,detail=true) {
   const S=makeStudio(detail,proportions[index]);
   [votary,parallax,weft,fulcrum,stillhouse,farChord][index](S);
   foldArmature(S,index);
+  heroMicrostructure(S,index);
   return S.finish();
 }
 // Circular cleavages form the revolving bearing, pilot bowl and stepped rims.

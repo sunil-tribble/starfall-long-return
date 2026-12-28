@@ -547,8 +547,8 @@ export class BattleEffects {
     const size = heavyShot(shot) ? 1 : 0.67;
     const power = limit(1 - (age - delay) / 0.65);
     if (power) {
-      hot.line(bx, by, bz, ex, ey, ez, size * 0.143, corona[side], power * 0.74);
-      hot.line(bx, by, bz, ex, ey, ez, size * 0.044, teamHeat[side], power * 1.52);
+      hot.line(bx, by, bz, ex, ey, ez, size * 0.115, corona[side], power * 0.87);
+      hot.line(bx, by, bz, ex, ey, ez, size * 0.055, teamHeat[side], power * 1.95);
       if (age < delay) {
         // One short exposure aligned to the bore, with a grazing reflection
         // that travels with the shell across the wet apron.
@@ -1337,7 +1337,7 @@ export class BattleEffects {
         smoke.write(
           hotX + fire.draft * f * f, hotY + size * (0.17 + f * 0.92), hotZ - 0.14 * f,
           radius, radius * (0.8 + 0.21 * fire.height), 0xff3808,
-          limit(f * 9) * (1 - f * f) * exposure, 20, id, f, turning * f,
+          limit(f * 9) * (1 - f * f) * exposure * (1 - 0.26 * crowd), 20, id, f, turning * f,
         );
       }
       const r = (0.43 + (2.4 + 0.92 * fire.spread) * (1 - fresh ** (1.5 + 1.59 * fire.width))) * size;
@@ -1483,7 +1483,7 @@ export class BattleEffects {
         const pz = hotZ - 0.47 * drift + curl * Math.sin(roll);
         const py = hotY + 0.17 + u * (0.55 + 1.37 * fire.height + seed * 0.75);
         const color = seed < 0.31 ? 0x161514 : seed < 0.66 ? 0x262621 : 0x383531;
-        const alpha = (0.78 + hashId * 0.26) * (1 - u) ** 1.26 * limit(a / 1.42) * smokeFade;
+        const alpha = (0.78 + hashId * 0.26) * (1 - u) ** 1.26 * limit(a / 1.42) * smokeFade * (1 - 0.42 * crowd);
         const light = (0.26 * heat + 0.27 * fresh + 0.09 * cinder) * (1 - u) ** 2 * (0.47 + seed) * exposure;
         // Project alternating tufts along the key light. These soft shadows
         // move independently of the persistent scorch on the ground.

@@ -106,14 +106,18 @@ export function build(kind, detail = true, side = 0) {
         lymph: [0.28, 0.08, 0.25],
       }[type];
       const wet = ['skin', 'blood', 'hole', 'womb', 'bladder', 'lymph'].includes(type);
+      const lacquer = ['shell', 'spine', 'bone', 'tooth'].includes(type);
       const settings = {
         vertexColors: true,
         roughness,
         metalness,
         side: T.DoubleSide,
       };
-      if (wet) Object.assign(settings, { clearcoat: type === 'blood' ? 0.92 : 0.52, clearcoatRoughness: type === 'blood' ? 0.1 : 0.28 });
-      const mat = new (wet ? T.MeshPhysicalMaterial : T.MeshStandardMaterial)(settings);
+      if (wet || lacquer) Object.assign(settings, {
+        clearcoat: type === 'blood' ? 0.92 : lacquer ? 0.36 : 0.52,
+        clearcoatRoughness: type === 'blood' ? 0.1 : lacquer ? 0.18 : 0.28,
+      });
+      const mat = new (wet || lacquer ? T.MeshPhysicalMaterial : T.MeshStandardMaterial)(settings);
       mat.name = type;
       mat.color.setRGB(gain, gain, gain);
       if (type === 'womb' || type === 'spark') {
@@ -164,7 +168,12 @@ export function build(kind, detail = true, side = 0) {
           swirl = a * lobes + twist * t * 4;
         const ridge = cos(swirl + 0.47 * sin(a * 2 + 8 * t)),
           ring = sin(bands * t * tau + 0.58 * cos(a * 2) + 0.2 * sin(swirl));
-        const ripple = 1 + ridge * depth + (bands ? 0.043 * ring : 0) + 0.024 * sin(19 * t + 5 * a);
+        // The site language is reef-like: broad load-bearing ribs carry a
+        // smaller scar/pore layer, which survives right down to an Ore Maw.
+        const pore = sin(17 * t + 7 * a + 0.6 * sin(5 * a)) * sin(31 * t - 11 * a);
+        const scar = sin(9 * t - 3 * a) * sin(23 * t + 5 * a);
+        const ripple = 1 + ridge * depth + (bands ? 0.043 * ring : 0) + 0.024 * sin(19 * t + 5 * a)
+          + (type === 'shell' || type === 'bone' ? 0.023 * pore : 0.016 * scar);
         const r = mul(along, max(0.09, center[3]) * cos(a) * ripple);
         const s = mul(sideAxis, max(0.09, center[4]) * sin(a) * ripple);
         const p = add(center, add(r, s));
@@ -181,6 +190,7 @@ export function build(kind, detail = true, side = 0) {
             0.68 * (scrape - 0.61),
           );
         }
+        if (detail && type === 'shell' && pore > 0.71) paint = mix(paint, pigment(0x140b12), min(0.34, (pore - 0.71) * 1.24));
         const wear = detail ? min(1.2, center[3] * 0.042) * grit * weather : 0;
         positions.push(
           (p[0] + wear * sin(a)) * 0.001,

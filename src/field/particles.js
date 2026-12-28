@@ -64,6 +64,11 @@ const vertexShader = `
     clearance=1.;
     lighting=vec4(0.);
     vec4 center=modelViewMatrix*vec4(source.xyz,1.);
+    #ifdef PLUME
+      // Keep foreground smoke from obscuring entire firing lanes at close focus.
+      float veil=1.-smoothstep(1.1,6.8,-center.z);
+      if(style.x==1. || style.x==20.) color.a*=1.-.54*veil;
+    #endif
     if(style.x==3. || style.x==8. || style.x==9. || style.x==19.) {
       vec3 along=mat3(modelViewMatrix)*axis.xyz;
       vec2 normal=vec2(along.y,-along.x)/max(.00001,length(along.xy));

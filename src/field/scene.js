@@ -58,10 +58,15 @@ function batch(scene, geometry, mat, cap, shadow = false) {
 // One draw for the four brackets and the heading chevron. The graphite
 // edge separates the signal from white surf without tinting the vehicle.
 function bearingRing() {
-  const xyz = [], colors = [];
+  const xyz = [], close = [], colors = [];
   function triangle(color, ...points) {
     for (const [x, z] of points) {
       xyz.push(x, 0, z);
+      // Pull the brackets and heading tick toward their centerlines at
+      // close range so the indicator never covers the tracked machine.
+      const r = Math.hypot(x, z);
+      const k = .5 / r;
+      close.push(x * k, 0, z * k);
       colors.push(...color);
     }
   }
@@ -81,10 +86,16 @@ function bearingRing() {
       triangle(color, at(outer, a), at(outer, b), at(inner, b));
     }
   }
+  const arrow = close.length;
   triangle(rim, [-0.156, 0.451], [0.156, 0.451], [0, 0.682]);
   triangle(white, [-0.11, 0.477], [0.11, 0.477], [0, 0.636]);
+  for (let i = arrow; i < close.length; i += 3) {
+    close[i] = 0;
+    close[i + 2] = .5;
+  }
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.Float32BufferAttribute(xyz, 3));
+  geo.morphAttributes.position = [new T.Float32BufferAttribute(close, 3)];
   geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
   return new T.Mesh(geo, new T.MeshBasicMaterial({
     vertexColors: true, side: T.DoubleSide, toneMapped: false, fog: false,
@@ -397,6 +408,7 @@ export class Field {
       }
       if (selected === id) {
         this.selection.scale.setScalar(span * 1.23);
+        this.selection.morphTargetInfluences[0] = 1 - clamp(66 / pixels, .066, 1);
         this.selection.quaternion.copy(slope);
         this.selection.rotateY(yaw);
         this.selection.position.set(x, (catalog?.ground ?? ground(x, z)) + 0.078, z);

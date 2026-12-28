@@ -76,10 +76,14 @@ function atelier(detail) {
       geo.computeVertexNormals();
       const [roughness,metalness,opacity=1,emissive=0,emissiveIntensity=0]=spec[kind];
       const wet=['hide','scar','sinew','meat','blood','eye','hole'].includes(kind);
+      // Bone, talon and scale buckets retain their shared batches, but gain a
+      // thin wet-mineral coat so the flying brood reads as living deep-water
+      // armour instead of flat matte props under grazing light.
+      const lacquer=['scales','bone','talon'].includes(kind);
       const settings={color:0xffffff,roughness,metalness,vertexColors:true,
         opacity, transparent:opacity<1, depthWrite:opacity===1, side:T.DoubleSide,emissive,emissiveIntensity};
-      if(wet) Object.assign(settings,{clearcoat:kind==='blood'||kind==='eye'?.9:.46,clearcoatRoughness:kind==='blood'||kind==='eye'?.09:.29});
-      const mat=mats[kind]??=new (wet?T.MeshPhysicalMaterial:T.MeshStandardMaterial)(settings);
+      if(wet||lacquer) Object.assign(settings,{clearcoat:kind==='blood'||kind==='eye'?.9:lacquer?.34:.46,clearcoatRoughness:kind==='blood'||kind==='eye'?.09:lacquer?.18:.29});
+      const mat=mats[kind]??=new (wet||lacquer?T.MeshPhysicalMaterial:T.MeshStandardMaterial)(settings);
       const mesh=new T.Mesh(geo,mat);
       mesh.name=kind;
       parent.add(mesh);

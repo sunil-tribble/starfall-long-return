@@ -1,5 +1,6 @@
 // Oruun Fold • The crystal is grown through the stone. Opal, basalt and
 // interference fringes are colored in object space so the cuts stay continuous.
+import { finish as quarryFinish, mineral as quarryMaterial } from '../../../src/armada/finish.js';
 const T = globalThis.THREE
 const {PI, sin, cos, pow, abs, max, min} = Math
 const tau = 2*PI
@@ -29,15 +30,15 @@ function spectrum(t) {
 }
 // Base tint, roughness, metalness, light, power, opacity.
 const media = {
-  stone: [0x282630, .88,.57],
-  slate: [0x32303a, .84,.57],
-  jet:   [0x16151a, .83,.51],
-  void:  [0x08080d, .88,.55],
-  rim:   [0x3c4255, .54,.51],
-  pale:  [0x586176, .39,.56],
+  stone: [0x161722, .91,.24],
+  slate: [0x202132, .88,.28],
+  jet:   [0x090a12, .9,.31],
+  void:  [0x04050a, .92,.35],
+  rim:   [0x283247, .62,.34],
+  pale:  [0x404a61, .48,.38],
   pearl: [0x53445e, .39,.57,0x604660,.055],
   foil:  [0x51445a, .37,.55,0x493540,.061],
-  bronze:[0x71431f, .41,.61,0xa75b1c,.13],
+  bronze:[0x4b2a17, .52,.54,0x8c4315,.09],
   gold:  [0xc07622, .44,.62,0xdd821e,.74],
   spark: [0xd69a45, .34,.42,0xdf8428,1.26],
   silver:[0x75829a, .31,.48,0x67819a,.24],
@@ -49,7 +50,7 @@ const media = {
   night: [0x1d1931, .94,.51,0x2c283f,.49],
   nova:  [0xe1e9ff, .42,.16,0xb4cfff,1.14],
   violet:[0x785f9a, .67,.43,0x885599,.51],
-  aurora:[0xe6dcef, .64,.11,0xbf92c0,.087,.257],
+  aurora:[0x4e4161, .71,.12,0x654977,.045,.18],
   cabin: [0xf8963c, .54,.28,0xff7704,.82],
   mist:  [0x9293b9, .81,.34,0xbd98c2,.28,.118],
   light: [0xf3c879, .55,.29,0xff932e,.78,.092],
@@ -70,8 +71,11 @@ function colorAt(kind,p) {
     // The visible spectrum belongs inside smoked shock glass. Turning whole
     // hull planes white made the Fold read like a low-poly toy, so only a
     // narrow moving caustic reaches the exterior now.
-    return tone(blend(rainbow,tint[kind],kind==='film'||kind==='halo'?.12:.31+.22*sheen),
-      (kind==='foil'?.13:kind==='pearl'?.23:kind==='glass'?.30:.40)*(.57+.10*cos(v*1.4)+.15*sheen+.07*s))
+    // A refractive seam should survive as a smoked, deep-space interference
+    // signal, not an oil-slick rainbow painted over a capital ship. Keeping
+    // its luminance below the obsidian lets the bright lines read in motion.
+    return tone(blend(rainbow,tint[kind],kind==='film'||kind==='halo'?.075:.18+.14*sheen),
+      (kind==='foil'?.065:kind==='pearl'?.12:kind==='glass'?.17:.22)*(.55+.08*cos(v*1.4)+.11*sheen+.05*s))
   }
   if (kind==='night') {
     const f=.45+.24*sin(1.36*v+.5*u+1.6*cos(v))+ .17*sin(v+.66*u)+.26*s
@@ -226,8 +230,12 @@ function lapidary(detail) {
       const optical=['pearl','foil','film','halo','glass','aurora','mist','corona'].includes(kind)
       const settings={color:0xffffff,vertexColors:true,roughness,metalness,emissive,emissiveIntensity,
         opacity,transparent:opacity<1,depthWrite:opacity===1,side:T.DoubleSide}
-      if(optical) Object.assign(settings,{clearcoat:.93,clearcoatRoughness:.17})
-      const mesh=new T.Mesh(geo,new (optical?T.MeshPhysicalMaterial:T.MeshStandardMaterial)(settings))
+      if(optical) Object.assign(settings,{clearcoat:.93,clearcoatRoughness:.17,transmission:.035,thickness:.055})
+      const material=new (optical?T.MeshPhysicalMaterial:T.MeshStandardMaterial)(settings)
+      material.name='Oruun '+kind
+      material.dithering=true
+      if(detail) quarryFinish(material,quarryMaterial({name:kind}),6.4)
+      const mesh=new T.Mesh(geo,material)
       mesh.name='Fold '+kind
       if(motion) mesh.userData={...motion}
       group.add(mesh)
@@ -395,11 +403,43 @@ function foldFlightFrame(F,index) {
     }
   }
 }
+
+// Tactical ships cannot afford separate jewelry objects. These small,
+// role-specific optical trusses pack into the root's live stone/gold batches:
+// they flash into view on a banking hero camera but add no draw stream.
+function heroOptics(F,index) {
+  const {blade,tube,detail}=F
+  const node=[
+    V(0,.10,-.04), V(0,.18,.02), V(0,.72,.02),
+    V(0,.22,-.02), V(0,.18,.04), V(0,.16,.04),
+  ][index]
+  const r=index===5?.075:index===2?.057:.038
+  const p=(x,y,z)=>node.clone().add(V(x,y,z))
+  const loop=(axis,kind='gold')=>tube(Array.from({length:9},(_,i)=>{
+    const a=tau*i/8
+    return p(axis[0]*cos(a)+axis[3]*sin(a),axis[1]*cos(a)+axis[4]*sin(a),axis[2]*cos(a)+axis[5]*sin(a))
+  }),detail?.00094:.00215,kind,4)
+  // A skewed astrolabe, grown into the hull instead of painted onto it.
+  loop([r,0,0,0,r*.58,r*.78])
+  loop([0,r*.74,r*.46,r*.62,0,0],'stone')
+  for(const s of [-1,1]) tube([p(s*r,.003,-r*.18),p(s*r*1.43,.025,-r*.49)],detail?.00108:.0026,'gold',4)
+  const plate=(z,y,w,d,x=0)=>blade([
+    [z+r*.84,y-r*.21,r*.13,r*.08,x], [z+r*.22,y+r*.08,w,d,x+r*.12],
+    [z-r*.43,y+r*.17,w*.66,d*.62,x-r*.07], [z-r*.94,y-r*.08,r*.012,r*.008,x-r*.14],
+  ],['jet','stone','gold','stone','jet','stone','jet','gold'],3)
+  if(index===0) plate(.02,.11,r*.69,r*.35,0) // Skein lock aperture
+  else if(index===1) plate(-.05,.24,r*.74,r*.40,.01) // Oblique range oracle
+  else if(index===2) plate(.03,.78,r*.82,r*.47,0) // Threshold transit compass
+  else if(index===3) plate(-.04,.26,r*.76,r*.38,.006) // Occultor eclipse emitter
+  else if(index===4) plate(.02,.23,r*.79,r*.39,-.012) // Manyroom launch index
+  else plate(-.04,.23,r*.93,r*.46,0) // Aphelion navigation shrine
+}
 export function build(index, detail=true) {
   const f=lapidary(detail)
   const make=[skein,oblique,threshold,occultor,manyroom,aphelion][index]
   make(f)
   foldFlightFrame(f,index)
+  heroOptics(f,index)
   return f.finish()
 }
 

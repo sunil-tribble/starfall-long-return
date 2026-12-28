@@ -315,18 +315,32 @@ export function flagship(stage) {
   return dreadnought(stage, { cold: true });
 }
 
-// Fit the lone surviving distress beacon to the highest point of the mast.
+// Reuse the Derelict's textured hull at a consistent normalized span.
+export function skiff(stage) {
+  const ship = stage.dock.skiff.scene.clone();
+  const bounds = new T.Box3().setFromObject(ship);
+  const span = bounds.getSize(new T.Vector3()).x;
+  ship.position.sub(bounds.getCenter(new T.Vector3())).divideScalar(span);
+  ship.scale.multiplyScalar(1 / span);
+  ship.traverse((m) => {
+    if (!m.isMesh) return;
+    m.material.envMap = stage.probe;
+    m.castShadow = true;
+  });
+  return new T.Group().add(ship);
+}
+
 export function stranded(stage) {
-  const body = dreadnought(stage, { cold: true, wreck: true });
-  const { x, y, z } = { x: 0, y: 0.29, z: -0.84 };
+  const body = skiff(stage);
+  const { x, y, z } = { x: 0, y: 0.035, z: -0.027 };
   const b = parts(stage);
-  b.tube(iron, x, y + 0.017, z, 0.026, 0.17, 0.018);
-  b.tube(brass, x, y + 0.103, z, 0.013, 0.058);
-  b.rim(silver, x, y + 0.07, z, 0.032, 0.006);
+  b.tube(iron, x, y + 0.017, z, 0.008, 0.085, 0.006);
+  b.tube(brass, x, y + 0.064, z, 0.005, 0.028);
+  b.rim(silver, x, y + 0.05, z, 0.011, 0.002);
   b.build(body);
   const bulb = new T.MeshBasicMaterial({ toneMapped: false });
-  mount(body, new T.Mesh(new T.SphereGeometry(0.019, 22, 14), bulb), x, y + 0.142, z);
-  const lamp = stage.lamp(body, x, y + 0.15, z, true, 0.79);
+  mount(body, new T.Mesh(new T.SphereGeometry(0.006, 22, 14), bulb), x, y + 0.08, z);
+  const lamp = stage.lamp(body, x, y + 0.08, z, true, 0.114);
   lamp.material.color.setHex(0xff8126);
   body.flash = (t) => {
     const pulse = Math.max(0, Math.min(1, 4 * cos((t * tau) / 1.48)));

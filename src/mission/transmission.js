@@ -2,11 +2,12 @@ import { cadence } from './film/beats.js';
 import { effectsURL, scheduleFilm } from './film/sound.js';
 import { design, factionOf } from '../armada/catalog.js';
 import { cast, lines } from './script.js';
-import { VOICE_SECONDS, VOICE_VERSION } from './voices/index.js';
+import { VOICE_SECONDS } from './voices/index.js';
 import { filmFor } from './story.js';
 
-const url = (key) =>
-  new URL(VOICE_VERSION[key] ? 'voices/' + key + '.mp3?v=' + VOICE_VERSION[key] : 'score/' + key + '.mp3', import.meta.url);
+// The packaged client hashes the score independently from the timing index.
+const scoreVersions = {"1":"?v=5c2ce49ca877","2":"?v=46f1adf15e47","3":"?v=65f72bf2fadb","4":"?v=bde4c90a32b5","5":"?v=c32ef5388520","6":"?v=e88a9de753b0","7":"?v=b8dd3e4e784a","dawn":"?v=0802c42beb35","dusk":"?v=c3c12a823632","e12":"?v=62cd298a022f","e18":"?v=52f22714b43e","e24":"?v=9cd0ae1e103e","knocks":"?v=05a128c5ef7e","m10":"?v=0f4b2b9d9ab4","m11":"?v=98ff81c59c74","m12":"?v=e43074ae591f","m13":"?v=ca36690e14c0","m14":"?v=905ae092667e","m15":"?v=2f2bb133df8b","m16":"?v=948cebc3a11a","m17":"?v=524e07bc213f","m18":"?v=436a9e37ff38","m19":"?v=eb008a088677","m20":"?v=cf5ecf05e1dc","m21":"?v=5b642c4b4d58","m22":"?v=d72a487a290e","m23":"?v=ebc09b9e00d3","m24":"?v=e79be8e5b9ff","m7":"?v=85101f03f92f","m8":"?v=54e8d9567526","m9":"?v=39337b54463b","noon":"?v=b65b6ab4e7d5"};
+const url = (key) => new URL('score/' + key + '.mp3' + (scoreVersions[key] ?? ''), import.meta.url);
 
 // The locked picture has 478 frames. Make room for the pier collapse and
 // the three gun reports between calls, also in the real-time fallback.
@@ -67,8 +68,7 @@ export function subtitle(node, id, state) {
   node.querySelector('p').textContent = line;
 }
 
-// Decode a chapter's takes into one audio clock. Muting, tab suspension and
-// skipping a scene stop the score and speech together, including pending loads.
+// Captions and effects use the same sample clock. Skipping cancels pending loads.
 export function createRadio() {
   let ctx,
     enabled = false;
@@ -109,7 +109,7 @@ export function createRadio() {
   }
   async function play(id) {
     if (!enabled) return;
-    const bus = ['dawn', 'noon', 'dusk'].includes(id) ? 'whistle' : 'speech';
+    const bus = id === 'knocks' ? 'knocks' : 'whistle';
     stop(bus, 0.06);
     const take = {};
     channels.set(bus, take);
@@ -149,12 +149,11 @@ export function createRadio() {
       clear(0.06);
       const take = {};
       channels.set('film', take);
-      const ids = [plan.music, effectsURL, ...plan.shots.map((c) => c.key)];
+      const ids = [plan.music, effectsURL];
       let start,
         shown = 0;
       Promise.all(ids.map(load)).then((data) => {
-        // Skip during a fetch must invalidate every pending sound, including
-        // the scheduled voices of shots the user hasn't reached yet.
+        // A skipped scene must never restart after a late fetch.
         if (channels.get('film') !== take) return;
         const buffers = new Map(ids.map((id, i) => [id, data[i]]));
         start = ctx.currentTime + 0.065;

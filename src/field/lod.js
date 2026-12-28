@@ -9,9 +9,9 @@ const tiers = [[38, 36], [64, 56], [88, 68], [106, 88], [160, 128]];
 // corner. Each cluster selects a corner only when it remains subpixel-close
 // to every source point; otherwise that cluster stays native.
 const unitTiers = [[230, 192]];
-// One far view avoids multiplying column draws across several low-value
-// subtiers. Its 156px proof bound is tighter at every smaller projection.
-const unitFarTiers = [[156, 128]];
+// In a wide Confluence view the rear formations project to a few dozen
+// pixels. Collapse their subpixel hardware independently of the lead rank.
+const unitFarTiers = [[72, 62], [156, 128]];
 
 // Overlap mesh preparation with district loading. Yield between rigs so
 // loading and input can advance. The first live camera cut must not trigger

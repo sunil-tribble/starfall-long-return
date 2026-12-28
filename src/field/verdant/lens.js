@@ -237,12 +237,21 @@ const atmosphere = `
       float path=column*(z-start);
       float veil=(1.-exp(-path*(.053+.077*rain)))*(.28+.54*moisture);
       color=mix(color,vapor,veil*local);
+      // Let distant terrain catch a little of the key light before it
+      // disappears into the humid bank. This starts behind the tracked
+      // formation, so the tactical read retains a clean foreground plane.
+      float groundAir=density*density*density;
+      float retreat=smoothstep(start+.16*focus,start+1.74*focus,z);
+      float sunward=pow(max(0.,dot(normalize(here),viewSun)),2.4);
+      float directionalMist=local*groundAir*retreat*(.012+.039*sunward)*
+                            mix(.58,1.,moisture)*(1.-.48*night)*(1.-.42*shade);
+      vec3 scatterTint=mix(vapor,mix(horizon,sunRadiance*.36,.19),.31+.52*sunward);
+      color=mix(color,scatterTint,directionalMist);
       // A shallower layer of spray lies close to the water. Shoulders
       // and rooflines emerge from it even as the road behind recedes.
       if(grazing>0.){
         float bank=flight==2?smoothstep(1.7,4.,z/focus):smoothstep(.94,1.76,z/focus);
-        float ground=density*density*density;
-        float depthBand=grazing*bank*(.13+.49*moisture+.13*rain)*(.40+.84*ground);
+        float depthBand=grazing*bank*(.13+.49*moisture+.13*rain)*(.40+.84*groundAir);
         float forward=max(0.,dot(here,viewSun));
         vec3 light=horizon*(1.08-.36*shade)+sunRadiance*(.077*forward*forward/dot(here,here));
         color=mix(color,light,depthBand*local);
@@ -591,7 +600,7 @@ export function lens(field) {
     renderer.setRenderTarget(dest);
     renderer.render(surface, eye);
   }
-  let prepared = false;
+  let prepared = false, plateScale = 0;
   const projected = new T.Vector3();
   const visible = [];
   function harborLights(rain) {
@@ -617,11 +626,17 @@ export function lens(field) {
   return (weather, cinematic, seconds) => {
     u.clock.value = seconds;
     renderer.getDrawingBufferSize(size);
-    if (!output.equals(size)) {
+    // The moving director already has MSAA at its native buffer size. Avoid
+    // supersampling the entire 189-unit plate on every animated frame, but
+    // preserve the denser plate for paused stills and every hero inspection.
+    const activeMotion = !!field.motionPlate && !field.unitView;
+    const detailBoost = Math.max(1, Math.min(1.5, Math.sqrt((1920 * 1080) / (size.x * size.y))));
+    const boost = activeMotion ? 1 : detailBoost;
+    if (!output.equals(size) || plateScale !== boost) {
       output.copy(size);
-      // Give small displays more samples on the lit geometry only. Screen
-      // effects and HUD remain at display scale. Never downscale large views.
-      const boost = Math.max(1, Math.min(1.5, Math.sqrt((1920 * 1080) / (size.x * size.y))));
+      plateScale = boost;
+      // Screen effects and HUD remain at display scale. The motion path is
+      // native, while paused and inspected views keep the detail boost.
       const pixels = u.platePixels.value.copy(size).multiplyScalar(boost).round();
       plate.setSize(pixels.x, pixels.y);
       fog.setSize(Math.ceil(size.x / 3), Math.ceil(size.y / 3));

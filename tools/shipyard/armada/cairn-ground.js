@@ -3190,8 +3190,40 @@ export function build(index, detail=true) {
     ammoFeed(aim);
   }
 
+  // Role-specific exterior service racks.  Every ground chassis gets one
+  // compact, visible load path at high LOD: a protected junction box, paired
+  // hydraulic links and two real cable routes.  They intentionally sit on
+  // the fixed chassis rather than a weapon/leg rig, so animation and combat
+  // bounds retain their authored ownership.
+  function groundHardware(kind) {
+    if(!full)return;
+    const specs=[
+      ['Riveter • dorsal recoil manifold',[0,4.02,-.792],[.82,.31,.47],[-.28,.03,-.35],[.28,.03,.45]],
+      ['Switchcat • hunter power manifold',[0,2.176,-1.474],[.66,.24,.39],[-.23,.02,-.29],[.23,.02,.37]],
+      ['Gantry • manipulator pressure manifold',[0,2.591,-1.21],[.78,.27,.46],[-.26,.02,-.33],[.26,.02,.41]],
+      ['Jackstay • siege return manifold',[0,4.106,-.613],[.86,.3,.49],[-.29,.02,-.37],[.29,.02,.45]],
+      ['Ballast • turret coolant manifold',[0,2.452,-1.301],[.91,.3,.52],[-.31,.02,-.39],[.31,.02,.47]],
+      ['Long Division • rail pressure manifold',[0,2.357,-1.584],[1.02,.32,.56],[-.36,.02,-.42],[.36,.02,.5]],
+    ][kind];
+    const [name,at,size,lo,hi]=specs;
+    const g=group(root,at);g.name=name;
+    const [w,h,d]=size;
+    block(g,O,size,charcoal,.18);
+    plate(g,[0,h*.01,d*.52],X,Y,rect(w*.79,h*.61,.19),.041,brushedIron,.014);
+    grille(g,[0,h*.012,d*.549],X,Y,w*.58,h*.25,5);
+    for(const s of sides){
+      ram(g,[s*w*.31,-h*.31,-d*.31],[s*w*.25,h*.28,d*.29],.047,steel,.46);
+      cable(g,[[s*w*.36,-h*.14,-d*.37],[s*w*.48,-h*.05,-d*.11],[s*w*.45,h*.11,d*.18],[s*w*.31,h*.18,d*.43]],.026,black);
+      bolt(g,[s*w*.33,h*.17,d*.56],Z,.018,nickel);
+    }
+    // These short struts expose the actual force direction from rack to hull.
+    bar(g,lo,hi,.066,.054,iron,.13);
+    bar(g,[lo[0],lo[1]-.08,lo[2]],[hi[0],hi[1]-.08,hi[2]],.041,.041,bronze,.12);
+  }
+
   const assemblies=[riveter,switchcat,gantry,jackstay,ballast,longDivision];
   assemblies[index]();
+  groundHardware(index);
   return finishCairn(root, detail);
 }
 export const views=[[-.558,.096],[-.866,.15],[-.966,.206],[-.751,.089],[-.711,.224],[-.98,.232]];

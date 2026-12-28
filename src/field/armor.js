@@ -10,13 +10,13 @@ export const rain = { value: 0 };
 // Linear reflectance, metalness, roughness. Coated plates are dielectric even
 // when the metal beneath the damaged coating is highly reflective.
 const finishes = {
-  Graphite: [[0.034, 0.038, 0.044], 0.085, 0.663],
-  Armor: [[0.197, 0.214, 0.236], 0.84, 0.397],
-  Enamel: [[0.627, 0.694, 0.744], 0, 0.387],
-  Ivory: [[0.73, 0.747, 0.74], 0, 0.406],
-  Copper: [[0.627, 0.328, 0.138], 0.88, 0.394],
-  Canopy: [[0.009, 0.029, 0.049], 0.35, 0.138],
-  Glazing: [[0.009, 0.041, 0.053], 0.23, 0.132],
+  Graphite: [[0.034, 0.038, 0.044], 0.085, 0.722],
+  Armor: [[0.197, 0.214, 0.236], 0.84, 0.468],
+  Enamel: [[0.627, 0.694, 0.744], 0, 0.472],
+  Ivory: [[0.73, 0.747, 0.74], 0, 0.496],
+  Copper: [[0.627, 0.328, 0.138], 0.88, 0.462],
+  Canopy: [[0.009, 0.029, 0.049], 0.35, 0.182],
+  Glazing: [[0.009, 0.041, 0.053], 0.23, 0.176],
 };
 // Recessed service bays use satin architectural cladding instead of
 // polished mobile armor. The finish keeps ribbing legible under an overhang.
@@ -28,20 +28,20 @@ const cladding = {
 // in Graphite. The load-bearing titanium is left exposed around each cuff.
 const suit = {
   Graphite: [[0.028, 0.032, 0.046], 0, 0.934],
-  Armor: [[0.157, 0.139, 0.115], 0.823, 0.615],
-  Enamel: [[0.658, 0.695, 0.76], 0, 0.483],
+  Armor: [[0.157, 0.139, 0.115], 0.823, 0.676],
+  Enamel: [[0.658, 0.695, 0.76], 0, 0.548],
 };
 
 // Pearl bone, lacquer and dark tendon keep a common set of attachment
 // slots with human ceramic, titanium and flexible undersuit.
 const carapace = {
-  Armor: [[0.174, 0.114, 0.077], 0.745, 0.528],
-  Graphite: [[0.052, 0.019, 0.024], 0, 0.724],
-  Copper: [[0.497, 0.19, 0.078], 0.51, 0.322],
-  Ivory: [[0.61, 0.404, 0.241], 0, 0.42],
-  Enamel: [[0.567, 0.361, 0.216], 0, 0.447],
-  Canopy: [[0.068, 0.005, 0.012], 0.26, 0.111],
-  Glazing: [[0.102, 0.014, 0.024], 0.32, 0.12],
+  Armor: [[0.174, 0.114, 0.077], 0.745, 0.592],
+  Graphite: [[0.052, 0.019, 0.024], 0, 0.781],
+  Copper: [[0.497, 0.19, 0.078], 0.51, 0.414],
+  Ivory: [[0.61, 0.404, 0.241], 0, 0.506],
+  Enamel: [[0.567, 0.361, 0.216], 0, 0.529],
+  Canopy: [[0.068, 0.005, 0.012], 0.26, 0.159],
+  Glazing: [[0.102, 0.014, 0.024], 0.32, 0.168],
 };
 
 // Project each gaiter onto its own hinge axis before the pose or LOD
@@ -111,7 +111,7 @@ export function plate(m, detail, team, kind, geometry) {
   if (m.name === 'Glow' || m.name === 'Plasma') {
     m.color.setRGB(0.09, 0.12, 0.15);
     m.emissive.setRGB(...(blue ? [0.012, 0.828, 1] : [1, 0.042, 0.102]));
-    m.emissiveIntensity = m.name === 'Plasma' ? 2.96 : 2.11;
+    m.emissiveIntensity = m.name === 'Plasma' ? 2.35 : 1.72;
     m.metalness = 0.21;
     m.roughness = 0.33;
     return m;
@@ -121,7 +121,7 @@ export function plate(m, detail, team, kind, geometry) {
   const coatings = !blue ? carapace : infantry ? suit : building ? cladding : finishes;
   const graphite = m.name === 'Graphite';
   const finish = painted
-    ? [blue ? [0.057, 0.106, 0.375] : [0.359, 0.022, 0.022], 0, 0.538]
+    ? [blue ? [0.057, 0.106, 0.375] : [0.359, 0.022, 0.022], 0, 0.604]
     : coatings[m.name] ?? finishes[m.name];
   if (!finish) return m;
   const glazed = painted || ceramic;
@@ -165,8 +165,8 @@ export function plate(m, detail, team, kind, geometry) {
       sh.uniforms.coating = {
         value: new globalThis.THREE.Vector4(Number(ceramic), 0.42 * powder, 0.58 * powder, gaiter ? 1.36 : 0.79),
       };
-      sh.uniforms.clearcoat = { value: ceramic ? 0.263 : 0.153 };
-      sh.uniforms.clearcoatRoughness = { value: ceramic ? 0.329 : 0.408 };
+      sh.uniforms.clearcoat = { value: ceramic ? 0.194 : 0.112 };
+      sh.uniforms.clearcoatRoughness = { value: ceramic ? 0.421 : 0.472 };
     }
     if (textile) {
       sh.uniforms.sheenColor = { value: new globalThis.THREE.Color(...(blue ? [0.246, 0.155, 0.117] : [0.27, 0.056, 0.041])) };

@@ -132,9 +132,9 @@ recording.addEventListener('toggle', () => {
     track.srclang = 'en';
     track.label = 'English';
     track.default = true;
-    track.src = 'src/mission/derelict.vtt?v=8a513893456d';
+    track.src = 'src/mission/derelict.vtt?v=2a350e9d763e';
     reel.append(track);
-    reel.src = 'src/mission/derelict.mp4?v=2f81bc446c0e';
+    reel.src = 'src/mission/derelict.mp4?v=811b15ed819a';
   }
   recording.scrollIntoView({ block: 'nearest' });
   reel.play().catch(() => {}); // Native controls remain available if autoplay is blocked.

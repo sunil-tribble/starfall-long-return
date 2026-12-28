@@ -1,4 +1,5 @@
 // Oruun Fold sanctuaries. The stone grows up around a suspended seam of sky.
+import { finish as quarryFinish, mineral as quarryMaterial } from '../../../src/armada/finish.js';
 // Construction coordinates use thousandths of one footprint across.
 const T = globalThis.THREE;
 const { cos, sin, abs, min, max, floor, PI, pow } = Math,
@@ -70,8 +71,8 @@ function studio(detail, side) {
     parent.add(a);
   }
   const finishes = {
-    stone: [0.39, 0.54],
-    opal: [0.24, 0.42, 0x604473, 0.037],
+    stone: [0.51, 0.26],
+    opal: [0.31, 0.27, 0x49324f, 0.021],
     gold: [0.3, 0.47, 0xff952e, 0.65],
     fire: [0.24, 0.17, 0xffe4b5, 1.84],
     team: [0.36, 0.31, team, 0.19],
@@ -299,9 +300,14 @@ function studio(detail, side) {
           vertexColors: true,
           side: T.DoubleSide,
         };
-        if (optical) Object.assign(settings, { clearcoat: 0.9, clearcoatRoughness: 0.18 });
+        if (optical) Object.assign(settings, { clearcoat: 0.9, clearcoatRoughness: 0.18, transmission: 0.032, thickness: 0.05 });
         const material = new (optical ? T.MeshPhysicalMaterial : T.MeshStandardMaterial)(settings);
         material.name = 'Fold ' + m;
+        material.dithering = true;
+        // Material-scale quarrying turns the shared tactical batches into
+        // ancient pressure-grown stone under moving light; no new mesh or
+        // draw is introduced for the close LOD.
+        if (detail) quarryFinish(material, quarryMaterial({ name: m }), 4.9);
         const item = new T.Mesh(mesh, material);
         item.name = g === root ? material.name : g.name + ' / ' + material.name;
         g.add(item);
