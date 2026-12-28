@@ -9,7 +9,7 @@ import { front } from './fronts.js';
 import { stepConfluence, citadels } from './confluence.js';
 
 import { $, names, colors, choose, pauseMenu, ending } from './skirmish-menu.js';
-import { stepSkirmish } from './skirmish.js';
+import { captureLayout, stepSkirmish } from './skirmish.js';
 import { createDeposits } from './deposits.js';
 import { commandUI } from './skirmish-command.js';
 const display = $('display'),
@@ -307,7 +307,7 @@ function frame(now) {
     field.yaw += turn(field.yaw, shot.yaw ?? field.yaw) * ease;
   }
   field.pose(x, z, false, shot.lift ?? 0.23);
-  field.scene.userData.expand(s);
+  field.scene.userData.expand(s, captureLayout);
   // Lens owns this quality tier. Limit the native-resolution plate to moving
   // spectator shots, leaving a paused frame and player-controlled view intact.
   field.motionPlate = !paused && (camera === 'auto' || camera === 'cinema');

@@ -419,9 +419,12 @@ export function createRelief(scene, territory, size) {
     }
     return geo;
   }
-  function refresh() {
-    const { sites, links } = territory;
-    const keep = new Set();
+  function store(key, geometry) {
+    dormant.set(key, geometry);
+    vertices += geometry.attributes.position.count;
+    while (vertices > 100000) take(dormant.keys().next().value).dispose();
+  }
+  function* changes({ sites, links }) {
     for (const site of sites) {
       const near = sites.filter((s) => s !== site && hypot(s.x - site.x, s.z - site.z) < 9);
       const routes = links.filter((link) => link.source === site);
@@ -447,19 +450,24 @@ export function createRelief(scene, territory, size) {
         mask,
         ...routes.flatMap((l) => [l.target.x, l.target.z, l.target.kind, l.mine]),
       ].join(':');
-      keep.add(site.id);
-      const existing = meshes.get(site.id);
-      if (existing?.name === key) continue;
+      if (meshes.get(site.id)?.name === key) continue;
       // The site ID seeds the fittings. Keep the same material creation
       // order on recapture so that coplanar surfaces sort as on first build.
       const relay = site.link != null ? site.id + ':' + key : undefined;
-      const geo = take(relay) ?? landforms(site, routes, factions[site.side], fittings, scene.userData.surfaceHeight);
-      const mesh = new T.Mesh(geo, finishMaterial(territory.uniforms));
+      const build = () => landforms(site, routes, factions[site.side], fittings, scene.userData.surfaceHeight);
+      yield { id: site.id, key, relay, build };
+    }
+  }
+  function refresh() {
+    const keep = new Set(territory.sites.map((site) => site.id));
+    for (const { id, key, relay, build } of changes(territory)) {
+      const existing = meshes.get(id);
+      const mesh = new T.Mesh(take(relay) ?? build(), finishMaterial(territory.uniforms));
       mesh.userData.relay = relay;
       mesh.receiveShadow = true;
       mesh.name = key;
       if (existing) remove(existing);
-      meshes.set(site.id, mesh);
+      meshes.set(id, mesh);
       scene.add(mesh);
     }
     for (const [id, mesh] of meshes)
@@ -473,19 +481,47 @@ export function createRelief(scene, territory, size) {
     mesh.material.dispose();
     const key = mesh.userData.relay;
     if (final || !key) return mesh.geometry.dispose();
-    dormant.set(key, mesh.geometry);
-    vertices += mesh.geometry.attributes.position.count;
-    while (vertices > 100000) take(dormant.keys().next().value).dispose();
+    store(key, mesh.geometry);
+  }
+  // Use frames between simulation steps for one compound at a time. A
+  // stalled or reversing claim cancels the remaining work. Only refresh()
+  // installs meshes, after recomputing their keys from the actual network.
+  let tick, leader, progress, claimant, pending;
+  function prepare(state, captureLayout) {
+    if (tick !== state.tick) {
+      tick = state.tick;
+      let next;
+      for (const r of state.relays)
+        if (r.progress >= 0.8 && r.claim >= 0 && (!next || r.progress > next.progress)) next = r;
+      if (next && next.id === leader && next.claim === claimant && next.progress > progress)
+        pending ??= changes(captureLayout(state, next));
+      else pending = null;
+      leader = next?.id;
+      claimant = next?.claim;
+      progress = next?.progress;
+    } else if (pending) {
+      let step;
+      while (!(step = pending.next()).done) {
+        const { relay, build } = step.value;
+        if (!relay || dormant.has(relay)) continue;
+        store(relay, build());
+        break;
+      }
+    }
   }
   function dispose() {
+    leader = pending = null;
     for (const mesh of meshes.values()) remove(mesh, true);
     for (const geo of dormant.values()) geo.dispose();
     dormant.clear();
     vertices = 0;
     meshes.clear();
   }
-  function expand(state) {
-    if (territory.update(state)) refresh();
+  function expand(state, captureLayout) {
+    if (territory.update(state)) {
+      leader = pending = null;
+      refresh();
+    } else if (captureLayout) prepare(state, captureLayout);
     for (const site of territory.sites) meshes.get(site.id).material.userData.stage.value = site.growth;
   }
   return { expand, dispose };

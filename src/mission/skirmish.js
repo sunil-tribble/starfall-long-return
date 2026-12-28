@@ -1,4 +1,5 @@
-import { createBattle, fight, issueOrders } from './confluence.js';
+import { territoryLayout } from './territory.js';
+import { connect, createBattle, fight, issueOrders } from './confluence.js';
 import { DT, STATS, dist, find, spawn } from './state.js';
 import { COST, RESEARCH, MAX_QUEUE, startConstruction, advanceConstruction, launchUnit } from './economy.js';
 import { placement, structure } from './placement.js';
@@ -211,6 +212,17 @@ function updateLinks(s) {
     const node = s.relays.find((r) => r.id === u.anchor);
     u.link = !node || (node.side === u.side && node.link !== null) ? u.anchor : null;
   }
+}
+
+// Replay the same supply rules on isolated relay and outpost records.
+// Only the real capture in fight() can change ownership or restore income.
+export function captureLayout(s, target) {
+  const relays = s.relays.map((r) => ({ ...r, side: r === target ? r.claim : r.side }));
+  const units = s.units.map((u) => (u.anchor == null ? u : { ...u }));
+  const preview = { armies: s.armies, nodes: s.nodes, relays, units };
+  connect(preview);
+  updateLinks(preview);
+  return territoryLayout(preview);
 }
 
 function eliminate(s, a) {

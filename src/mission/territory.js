@@ -104,6 +104,16 @@ function network(sites, nodes) {
   return links;
 }
 
+const isSite = (u) =>
+  !(u.side < 0 || u.link === null || u.hp <= 0 || (u.kind !== 6 && u.kind !== 10));
+
+// A supply preview needs the ordered sites and links only. Never paint
+// a projected claim into the simulation's map.
+export function territoryLayout({ units, relays, nodes }) {
+  const sites = units.concat(relays).filter(isSite);
+  return { sites, links: network(sites, nodes ?? []) };
+}
+
 function createMap(size, factions, nodes) {
   const width = (size + 2 * border) * density;
   const data = new Uint8Array(width * width * 4);
@@ -204,7 +214,7 @@ function createMap(size, factions, nodes) {
       i = 0;
     const claims = relays ? units.concat(relays) : units;
     for (const u of claims) {
-      if (u.side < 0 || u.link === null || u.hp <= 0 || (u.kind !== 6 && u.kind !== 10)) continue;
+      if (!isSite(u)) continue;
       let s = sites[i];
       if (
         !s ||
