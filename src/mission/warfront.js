@@ -619,6 +619,16 @@ async function start() {
     setCamera(new URLSearchParams(location.search).get('cinema') === '1' ? 'cinema' : 'auto');
     nextShot = 3.65;
   }
+  if (grand && cinematicCharge) {
+    // Charge replaces the worker's speculative opening. Stage the actual
+    // lens and shaders during that request so startup cost never becomes
+    // a jump through the opening formation.
+    filmCamera(feed.latest, 0);
+    field.pose(x, z, false, shot.lift);
+    field.motionPlate = true;
+    field.draw(feed, feed.latest, null);
+    await stream.ready();
+  }
   $('boot').hidden = true;
   window.warfront = {
     ready: stream?.ready,

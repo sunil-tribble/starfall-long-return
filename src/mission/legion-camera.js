@@ -12,15 +12,15 @@ const deck = (kind) => grandAltitude(kind) + .38;
 // ranks so the foreground moves against the distant formations.
 const takes = [
   { end: 5, focus: 'escort', fov: 42, d: [6.1, 22], pitch: [.42, .59], arc: 1.29 },
-  { end: 10.5, focus: 'field', fov: 45, d: [SIZE * 1.34, SIZE * .70], pitch: [1.28, .98], arc: -.72 },
+  { end: 10.5, focus: 'field', fov: 45, d: [SIZE * 1.34, SIZE * .78], pitch: [1.28, 1.06], arc: -.72 },
   { end: 15.5, focus: 'launch', fov: 32, d: [17, 9], pitch: [.91, .53], arc: 1.16 },
   { end: 21, focus: 'wing', fov: 36, d: [14, 23], pitch: [.56, 1.03], arc: -1.17 },
-  { end: 26, focus: 'line', fov: 18, d: [32, 20], pitch: [.27, .39], arc: .38, slide: 9 },
+  { end: 26, focus: 'line', fov: 18, d: [24, 16], pitch: [.40, .47], arc: .38, slide: 9 },
   { end: 31.5, focus: 'sweep', fov: 42, d: [63, 29], pitch: [1.41, .72], arc: .85, slide: -27 },
   { end: 36.5, focus: 'impact', fov: 12, d: [16, 18], pitch: [.57, .66], arc: -.46 },
-  { end: 42, focus: 'field', fov: 46, d: [SIZE * .21, SIZE * .345], pitch: [1.01, 1.44], arc: 1.01 },
-  { end: 47.5, focus: 'ranks', fov: 39, d: [7, 28], pitch: [.43, .98], arc: -1.33 },
-  { end: 52.5, focus: 'line', fov: 21, d: [21, 12], pitch: [.53, .65], arc: .67, slide: 5 },
+  { end: 42, focus: 'field', fov: 46, d: [SIZE * .145, SIZE * .269], pitch: [1.13, 1.44], arc: 1.01 },
+  { end: 47.5, focus: 'ranks', fov: 39, d: [10, 28], pitch: [.67, .98], arc: -1.33 },
+  { end: 52.5, focus: 'line', fov: 21, d: [14.8, 11.2], pitch: [.72, .64], arc: .67, slide: 5 },
   { end: 57.5, focus: 'screen', fov: 33, d: [6.9, 13], pitch: [1.03, .69], arc: -1.18 },
   { end: 62.5, focus: 'junction', fov: 43, d: [40, 78], pitch: [.91, 1.32], arc: -.75, slide: 10 },
   { end: 68.5, focus: 'fleet', fov: 29, d: [18, 5], pitch: [.62, .55], arc: 1.28 },
@@ -38,7 +38,7 @@ const returnTakes = takes.map(take => {
   if (take.focus === 'wing')
     return { ...take, fov: 41, d: [27, 18], pitch: [1.06, .8] };
   if (take.focus === 'ranks')
-    return { ...take, focus: 'fleet', d: [11, 21], pitch: [.67, .96], arc: .81 };
+    return { ...take, focus: 'fleet', d: [16, 25], pitch: [.85, 1.1], arc: .81 };
   if (take.focus === 'screen')
     return { ...take, fov: 39, d: [21, 27], pitch: [.96, .78] };
   return take;
@@ -215,6 +215,15 @@ function plan(s, frame, feed, take, side) {
 // LiveFeed starts at frame one. Choose the subject from the exact cut frame,
 // even if the renderer first sees it several simulation steps later at 4×.
 const plans = new WeakMap();
+function shotPlan(s, feed, frame, lap, i) {
+  let at = plans.get(frame);
+  if (!at) {
+    at = plan(s, frame, feed, (lap ? returnTakes : takes)[i], (s.player + lap + i) % s.armies.length);
+    plans.set(frame, at);
+  }
+  return at;
+}
+
 export function legionCamera(s, clock, aspect = 16 / 9, feed) {
   const lap = Math.floor(clock / cycle);
   const time = clock - lap * cycle;
@@ -222,11 +231,16 @@ export function legionCamera(s, clock, aspect = 16 / 9, feed) {
   const take = (lap ? returnTakes : takes)[i];
   const start = takes[i - 1]?.end ?? 0;
   const cut = 1 + Math.round((lap * cycle + start) / DT);
-  const frame = feed.get(cut);
-  let at = plans.get(frame);
-  if (!at) {
-    at = plan(s, frame, feed, take, (s.player + lap + i) % s.armies.length);
-    plans.set(frame, at);
+  const at = shotPlan(s, feed, feed.get(cut), lap, i);
+  // The live feed leads the lens by one step. Score the next exchange
+  // between simulation commits, before the first draw uploads the new view.
+  // Fast playback and seeks can jump this window and use the same plan above.
+  if (take.end - time <= DT * .5) {
+    const next = feed.get(1 + Math.round((lap * cycle + take.end) / DT));
+    if (next) {
+      const j = (i + 1) % takes.length;
+      shotPlan(s, feed, next, j ? lap : lap + 1, j);
+    }
   }
   const p = (time - start) / (take.end - start);
   const travel = take.focus === 'rise' ? 1 - (1 - p) ** 2.4 * (1 + 1.9 * p) : mix(p, p * p * (3 - 2 * p), .44);
