@@ -202,8 +202,10 @@ function attitude(unit, trim, a, variation, travel, steer, load, tilt, grand) {
     a.heave += flare * (hover ? -0.031 : nimble ? 0.045 : 0.014);
     // A living airframe surges through its downstroke. Mechanical hulls
     // trim with the rudder, while Fold craft slide into the turn.
-    if (beating) a.yaw += 0.043 * ebb * drive;
-    else if (faction === 0) a.yaw -= (nimble ? 0.056 : 0.023) * pressure;
+    if (beating) {
+      a.yaw += 0.043 * ebb * drive + 0.058 * pressure * crest;
+      a.roll -= 0.065 * pressure * ebb;
+    } else if (faction === 0) a.yaw -= (nimble ? 0.056 : 0.023) * pressure;
     else if (faction === 2) a.yaw += 0.072 * pressure;
   }
   if (faction === 2) {

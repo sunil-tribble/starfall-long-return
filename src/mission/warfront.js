@@ -370,7 +370,7 @@ function advance() {
   if (paused || s.result) return;
   while (acc >= DT && !s.result) {
     if (stream) {
-      if (!stream.commit(speed === 4)) return;
+      if (!stream.commit()) return;
     } else {
       step(s);
       feed.record(s);

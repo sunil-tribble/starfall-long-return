@@ -37,6 +37,14 @@ function gate() {
     b.tube(x, 11, 0, 1.6, .75, bronze, 1.82, 8);
     b.tube(x, 11.2, 0, 1.83, .16, glow, 1.83, 8);
     b.box(x + sign * 1.76, 8.2, 0, 1, 12, 1.88, slate, .12 * sign);
+    // The two pylons, tension stays and sun disk read as a silhouette
+    // against the saddle from across the plain.
+    const pylon = sign * 14;
+    b.tube(pylon, 7.5, 0, 1.22, 17, slate, .51, 6);
+    b.tube(pylon, 16.5, 0, .72, 1.1, bronze, .51, 6);
+    b.tube(pylon, 19.2, 0, .38, 4.8, glow, .04, 6);
+    b.rod([pylon, 16, 0], [sign * 7, 19.6, 0], .16, bronze);
+    b.rod([pylon, 16, 0], [x, 10, 0], .32, slate);
     for (const side of [-1, 1]) {
       b.rod([x, 5, side * 2.13], [x, 10.9, side * 1.42], .21, glow);
       b.rod([x + sign * 1.9, 4, side * 1.31], [x - sign * 1.76, 16.8, side * .5], .37, bronze);
@@ -52,6 +60,9 @@ function gate() {
   }
   b.box(0, 22, 0, 2.68, 2.68, 2.4, slate, Math.PI / 4);
   b.box(0, 22, 0, 1.58, 1.58, 2.6, glow, Math.PI / 4);
+  b.hoop(0, 24.75, 0, 2.3, .24, bronze, 0);
+  b.tube(0, 25.1, 0, .32, 5.5, bronze, .08, 6);
+  b.box(0, 24.75, 0, 1.2, 1.2, 1.2, glow, Math.PI / 4);
   const shape = b.mesh();
   const { color, lamp } = shape.attributes;
   for (let i = 0; i < color.count; i++)
@@ -60,12 +71,12 @@ function gate() {
 }
 
 export function steppe(size, field, ramp) {
-  const mid = size / 2, apron = 24;
+  const mid = size / 2, apron = 36;
   // Keep the survey and mountain range in 16-bit index buffers. Both
   // field boundaries land directly on grid lines, even at the causeways.
-  const pitch = 3, cells = (size + 2 * apron) / pitch;
+  const pitch = 6, cells = (size + 2 * apron) / pitch;
   const stride = cells + 3, survey = new Float32Array(stride * stride);
-  const roadScale = 1.72;
+  const roadScale = 2.28, archScale = 1.38;
   const outside = (x, z) => Math.max(-x, -z, x - size, z - size);
   // One continuous mesh. Sample the same normal-generation grid, including
   // its one-cell border, without a patch search for every vehicle and wheel.
@@ -79,6 +90,35 @@ export function steppe(size, field, ramp) {
       ? survey[p] * (1 - a - b) + survey[p + 1] * a + survey[p + stride] * b
       : survey[p + stride + 1] * (a + b - 1) + survey[p + stride] * (1 - a) + survey[p + 1] * (1 - b);
   }
+  // One nearest texel describes both faces of a survey cell. The last
+  // coefficient only contributes on the far side of the shared diagonal.
+  // Bilinear texture filtering would place the hull off the rendered bed.
+  function bindSurface(scene, material) {
+    const data = new Float32Array(cells * cells * 4);
+    for (let j = 0, k = 0; j < cells; j++) {
+      for (let i = 0; i < cells; i++) {
+        const p = (j + 1) * stride + i + 1;
+        const a = survey[p], b = survey[p + 1], c = survey[p + stride], d = survey[p + stride + 1];
+        data[k++] = a;
+        data[k++] = b - a;
+        data[k++] = c - a;
+        data[k++] = a - b - c + d;
+      }
+    }
+    const map = new T.DataTexture(data, cells, cells, T.RGBAFormat, T.FloatType);
+    map.needsUpdate = true;
+    material.addEventListener('dispose', () => map.dispose());
+    scene.userData.heightMap = map;
+    scene.userData.surfaceShader = `
+      uniform highp sampler2D heightMap;
+      float surfaceHeight(vec2 position) {
+        vec2 g=(position+${apron}.)/${pitch}.;
+        vec4 k=texture2D(heightMap,(floor(g)+.5)/${cells}.);
+        vec2 f=fract(g);
+        return k.x+dot(k.yz,f)+k.w*max(f.x+f.y-1.,0.);
+      }
+    `;
+  }
   function across(x, z) {
     const u = Math.abs(x - mid), v = Math.abs(z - mid);
     return Math.min(u, Math.abs(.5 * u - .8660254 * v));
@@ -87,29 +127,30 @@ export function steppe(size, field, ramp) {
     const swell = 0.164 + 0.072 * field(0.112 * x, 0.1 * z);
     const distance = outside(x, z);
     if (distance <= 0) return swell;
-    const u = .8 * x - .6 * z, v = .6 * x + .8 * z;
+    const u = .5 * x - .375 * z, v = .375 * x + .5 * z;
     const ridge = field(.084 * u, .057 * v);
     const cut = field(x * .31, z * .43);
     // Continue the approaches through the towers, cutting into the ridge.
-    const pass = distance < 42 ? (1 - ramp(7, 20, across(x, z))) * (1 - ramp(20, 42, distance)) : 0;
-    const bank = ramp(0, 14, distance * (.62 + ridge * .94)) * (1 - .95 * pass);
-    const spur = field(.026 * x + ridge * .21, .035 * z);
+    const pass = distance < 70 ? (1 - ramp(10, 30, across(x, z))) * (1 - ramp(35, 70, distance)) : 0;
+    const bank = ramp(0, 19, distance * (.62 + ridge * .94)) * (1 - .95 * pass);
+    const spur = field(.016 * x + ridge * .21, .022 * z);
     const peak = 1 - (2 * field(.011 * u + .07 * ridge, .018 * v + .34 * spur) - 1) ** 2;
     // A broken first range leaves gaps onto the colder, higher peaks.
     const spine = 1 - (2 * field(.006 * u, .011 * v - .21 * spur) - 1) ** 2;
-    return swell + bank * (.8 + 3.7 * ridge + 1.9 * ramp(.38, .61, cut) * (1 - ramp(8, 27, distance)))
-      + ramp(8, 44, distance) * (1.4 + 16 * spur * spur) * (1 - pass)
-      + ramp(35, 98, distance) * (5 + 32 * peak ** 6 * (.42 + .74 * spur)) * (1 - ramp(98, 190, distance))
-      + ramp(98, 215, distance) * (16 + 61 * spine ** 7 * (.49 + .59 * spur)) * (1 - ramp(210, 490, distance));
+    return swell + bank * (1.1 + 4.6 * ridge + 2.3 * ramp(.38, .61, cut) * (1 - ramp(8, 32, distance)))
+      + ramp(14, 67, distance) * (2 + 22 * spur * spur) * (1 - pass)
+      + ramp(48, 147, distance) * (7 + 46 * peak ** 5 * (.42 + .74 * spur)) * (1 - ramp(147, 285, distance))
+      + ramp(147, 332, distance) * (24 + 95 * spine ** 6 * (.49 + .59 * spur)) * (1 - ramp(330, 780, distance));
   }
 
   function surface(x, z) {
-    const cloud = field(.048 * x + 5, .051 * z);
-    const drift = field(.087 * x, z * .24 + x * .092 + 1.5 * cloud);
+    const cloud = field(.028 * x + 5, .032 * z);
+    const drift = field(.054 * x, z * .14 + x * .062 + 1.5 * cloud);
     const fleck = field(x * .55, z * .48);
     const edge = outside(x, z);
-    const path = (1 - ramp(3.3, 7.4, across(x, z) / roadScale + 1.8 * drift)) * (1 - ramp(18, 30, edge));
-    const sand = .48 * cloud + .42 * drift + .16 * fleck + .6 * path;
+    const path = (1 - ramp(3.3, 7.4, across(x, z) / roadScale + 1.8 * drift)) * (1 - ramp(27, 51, edge));
+    const ring = 1 - ramp(3, 13, Math.abs(Math.hypot(x - mid, z - mid) - size * .23));
+    const sand = .5 * cloud + .37 * drift + .16 * fleck + .6 * path + .28 * ring;
     const shelf = ramp(-5, 4, edge + 3 * cloud) * (1 - path);
     const light = (.63 + .36 * cloud + .22 * fleck) * (1 - .44 * ramp(3, 52, edge));
     return [sand, shelf, light, path];
@@ -119,12 +160,12 @@ export function steppe(size, field, ramp) {
   // every position, normal and material weight with the playable grid. Let
   // the row pitch grow only beyond that seam, out past the widest overview.
   function horizon() {
-    const rows = 76, width = cells * 4;
+    const rows = 68, width = cells * 4;
     const geo = new T.PlaneGeometry(1, 1, width, rows);
     const { position, normal, uv } = geo.attributes;
     const biome = new Float32Array(4 * position.count);
     for (let j = 0; j <= rows; j++) {
-      const reach = pitch * Math.expm1(j * .054) / .054;
+      const reach = pitch * Math.expm1(j * .059) / .059;
       const half = mid + apron + reach;
       const step = pitch + .027 * reach;
       for (let i = 0; i <= width; i++) {
@@ -143,7 +184,7 @@ export function steppe(size, field, ramp) {
         // ridges' fixed sun occlusion once so valleys retain their relief.
         const y = position.getY(p);
         let shade = 0;
-        for (let t = 3; t <= 48; t *= 2) {
+        for (let t = 6; t <= 96; t *= 2) {
           const crest = height(x - t, z - t * 14 / 34);
           shade = Math.max(shade, (crest - y) / t);
         }
@@ -193,23 +234,24 @@ export function steppe(size, field, ramp) {
     }));
     for (let i = 0; i < 6; i++) {
       const angle = i * Math.PI / 3, dx = Math.sin(angle), dz = Math.cos(angle);
-      const along = (mid + 12) / Math.max(Math.abs(dx), Math.abs(dz));
+      const along = (mid + 18) / Math.max(Math.abs(dx), Math.abs(dz));
       const x = mid + dx * along, z = mid + dz * along;
-      gates.add(x, floor(x, z), z, 1, 1, 1, angle, 0, 0xffffff);
-      for (const side of [-11, 11]) contact.mark(x + side * dz, z - side * dx, 5, .78);
+      gates.add(x, floor(x, z), z, archScale, archScale, archScale, angle, 0, 0xffffff);
+      for (const side of [-11, 11]) contact.mark(x + side * archScale * dz, z - side * archScale * dx, 7, .78);
     }
-    // Group chips with each spire and plant the sheltered, inward face.
-    // Keep the entire footprint of every outcrop off traversable ground.
-    for (let i = 0; i < size; i++) {
+    // Spread a fixed number of outcrops around each edge. Jitter each one
+    // within its band to keep the long perimeter irregular without gaps.
+    const bands = 80;
+    for (let i = 0; i < bands * 4; i++) {
       const side = i % 4, sign = side < 2 ? -1 : 1;
-      const along = (noise(i, 1) - 0.5) * (size + 12);
-      for (let j = 0; j < 6; j++) {
-        const w = j < 2 ? 0.83 + noise(i, j + 30) * 2.5 : 0.21 + noise(i, j + 39) * 0.6;
+      const along = ((Math.floor(i / 4) + noise(i, 1)) / bands - .5) * (size + 16);
+      for (let j = 0; j < 5; j++) {
+        const w = j < 2 ? 1.51 + noise(i, j + 30) * 3.87 : 0.33 + noise(i, j + 39) * 0.89;
         const out = sign * (mid + 1.5 * w + 4 * noise(i, j + 12));
         const a = along + 5.6 * noise(i, j + 41) - 2.8;
         const x = mid + (side % 2 ? out : a), z = mid + (side % 2 ? a : out);
-        if (across(x, z) < 6 + w) continue;
-        const h = w * (0.68 + noise(i, j + 64) * 1.06);
+        if (across(x, z) < 8 + w) continue;
+        const h = w * (0.84 + noise(i, j + 64) * 1.32);
         stone.add(x, floor(x, z) - 0.23 * h, z, w, h, w * 0.74, a * 0.2, 0.08,
           j ? 0x8a8f99 : 0xbc9666);
         contact.mark(x, z, 1.5 * w, 0.67);
@@ -219,8 +261,8 @@ export function steppe(size, field, ramp) {
         const px = side % 2 ? x - inset : x, pz = side % 2 ? z : z - inset;
         grass.add(px, floor(px, pz) - 0.04, pz, spread, w, spread, a, 0, j % 2 ? 0xc99843 : 0x9b934d);
         if (noise(i, 82 + j) < 0.84 || outside(x, z) < 1.6) continue;
-        for (let k = -2; k <= 2; k++) {
-          const reach = (1.3 + noise(i * j, k) * 2.9) / (1 + 0.47 * Math.abs(k));
+        for (let k = -1; k <= 1; k++) {
+          const reach = (1.9 + noise(i * j, k) * 4.2) / (1 + 0.47 * Math.abs(k));
           const bx = x + 0.35 * k, bz = z + 0.22 * k;
           veins.add(bx, floor(bx, bz), bz, reach * 0.54, reach, reach * 0.54,
             0.9 + noise(i, 77), k * 0.29, 0xfff3cc);
@@ -268,8 +310,8 @@ export function steppe(size, field, ramp) {
   }
   // The high range fades in more slowly than the near range fades out.
   // Their sum stays below the high crest plus the shelf and bank.
-  const ceiling = .236 + 6.4 + 17.4 + 16 + 61 * 1.08;
-  return { steppe: true, apron, cells, survey, sample, horizon, clearance, ceiling, height, surface, map, material, scatter };
+  const ceiling = .236 + 8 + 24 + 24 + 95 * 1.08;
+  return { steppe: true, apron, cells, survey, sample, bindSurface, horizon, clearance, ceiling, height, surface, map, material, scatter };
 }
 
 const ground = `
@@ -317,6 +359,19 @@ const ground = `
     ground=mix(ground,vec3(.186,.11,.047),cut);
   }
   aa/=scale;
+  // A second, weathered brass circumference ties all six roads together.
+  // Draw it in the bed so a shell impact or a tread can cross it cleanly.
+  if(abs(r-23.)<1.) {
+    float ring=abs(r-23.);
+    float rail=1.-smoothstep(.026-aa,.026+aa,abs(ring-.51));
+    float a=atan(d.x,d.y+.00001);
+    float marks=1.-smoothstep(.052-aa,.052+aa,abs(sin(a*72.))*.32);
+    float stamp=marks*(1.-smoothstep(.09,.19,abs(ring-.31)));
+    float verge=wear*(1.-smoothstep(.48,.9,ring))*(1.-soil.w);
+    float inlay=verge*max(rail,.65*stamp);
+    cut=max(cut,inlay);
+    ground=mix(ground*(1.-.24*verge),vec3(.218,.132,.05),.72*inlay);
+  }
   if(r<13.) {
     // A half-buried bronze sun compass. The channels are
     // engraved into the material, so wheels meet a continuous plane.
@@ -340,7 +395,10 @@ const ground = `
     ground=mix(ground,vec3(.234,.14,.045),cut*.85);
   }
   float ao=texture2D(occlusion,(p+24.)/span).r;
-  diffuseColor.rgb*=ground*ao;
+  // An oblique gate can reach the boundary of the contact map. Keep the
+  // clamped edge texel from drawing a shadow through the mountain range.
+  float range=max(abs(d.x),abs(d.y))-middle;
+  diffuseColor.rgb*=ground*mix(ao,1.,smoothstep(18.,24.,range));
 `;
 
 const relief = `
@@ -354,13 +412,13 @@ const relief = `
 const air = `
   // The command camera can see far beyond the regular survey. Veil the
   // distant slopes gradually while keeping the live combat surface clear.
-  float range=max(abs(d.x),abs(d.y))-middle;
-  float veil=smoothstep(12.,259.,range);
-  float high=smoothstep(18.,91.,bed.y);
-  vec3 vapor=mix(vec3(.039,.074,.114),vec3(.135,.153,.184),high);
-  float snow=smoothstep(46.,71.,bed.y+7.*stone);
-  outgoingLight*=1.+snow*vec3(1.4,1.65,1.84);
+  float veil=smoothstep(12.,396.,range);
+  float high=smoothstep(27.,122.,bed.y);
+  vec3 vapor=mix(vec3(.029,.066,.108),vec3(.142,.174,.236),high);
+  float snow=smoothstep(70.,105.,bed.y+13.*stone);
+  outgoingLight+=snow*(vec3(.083,.069,.052)+outgoingLight*vec3(1.65,1.59,1.47));
   outgoingLight=mix(outgoingLight,vapor,veil*.64);
-  outgoingLight+=vec3(.083,.068,.052)*smoothstep(31.,122.,range)*(1.-high)*(.59+.41*slate.g);
+  vec3 dustLight=mix(vec3(.111,.074,.045),vec3(.047,.072,.106),veil);
+  outgoingLight+=dustLight*smoothstep(40.,176.,range)*(1.-high)*(.59+.41*slate.g);
   #include <output_fragment>
 `;

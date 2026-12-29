@@ -1019,6 +1019,7 @@ dialog a {
   color: var(--muted);
   font-size: 12px;
 }
+.battle-report + p {text-wrap: balance}
 @media (max-width: 850px) {
   #doctrine {
     display: grid;
@@ -1047,6 +1048,12 @@ dialog a {
   .grand .factions button span {padding: 4px 9px}
 }
 @media (max-height: 480px) and (min-width: 550px) {
+  .grand dialog {padding: 11px 16px}
+  .grand dialog h2 {margin-bottom: 5px}
+  .grand dialog p {margin-bottom: 6px}
+  .grand dialog footer {margin-top: 8px}
+  .battle-report {margin: 6px 0}
+  .battle-report th, .battle-report td {padding: 4px 0}
   .grand header, .grand .fronts, #doctrine {margin-bottom: 5px}
   .grand .factions {
     grid-template-columns: repeat(3, 1fr);
@@ -1065,6 +1072,7 @@ dialog a {
 }
 @media (max-height: 350px) and (min-width: 550px) {
   .grand .setup {padding: 4px 0}
+  #doctrine {font-size: 10px; gap: 4px}
   .grand .factions {margin: 4px 0}
   .grand .factions button img {height: 14vh}
   .grand .factions strong {font-size: 14px}

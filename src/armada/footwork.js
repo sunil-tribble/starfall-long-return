@@ -71,7 +71,7 @@ function anchor(foot, action, p, lead, stride) {
   let b = grand ? next?.sample(id) : next?.get(id);
   for (let j = 9; j >= -8; j--) {
     const row = j >= 0 ? samples.rows[j] : samples.replay?.get(samples.rows[9].t + j - 9);
-    const a = grand ? row?.steering.sample(id) : row?.steering?.get(id);
+    const a = grand ? row?.steering.wake(id) : row?.steering?.get(id);
     if (!a) break;
     const start = a.travel / span + a.corner * 0.177;
     if (b && start <= dist) {
@@ -90,7 +90,7 @@ function anchor(foot, action, p, lead, stride) {
       // A hard reversal releases the old step rather than winding the knee
       // through the torso. Ordinary straight travel keeps the exact lock.
       const amount =
-        weight / max(1, abs(cross) / (0.123 * span), abs(forward) / (0.145 * span), abs(s) / 0.72);
+        weight / max(1, abs(cross) / (0.123 * span), abs(forward) / (0.145 * span), abs(twist) / 0.8);
       foot.x += cross * amount;
       foot.z += forward * amount;
       return twist * amount;
@@ -115,8 +115,12 @@ export function footwork(leg, bones, a) {
   const spread = kind === 5 ? 0.76 : kind === 3 ? 0.42 : 0.5;
   const lead = (foot.z += (leg.hip.z - foot.z) * spread * run) + stride * duty * 0.5 * span;
   foot.z += (duty * 0.5 - p + release) * stride * run * span;
-  foot.x += leg.side * rise * run * span * (faction === 1 ? 0.082 : 0.037);
-  const twist = anchor(foot, a, p, lead, stride);
+  // Sweep the outside foot forward around the turn and point the toe
+  // into the new heading. Both offsets disappear before the foot plants.
+  const cut = a.grand ? a.steer * rise * run : 0;
+  foot.x += leg.side * rise * run * span * (faction === 1 ? 0.082 : 0.037) + 0.031 * span * cut;
+  foot.z -= leg.side * cut * stride * span * 0.069;
+  const twist = anchor(foot, a, p, lead, stride) + 0.26 * cut;
   const toe = (a.grand ? 0.18 + reach * 0.41 : -0.21) * sin(2 * Math.PI * swing) * rise * run;
   const shoe = bones[leg.sole];
   if (!toe) shoe.makeRotationY(twist);

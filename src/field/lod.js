@@ -21,16 +21,25 @@ const formationTiers = [
 // From orbit, a single visor or the seams between neighboring plates can
 // cost more triangles than a whole squad. Cluster in the volume of the
 // authored mesh so even the smallest ranks still turn, bank and articulate.
-function silhouette(geo, span, resolution) {
+function silhouette(geo, span, resolution, orbital = false) {
   const { position } = geo.attributes;
   const p = position.array;
   const scale = resolution / span;
+  if (orbital && !geo.boundingBox) geo.computeBoundingBox();
+  const bounds = orbital && geo.boundingBox;
+  const center = orbital && bounds.getCenter(new globalThis.THREE.Vector3());
+  const size = orbital && bounds.getSize(new globalThis.THREE.Vector3());
+  const side = orbital && 1.9 / (Math.max(size.x, size.y, size.z) || span);
+  const axis = (value, extent) => extent * side < 1.1 ? Number(value > 0) : Math.round(value * side);
   const cells = new Map(), vertices = new Uint32Array(position.count);
   const sample = [], low = [], high = [];
   for (let i = 0; i < position.count; i++) {
     const k = 3 * i;
-    const code = Math.round(p[k] * scale) + 128 * Math.round(p[k + 1] * scale)
-      + 16384 * Math.round(p[k + 2] * scale);
+    const code = orbital && resolution < 3
+      ? axis(p[k] - center.x, size.x) + 128 * axis(p[k + 1] - center.y, size.y)
+        + 16384 * axis(p[k + 2] - center.z, size.z)
+      : Math.round(p[k] * scale) + 128 * Math.round(p[k + 1] * scale)
+        + 16384 * Math.round(p[k + 2] * scale);
     let v = cells.get(code);
     if (v === undefined) {
       v = cells.size;
@@ -48,16 +57,57 @@ function silhouette(geo, span, resolution) {
     vertices[i] = v;
   }
   const scratch = new Uint32Array(2 * position.count);
-  const mesh = pack(geo, (i) => vertices[i], low, high, scratch, sample);
+  const mesh = pack(geo, (i) => vertices[i], low, high, scratch, sample, orbital);
   // Keep long, thin hulls volumetric even at the orbital cutoff. If
   // their keel contracts into a single seam, retain the next finer tier.
   if (resolution < 3) {
     mesh.computeBoundingBox();
     const { x, y, z } = mesh.boundingBox.getSize(new globalThis.THREE.Vector3());
-    if (mesh === geo || Math.max(x, y, z) < .55 * span || Math.min(x, y, z) < .02 * span)
-      return silhouette(geo, span, 3);
+    const scale = orbital ? Math.max(size.x, size.y, size.z) : span;
+    if (mesh === geo || Math.max(x, y, z) < (orbital ? .46 : .55) * scale || Math.min(x, y, z) < .02 * scale)
+      return silhouette(geo, span, 3, orbital);
   }
   return mesh;
+}
+
+// At a couple of pixels across the whole actor, neighbouring panels
+// cover the same sample. Keep the most upward-facing paint per joint
+// cell so the overview does not shade each rounded bolt separately.
+export function orbitalSurface(geo, span) {
+  const mesh = silhouette(geo, span, 2, true);
+  const { position } = mesh.attributes;
+  // A collapsed panel can leave dozens of intersecting triangles
+  // underneath one pixel. Keep the convex skin of the surviving cells
+  // when it is cheaper, retaining their original joint and paint rows.
+  const n = position.count;
+  if (n > 24 || mesh.index.count <= 6 * n - 12) return mesh;
+  const { Vector3, BufferGeometry } = globalThis.THREE;
+  const point = Array.from({ length: n }, (_, i) => {
+    const p = new Vector3().fromBufferAttribute(position, i);
+    // Deterministic sub-texel tie break for coplanar groups. Only used
+    // for orientation tests, never written back to the actual vertices.
+    const v = Math.imul(i + 1, 0x9e3779b1);
+    return p.addScaledVector(new Vector3(v & 255, (v >> 8) & 255, (v >> 16) & 255), span * 1e-8);
+  });
+  const normal = new Vector3(), edge = new Vector3(), offset = new Vector3(), hull = [];
+  for (let a = 0; a < n - 2; a++) for (let b = a + 1; b < n - 1; b++) {
+    edge.subVectors(point[b], point[a]);
+    for (let c = b + 1; c < n; c++) {
+      normal.crossVectors(edge, offset.subVectors(point[c], point[a]));
+      let side = 0;
+      for (let i = 0; i < n && side !== 3; i++) {
+        if (i === a || i === b || i === c) continue;
+        side |= normal.dot(offset.subVectors(point[i], point[a])) > 0 ? 1 : 2;
+      }
+      if (side === 1) hull.push(a, c, b);
+      if (side === 2) hull.push(a, b, c);
+    }
+  }
+  if (hull.length < 12 || hull.length >= mesh.index.count) return mesh;
+  const skin = new BufferGeometry();
+  skin.attributes = mesh.attributes;
+  skin.setIndex(hull);
+  return skin;
 }
 
 // A flexible wing can have a different blend weight at every vertex,
@@ -90,7 +140,7 @@ export async function prepareDetails(selectors, prepareDepth) {
   }
 }
 
-export function detailLevels(parts, span, schedule = tiers, indexOnly = false) {
+export function detailLevels(parts, span, schedule = tiers, indexOnly = false, glazing = false) {
   const levels = new Map([[0, parts.map(({ geo }) => geo)]]);
   const select = (pixels) => {
     let resolution = 0,
@@ -107,7 +157,8 @@ export function detailLevels(parts, span, schedule = tiers, indexOnly = false) {
         parts.map(({ geo, mat }) => {
           if (schedule === formationTiers && (cutoff <= 6 || mat.transparent))
             return silhouette(geo, span, mat.transparent ? Math.max(3, resolution * .68) : resolution);
-          return mat.name === 'Glow' || mat.transparent ? geo : contract(geo, span, resolution, indexOnly, cutoff);
+          return mat.name === 'Glow' || (mat.transparent && !glazing)
+            ? geo : contract(geo, span, resolution, indexOnly, cutoff);
         }),
       );
     return levels.get(resolution);
@@ -122,7 +173,10 @@ export function detailLevels(parts, span, schedule = tiers, indexOnly = false) {
 export function unitDetailLevels(parts, span, select, grand = false) {
   const full = select(Infinity);
   const far = select(0);
-  const fullDetail = detailLevels(parts, span, unitTiers, true);
+  // The two-sided fleet glazing can exceed the opaque hull in a flyby.
+  // Contract only subpixel edges in the intermediate tier, using the
+  // same joint and corner error limits as armor. Full closeups stay native.
+  const fullDetail = detailLevels(parts, span, unitTiers, true, grand);
   const surfaces = far.map((geo, i) => ({ geo, mat: parts[i].mat }));
   const farDetail = detailLevels(surfaces, span, unitFarTiers, true);
   const formation = grand && detailLevels(surfaces.map(formationSurface), span, formationTiers);
@@ -163,8 +217,12 @@ export function prepareFlyby({ scene, roster, detail, bodies }, slots) {
       const { material } = bodies[slot][part];
       // The close tiers share vertices but not indices. Only a deployed
       // formation large enough to cull faces needs a writable index too.
-      if (usesFacing(material, count, geometry)) queue.push({ geometry, material, facing: true });
-      if (full[part].index !== geometry.index) queue.push({ geometry: full[part], material });
+      if (usesFacing(material, roster[slot].deployed ?? count, geometry)) queue.push({ geometry, material, facing: true });
+      if (full[part].index !== geometry.index) {
+        queue.push({ geometry: full[part], material });
+        if (roster[slot].deployed && usesFacing(material, roster[slot].deployed, full[part]))
+          queue.push({ geometry: full[part], material, facing: true });
+      }
       if (!material.transparent || geometry !== far[part]) queue.push({ geometry, material });
     });
   }
@@ -359,7 +417,7 @@ function contract(geo, span, resolution, indexOnly, pixels) {
   return pack(geo, root, low, high, weld);
 }
 
-function pack(geo, root, low, high, weld, sample) {
+function pack(geo, root, low, high, weld, sample, orbital = false) {
   const position = geo.attributes.position, index = geo.index.array;
   const faces = sample && new Set();
   // Reuse the half-full weld table for both directions of the packing
@@ -386,11 +444,15 @@ function pack(geo, root, low, high, weld, sample) {
     }
     for (let j = i; j < i + 3; j++) {
       const v = index[j];
-      if (!remap[v]) {
+      const cell = orbital ? root(v) : v;
+      if (!remap[cell]) {
         rows[count] = v;
-        remap[v] = ++count;
+        remap[cell] = ++count;
+      } else if (orbital) {
+        const prev = remap[cell] - 1, normal = geo.attributes.normal;
+        if (normal.getY(v) > normal.getY(rows[prev])) rows[prev] = v;
       }
-      keep[n++] = remap[v] - 1;
+      keep[n++] = remap[cell] - 1;
     }
   }
   if (!n || n === index.length) return geo;
@@ -416,6 +478,20 @@ function pack(geo, root, low, high, weld, sample) {
     // corner its own paint and split normal.
     const bind = sample && name === 'joint';
     for (let v = 0; v < count; v++) packed.copyAt(v, attr, bind ? sample[root(rows[v])] : rows[v]);
+    // Average the subpixel surfaces. A tiny running light must not
+    // become a whole glowing wing when the two land in the same cell.
+    if (orbital && (name === 'color' || name === 'glow')) {
+      const sum = new Float64Array(4 * count);
+      for (let i = 0; i < attr.count; i++) {
+        const j = 4 * (remap[root(i)] - 1);
+        if (j < 0) continue;
+        const weight = 1 + geo.attributes.normal.getY(i) * .8;
+        for (let k = 0; k < 3; k++) sum[j + k] += weight * attr.array[3 * i + k];
+        sum[j + 3] += weight;
+      }
+      for (let i = 0; i < count; i++)
+        for (let k = 0; k < 3; k++) array[3 * i + k] = sum[4 * i + k] / sum[4 * i + 3];
+    }
     mesh.setAttribute(name, packed);
   }
   // WebGL reserves 0xffff for primitive restart with 16-bit indices.

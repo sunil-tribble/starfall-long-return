@@ -4,6 +4,8 @@ import { contact } from './contact.js';
 import { mountTools } from './mounts.js';
 import { airborne, altitude, grandAltitude, fieldKinds, frameSlot, modelKind, modelSlot, slotKind, rigSpan } from '../armada/catalog.js';
 import { flightSample, idlePosition, motionSample, strideEffort, stridePosition, strideSeed } from '../armada/locomotion.js';
+import { speedLane } from '../armada/formation.js';
+import { FormationRenderer } from './formation-render.js';
 import { bindPoseDepth } from '../armada/pose-palette.js';
 import { fieldRig, moveVertex } from '../armada/models.js';
 import { createWorld } from './verdant/world.js';
@@ -53,7 +55,6 @@ function formationPoses({ animation, emitters, hover, unit }) {
     }
   }
   animation.atlas.reserve();
-  const speedLane = (drive, run) => drive > .81 ? 3 : drive > .44 ? 2 : run > .22 ? 1 : 0;
   const at = (lane, phase) => poses[lane * steps + (Math.round(phase * steps) & (steps - 1))];
   function sample(action) {
     const { profile, phase, beat, breath, drive, run } = action;
@@ -61,6 +62,7 @@ function formationPoses({ animation, emitters, hover, unit }) {
     const cycle = profile ? (lane ? phase : breath / tau) : beat / tau;
     return at(lane, cycle);
   }
+  sample.at = at;
   const idle = motionSample(unit, 0, 1, { speed: 0, recoil: 0, grand: true });
   const breathing = idle.breath / tau;
   // Ground columns need only the odometer and the breathing clock.
@@ -118,6 +120,8 @@ export class FormationScreen {
   clear() {
     this.rows.fill(undefined);
     this.size = 0;
+    this.board = null;
+    this.live = null;
   }
 
   set(id, row) {
@@ -127,27 +131,36 @@ export class FormationScreen {
 
   // The HUD and weapons query a fraction of the projected ranks.
   // Keep continuous coordinates, resolving a full view only on demand.
+  row(id) {
+    const row = this.rows[id];
+    return row === true || this.board ? this.live.current(id) : row;
+  }
+
   get(id) {
-    const u = this.rows[id];
+    const cached = this.rows[id];
+    const u = cached === true || (!cached && this.board) ? this.live.current(id) : cached;
     if (!Array.isArray(u)) return u;
     const p = this.projection.elements, i = 3 * id;
-    const x = this.points[i], base = this.points[i + 1], z = this.points[i + 2];
-    const { high, unit } = this.roster[frameSlot(u)];
-    const y = base + high * .62, d = p[3] * x + p[7] * y + p[11] * z + p[15];
+    const rig = this.roster[frameSlot(u)], { high, unit } = rig;
     const view = this.cache[id] ??= { span: unit.span, high };
     view.u = u;
-    view.x = x;
-    view.z = z;
-    view.base = base;
+    if (this.board || cached === true) this.orbit.locate(id, rig, view);
+    else {
+      view.x = this.points[i];
+      view.base = this.points[i + 1];
+      view.z = this.points[i + 2];
+      view.tip = this.tips[id];
+    }
+    const { x, z, base } = view;
+    const y = base + high * .62, d = p[3] * x + p[7] * y + p[11] * z + p[15];
     view.hp = u[5];
     view.max = u[6];
     view.sx = (1 + (p[0] * x + p[4] * y + p[8] * z + p[12]) / d) * this.halfWidth;
     view.sy = (1 - (p[1] * x + p[5] * y + p[9] * z + p[13]) / d) * this.halfHeight;
-    view.tip = this.tips[id];
     this.rows[id] = view;
     return view;
   }
-  has(id) { return !!this.rows[id]; }
+  has(id) { return this.board ? !!this.live.order[id] : !!this.rows[id]; }
   keys() { return this.order.subarray(0, this.size).values(); }
   *values() {
     for (let i = 0; i < this.size; i++) yield this.get(this.order[i]);
@@ -193,7 +206,7 @@ export function rankMatrix(m, k, x, base, z, yaw, flight) {
 
 // Cull against the combined camera matrix first. Resolve individual
 // suspensions and planted feet only for the ranks visible at that scale.
-function drawRanks(field, units, samples, tick, selected, focal) {
+function drawRanks(field, samples, tick, selected, focal, frame, following) {
   const { camera, screen, projected, roster, scene } = field;
   const { surfaceHeight: ground } = scene.userData;
   const { contacts, ranks, cruise, near } = field.formation;
@@ -204,6 +217,13 @@ function drawRanks(field, units, samples, tick, selected, focal) {
   screen.halfHeight = innerHeight / 2;
   const points = screen.points;
   const footprints = contacts.data;
+  const gpu = screen.orbit;
+  const packed = gpu && frame.endpoints && (!following || following.endpoints);
+  const live = frame.live;
+  if (packed) {
+    gpu.begin(frame, following ?? frame, samples.alpha);
+    screen.live = live;
+  }
   // Test the field prism once. If every board corner and flight lane
   // fits in the lens, defer projection to the HUD's actual queries.
   const size = field.size;
@@ -218,28 +238,52 @@ function drawRanks(field, units, samples, tick, selected, focal) {
   }
   let count = 0;
   near.length = 0;
-  for (let i = 0; i < units.length; i++) {
-    const u = units[i];
-    const id = u[0], slot = frameSlot(u), rig = roster[slot];
+  // For a full overview the worker already supplies a live ID index.
+  // Borrow that index directly and batch just once per new snapshot.
+  if (packed && entire && !selected && !field.unitView && gpu.widest * focal <= nearest * 5.1) {
+    gpu.board(frame.live);
+    contacts.flush(0);
+    gpu.finish(true, samples, tick);
+    return near;
+  }
+  if (gpu) gpu.full = null;
+  const units = packed ? null : live?.rows ?? frame.units;
+  const length = packed ? live.size : units.length;
+  for (let i = 0; i < length; i++) {
+    const row = packed ? null : units[i];
+    const id = packed ? live.details[4 * i] : row[0];
+    const slot = packed ? gpu.byId[id] : frameSlot(row), rig = roster[slot];
     const { high, lift, unit } = rig;
     const { span, air } = unit;
     let resolved = span * focal;
     if (id === field.unitView || id === selected || !rig.formation) {
-      near.push(u);
+      near.push(row ?? live.current(id));
       continue;
     }
-    if (!distant) {
+    if (!distant || packed) {
       // A loose margin includes the interpolated step, bob and relief.
-      const x0 = u[3] * .01, z0 = u[4] * .01;
+      const x0 = packed ? live.coords[2 * i] : row[3] * .01;
+      const z0 = packed ? live.coords[2 * i + 1] : row[4] * .01;
       const d = p[3] * x0 + p[7] * lift + p[11] * z0 + p[15];
-      if (d < -2 || Math.abs(p[0] * x0 + p[4] * lift + p[8] * z0 + p[12]) > 1.35 * d + 4 ||
-        Math.abs(p[1] * x0 + p[5] * lift + p[9] * z0 + p[13]) > 1.5 * d + 4) continue;
+      const dx = entire ? 0 : Math.abs(p[0] * x0 + p[4] * lift + p[8] * z0 + p[12]);
+      const dy = entire ? 0 : Math.abs(p[1] * x0 + p[5] * lift + p[9] * z0 + p[13]);
+      if (d < -2 || dx > 1.35 * d + 4 || dy > 1.5 * d + 4) continue;
       if (field.filming) resolved *= 1 - 2 / 3 * clamp((d / field.distance - 1.3) / .53, 0, 1);
       if (resolved > 55 * d) {
-        near.push(u);
+        near.push(row ?? live.current(id));
+        continue;
+      }
+      if (packed && resolved < 16 * d) {
+        if (dx > 1.35 * d || dy > 1.5 * d || d > camera.far) continue;
+        // This id needs no CPU pose unless picked or firing. Preserve
+        // the effect fringe around the lens but submit only visible hulls.
+        screen.set(id, true);
+        const margin = (span + .6) * camera.projectionMatrix.elements[5] * 1.7;
+        if (dx <= d + margin && dy <= d + margin) gpu.add(slot, id, resolved / d);
         continue;
       }
     }
+    const u = row ?? live.current(id);
     const pose = formationMotion(u, samples, cruise);
     const { x, z, yaw, speed } = pose;
     const floor = ground(x, z);
@@ -310,6 +354,7 @@ function drawRanks(field, units, samples, tick, selected, focal) {
     if (trail) fx.trail(u, hull, speed, tick, span, high, samples);
   }
   contacts.flush(count);
+  gpu?.finish(packed, samples, tick);
   return near;
 }
 
@@ -416,6 +461,7 @@ export class Field {
       this.screen = new FormationScreen(trails.deployed.length);
       this.formation = {
         contacts: formationContacts(scene, trails.deployed.length),
+        deployed: trails.deployed,
         ranks: [], near: [], cruise: {},
       };
     }
@@ -477,6 +523,8 @@ export class Field {
       columnDetail(scene, bodies, this.condition[i], this.detail[i]),
     );
     this.fx = new BattleEffects(scene, this.roster, key.shadow, this.grand);
+    if (this.grand && this.renderer.capabilities.isWebGL2 && scene.userData.heightMap)
+      this.screen.orbit = new FormationRenderer(this);
     this.projectWrecks = wreckDetail(this.fx.solids, this.detail);
     this.selection = bearingRing();
     scene.add(this.selection);
@@ -547,8 +595,8 @@ export class Field {
     let worker = 0, firing = 0;
     if (!catalog) this.world.visibility.project();
     const samples = catalog ? null : poseWindow(replay, tick);
-    const units = frame.live?.rows ?? frame.units;
-    const near = formation && frame.grand ? drawRanks(this, units, samples, tick, selected, focal) : units;
+    const near = formation && frame.grand
+      ? drawRanks(this, samples, tick, selected, focal, frame, replay.get(frame.t + 1)) : frame.units;
     for (const u of near) {
       const [id, kind, side, px, pz, hp, max] = u;
       const slot = frameSlot(u);
@@ -767,7 +815,7 @@ export class Field {
     // All three armies are known at deployment. Stage close geometry while
     // orders are being issued, before the first camera pass over the fleet.
     const warm = !catalog && (this.grand || (this.motionPlate && this.filming));
-    if (warm) this.flyby ??= prepareFlyby(this, units.map(frameSlot));
+    if (warm) this.flyby ??= prepareFlyby(this, this.grand ? this.slots : near.map(frameSlot));
     this.flyby?.(!!warm);
     if (!catalog) this.scene.userData.terrainTraffic?.(screen, this.center, camera.position, tick);
     if (!catalog) return this.world.render(tick);

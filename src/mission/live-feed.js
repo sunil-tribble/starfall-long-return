@@ -10,8 +10,8 @@ const centi = (v) => Math.round(100 * v);
 const approach = (a, b, rate) => (a ?? 0) * (1 - rate) + b * rate;
 const turnBy = (a, grand) => grand && Math.abs(a) < Math.PI ? a : Math.atan2(Math.sin(a), Math.cos(a));
 
-function steer(u, previous, index, grand, pose = {}, shots) {
-  const { x, z, kind, side } = u;
+function steer(u, previous, index, grand, pose = {}, shots, x = u.x, z = u.z, focus = u.focus) {
+  const { kind, side } = u;
   // Base entrances face the command camera. Weapon platforms face the front.
   let yaw = previous?.yaw ?? (kind === 6 ? 0 : ((side ? -1 : 3) * Math.PI) / 4);
   const dx = x - (previous?.x ?? x),
@@ -42,7 +42,7 @@ function steer(u, previous, index, grand, pose = {}, shots) {
     yaw += Math.max(-step, Math.min(step, turn));
   }
   const aim = shots ? shots[u.id] : index.aim.get(u.id),
-    target = u.focus && (grand ? index.live.target(u.focus) : index.live.get(u.focus));
+    target = focus && (grand ? index.live.target(focus) : index.live.get(focus));
   let bearing = moving ? yaw : (previous?.bearing ?? yaw);
   // A vertical shot has elevation but no new compass heading.
   if (aim) bearing = aim.bearing ?? bearing;
@@ -104,18 +104,28 @@ class Ranks {
   }
 }
 
+// Both workers and the viewer share this layout. IDs, focus and dense
+// one-based ranks all exceed 16 bits at full deployment.
+export function actorBuffer(size, nextId, buffer = new ArrayBuffer(32 * size + nextId * 4)) {
+  return {
+    coords: new Float64Array(buffer, 0, 2 * size),
+    details: new Uint32Array(buffer, 16 * size, 4 * size),
+    order: new Uint32Array(buffer, 32 * size, nextId),
+  };
+}
+
 // Grand Battle keeps exact positions alongside a compact row. The roster
 // has no production or building progress. Orders may rotate the formation,
 // so an authored heading change gets a fresh roster entry.
 class Actors extends Ranks {
   constructor(s, previous, rows, packed, worker, changes) {
-    const size = s.units.length;
-    const buffer = packed ?? new ArrayBuffer(24 * size + s.nextId * 2);
-    super(new Uint16Array(buffer, 24 * size, s.nextId), size);
-    this.coords = new Float64Array(buffer, 0, 2 * size);
-    this.details = new Uint16Array(buffer, 16 * size, 4 * size);
+    const size = packed ? packed.coords.length / 2 : s.units.length;
+    const data = actorBuffer(size, s.nextId, packed?.coords.buffer);
+    super(data.order, size);
+    this.coords = data.coords;
+    this.details = data.details;
     this.roster = previous?.roster ?? new Array(s.nextId);
-    this.rows = worker ? null : rows ?? new Array(size);
+    this.rows = worker || packed ? null : rows ?? new Array(size);
     if (this.rows) this.rows.length = size;
     // A paused view can look up one actor indefinitely before the next tick.
     this.held = new Set();
@@ -130,33 +140,37 @@ class Actors extends Ranks {
         this.roster[id] = { ...spec, rotation };
       }
     }
+    if (packed) {
+      this.intact = packed.intact;
+      if (!worker) this.cache = rows?.seen ? rows : { seen: new Uint8Array(size), rows: rows ?? new Array(size) };
+      return;
+    }
     for (let i = 0; i < size; i++) {
-      const u = changes && previous ? null : s.units[i];
-      const id = u ? u.id : this.details[4 * i];
+      const u = s.units[i], id = u.id;
       let spec = this.roster[id];
-      if (u && (!spec || spec.rotation !== u.rotation)) {
+      if (!spec || spec.rotation !== u.rotation) {
         if (this.roster === previous?.roster) this.roster = this.roster.slice();
         this.roster[id] = spec = {
           id, kind: u.kind, side: u.side, faction: u.faction, max: Math.round(10 * u.max), rotation: u.rotation,
         };
       }
-      if (!packed) {
-        this.order[id] = i + 1;
-        this.coords[2 * i] = u.x;
-        this.coords[2 * i + 1] = u.z;
-        this.details[4 * i] = id;
-        this.details[4 * i + 1] = Math.round(10 * u.hp);
-        this.details[4 * i + 2] = u.focus ?? 0;
-      }
+      this.order[id] = i + 1;
+      this.coords[2 * i] = u.x;
+      this.coords[2 * i + 1] = u.z;
+      this.details[4 * i] = id;
+      this.details[4 * i + 1] = Math.round(10 * u.hp);
+      this.details[4 * i + 2] = u.focus ?? 0;
       if (worker) continue;
       const row = this.rows[i] ??= [0, 0, 0, 0, 0, 0, 0, 0];
-      row[0] = id;
-      row[1] = spec.kind;
-      row[2] = spec.side;
+      if (row[0] !== id) {
+        row[0] = id;
+        row[1] = spec.kind;
+        row[2] = spec.side;
+        row[6] = spec.max;
+      }
       row[3] = centi(this.coords[2 * i]);
       row[4] = centi(this.coords[2 * i + 1]);
       row[5] = this.details[4 * i + 1];
-      row[6] = spec.max;
       row[7] = this.details[4 * i + 3] & 3;
     }
   }
@@ -164,6 +178,12 @@ class Actors extends Ranks {
   // Draw rows are borrowed only for the current view. Keep snapshots
   // retained by shots and fallen actors separate when recycling a pass.
   release() {
+    if (this.cache) {
+      const cache = this.cache;
+      this.cache = null;
+      cache.seen.fill(0);
+      return cache;
+    }
     const rows = this.rows;
     if (!rows) return;
     for (const i of this.held) rows[i] = undefined;
@@ -174,8 +194,19 @@ class Actors extends Ranks {
   // Most ranks are marching or waiting with full armor and no lock.
   // Archive their exact coordinates, but only copy details for exceptions.
   // The order table still maps every id to a one-based coordinate pair.
-  archive(indices) {
+  archive(indices, deployment) {
     const { coords, details, size, order, roster } = this;
+    // Before first contact every id is its own rank. Keep one shared
+    // deployment index and just one moving bit per full-health actor.
+    if (this.intact) {
+      const steps = this.steps = new Uint32Array(Math.ceil(size / 32));
+      for (let i = 0; i < size; i++) steps[i >>> 5] |= details[4 * i + 3] << (i & 31);
+      this.order = deployment;
+      this.coords = coords.slice();
+      this.details = new Uint32Array(0);
+      this.march = size;
+      return;
+    }
     let active = 0, march = size, idle = 0;
     for (let i = 0, last = 0; i < size; ++i) {
       const id = details[4 * i];
@@ -188,9 +219,9 @@ class Actors extends Ranks {
     }
     if (active > size * 0.8) return;
     const buffer = new ArrayBuffer(size * 16 + active * 8 + order.byteLength);
-    this.order = new Uint16Array(buffer, size * 16 + active * 8, order.length);
+    this.order = new Uint32Array(buffer, size * 16 + active * 8, order.length);
     this.coords = new Float64Array(buffer, 0, size * 2);
-    this.details = new Uint16Array(buffer, size * 16, active * 4);
+    this.details = new Uint32Array(buffer, size * 16, active * 2);
     this.march = march;
     for (let i = 0; i < size; ++i) {
       const j = indices[i < active || i >= march ? i : size + i - active];
@@ -198,12 +229,20 @@ class Actors extends Ranks {
       this.coords[2 * i] = coords[2 * j];
       this.coords[2 * i + 1] = coords[2 * j + 1];
       if (i < active) {
-        this.details[4 * i] = details[4 * j];
-        this.details[4 * i + 1] = details[4 * j + 1];
-        this.details[4 * i + 2] = details[4 * j + 2];
-        this.details[4 * i + 3] = details[4 * j + 3];
+        // The order table already owns id. Keep the entire 32-bit
+        // target and share a word between armor tenths and hit history.
+        this.details[2 * i] = details[4 * j + 2];
+        this.details[2 * i + 1] = details[4 * j + 1] << 16 | details[4 * j + 3];
       }
     }
+  }
+
+  position(id, out = {}) {
+    const i = this.order[id];
+    if (!i) return;
+    out.x = this.coords[2 * i - 2];
+    out.z = this.coords[2 * i - 1];
+    return out;
   }
 
   target(id) {
@@ -218,15 +257,37 @@ class Actors extends Ranks {
 
   current(id) {
     const i = this.order[id];
-    if (i) return this.rows ? this.rows[i - 1] : this.unpack(i - 1, id);
+    if (!i) return;
+    if (this.rows) return this.rows[i - 1];
+    if (!this.cache) return this.unpack(i - 1, id);
+    const { seen, rows } = this.cache;
+    if (!seen[i - 1]) {
+      seen[i - 1] = 1;
+      rows[i - 1] = this.unpack(i - 1, id, rows[i - 1]);
+    }
+    return rows[i - 1];
   }
 
-  unpack(i, id = this.details[4 * i]) {
+  unpack(i, id = this.details[4 * i], row = []) {
     const spec = this.roster[id];
-    return [
-      id, spec.kind, spec.side, centi(this.coords[2 * i]), centi(this.coords[2 * i + 1]),
-      this.details[4 * i + 1] ?? spec.max, spec.max, (this.details[4 * i + 3] ?? +(i >= this.march)) & 3,
-    ];
+    let hp, state;
+    if (this.march === undefined) {
+      hp = this.details[4 * i + 1];
+      state = this.details[4 * i + 3];
+    } else {
+      const word = this.details[2 * i + 1];
+      hp = word === undefined ? spec.max : word >>> 16;
+      state = this.steps ? (this.steps[i >>> 5] >>> (i & 31)) & 1 : word ?? Number(i >= this.march);
+    }
+    row[0] = id;
+    row[1] = spec.kind;
+    row[2] = spec.side;
+    row[3] = centi(this.coords[2 * i]);
+    row[4] = centi(this.coords[2 * i + 1]);
+    row[5] = hp;
+    row[6] = spec.max;
+    row[7] = state & 3;
+    return row;
   }
 
   get(id) {
@@ -247,17 +308,19 @@ class Actors extends Ranks {
   }
 
   hits(id) {
-    return this.details[4 * this.order[id] - 1] >> 2;
+    const i = this.order[id];
+    return this.march === undefined ? this.details[4 * i - 1] >> 2 : (this.details[2 * i - 1] & 65535) >> 2;
   }
 }
 
-// Footwork needs the latest ten rows and one interpolation step.
-// Engine wakes reach further back but need only altitude-independent motion.
+// Live poses use ten samples plus interpolation. Slower planted feet can
+// look back 17 ticks and engine wakes 18. Keep their shared motion window
+// after returning the full pose buffer, avoiding keyframe replay mid-draw.
 const HOT = 11, WAKE = 20;
 const INTERVAL = 32;
 // Steering shares the exact actor coordinates. Grand Battle never
 // deploys workers, so the work cycle is identically zero.
-const STRIDE = 12;
+const STRIDE = 12, TRAIL = 5;
 const tau = Math.PI * 2;
 class Steering extends Ranks {
   constructor(frame, previous, packed) {
@@ -317,11 +380,13 @@ class Steering extends Ranks {
 
   trail() {
     const data = this.data;
-    const trail = this.trailData = new Float64Array(this.size * 3);
+    const trail = this.trailData = new Float64Array(this.size * TRAIL);
     for (let i = 0, j = 0; i < data.length; i += STRIDE) {
       trail[j++] = data[i];
       trail[j++] = data[i + 1];
       trail[j++] = data[i + 5];
+      trail[j++] = data[i + 6];
+      trail[j++] = data[i + 7];
     }
     this.data = this.cursor = null;
     return data.buffer;
@@ -335,9 +400,12 @@ class Steering extends Ranks {
     const pose = this.wakePose ??= {};
     pose.x = this.coords[2 * i];
     pose.z = this.coords[2 * i + 1];
-    pose.yaw = trail[3 * i];
-    pose.bank = trail[3 * i + 1];
-    pose.speed = trail[3 * i + 2];
+    const k = TRAIL * i;
+    pose.yaw = trail[k];
+    pose.bank = trail[k + 1];
+    pose.speed = trail[k + 2];
+    pose.travel = trail[k + 3];
+    pose.corner = trail[k + 4];
     return pose;
   }
 
@@ -369,7 +437,8 @@ class Steering extends Ranks {
   recover(id, i) {
     const { coords, details, roster } = this.frame.live;
     const u = {
-      ...roster[id], x: coords[2 * i - 2], z: coords[2 * i - 1], focus: details[4 * i - 2],
+      ...roster[id], x: coords[2 * i - 2], z: coords[2 * i - 1],
+      focus: this.frame.live.march === undefined ? details[4 * i - 2] : details[2 * i - 2],
     };
     return steer(u, this.previous.get(id), motionIndex(this.frame), true);
   }
@@ -402,14 +471,14 @@ class Pose {
 
 function formation(s, t, previous, rows, packed, worker, changes, reusable) {
   const frame = {
-    t, grand: true, live: new Actors(s, previous?.live, rows, packed?.coords.buffer, worker, changes),
+    t, grand: true, live: new Actors(s, previous?.live, rows, packed, worker, changes),
     get units() { return this.live.all(); },
   };
   // Worker messages copy steering before the next advance. Overwrite
   // the expired slot, never the predecessor needed for a command replay.
   const length = frame.live.size * STRIDE;
   const data = reusable?.buffer.byteLength >= length * 8
-    ? new Float64Array(reusable.buffer, 0, length) : packed?.steering.data;
+    ? new Float64Array(reusable.buffer, 0, length) : packed?.steering?.data;
   frame.steering = new Steering(frame, worker ? null : previous, data);
   return frame;
 }
@@ -440,7 +509,11 @@ export class LiveFeed {
       this.scratch = {};
       this.prior = new Pose(null, null, 0);
       this.shots = new Array(s.nextId);
-      if (!worker) this.indices = new Uint16Array(2 * s.nextId);
+      if (!worker) {
+        this.indices = new Uint32Array(2 * s.nextId);
+        this.deployment = new Uint32Array(s.nextId);
+        for (let id = 1; id < s.nextId; ++id) this.deployment[id] = id;
+      }
     }
     // Keep both speculative steps and the last committed pose for an
     // immediate command rewind at 4×. Only the renderer revisits wrecks.
@@ -453,7 +526,7 @@ export class LiveFeed {
   // numerical state and events. Cached indexes and roster are local.
   pack() {
     const { t, live, steering, shots, shotIds, events } = this.get(this.latest);
-    return { t, coords: live.coords, details: live.details, steering: { data: steering.data }, shots, shotIds, events };
+    return { t, intact: live.intact, coords: live.coords, details: live.details, steering: { data: steering.data }, shots, shotIds, events };
   }
 
   // Each transfer hands the worker exclusive ownership of one expired
@@ -461,6 +534,12 @@ export class LiveFeed {
   takeBuffer() {
     const buffer = this.retired;
     this.retired = undefined;
+    return buffer;
+  }
+
+  takeEndpoints() {
+    const buffer = this.retiredEndpoints;
+    this.retiredEndpoints = undefined;
     return buffer;
   }
 
@@ -474,14 +553,20 @@ export class LiveFeed {
     this.instant = this.latest === t;
     const previous = this.get(t - 1);
     const grand = s.mode === 'legions';
-    const rows = grand && !this.worker && !this.instant ? this.get(t - 3)?.live.release() : undefined;
+    const expired = grand && !this.worker && !this.instant ? this.get(t - 3) : undefined;
+    if (expired?.endpoints) {
+      this.retiredEndpoints = expired.endpoints.buffer;
+      expired.endpoints = null;
+    }
+    const rows = expired?.live.release();
     const slot = t % this.history.length;
     const reusable = this.worker ? this.history[slot]?.steering.data : undefined;
     const frame = grand ? formation(s, t, previous, rows, packed, this.worker, changes, reusable)
       : { units: new Array(s.units.length), live: new Map(), steering: new Map() };
     frame.t = t;
     frame.shots = packed?.shots ?? [];
-    frame.shotIds = packed?.shotIds ?? [];
+    frame.shotIds = packed?.steering ? packed.shotIds : [];
+    if (packed?.endpoints) frame.endpoints = packed.endpoints;
     frame.fallen = new Map();
     if (grand) frame.fallenYaw = new Map();
     frame.events = packed?.events ?? s.events.map((event) => event.slice());
@@ -494,7 +579,7 @@ export class LiveFeed {
         if (grand) frame.fallenYaw.set(id, previous.steering.get(id).yaw);
       }
     }
-    if (!packed) this.sample(s, frame, previous);
+    if (!packed?.steering) this.sample(s, frame, previous);
     if (this.worker) releaseMotionIndex(frame);
     else if (grand && !this.instant) {
       const tail = this.get(t - HOT)?.steering;
@@ -507,7 +592,7 @@ export class LiveFeed {
         releaseMotionIndex(cold);
         if (cold.steering.previous) {
           cold.steering.trailData = cold.steering.coords = null;
-          cold.live.archive(this.indices);
+          cold.live.archive(this.indices, this.deployment);
           cold.steering.order = cold.live.order;
         }
       }
@@ -535,17 +620,19 @@ export class LiveFeed {
       const { shots, prior, scratch } = this;
       const before = previous?.live.details;
       const order = previous?.live.order;
-      const { details } = frame.live;
+      const { details, coords, roster, size } = frame.live;
       const moving = frame.steering;
       prior.data = previous?.steering.data;
       prior.coords = previous?.steering.coords;
       for (const [id, aim] of index.aim) shots[id] = aim;
-      for (let i = 0; i < s.units.length; i++) {
-        const u = s.units[i], j = order?.[u.id];
+      let intact = size + 1 === frame.live.order.length;
+      for (let i = 0; i < size; i++) {
+        const id = details[4 * i], j = order?.[id];
+        if (intact && (id !== i + 1 || details[4 * i + 1] !== roster[id].max || details[4 * i + 2])) intact = false;
         prior.row = j - 1;
         prior.offset = (j - 1) * STRIDE;
-        const last = j ? prior.data ? prior : previous.steering.get(u.id) : undefined;
-        const pose = steer(u, last, index, true, scratch, shots);
+        const last = j ? prior.data ? prior : previous.steering.get(id) : undefined;
+        const pose = steer(roster[id], last, index, true, scratch, shots, coords[2 * i], coords[2 * i + 1], details[4 * i + 2]);
         moving.set(i, pose);
         // The upper nine bits mark actual health drops. A damaged hull
         // can skip quiet ticks while retaining simultaneous impacts.
@@ -554,7 +641,9 @@ export class LiveFeed {
         const state = hit || !pose.fireAge ? 2 : pose.speed ? 1 : 0;
         details[4 * i + 3] = recent | (hit ? 4 : 0) | state;
         if (units) units[i][7] = state;
+        if (details[4 * i + 3] > 1) intact = false;
       }
+      frame.live.intact = intact;
       for (const id of index.aim.keys()) shots[id] = undefined;
     } else for (let i = 0; i < units.length; i++) {
       const u = s.units[i];

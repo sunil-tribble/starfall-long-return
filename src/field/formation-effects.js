@@ -18,36 +18,72 @@ const noBlockers = [];
 export const maxWrecks = 212;
 const missileFade = 2.4;
 const contactTicks = 5;
+const deck = grandAltitude(13);
+const lastLanding = fallTicks(deck);
+const sector = (x, z, columns) => (z >> 4) * columns + (x >> 4);
+
+// Project each 16-tile column once. Its whole height, plume reach and
+// corner depths must fit outside the frustum before it can be rejected.
+function visibleSectors(p, columns, visible) {
+  const radius = i => 8 * (Math.abs(p[i]) + Math.abs(p[i + 8])) + deck * 0.5 * Math.abs(p[i + 4]);
+  const width = radius(0) + 3 * (3 + deck), height = radius(1) + 3 * (3 + deck);
+  const depth = p[15] + p[7] * deck * 0.5 + radius(3);
+  const cx = p[12] + p[4] * deck * 0.5, cy = p[13] + p[5] * deck * 0.5;
+  let i = 0;
+  for (let z = 8; z < columns * 16; z += 16) {
+    for (let x = 8; x < columns * 16; x += 16) {
+      const d = depth + p[3] * x + p[11] * z;
+      visible[i++] = d > 0 && Math.abs(cx + p[0] * x + p[8] * z) <= d + width &&
+        Math.abs(cy + p[1] * x + p[9] * z) <= d + height;
+    }
+  }
+}
 
 // A min-heap keeps only the best candidates. Accepted rows are reused
 // across draws, including the pose matrices. Sort just the winning entries.
 class Shortlist {
-  constructor(capacity) {
+  constructor(capacity, unique = false) {
     this.rows = Array.from({ length: capacity }, () => ({ score: 0 }));
+    if (unique) this.byTarget = new Map();
     this.count = 0;
   }
-  offer(score) {
+  get cutoff() {
+    return this.count < this.rows.length ? 0 : this.rows[0].score;
+  }
+  offer(score, target) {
     const a = this.rows;
-    let i = this.count;
+    if (this.count === a.length && score <= a[0].score) return;
+    // A later, closer contact can replace the same target's earlier
+    // impact. Retain only the visible winners, never every hit actor.
+    const previous = this.byTarget?.get(target);
+    if (previous && score <= previous.score) return;
+    let i = previous ? previous.index : this.count;
     let entry;
-    if (i < a.length) {
+    if (!previous && i < a.length) {
       entry = a[i];
       this.count++;
       while (i && a[(i - 1) >> 1].score > score) {
         a[i] = a[(i - 1) >> 1];
+        if (this.byTarget) a[i].index = i;
         i = (i - 1) >> 1;
       }
     } else {
-      if (score <= a[0].score) return;
-      entry = a[0];
-      i = 0;
-      while (2 * i + 1 < a.length) {
+      if (!previous) i = 0;
+      entry = a[i];
+      if (this.byTarget) this.byTarget.delete(entry.target);
+      while (2 * i + 1 < this.count) {
         let child = 2 * i + 1;
-        if (child + 1 < a.length && a[child + 1].score < a[child].score) child++;
+        if (child + 1 < this.count && a[child + 1].score < a[child].score) child++;
         if (a[child].score >= score) break;
         a[i] = a[child];
+        if (this.byTarget) a[i].index = i;
         i = child;
       }
+    }
+    if (this.byTarget) {
+      entry.target = target;
+      entry.index = i;
+      this.byTarget.set(target, entry);
     }
     entry.score = score;
     a[i] = entry;
@@ -85,10 +121,10 @@ function portsAt(rig, forward, across, height) {
 
 // Resolve launch order once per feed sample. A battleship or bomber
 // reports its primary contact first, followed by the other real hits.
-function prepareShots(frame) {
+function prepareShots(shots, columns) {
   const lanes = [], guided = [];
   let last, primary, barrel = 0;
-  for (const shot of shotActors(frame)) {
+  for (const shot of shots) {
     if (!shot.from || !shot.to || (!shot.vertical && shot.x === shot.tx && shot.z === shot.tz)) continue;
     const [id, kind] = shot.from;
     barrel = id === last ? barrel + 1 : 0;
@@ -100,6 +136,7 @@ function prepareShots(frame) {
     const delay = flight(shot);
     const lane = {
       shot, id, target: shot.to[0], delay, barrel, starboard,
+      origin: sector(shot.x, shot.z, columns), destination: sector(shot.tx, shot.tz, columns),
       cellX: Math.floor(shot.tx / 2), cellZ: Math.floor(shot.tz / 2),
       until: delay + duration, fromY: grandAltitude(kind), toY: grandAltitude(shot.to[1]),
       weight: shot.guided ? 2.85 : isFleet(kind) ? 2.3 : kind === 7 || kind === 4 ? 1.74 : airborne(kind) ? 1.32 : 1,
@@ -111,7 +148,7 @@ function prepareShots(frame) {
   // focal exchange or a close-up, regardless of the global firing rate.
   const limit = 4294967296 * 320 / lanes.length;
   const wide = lanes.length > 680 ? lanes.filter(lane => rank(lane.id) < limit * lane.weight) : lanes;
-  return { frame, lanes, wide, guided };
+  return { source: shots, lanes, wide, guided };
 }
 
 export class FormationEffects {
@@ -122,18 +159,14 @@ export class FormationEffects {
     this.moving = new Shortlist(144);
     this.path = wakeSamples.map(() => ({}));
     this.rounds = new Shortlist(152);
-    this.contacts = new Shortlist(70);
+    this.contacts = new Shortlist(70, true);
     this.losses = new Shortlist(maxWrecks);
-    this.hits = [];
-    this.touched = [];
     this.shots = new Array(Math.ceil(missileFlight + contactTicks));
-    this.epoch = 0;
   }
   reset(field) {
     this.moving.count = this.rounds.count = this.contacts.count = this.losses.count = 0;
-    this.epoch++;
+    this.contacts.byTarget.clear();
     this.missiles = 0;
-    this.touched.length = 0;
     this.field = field;
     if (field) this.view(field);
   }
@@ -144,11 +177,51 @@ export class FormationEffects {
     this.target = field.focalTarget;
     // Sample progressively smaller subsets as aircraft shrink to pixels.
     // Fixed per-actor ranks prevent shimmer during an orbital pullback.
-    this.exhaustLimit = 4294967296 * Math.max(0.025, 3200 / (field.distance * field.distance));
-    if (camera) this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    const size = field.size ?? 360;
+    const distance = Math.min(field.distance, size);
+    this.exhaustLimit = 4294967296 * 3200 / (distance * distance);
+    const columns = (size >> 4) + 1;
+    if (this.columns !== columns) {
+      this.columns = columns;
+      this.visible = new Uint8Array(columns * columns);
+      this.wreckFrames = new WeakMap();
+      this.shots.fill(null);
+    }
+    this.cull = camera && field.distance < size * 0.45;
+    this.maxLoss = this.focus || this.target ? 12 : 1 + 0.37 * deck;
+    if (camera) {
+      const p = this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements;
+      if (this.cull) visibleSectors(p, columns, this.visible);
+      const near = p[15] + size * (Math.min(0, p[3]) + Math.min(0, p[11])) + deck * Math.min(0, p[7]);
+      this.maxLoss /= 0.22 + Math.max(0, near) / field.distance;
+    }
   }
   exhaust(id) {
     return id === this.focus || id === this.target || rank(id) < this.exhaustLimit;
+  }
+  // An orbital view can interpolate entire ranks on the GPU. Query
+  // only this prefix for engine matrices. The fixed deployment includes
+  // casualties, so the caller still checks the current live roster.
+  exhaustIds(field) {
+    const { deployed } = field.formation;
+    if (this.deployed !== deployed) {
+      this.deployed = deployed;
+      this.aircraftIds = deployed.filter(u => airborne(u.kind)).map(u => u.id)
+        .sort((a, b) => rank(a) - rank(b));
+      this.flying = new Set(this.aircraftIds);
+      this.visibleIds = [];
+    }
+    if (this.exhaustLimit >= 4294967296) return this.aircraftIds;
+    const ids = this.visibleIds;
+    ids.length = 0;
+    for (const id of this.aircraftIds) {
+      if (rank(id) >= this.exhaustLimit) break;
+      ids.push(id);
+    }
+    for (const id of [this.focus, this.target]) {
+      if (id && rank(id) >= this.exhaustLimit && this.flying.has(id) && !ids.includes(id)) ids.push(id);
+    }
+    return ids;
   }
   priority(x, y, z, reach) {
     const field = this.field;
@@ -245,6 +318,19 @@ export class FormationEffects {
         const opacity = id === this.focus || id === this.target ? 0.46 : 0.36 * clarity;
         strength = power * opacity * Math.min(1, distance / reach, (count - i) / 12);
       }
+      // Hard banking pulls a short condensation thread off each wingtip.
+      // Follow the recorded bank so the two vortices roll with the wing.
+      if (!wide && i < 12 && kind === 2 && samples && Math.abs(e[1]) > 0.055) {
+        const p = this.path[0];
+        const pull = Math.min(1, (Math.abs(e[1]) - 0.055) * 12);
+        for (const sign of [-1, 1]) {
+          const dx = sign * 0.39 * span, dy = fx.roster[slot].high * 0.49;
+          tip.set(dx, dy, -0.13 * span).applyMatrix4(body);
+          smoke.line(tip.x, tip.y, tip.z, p.x + dx * p.cos - span * p.sin * 0.24,
+            p.y + dy + dx * p.bank, p.z - dx * p.sin - span * p.cos * 0.24,
+            0.107 * span, vapor[side], pull * strength * 1.63, 22, 0.14, 1);
+        }
+      }
       for (const port of this.mounts[slot]) {
         tip.copy(port).applyMatrix4(body);
         let { x, y, z } = tip;
@@ -321,12 +407,12 @@ export class FormationEffects {
   }
   fire(frame, t, age) {
     const index = t % this.shots.length;
-    if (this.shots[index]?.frame !== frame) this.shots[index] = prepareShots(frame);
-    // The replay owns stable unit ids. Tag only the touched targets this
-    // draw and count all converging impacts without clearing the whole roster.
+    const shots = shotActors(frame);
+    if (this.shots[index]?.source !== shots) this.shots[index] = prepareShots(shots, this.columns);
     const sample = this.shots[index];
     const wide = !this.focus && !this.target && this.field.distance > 86;
     for (const lane of age >= maxFlight + contactTicks ? sample.guided : wide ? sample.wide : sample.lanes) {
+      if (this.cull && !this.visible[lane.destination] && !this.visible[lane.origin]) continue;
       const { id, target, shot, delay, until } = lane;
       const elapsed = age - delay;
       if (elapsed >= contactTicks) continue;
@@ -346,19 +432,33 @@ export class FormationEffects {
         }
       }
       if (!near) continue;
-      this.density[cell]++;
+      // The tenth contact saturates the visual attenuation. More shots
+      // in the same patch must never wrap the counter back to clear.
+      if (this.density[cell] < 10) this.density[cell]++;
       if (elapsed < 0) continue;
-      const score = near * weight / (1 + elapsed);
-      const hit = this.hits[target] ??= {};
-      if (hit.epoch === this.epoch && hit.score >= score) continue;
-      if (hit.epoch !== this.epoch) this.touched.push(hit);
-      hit.epoch = this.epoch;
-      hit.score = score;
+      const hit = this.contacts.offer(near * weight / (1 + elapsed), target);
+      if (!hit) continue;
       hit.lane = lane;
       hit.t = t;
       hit.elapsed = elapsed;
       hit.cell = cell;
     }
+  }
+  wreckFrame(frame) {
+    let groups = this.wreckFrames.get(frame);
+    if (groups) return groups;
+    const cells = new Map();
+    for (const event of frame.events) {
+      if (event[0] !== 1) continue;
+      const tile = sector(event[2], event[3], this.columns);
+      let group = cells.get(tile);
+      if (!group) cells.set(tile, group = { tile, losses: [] });
+      const lift = grandAltitude(frame.fallen?.get(event[1])?.[1]);
+      group.losses.push({ event, lift, landing: lift ? fallTicks(lift) : 0 });
+    }
+    groups = Array.from(cells.values());
+    this.wreckFrames.set(frame, groups);
+    return groups;
   }
   draw(fx, replay, tick, field) {
     if (field !== this.field) this.view(field);
@@ -366,33 +466,33 @@ export class FormationEffects {
     const stride = Math.ceil((field.size ?? 360) / 2) + 1;
     if (this.stride !== stride) {
       this.stride = stride;
-      this.density = new Uint16Array(stride * stride);
+      this.density = new Uint8Array(stride * stride);
     } else this.density.fill(0);
     const now = Math.floor(tick);
     const firstWreck = Math.max(1, Math.ceil(tick - wreckTicks));
     for (let t = now; t >= firstWreck; t--) {
+      const age = tick - t;
+      // Once even a point-blank carrier crash could not qualify,
+      // all older losses are also below the current cutoff.
+      if (age > lastLanding && this.losses.cutoff * (1 + (age - lastLanding) * 0.34) >= this.maxLoss) break;
       const frame = replay.get(t);
       if (!frame) continue;
-      const age = tick - t;
       if (age < this.shots.length && frame.shots.length) this.fire(frame, t, age);
-      for (const event of frame.events) {
-        if (event[0] !== 1) continue;
-        const [, id, x, z] = event;
-        const lift = grandAltitude(frame.fallen?.get(id)?.[1]);
-        const near = this.priority(x, lift, z, 3 + lift);
-        if (!near) continue;
-        const since = lift ? Math.abs(age - fallTicks(lift)) : age;
-        const weight = id === this.focus || id === this.target ? 12 : 1 + 0.37 * lift;
-        const loss = this.losses.offer(near * weight / (1 + Math.min(since, age) * 0.34));
-        if (loss) {
-          loss.event = event;
-          loss.t = t;
+      if (!frame.events.length) continue;
+      for (const group of this.wreckFrame(frame)) {
+        if (this.cull && !this.visible[group.tile]) continue;
+        for (const { event, lift, landing } of group.losses) {
+          const near = this.priority(event[2], lift, event[3], 3 + lift);
+          if (!near) continue;
+          const id = event[1];
+          const weight = id === this.focus || id === this.target ? 12 : 1 + 0.37 * lift;
+          const loss = this.losses.offer(near * weight / (1 + Math.min(Math.abs(age - landing), age) * 0.34));
+          if (loss) {
+            loss.event = event;
+            loss.t = t;
+          }
         }
       }
-    }
-    for (const hit of this.touched) {
-      const slot = this.contacts.offer(hit.score);
-      if (slot) slot.hit = hit;
     }
     const crowd = cell => Math.min(1, Math.max(0, this.density[cell] - 1) / 9);
     const frame = replay.get(now);
@@ -408,7 +508,7 @@ export class FormationEffects {
     }
     const contacts = this.contacts.sorted();
     for (let i = 0; i < contacts.length; i++) {
-      const { lane, elapsed, t, cell } = contacts[i].hit;
+      const { lane, elapsed, t, cell } = contacts[i];
       fx.strike(lane.shot, t, elapsed, screen, i < 12, crowd(cell), noBlockers, i < 16, lane.barrel);
     }
     for (let i = 8; i < losses.length; i++) {
@@ -419,13 +519,16 @@ export class FormationEffects {
     // contact, dust and fires. Skip their history at the wide battle scale.
     if (field.distance < 72) {
       let left = Math.min(160, fx.stream.marks.cap - fx.stream.marks.count);
-      for (let t = firstWreck - 1; left && t >= Math.max(1, now - scorchTicks); t--) {
+      history: for (let t = firstWreck - 1; left && t >= Math.max(1, now - scorchTicks); t--) {
         const frame = replay.get(t);
-        if (!frame) continue;
-        for (const event of frame.events) {
-          if (event[0] !== 1 || !this.priority(event[2], 0, event[3], 2)) continue;
-          fx.blast(fx.lost(replay, event, t), tick - t, 0, 0, false);
-          if (!--left) break;
+        if (!frame?.events.length) continue;
+        for (const group of this.wreckFrame(frame)) {
+          if (this.cull && !this.visible[group.tile]) continue;
+          for (const { event } of group.losses) {
+            if (!this.priority(event[2], 0, event[3], 2)) continue;
+            fx.blast(fx.lost(replay, event, t), tick - t, 0, 0, false);
+            if (!--left) break history;
+          }
         }
       }
     }

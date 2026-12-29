@@ -420,6 +420,7 @@ function basin(scene, size, maps, contact, tideFx) {
     // with picking, cameras and running gear, then wrap it in a distant range.
     patch(-region.apron, -region.apron, size + 2 * region.apron);
     addGround(region.horizon());
+    region.bindSurface(scene, material);
     region.height = floor.sample;
     return;
   }

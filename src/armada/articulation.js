@@ -70,6 +70,10 @@ function posture(bones, center, pads, a) {
       x += shift * (tripod ? 0.021 : 0.014);
       roll -= shift * (live ? 0.042 : 0.029);
       yaw += shift * (faction === 2 ? 0.081 : 0.049);
+      // Lead a turn with the shoulders. The outside foot catches up
+      // during its next swing while the inside ankle stays planted.
+      yaw += steer * run * (heavy ? 0.046 : live ? 0.135 : 0.095);
+      x += steer * run * (tripod ? 0.028 : 0.017);
       pitch += brake * (heavy ? 0.075 : 0.034) + crouch * (live ? 0.078 : 0.027);
       y -= profile.rise * (0.42 * brake + 0.27 * a.firing + (live ? 0.33 : 0.18) * crouch);
     }
@@ -120,9 +124,12 @@ function mechanism(part, bones, a) {
       }
       const strength = kind === 2 ? 0.65 : kind === 7 ? 0.56 : 0.45;
       const flap = sin(beat) + 0.16 * sin(2 * beat - 0.25);
-      bank = side * strength * (0.77 + drive * 0.29) * flap - 0.21 * steer;
+      // The outside wing drives a deeper stroke. Fold the inner spar
+      // back through the turn without changing the shared beat.
+      const turn = a.grand ? side * steer * drive : 0;
+      bank = side * strength * (0.77 + drive * 0.29 - turn * 0.18) * flap - 0.21 * steer;
       pitch = 0.19 * cos(beat + 0.28) + 0.14 * drive;
-      yaw = side * (0.2 * drive - 0.106 * cos(beat));
+      yaw = side * (0.2 * drive - 0.106 * cos(beat) + 0.13 * turn);
       // The far membrane finishes the downstroke after the leading spar.
       pivot(bones[tip], part.hinge, 0.21 * sin(beat - 0.9), 0, -side * 0.32 * cos(beat - 0.45));
       break;

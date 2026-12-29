@@ -769,6 +769,22 @@ export class BattleEffects {
       const width = k === 9 ? (barrel ? 0.23 : 0.43) : k === 13 ? 0.32 : fleet ? 0.257 : heavyShot(shot) ? 0.187 : 0.114;
       const decay = limit((age - delay) / beamTicks(k));
       const strength = (1 - decay * decay) * (1 - 0.37 * crowd);
+      // Heavy barrels throw a short fan across the bore before their
+      // longer flight ribbons cool. Keep close salvos on the muzzle and
+      // ignite a separate ground dust wake below the siege carriage.
+      if ((k === 4 || k === 8 || k === 3 || fleet) && !barrel &&
+        this.formation.field?.distance < 86 && hot.count < 192) {
+        if (flash) {
+          const reach = Math.min(0.54, span * (fleet ? 0.46 : 0.69) / Math.sqrt(ux * ux + uy * uy + uz * uz));
+          hot.line(ax, ay, az, ax + reach * ux, ay + reach * uy, az + reach * uz,
+            0.71 * span, teamHeat[side], flash * (1.33 - 0.59 * crowd), 19);
+        }
+        if (k === 4 && age > 0.12) {
+          const u = age / beamTicks(k), r = span * (0.54 + 2.29 * (1 - (1 - u) ** 3));
+          this.stream.marks.project(ax, az, r, r * 0.74, 0xd9bd98, 0.71 * strength * (1 - u), 10,
+            seed * 14, u, Math.atan2(-dx, dz));
+        }
+      }
       if (k === 4 && range > 1 && !airborne(to?.[1]) && hot.count < 360) {
         // The siege cannon reports contact immediately. Trace the cooling
         // ballistic path back from the strike without delaying its damage.
@@ -1058,6 +1074,26 @@ export class BattleEffects {
     const a = age + seed * 0.14;
     const duration = (3.68 - 1.98 * glance) * (1 - 0.46 * crowd);
     const exposure = 1 - 0.58 * crowd;
+    // A direct anti-air hit leaves a flak burst where the fuse opened.
+    // The aircraft can outrun it. Siege pressure rolls along the deck
+    // instead, pushing a pair of ground plumes away from the shell.
+    if (this.formation && detailed && this.formation.field?.distance < 86 &&
+      (air ? shot.guided || fleet || from?.[1] === 2 : from?.[1] === 4 && !wet)) {
+      const u = limit(age / 4.86);
+      const drift = 1 - (1 - u) ** 3;
+      const pressure = limit(u * 9) * (1 - u) ** 1.41 * exposure * debrisClarity;
+      const span = size * (air ? 0.91 : 1.9);
+      const rad = span * (0.22 + 1.14 * drift);
+      if (!air) marks.project(tx, tz, rad * 2.42, rad * 2.42, 0xffa667, pressure, 5, seed * 11, u, bearing);
+      for (const sign of [-1, 1]) {
+        const a = bearing + sign * (1.22 + 0.84 * glance);
+        const x = tx + Math.cos(a) * rad * 0.48 + u * u * 0.38;
+        const z = tz + Math.sin(a) * rad * 0.48 - u * u * 0.14;
+        smoke.write(x, (air ? y : ground + 0.13) + span * u * (0.41 + sign * 0.24), z,
+          rad, rad * (air ? 0.91 : 0.64), air ? impactSoot[side] : 0xc0a585,
+          (air ? 0.59 : 0.72) * pressure, 1, seed * 13 + sign, u, a, 0.92 * (1 - u) ** 3);
+      }
+    }
     if (this.formation && from?.[1] === 7 && !air) {
       // The feed records the primary bomb followed by its actual splash
       // contacts. Stagger the rising pressure fronts across that footprint.

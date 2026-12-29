@@ -114,29 +114,44 @@ export function movement({ field, fx }) {
     previous = frame.steering;
     const moving = !reset && before && previous && before !== previous;
     const { grand } = frame;
-    const units = frame.live?.rows ?? frame.units;
+    // A packed frame's units getter expands the entire army. Hot ranks
+    // carry IDs in details. Archived ranks retain only the ID lookup.
+    const live = grand && frame.live?.details ? frame.live : null;
+    const units = live ? null : frame.live?.rows ?? frame.units;
+    const archived = live?.march !== undefined;
+    const size = archived ? live.order.length - 1 : live?.size ?? units.length;
     // Sample across every army, rotating the file each tick. The close
     // camera covers fewer tiles, so give it a denser sample of the ranks.
-    const samples = distance < 24 ? 768 : distance < 100 ? 256 : 128;
-    const step = grand ? Math.max(1, Math.ceil(units.length / samples)) : 1;
+    const samples = distance < 24 ? 384 : distance < 100 ? 192 : 96;
+    const step = grand ? Math.max(1, Math.ceil(size / samples)) : 1;
     const focus = grand && focalActor && frame.live?.current(focalActor);
     const deploying = grand && moving && launched !== (1 << palettes.length) - 1 && now >= nextLaunch && tension < 0.28;
-    let foot, air, launch, base = 0, engines = 0, pan = 0, drive = 0, march = 0;
-    // Sample the lens subject first, then skip its ordinary slot to
-    // avoid double-counting an engine on a close pass.
-    for (let i = focus ? -step : 0; i < units.length; i += step) {
-      // Stagger each block's starting file. A fixed even interval can
-      // alternate entire ticks of air and ground in paired ranks.
-      const offset = step === 1 ? 0 : (frame.t + Math.floor(step * strideSeed(i))) % step;
-      if (i + offset >= units.length) break;
-      const row = i < 0 ? focus : units[i + offset];
-      if (i >= 0 && row === focus) continue;
+    const neighbors = focus && step > 1 && distance < 32 ? 8 : 0;
+    const point = {};
+    let foot, air, launch, base = 0, engines = 0, pan = 0, drive = 0, march = 0, thrust;
+    // Ships deploy with consecutive IDs. Sample the subject's formation
+    // first, with normal distance checks in case the wing has dispersed.
+    for (let i = focus ? -2 * neighbors - 1 : 0; i < size; i += i < 0 ? 1 : step) {
+      let row;
+      if (i < 0) {
+        const id = focalActor + i + neighbors + 1;
+        row = id === focalActor ? focus : frame.live.current(id);
+        if (!row) continue;
+      } else {
+        // Stagger each block's starting file. A fixed even interval can
+        // alternate entire ticks of air and ground in paired ranks.
+        const offset = step === 1 ? 0 : (frame.t + Math.floor(step * strideSeed(i))) % step;
+        const index = i + offset;
+        if (index >= size) break;
+        row = live ? live.current(archived ? index + 1 : live.details[4 * index]) : units[index];
+        if (!row || (focus && Math.abs(row[0] - focalActor) <= neighbors)) continue;
+      }
       const id = row[0], kind = row[1];
       const flying = airborne(kind);
       const accent = moving && now >= (flying ? nextAir : nextFoot);
       const machinery = kind === 6 || kind === 0;
       if (!accent && !flying && !machinery && !grand) continue;
-      const p = listen(row[3] / 100, row[4] / 100);
+      const p = listen(row[3] / 100, row[4] / 100, point);
       if (!p.level) continue;
       const advancing = row[7] === 1;
       if (deploying && advancing && p.level > (launch?.level ?? 0.23)) {
@@ -149,6 +164,9 @@ export function movement({ field, fx }) {
         engines += power;
         pan += power * p.x;
         if (advancing) drive += power;
+        if (id === focalActor && grand && distance < 32) {
+          thrust = { faction: factionOf(mission, row[2]), kind, level: p.level, x: p.x };
+        }
       }
       if (grand && advancing) march += p.level;
       if (!accent || p.level < 0.36) continue;
@@ -156,7 +174,7 @@ export function movement({ field, fx }) {
         old = before.sample ? before.sample(id) : before.get(id);
       if (!old || !pose?.speed || pose.travel <= old.travel) continue;
       const faction = factionOf(mission, row[2]);
-      const priority = row === focus ? 4 : 1;
+      const priority = id === focalActor ? 4 : 1;
       if (flying) {
         if (pose.drive <= 0.4) continue;
         const prior = listen(old.x, old.z);
@@ -171,7 +189,7 @@ export function movement({ field, fx }) {
         const sweep = Math.max(-0.68, Math.min(0.68, width * drift));
         const wing = kind === 2 || kind === 7;
         const score = priority * p.level * (wing ? 1 : 0.62) * (1 + Math.abs(sweep)) * (lastAir === faction ? 0.65 : 1);
-        if (score > (air?.score ?? 0)) air = { faction, kind, p, score, sweep };
+        if (score > (air?.score ?? 0)) air = { faction, kind, p: { ...p }, score, sweep };
         continue;
       }
       const profile = gait[faction]?.[kind];
@@ -185,7 +203,7 @@ export function movement({ field, fx }) {
       const mass = kind === 8 || kind === 4 ? 1.25 : kind === 3 ? 1.1 : 0.83;
       const power = mass * p.level * p.level;
       const score = priority * power * (grand && faction === lastFoot ? 0.65 : 1);
-      if (score > (foot?.score ?? 0)) foot = { p, power, score, mass, seed, faction, mark };
+      if (score > (foot?.score ?? 0)) foot = { p: { ...p }, power, score, mass, seed, faction, mark };
     }
     if (launch && march > 1.25) {
       const { faction, x, level } = launch;
@@ -228,6 +246,7 @@ export function movement({ field, fx }) {
       x: pan / (engines + 0.001),
       drive: Math.min(1, drive),
       march: Math.min(1, march / 8),
+      thrust,
     };
   };
 }

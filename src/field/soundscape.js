@@ -176,6 +176,14 @@ function instruments(ctx) {
     const spin = Math.sin(TAU * (205 * t + 480 * t * t) + mid);
     return (low * 3.2 + mid + air) * ignition + jet * (low * 1.9 + mid + air * 0.28 + spin * 0.13);
   });
+  // The initial impact is separate. Let the ribs give way in sequence
+  // under a decaying low rumble without repeating the explosion transient.
+  const wreck = render(1.27, (t, low, mid) => {
+    const buckling = Math.max(0, Math.sin(61 * t + 1.8 * Math.sin(19 * t))) ** 5;
+    const plate = Math.sin(TAU * (84 * t + 1.6 * (1 - Math.exp(-t * 18))) + low * 4);
+    const scrape = buckling * (mid * 1.75 + 0.3 * Math.sin(1391 * t + mid));
+    return clamp(t * 22) * Math.exp(-t * 2.9) * (low * 2.4 + plate * 0.38 + scrape);
+  });
   return {
     light,
     heavy,
@@ -194,6 +202,7 @@ function instruments(ctx) {
     inhale,
     whip,
     boost,
+    wreck,
   };
 }
 
@@ -334,14 +343,14 @@ function listener({ center, distance, yaw = -0.55, dual, secondCenter, frame, mi
 }
 
 function conductor(mix) {
-  const { field, play } = mix;
+  const { field, distant, play, fx } = mix;
   const arrange = battleScore(mix);
   const windL = play(field, 'wind', 0, 0.145, -0.82, 0.72, true);
   const windR = play(field, 'wind', 0, 0.145, 0.82, 0.89, true);
   const engine = play(field, 'turbine', 0, 0, 0, 0.31, true);
   let movement = 0.7, advance = 0, last = 0, depth = 0;
   return (now, energy, zone, state, reset) => {
-    const { base, engines, x, drive, march = 0 } = zone;
+    const { base, engines, x, drive, march = 0, thrust } = zone;
     // Let the ranks build the pulse before contact. A stationary deployment
     // stays quiet and a camera cut alone cannot trigger an attack.
     advance = reset ? 0 : march + (advance - march) * Math.exp(-(now - last) / 2.3);
@@ -350,10 +359,14 @@ function conductor(mix) {
     // The field loses high frequencies across open ground. Keep interface
     // feedback and the score on their own buses through a camera cut.
     const far = state.frame.grand ? clamp((state.distance - 25) / 105) : 0;
-    if (depth !== far) field.frequency.setTargetAtTime(14200 - far * 7600, now, 0.072);
+    if (depth !== far) {
+      field.frequency.setTargetAtTime(14200 - far * 7600, now, 0.072);
+      distant.frequency.setTargetAtTime(3850 - far * 1550, now, 0.16);
+    }
     depth = far;
     engine.x.setTargetAtTime(x, now, 0.35);
-    engine.rate.setTargetAtTime(0.27 + 0.14 * drive, now, 0.42);
+    const register = thrust ? (thrust.kind === 2 ? 1.33 : thrust.kind === 7 ? 1.04 : 0.8) : 1;
+    engine.rate.setTargetAtTime((0.27 + 0.14 * drive) * register, now, 0.42);
     const space = state.frame.grand ? 1 - 0.61 * energy : 1;
     engine.level.setTargetAtTime((0.18 * engines + 0.115 * base) * space, now, 0.4);
     windL.level.setTargetAtTime((0.086 + 0.032 * Math.sin(now * 0.97)) * space, now, 0.38);
@@ -363,7 +376,12 @@ function conductor(mix) {
     if (!state.speaking && now >= movement && (base > 0.05 || drive > 0.05)) {
       const pan = clamp(x + Math.sin(movement * 5.7) * 0.52, -0.84, 0.84);
       const volume = 0.066 * Math.max(base, drive) * (1 - energy * 0.64);
-      if (Math.sin(now * 2.34) > 0.22) {
+      if (thrust) {
+        // A tracked ship carries the sound of its own moving parts.
+        // Slow down the faction's mechanism as the hull size increases.
+        const pitch = (0.57 + 0.16 * drive) * register;
+        fx(distant, palettes[thrust.faction].step, 'drive', now, volume * thrust.level * 1.9, thrust.x, pitch);
+      } else if (Math.sin(now * 2.34) > 0.22) {
         play(field, 'drive', now, volume, pan, 0.73 + Math.cos(now * 9) * 0.17 + drive * 0.39);
       } else {
         play(field, 'strike', now, volume, pan, 0.49 + Math.cos(now) * 0.15);
@@ -389,14 +407,22 @@ function battle({ field, distant, play, fx, report }) {
     flankSide = 0,
     falling;
   const random = seededNoise(0xf14e, 2048);
+  // Fold upper ID bits into the 2,048-sample noise index. Equally spaced
+  // ranks in different armies would otherwise fire at identical pitches.
+  const variation = (id) => id ^ (id >>> 11);
   return ({ frame, replay, speed, mission, tick = frame.t, center, distance, dual, focalActor }, first, listen, now, reset) => {
     // Follow one falling hull in simulation time. Its touchdown then survives
     // speed changes and uses the camera at impact, even after a hard cut.
     if (reset) falling = undefined;
     if (falling && tick >= falling.at) {
-      const { x, z, major } = falling;
+      const { x, z, major, faction } = falling;
       const p = listen(x, z);
       if (p.level) play(bus(p), 'boom', now, p.level * (major ? 0.32 : 0.17), p.x, major ? 0.91 : 1.32);
+      if (major && p.level > 0.3) {
+        const roll = play(distant, 'wreck', now + 0.065, p.level * 0.19, p.x, 0.78 + 0.11 * faction);
+        roll.x.setValueAtTime(p.x, now + 0.065);
+        roll.x.linearRampToValueAtTime(p.x * 0.54 + (p.x < 0 ? 0.26 : -0.26), now + 0.82);
+      }
       falling = undefined;
     }
     const identity = (actor) => factionOf(mission, actor?.[2]);
@@ -477,16 +503,22 @@ function battle({ field, distant, play, fx, report }) {
         const heavy = capital || [3, 4, 7, 8, 10, 11].includes(kind);
         const weight = broadside ? 2.35 : siege ? 1.6 : kind === 11 ? 1.31 : heavy ? 1.17 : 1;
         const focused = focalActor && shot.from?.[0] === focalActor;
-        const score = level * (1 + 0.24 * rand((shot.from?.[0] ?? 0) + t)) * (focused ? 4 : weight);
+        const score = level * (1 + 0.24 * rand(variation(shot.from?.[0] ?? 0) + t)) * (focused ? 4 : weight);
         if (score > (volleys[faction]?.score ?? 0)) {
           volleys[faction] = { shot, p: { ...p }, target: { ...target }, kind, heavy, siege, broadside, score, t };
         }
       }
     }
     if (flank && shots > 8 && volleys[flank.faction]?.shot !== flank.shot) {
-      const { faction, x, level } = flank;
-      const voice = palettes[faction].heavy;
-      fx(distant, voice, 'recoil', now + 0.13 + 0.15 * Math.abs(x), 0.24 * level, x, 0.72 + 0.07 * faction);
+      // Let the outer line arrive by range. A gun straight ahead can
+      // still be hundreds of tiles farther away than a gun on the left.
+      const { faction, x, level, shot } = flank;
+      const kind = shot.from?.[1];
+      const bank = palettes[faction];
+      const voice = [4, 9, 13].includes(kind) ? bank.siege : [1, 2, 5].includes(kind) ? bank.light : bank.heavy;
+      const delay = 0.115 + Math.min(0.34, 0.0016 * Math.hypot(shot.x - center[0], shot.z - center[1]));
+      const pitch = 0.72 + 0.07 * faction + 0.08 * rand(36);
+      fx(distant, voice, 'recoil', now + delay, 0.24 * level, x, pitch);
       nextFlank = now + 0.76 + 0.14 * rand(35);
       flankSide = x;
     }
@@ -532,12 +564,13 @@ function battle({ field, distant, play, fx, report }) {
     }
     if (blast && now >= nextBlast) {
       const { p, actor, major, event, t } = blast;
-      const palette = palettes[identity(actor)];
+      const faction = identity(actor);
+      const palette = palettes[faction];
       const pitch = (major ? 0.79 : 1.24) + rand(5) * 0.13;
       fx(bus(p), palette.death, 'boom', now, (major ? 0.435 : 0.19) * p.level, p.x, pitch);
       if (frame.grand && airborne(actor?.[1])) {
         if (!falling || (major && !falling.major)) {
-          falling = { at: t + fallTicks(grandAltitude(actor[1])), x: event[2], z: event[3], major };
+          falling = { at: t + fallTicks(grandAltitude(actor[1])), x: event[2], z: event[3], major, faction };
         }
       } else {
         // Let a fragment land just outside the central concussion.
@@ -559,7 +592,7 @@ function battle({ field, distant, play, fx, report }) {
       const { shot, p, target, kind, heavy, siege, broadside, t } = volley;
       const group = groups[faction],
         palette = palettes[faction];
-      const seed = 29 * (shot.from?.[0] ?? 0);
+      const seed = 29 * variation(shot.from?.[0] ?? 0);
       const pitch = kind === 9 || kind === 13 ? 0.75 : kind === 2 ? 1.18 : kind === 8 ? 0.86 : 1;
       const rate = pitch + rand(seed + 10) * 0.115;
       const power =
@@ -575,7 +608,7 @@ function battle({ field, distant, play, fx, report }) {
         fx(bus(p), voice, synth, now, level * (detail ? 0.61 : 0.91), p.x, rate);
         if (detail) {
           const { x: pan } = play(
-            field,
+            frame.grand ? bus(p) : field,
             detail,
             now,
             level * (faction === 2 ? 1.27 : 1.12),
