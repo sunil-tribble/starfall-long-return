@@ -147,7 +147,24 @@ function commandDeck(s, units, go, act) {
   return { refresh, byWing };
 }
 
-function tacticalMap(field, s) {
+// The live frame is already dense in army order, even after casualties.
+// Read each position once and apply partial selections last so overlapping
+// ranks cannot hide a selected unit under another side's marker.
+export function paintRanks(pixels, live, armies, colors, selected, highlight) {
+  const { coords, order } = live;
+  const n = SIZE / 2;
+  let i = 0;
+  for (const army of armies) {
+    const end = i + army.count * 2, tint = colors[army.side];
+    for (; i < end; i += 2) pixels[(coords[i + 1] >> 1) * n + (coords[i] >> 1)] = tint;
+  }
+  if (selected) for (const u of selected) {
+    const j = 2 * order[u.id];
+    if (j) pixels[(coords[j - 1] >> 1) * n + (coords[j - 2] >> 1)] = highlight;
+  }
+}
+
+function tacticalMap(field, s, feed) {
   const radar = $('radar'), ctx = radar.getContext('2d');
   // Two tiles per pixel still supersample the largest dock by 2×.
   const n = SIZE / 2;
@@ -183,8 +200,7 @@ function tacticalMap(field, s) {
       pixels.set(terrain);
       const all = chosen.length === s.armies[s.player].count;
       tints[s.player] = all ? highlight : own;
-      for (const u of s.units) pixels[(u.z >> 1) * n + (u.x >> 1)] = tints[u.side];
-      if (!all) for (const u of chosen) pixels[(u.z >> 1) * n + (u.x >> 1)] = highlight;
+      paintRanks(pixels, feed.get(feed.latest).live, s.armies, tints, all ? null : chosen, highlight);
     }
     ctx.putImageData(map, 0, 0);
     const c = Math.cos(field.yaw), d = Math.sin(field.yaw);
@@ -233,7 +249,7 @@ export function formationLift(units, selected) {
   return selected.size ? total / selected.size : 0;
 }
 
-export function marshalUI({ s, field, display, project, go, target, paused, start, notify, order = legionOrder }) {
+export function marshalUI({ s, field, feed, display, project, go, target, paused, start, notify, order = legionOrder }) {
   const side = s.player, army = s.armies[side], own = colors[side];
   const touch = matchMedia('(pointer: coarse)').matches;
   const units = s.units.filter((u) => u.side === side);
@@ -242,7 +258,7 @@ export function marshalUI({ s, field, display, project, go, target, paused, star
   const overviewMarks = units.filter((u) => (Math.imul(u.id, 0x9e3779b1) >>> 28) === 0);
   const { refresh, byWing } = commandDeck(s, units, go, action);
   const selected = new Set(), keys = new Set(), pointers = new Map();
-  const minimap = tacticalMap(field, s);
+  const minimap = tacticalMap(field, s, feed);
   const fallen = new Set(), banners = [];
   const ray = new THREE.Raycaster(), point = new THREE.Vector3(), projection = new THREE.Matrix4();
   let chosen = units, changed = true, lastTick = -1, lift = 0, plan, mode = '', formation = formations[0],
@@ -534,16 +550,17 @@ export function marshalUI({ s, field, display, project, go, target, paused, star
     if (units.length !== army.count) {
       // No reinforcements. Compact the player's ranks in place even when
       // fast-forward stepped over several volleys between display frames.
+      const { order } = feed.get(feed.latest).live;
       let n = 0;
       for (const u of units) {
-        if (u.hp > 0) units[n++] = u;
+        if (order[u.id]) units[n++] = u;
         else {
           byWing[u.wing].alive--;
           selected.delete(u.id);
         }
       }
       units.length = n;
-      syncSelection(chosen === units ? units : chosen.filter((u) => u.hp > 0));
+      syncSelection(chosen === units ? units : chosen.filter((u) => order[u.id]));
       if (!selected.size && mode) aim();
     }
     for (const a of s.armies) {

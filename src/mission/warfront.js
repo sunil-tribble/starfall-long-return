@@ -587,6 +587,7 @@ async function start() {
     const controls = grand ? marshalUI : commandUI;
     setPause(true);
     ui = controls({
+      feed,
       order: stream?.order,
       start: () => setPause(false),
       s,

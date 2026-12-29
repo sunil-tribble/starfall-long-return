@@ -9,29 +9,6 @@ export function legionStream(s, feed, worker, fail, onReady) {
     const opening = feed.get(feed.latest);
     opening.endpoints = fillFormationPoses(opening, new Float32Array(formationLength(opening)));
   }
-  // Keep the original actor references held by the HUD. Resolve live
-  // values only when inspected, instead of rewriting 150,000 objects
-  // each tick. The simulation owns the writable actors in its worker.
-  let live = feed?.get(feed.latest).live;
-  const cleared = new Uint32Array(roster.length);
-  const view = {
-    get x() { return live.coords[2 * live.order[this.id] - 2]; },
-    get z() { return live.coords[2 * live.order[this.id] - 1]; },
-    get hp() { return live.details[4 * live.order[this.id] - 3] / 10; },
-    get focus() {
-      if (cleared[this.id] === s.tick + 1) return undefined;
-      return live.details[4 * live.order[this.id] - 2] || null;
-    },
-    // An order clears a lock until the first recomputed tick arrives.
-    set focus(value) { cleared[this.id] = value === undefined ? s.tick + 1 : 0; },
-  };
-  for (const u of s.units) {
-    delete u.x;
-    delete u.z;
-    delete u.hp;
-    delete u.focus;
-    Object.setPrototypeOf(u, view);
-  }
   let revision = 0, requested = s.tick, failure;
   const waiters = [], pending = [];
   function request(command) {
@@ -92,21 +69,25 @@ export function legionStream(s, feed, worker, fail, onReady) {
       Object.assign(s, { losses, result, reason, time, lastAlarm, shots: shotIds, events });
       for (const army of armies) Object.assign(s.armies[army.side], army);
       for (const [type, id, x, z] of events) if (type === 1) {
-        Object.defineProperties(roster[id], {
-          hp: { value: 0 }, x: { value: x }, z: { value: z }, focus: { value: null },
-        });
+        Object.assign(roster[id], { hp: 0, x, z, focus: null });
       }
       for (const [id, order, rotation] of changes) {
         roster[id].order = order;
         roster[id].rotation = rotation;
       }
       const count = coords.length / 2;
-      if (count !== s.units.length) {
-        s.units.length = count;
-        for (let i = 0; i < count; i++) s.units[i] = roster[details[4 * i]];
+      // Keep the original references for selection and following. Updating
+      // plain fields in one dense pass avoids accessor calls for every map
+      // marker and keeps the role and order fields on a shared object shape.
+      s.units.length = count;
+      for (let i = 0; i < count; ++i) {
+        const u = s.units[i] = roster[details[4 * i]];
+        u.x = coords[2 * i];
+        u.z = coords[2 * i + 1];
+        u.hp = details[4 * i + 1] / 10;
+        u.focus = details[4 * i + 2] || null;
       }
       feed.receive(frame, s, changes);
-      live = feed.get(t).live;
       return true;
     },
   };
