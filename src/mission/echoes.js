@@ -226,6 +226,8 @@ function sortie(s, kinds, [x, z], target) {
   return ids;
 }
 
+// Each completed pair covers one replacement Line unit while the squads are split.
+const bearingReward = 65;
 const bearings = [
   [
     [11, 25],
@@ -273,12 +275,13 @@ function triangulate(s) {
   for (const site of o.sites) site.done = charge(site, true);
   if (!o.sites[0].done) return false;
   if (o.stage === 5) return true;
+  s.minerals += bearingReward;
   o.stage++;
   note(
     s,
     o.stage === 5
-      ? 'Position fixed. Send an engineer with troops to board!'
-      : 'Bearing saved. Next pair in range.',
+      ? `Position fixed. +${bearingReward} minerals. Send an engineer with troops to board!`
+      : `Bearing saved. +${bearingReward} minerals. Next pair in range.`,
   );
   o.ready = 0;
   dishes(s);
@@ -478,6 +481,8 @@ function sabotage(s) {
   return false;
 }
 
+// A flagship pays the mineral cost of a Heavy. Gas and training still come from home.
+const flagshipSalvage = 215;
 const companies = [
   [[11, 14], 'Lookout', [1, 7, 7, 5]],
   [[53, 50], 'Rook', [3, 3, 5, 5]],
@@ -512,17 +517,17 @@ function hunt(s) {
       const escort = find(s, id);
       if (escort) escort.hp = 0;
     }
-    s.minerals += 150;
+    s.minerals += flagshipSalvage;
     o.stage++;
     if (o.stage <= 5) {
       flagship(s);
-      note(s, site.label + ' down. +150 minerals. Tracking ' + o.sites[0].label + '.');
+      note(s, `${site.label} down. +${flagshipSalvage} minerals. Tracking ${o.sites[0].label}.`);
     } else {
       const yard = enemyCore(s);
       yard.shielded = false;
       haltWaves(s);
       o.sites = [{ ...point(ENEMY, 'Launch yard', 3.5), id: yard.id }];
-      note(s, 'No more launches. +150 minerals. Finish the yard.');
+      note(s, `No more launches. +${flagshipSalvage} minerals. Finish the yard.`);
     }
   } else if (o.stage <= 5) {
     site.x = target.x;
@@ -723,7 +728,7 @@ export function guidance(s) {
     case 13:
       return o.stage === 5
         ? 'Send an engineer with troops to board the ghost ship. Hold its ring clear of enemies for 36s.'
-        : 'Split your troops. Keep both rings occupied and clear of enemies together for 32s. Progress pauses if either goes dark.';
+        : `Split your troops. Hold both rings at once for 32s. Empty or contested rings pause progress. Each bearing earns ${bearingReward} minerals.`;
     case 14:
       if (o.sites.some((p) => p.dropped && !p.id && !p.done))
         return 'A core is down. Send a free engineer to its ring for immediate pickup. Escort it back to your home Citadel.';
@@ -751,7 +756,7 @@ export function guidance(s) {
     case 17:
       return o.stage === 6
         ? 'No new launches. Clear the remaining patrols, reinforce and storm the unshielded red Citadel.'
-        : 'Focus each moving flagship. Its escorts shut down when it falls. Salvage yields 150 minerals. Defend home between hunts.';
+        : `Focus each moving flagship. Its escorts shut down when it falls. Salvage yields ${flagshipSalvage} minerals. Defend home between hunts.`;
     case 18:
       if (o.stage === 5)
         return 'Stay ahead of the bank. The transport follows the shore home. Clear each ambush before it arrives.';

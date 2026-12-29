@@ -24,6 +24,10 @@ const gates = [
 const garrison = (x, z, kinds) =>
   kinds.map((kind, i) => [kind, x + ((i % 3) - 1) * 1.8, z + (i < 3 ? 2 : -2)]);
 
+// Use the separate north and east gates. A shared launch stacks both raids
+// on the road where the two guild columns converge for the final assault.
+const quayRaid = (kinds) => ({ '@19,11,42,8': kinds, '@52,39,57,23': kinds });
+
 export const missions = {
   19: {
     title: 'Nine Days, Twenty Years',
@@ -181,12 +185,12 @@ export const missions = {
       [403, { '@34,49': armor }],
       [480, { North: patrol, East: patrol }],
       [562, { '@32,25': armor }],
-      [670, { '@19,11': scout, '@52,39': scout }],
+      [670, quayRaid(scout)],
       [746, { Causeway: line }],
-      [806, { '@19,11': armor, '@52,39': armor }],
+      [806, quayRaid(armor)],
       [893, { North: line, East: patrol }],
       [967, { Causeway: wing }],
-      [1048, { '@19,11': road, '@52,39': road }],
+      [1048, quayRaid(road)],
       [1141, { North: wing, East: line }],
       [1236, { Causeway: fleet }],
       [1323, { East: fleet, North: road }],

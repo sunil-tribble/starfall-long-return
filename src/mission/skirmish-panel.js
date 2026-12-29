@@ -1,15 +1,29 @@
 import { design, mobile, modelKind, portrait } from '../armada/catalog.js';
-import { COST, RESEARCH, MAX_QUEUE } from './economy.js';
+import { MAX_QUEUE } from './economy.js';
+import { COST, RESEARCH, citadelRate, relayRate, fieldRate } from './skirmish-prices.js';
 import { DT, STATS } from './state.js';
 import { $, names, colors } from './skirmish-menu.js';
 import { territoryFor, groundEffect, effectText } from './territory.js';
-import { seconds, objective, holdTime, resources, fighter } from './skirmish.js';
+import { objective, holdTime, resources, fighter } from './skirmish.js';
 
 const clock = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 const row = (...buttons) => '<div class="row">' + buttons.join('') + '</div>';
 const button = (action, label, hint = '') =>
   '<button data-action="' + action + '" data-hint="' + hint + '">' + label + '</button>';
-const price = (c) => c.minerals + ' ore' + (c.gas ? ' · ' + c.gas + ' gas' : '') + ' · ' + seconds(c) + 's';
+const price = (c) => c.minerals + ' ore' + (c.gas ? ' · ' + c.gas + ' gas' : '') + ' · ' + c.seconds + 's';
+export const fieldBonus = '+' + fieldRate.ore + ' ore · +' + fieldRate.gas + ' gas/s';
+function ledger(rates) {
+  const source = (name, rate, count) =>
+    '<tr><th scope="row">' + name + '</th><td>' + rate.ore * count + '</td><td>' + rate.gas * count + '</td></tr>';
+  return (
+    '<table><thead><tr><th>Income</th><th>Ore/s</th><th>Gas/s</th></tr></thead><tbody>' +
+    source('Citadel', citadelRate, 1) +
+    source('Relays · ' + rates.linked + ' linked', relayRate, rates.points) +
+    source('Field outposts · ' + rates.fields, fieldRate, rates.fields) +
+    '</tbody><tfoot>' + source('Total', rates, 1) + '</tfoot></table>' +
+    '<p>Supply · ' + (rates.used - rates.queued) + ' deployed + ' + rates.queued + ' queued / ' + rates.cap + '</p>'
+  );
+}
 const resource = (id, label, value, rate) =>
   '<span title="' +
   label +
@@ -29,6 +43,23 @@ export function commandPanel(s, onAction, go) {
     info = (k) => design(k, side);
   const hint = $('hint'),
     orders = $('orders');
+  // Refresh only the contents so the report stays open as income changes.
+  const economy = $('economy');
+  economy.innerHTML = '<details><summary title="Show income and supply" aria-label="Income and supply"></summary><div></div></details>';
+  const report = economy.firstElementChild;
+  // A mouse or touch inspection must return Space to tactical pause.
+  // Leave keyboard focus intact for users navigating the report by key.
+  report.firstElementChild.onclick = (e) => {
+    if (e.detail) e.currentTarget.blur();
+  };
+  report.onkeydown = (e) => {
+    if (e.code === 'Space') e.stopPropagation();
+    if (e.code === 'Escape' && report.open) {
+      report.open = false;
+      report.firstElementChild.blur();
+      e.stopPropagation();
+    }
+  };
   let panelKey, econKey, badgeKey;
   for (const b of s.armies) {
     const el = document.createElement('button');
@@ -41,14 +72,17 @@ export function commandPanel(s, onAction, go) {
   }
   orders.onclick = (e) => {
     const btn = e.target.closest('button');
-    if (btn) onAction(btn.dataset.action, e.shiftKey);
+    if (btn) {
+      hint.hidden = true;
+      onAction(btn.dataset.action, e.shiftKey);
+    }
   };
-  orders.onpointerover = (e) => {
+  orders.onfocusin = orders.onpointerover = (e) => {
     const str = e.target.closest('button')?.dataset.hint;
     hint.hidden = !str;
     if (str) hint.textContent = str;
   };
-  orders.onpointerleave = () => (hint.hidden = true);
+  orders.onfocusout = orders.onpointerleave = () => (hint.hidden = true);
   function production() {
     const portraits = mobile
       .map((k) => {
@@ -68,11 +102,13 @@ export function commandPanel(s, onAction, go) {
           ? button(
               'research',
               'Tier ' + (a.tier + 1) + ' ↑',
-              price(tech) + ' · Unlock new units at every base',
+              price(tech) + (tech.tier === 2
+                ? ' · Unlock siege, interceptors, strike craft, escorts and transports'
+                : ' · Unlock heavy armor, battleships and carriers'),
             )
           : '',
         button('rally', 'Rally', 'Send new units to a point'),
-        button('cancel', 'Refund last', 'Cancel the last job in this queue'),
+        button('cancel', 'Refund last', 'Refund the newest job across all selected bases'),
       )
     );
   }
@@ -93,7 +129,7 @@ export function commandPanel(s, onAction, go) {
               button(
                 'build-' + k,
                 (k === 6 ? 'Outpost' : 'Spire') + ' · ' + COST[k].minerals + ' ore',
-                price(COST[k]) + (k === 6 ? ' · Production and +20 supply' : ' · Automatic defense'),
+                price(COST[k]) + (k === 6 ? ' · Queue and +20 supply · On a linked relay ' + fieldBonus : ' · Automatic defense'),
               ),
             ),
             button('resume', 'Resume build'),
@@ -117,7 +153,7 @@ export function commandPanel(s, onAction, go) {
         : '') +
       '<p>' +
       (engineer
-        ? 'Build inside a linked sector. Idle engineers repair nearby allies.'
+        ? 'Outposts on linked relays earn ' + fieldBonus + '. Idle engineers repair nearby allies.'
         : combat
           ? 'Right-click a relay to capture it with ground troops. Hold Shift to queue waypoints.'
           : info(u.kind).ability) +
@@ -155,7 +191,7 @@ export function commandPanel(s, onAction, go) {
               ? 'Building · ' + Math.ceil(u.building.remaining) + 's'
               : 'Needs engineer'
             : u.kind === 6
-              ? 'Tier ' + a.tier + ' · ' + (u.core ? 'Citadel' : 'Outpost')
+              ? 'Tier ' + a.tier + ' · ' + (u.core ? 'Citadel' : u.anchor === a.core.id ? 'Home outpost' : fieldBonus)
               : u.passengers
                 ? u.passengers.length + ' aboard'
                 : (u.order?.type ?? meta.role);
@@ -174,13 +210,14 @@ export function commandPanel(s, onAction, go) {
   return function refresh(units, mode, paused, tracking) {
     const rates = s.armies.map((b) => resources(s, b.side)),
       own = rates[side];
-    const key = [a.minerals, a.gas, own.ore, own.used, own.cap].join();
+    const key = [a.minerals, a.gas, own.points, own.linked, own.fields, own.used, own.queued, own.cap].join();
     if (econKey !== key) {
       econKey = key;
-      $('economy').innerHTML =
+      report.firstElementChild.innerHTML =
         resource('ore', 'Ore', a.minerals, own.ore) +
         resource('vent', 'Gas', a.gas, own.gas) +
         resource('cap', 'Supply reserved / maximum', own.used + '/' + own.cap);
+      report.lastElementChild.innerHTML = ledger(own);
     }
     for (const b of s.armies) {
       const el = $('standings').children[b.side];

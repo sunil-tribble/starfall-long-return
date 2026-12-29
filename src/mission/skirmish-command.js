@@ -4,7 +4,7 @@ import { fighter, sitePlan, anchors, anchorRange, playerOrder } from './skirmish
 import { STATS, find, dist } from './state.js';
 import { captureRadius } from './confluence.js';
 import { $, colors, names } from './skirmish-menu.js';
-import { commandPanel } from './skirmish-panel.js';
+import { commandPanel, fieldBonus } from './skirmish-panel.js';
 
 const clamp = (n) => Math.max(0, Math.min(64, n));
 const cursor = (e) => ({ x: e.clientX, z: e.clientY });
@@ -113,14 +113,12 @@ export function commandUI({ s, field, display, project, go, follow, refreshUnits
   };
   $('base').onclick = homeView;
   function submit(cmd, count = 1) {
-    let error;
     for (let i = 0; i < count; i++) {
-      error = playerOrder(s, [...selected], cmd);
-      if (error) break;
-    }
-    if (error) {
-      toast(error);
-      return false;
+      const error = playerOrder(s, [...selected], cmd);
+      if (error) {
+        toast((i ? i + ' of ' + count + ' queued · ' : '') + error);
+        return false;
+      }
     }
     if (['build', 'load', 'unload', 'deploy'].includes(cmd.type)) refreshUnits();
     setMode('');
@@ -142,11 +140,13 @@ export function commandUI({ s, field, display, project, go, follow, refreshUnits
       return;
     }
     const [type, kind] = key.split('-');
-    if (submit({ type, kind: +kind }, shift && type === 'train' ? 5 : 1)) {
-      if (type === 'train') toast(design(+kind, side).name + ' queued', 1300);
-      if (type === 'research') toast('Research queued');
-      if (type === 'cancel') toast('Last job refunded');
-    }
+    const count = shift && type === 'train' ? 5 : 1;
+    const army = s.armies[side];
+    const { minerals, gas } = army;
+    if (!submit({ type, kind: +kind }, count)) return;
+    if (type === 'train') toast(design(+kind, side).name + (count > 1 ? ' ×' + count : '') + ' queued', 1300);
+    if (type === 'research') toast('Tier ' + (army.tier + 1) + ' research queued');
+    if (type === 'cancel') toast('Refunded ' + (army.minerals - minerals) + ' ore · ' + (army.gas - gas) + ' gas');
   }
   function hit(p, match) {
     let best = null,
@@ -235,6 +235,7 @@ export function commandUI({ s, field, display, project, go, follow, refreshUnits
   }
   display.oncontextmenu = radar.oncontextmenu = (e) => e.preventDefault();
   display.onpointerdown = (e) => {
+    if ($('economy').contains(document.activeElement)) document.activeElement.blur();
     e.preventDefault();
     display.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, cursor(e));
@@ -371,8 +372,9 @@ export function commandUI({ s, field, display, project, go, follow, refreshUnits
     if (mode.startsWith('build-') && mouse) {
       const p = ground(field.camera, mouse),
         kind = +mode.slice(6);
-      const { error } = sitePlan(s, side, kind, p);
-      preview = { ...p, kind, valid: !error, error };
+      const { error, anchor } = sitePlan(s, side, kind, p);
+      const income = kind === 6 && anchor && (anchor.core ? 'Home · Safe queue' : anchor.name + ' · ' + fieldBonus);
+      preview = { ...p, kind, valid: !error, error, income };
     } else preview = null;
     let signal;
     if (history < s.history.length) {
@@ -463,7 +465,7 @@ export function commandUI({ s, field, display, project, go, follow, refreshUnits
       now < until
         ? feedback
         : mode
-          ? preview?.error || prompts[mode]
+          ? preview?.error || preview?.income || prompts[mode]
           : paused() && !s.result
             ? s.tick
               ? touch

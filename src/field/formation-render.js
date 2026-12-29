@@ -24,11 +24,18 @@ const transform = `
     vec2 p = mix(a.xy,b.xy,t);
     origin = vec3(p.x,surfaceHeight(p)+rankLift+unitSpan*flight.z,p.y);
     float heading = a.z + t*(mod(b.z-a.z+PI,2.*PI)-PI);
-    vec3 s = sin(vec3(flight.x,heading,flight.y)), c = cos(vec3(flight.x,heading,flight.y));
-    basis = mat3(
-      c.y*c.z+s.y*s.z*s.x,c.x*s.z,c.y*s.z*s.x-s.y*c.z,
-      s.y*c.z*s.x-c.y*s.z,c.x*c.z,s.y*s.z+c.y*c.z*s.x,
-      c.x*s.y,-s.x,c.x*c.y);
+    // Ground poses have zero pitch and roll. Keep their joint animation,
+    // but use the exact yaw-only rotation for every vertex of the rank.
+    if (flight.x == 0. && flight.y == 0.) {
+      float s = sin(heading), c = cos(heading);
+      basis = mat3(c,0.,-s, 0.,1.,0., s,0.,c);
+    } else {
+      vec3 s = sin(vec3(flight.x,heading,flight.y)), c = cos(vec3(flight.x,heading,flight.y));
+      basis = mat3(
+        c.y*c.z+s.y*s.z*s.x,c.x*s.z,c.y*s.z*s.x-s.y*c.z,
+        s.y*c.z*s.x-c.y*s.z,c.x*c.z,s.y*s.z+c.y*c.z*s.x,
+        c.x*s.y,-s.x,c.x*c.y);
+    }
     float lane = floor(t < .5 ? a.w : b.w);
     float phase = fract(a.w + t*(fract(b.w-a.w+.5)-.5));
     float row = 32.*lane + mod(floor(phase*32.+.5),32.);
@@ -135,12 +142,61 @@ function place(pose) {
     .setPosition(pose.x, pose.base, pose.z);
 }
 
+// The worker preserves deployment order. Most neighboring rows stay
+// together, but even a single straggler must keep its block in the draw.
+export const blockSize = 32;
+export const rankClip = { x: 1.35, y: 1.5, pad: 4, near: -2 };
+export function rankBlocks(capacity, ceiling) {
+  const visible = new Uint8Array(Math.ceil(capacity / blockSize));
+  const boxes = new Float64Array(4 * visible.length);
+  const h = ceiling * .5;
+  let previous;
+  return (coords, p) => {
+    // Each immutable snapshot covers several refreshes. Reproject its
+    // bounds on camera motion without walking every actor again.
+    if (coords !== previous) {
+      previous = coords;
+      for (let i = 0, j = 0; i < coords.length; j += 4) {
+        const end = Math.min(coords.length, i + 2 * blockSize);
+        let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+        for (; i < end; i += 2) {
+          minX = Math.min(minX, coords[i]);
+          minZ = Math.min(minZ, coords[i + 1]);
+          maxX = Math.max(maxX, coords[i]);
+          maxZ = Math.max(maxZ, coords[i + 1]);
+        }
+        boxes[j] = .5 * (maxX + minX);
+        boxes[j + 1] = .5 * (maxZ + minZ);
+        boxes[j + 2] = .5 * (maxX - minX);
+        boxes[j + 3] = .5 * (maxZ - minZ);
+      }
+    }
+    // Bound the same padded clip coordinates as drawRanks, including
+    // all flight decks. The farthest corner gives the loosest test.
+    const top = p[15] + Math.max(0, p[7] * ceiling) + .001;
+    const width = rankClip.pad + Math.abs(p[4]) * h, height = rankClip.pad + Math.abs(p[5]) * h;
+    const count = Math.ceil(coords.length / (2 * blockSize));
+    for (let i = 0, j = 0; i < count; i++, j += 4) {
+      const x = boxes[j], z = boxes[j + 1], dx = boxes[j + 2], dz = boxes[j + 3];
+      const d = top + p[3] * x + p[11] * z + Math.abs(p[3]) * dx + Math.abs(p[11]) * dz;
+      const xLimit = rankClip.x * d + width + Math.abs(p[0]) * dx + Math.abs(p[8]) * dz;
+      const yLimit = rankClip.y * d + height + Math.abs(p[1]) * dx + Math.abs(p[9]) * dz;
+      visible[i] = d >= rankClip.near &&
+        Math.abs(p[0] * x + p[4] * h + p[8] * z + p[12]) <= xLimit &&
+        Math.abs(p[1] * x + p[5] * h + p[9] * z + p[13]) <= yLimit;
+    }
+    return visible;
+  };
+}
+
 export class FormationRenderer {
   constructor(field) {
     this.field = field;
     this.groups = [];
     this.slots = [];
     this.widest = Math.max(...field.slots.map(i => field.roster[i].formation ? field.roster[i].unit.span : Infinity));
+    if (Number.isFinite(this.widest))
+      this.blocks = rankBlocks(field.formation.deployed.length, Math.max(...field.slots.map(i => field.roster[i].lift)));
     this.byId = new Uint8Array(field.formation.deployed.length + 1);
     for (const u of field.formation.deployed) this.byId[u.id] = modelSlot(u.kind, u.side);
     this.pose = {};

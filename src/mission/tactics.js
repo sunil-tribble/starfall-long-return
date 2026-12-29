@@ -3,6 +3,7 @@ import { DT, SIZE, STATS, REPAIR_RADIUS, SCREEN_RADIUS, stats, dist, find } from
 import { flightTick } from './flight.js';
 
 const maxRadius = Math.max(...STATS.map((shape) => shape.radius));
+export const fighter = (u) => STATS[u.kind].speed > 0 && STATS[u.kind].damage > 0;
 const fixed = (u) => !stats(u).speed || u.order?.type === 'hold';
 // Flight and surface traffic occupy different planes. A held aircraft blocks
 // other aircraft, never a ground convoy. Structures belong to the ground plane.
@@ -133,12 +134,10 @@ export function tacticsOrder(s, ids, cmd) {
 
 // Idle defenders close a short gap but retain their post. Attack-move keeps
 // the destination on the order while a nearby opponent has their attention.
-function acquire(u, index, frame) {
+function acquire(u, index, frame, range) {
   const { enemies, x, z, live } = frame;
   const ux = u.x,
     uz = u.z;
-  const unit = frame.unitStats[index];
-  const range = unit.range;
   const reach = range + (frame.pinned[index] ? 0 : u.order ? 3 : 2.75);
   let best,
     score = Infinity;
@@ -167,7 +166,7 @@ function acquire(u, index, frame) {
 }
 
 function intent(u, index, frame, shots) {
-  const { range, damage, period, speed } = frame.unitStats[index];
+  const { damage, period, speed } = frame.unitStats[index];
   const order = u.order;
   u.cooldown = Math.max(0, u.cooldown - DT);
   if (u.building || u.link === null) return;
@@ -179,8 +178,13 @@ function intent(u, index, frame, shots) {
   }
   // Civilian transports only follow their scripted route.
   if (!damage || u.convoy) return;
+  // Acquisition and an explicit attack must use the same effective reach.
+  const range =
+    frame.skirmish && speed && u.faction === 2 && !inPack(frame, u)
+      ? STATS[u.kind].range
+      : frame.unitStats[index].range;
   const forced = order?.type === 'attack';
-  let enemy = forced ? frame.byId.get(order.target) : acquire(u, index, frame);
+  let enemy = forced ? frame.byId.get(order.target) : acquire(u, index, frame, range);
   if (
     forced &&
     (!enemy ||
@@ -190,7 +194,7 @@ function intent(u, index, frame, shots) {
       (!speed && dist(u, enemy) > range))
   ) {
     u.order = null;
-    enemy = acquire(u, index, frame);
+    enemy = acquire(u, index, frame, range);
   }
   u.focus = enemy?.id ?? null;
   if (enemy) {
@@ -201,6 +205,10 @@ function intent(u, index, frame, shots) {
     if (u.cooldown < 1e-8) {
       shots.push([u.id, enemy.id]);
       u.cooldown = period;
+      if (frame.skirmish && speed) {
+        if (u.faction === 0) u.cooldown *= supplied(frame, u) ? 0.92 : 1.08;
+        if (u.faction === 1) frame.focusFire.set(enemy.id, (frame.focusFire.get(enemy.id) ?? 0) + 1);
+      }
     }
   } else if (order?.type === 'assault') return order;
   else if (u.carrierId && !order) {
@@ -427,6 +435,7 @@ function snapshot(s) {
       barriers: [],
       byId: new Map(),
       effects: new Map(),
+      focusFire: new Map(),
       goals: [],
       obstacles: [],
     };
@@ -445,6 +454,9 @@ function snapshot(s) {
   live.length = unitStats.length = barriers.length = goals.length = 0;
   byId.clear();
   effects.clear();
+  // Campaign and the three-minute spectator battle keep their original weapons.
+  frame.skirmish = s.mode === 'conquest' || s.mode === 'race';
+  frame.focusFire.clear();
   for (let side = 0; side < factionCount; side++) {
     sides[side].length = 0;
     spotters[side].length = 0;
@@ -483,6 +495,34 @@ function snapshot(s) {
   return frame;
 }
 
+function supplied(frame, u) {
+  return frame.sides[u.side].some((i) => {
+    const base = frame.live[i];
+    return base.kind === 6 && !base.building && base.link !== null && dist(u, base) <= 9;
+  });
+}
+
+function inPack(frame, u) {
+  return frame.sides[u.side].some((i) => {
+    const other = frame.live[i];
+    return other !== u && fighter(other) && dist(u, other) <= 5;
+  });
+}
+
+// Only a second fighter beyond the target, across the firing axis, breaks its screen.
+function outflanked(frame, attacker, target) {
+  const dx = target.x - attacker.x,
+    dz = target.z - attacker.z;
+  return frame.enemies[target.side].some((i) => {
+    const other = frame.live[i];
+    return (
+      fighter(other) &&
+      (other.x - target.x) * dx + (other.z - target.z) * dz > 0 &&
+      dist(target, other) <= 5
+    );
+  });
+}
+
 // Marks and screens are presence effects, not per-ship stacks. Resolve them
 // against the same positions as target acquisition, including simultaneous kills.
 function hit(frame, attacker, target, weight = 1) {
@@ -497,6 +537,13 @@ function hit(frame, attacker, target, weight = 1) {
   } else if (!stats(target).speed && attacker.kind === 4) amount *= 1.35;
   if (frame.spotters[attacker.side].some((u) => dist(u, target) <= stats(u).spot)) amount *= 1.15;
   if (frame.effects.get(target.id) === 0) amount *= 1 - ARMOR;
+  if (frame.skirmish) {
+    // Count primary shots before resolving the volley. Splash and queued attacks
+    // cannot trigger focus fire, and the first shooter gets the same bonus as the last.
+    if (attacker.faction === 1 && fighter(attacker) && weight === 1 && frame.focusFire.get(target.id) >= 2)
+      amount *= 1.1;
+    if (target.faction === 2 && fighter(target) && outflanked(frame, attacker, target)) amount *= 1.12;
+  }
   target.hp = Math.max(0, target.hp - Math.round(amount));
 }
 
@@ -553,7 +600,10 @@ export function tacticsTick(s) {
   // One pulse per simulation second. Resolve lethal volleys first.
   if (s.tick % (1 / DT) === 0) {
     for (const u of live) {
-      if (u.hp > 0 && frame.effects.get(u.id) === 1) u.hp = Math.min(u.max, u.hp + REGEN);
+      if (u.hp <= 0) continue;
+      let heal = frame.effects.get(u.id) === 1 ? REGEN : 0;
+      if (frame.skirmish && u.faction === 1 && fighter(u) && u.hp < u.max && inPack(frame, u)) heal += 2;
+      if (heal) u.hp = Math.min(u.max, u.hp + heal);
     }
   }
   for (const u of live) {

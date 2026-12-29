@@ -349,6 +349,65 @@ progress {
   border: 1px solid var(--edge);
   height: 39px;
 }
+#economy details {
+  pointer-events: auto;
+}
+#economy summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: clamp(4px, 1vw, 13px);
+}
+#economy summary::-webkit-details-marker {
+  display: none;
+}
+#economy summary::after {
+  content: '▾';
+  color: var(--gold);
+}
+#economy details[open] summary::after {
+  transform: rotate(180deg);
+}
+#economy details > div {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 5px);
+  left: 0;
+  padding: 10px 14px;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  font-size: 12px;
+  min-width: 246px;
+}
+#economy table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: right;
+  line-height: 1.7;
+}
+#economy th {
+  font-weight: 600;
+  text-align: inherit;
+}
+#economy th:first-child,
+#economy p {
+  text-align: left;
+}
+#economy thead,
+#economy p {
+  color: var(--muted);
+}
+#economy tfoot {
+  color: var(--gold);
+  font-weight: 700;
+  border-top: 1px solid var(--edge);
+}
+#economy p {
+  margin-top: 6px;
+  font-size: 12px;
+}
 #economy span {
   display: flex;
   align-items: center;
@@ -631,6 +690,11 @@ dialog a {
   }
   #standings button {
     min-width: 104px;
+  }
+}
+@media (max-width: 940px) and (min-height: 541px) {
+  #economy details > div {
+    top: 106px;
   }
 }
 @media (max-width: 860px), (max-height: 630px) {

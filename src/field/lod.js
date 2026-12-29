@@ -507,10 +507,7 @@ const facing = new WeakMap();
 // Keep short squads and small fittings on their shared immutable index.
 const columnSize = 8;
 const minFaces = 128;
-function facingState(source) {
-  const cached = facing.get(source);
-  if (cached) return cached;
-  const T = globalThis.THREE;
+function facingNormals(source) {
   const { position, _track, _drive, gaitBone } = source.attributes;
   const motion = _track ?? _drive ?? gaitBone;
   const channel = gaitBone ? 0 : 2;
@@ -534,13 +531,22 @@ function facingState(source) {
     normals[i + 1] = ny * scale;
     normals[i + 2] = nz * scale;
   }
+  if (!source.boundingSphere) source.computeBoundingSphere();
+  const sphere = source.boundingSphere;
+  return { normals, radius: sphere.center.length() + sphere.radius };
+}
+
+function facingState(source, shared) {
+  const cached = facing.get(source);
+  if (cached) return cached;
+  const T = globalThis.THREE;
+  const { normals, radius } = shared ?? facingNormals(source);
+  const index = source.index.array;
   const view = new T.BufferGeometry();
   view.attributes = source.attributes;
   view.setIndex(new T.BufferAttribute(new index.constructor(index.length), 1).setUsage(T.DynamicDrawUsage));
-  if (!source.boundingSphere) source.computeBoundingSphere();
-  const sphere = source.boundingSphere;
   const state = {
-    normals, view, radius: sphere.center.length() + sphere.radius,
+    normals, view, radius,
     direction: new T.Vector3(), bounds: new T.Box3(), previous: new T.Box3(),
   };
   facing.set(source, state);
@@ -586,7 +592,7 @@ export function facingGeometry(mesh, source, eye, directional = false) {
   if (
     state.margin === margin && previous.containsBox(bounds) &&
     previous.min.distanceToSquared(min) + previous.max.distanceToSquared(max) < 0.25
-  ) return view;
+  ) return state.output;
   bounds.expandByScalar(0.035);
   previous.copy(bounds);
   state.margin = margin;
@@ -601,6 +607,10 @@ export function facingGeometry(mesh, source, eye, directional = false) {
     out[n++] = index[i + 1];
     out[n++] = index[i + 2];
   }
+  // Opposing headings may require every triangle. Leave that immutable
+  // index on the GPU instead of resubmitting an identical copy each turn.
+  state.output = n === index.length ? source : view;
+  if (state.output === source) return source;
   view.drawRange.count = n;
   if (n) {
     view.index.updateRange.count = n;
@@ -617,7 +627,7 @@ export function columnDetail(scene, bodies, condition, select) {
   const cache = new Map();
   const spans = new Float32Array(condition.count);
   function create(level) {
-    const state = condition.clone();
+    const state = select.formation ? null : condition.clone();
     const meshes = level.map((source, i) => {
       // Share static buffers, including the index, with the prepared tier.
       // A shallow geometry view owns only the instance streams.
@@ -625,7 +635,11 @@ export function columnDetail(scene, bodies, condition, select) {
       geo.index = source.index;
       geo.attributes = { ...source.attributes, surfaceState: state };
       if (geo.attributes.gait) geo.attributes.gait = geo.attributes.gait.clone();
-      const mesh = new T.InstancedMesh(geo, bodies[i].material, condition.count);
+      // Keep the precomputed face normals. Each split still owns its
+      // writable index because the formations can face opposite ways.
+      const prepared = facing.get(source);
+      if (prepared) facingState(geo, prepared);
+      const mesh = new T.InstancedMesh(geo, bodies[i].material, state?.count ?? 0);
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
       mesh.frustumCulled = false;
       mesh.receiveShadow = bodies[i].receiveShadow;
@@ -638,6 +652,22 @@ export function columnDetail(scene, bodies, condition, select) {
     const group = { state, meshes, sources: meshes.map((mesh) => mesh.geometry) };
     cache.set(level, group);
     return group;
+  }
+
+  // Formation hull and glazing use the same rigid transform. Grow their
+  // shared rows before the first write of a new view. A telephoto shot may
+  // show only a few dozen actors from a deployment of tens of thousands.
+  function reserve(group, count) {
+    if (group.state?.count >= count) return;
+    const capacity = Math.min(condition.count, T.MathUtils.ceilPowerOfTwo(count));
+    const stream = size => new T.InstancedBufferAttribute(new Float32Array(capacity * size), size)
+      .setUsage(T.DynamicDrawUsage);
+    group.state = stream(condition.itemSize);
+    const matrices = stream(16);
+    for (const mesh of group.meshes) {
+      mesh.instanceMatrix = matrices;
+      mesh.geometry.setAttribute('surfaceState', group.state);
+    }
   }
 
   function upload(buffer, count) {
@@ -670,10 +700,12 @@ export function columnDetail(scene, bodies, condition, select) {
         const target = group?.meshes ?? bodies;
         const row = group ? target[0].count : kept++;
         if (!group && row === i) continue;
+        if (group && !row) reserve(group, count);
         (group?.state ?? condition).copyAt(row, condition, i);
         for (let j = 0; j < bodies.length; j++) {
           const to = target[j], from = bodies[j];
-          to.instanceMatrix.copyAt(row, from.instanceMatrix, i);
+          if (!j || to.instanceMatrix !== target[0].instanceMatrix)
+            to.instanceMatrix.copyAt(row, from.instanceMatrix, i);
           if (from.step) to.geometry.attributes.gait.copyAt(row, from.geometry.attributes.gait, i);
           if (group) to.count++;
         }
@@ -691,7 +723,7 @@ export function columnDetail(scene, bodies, condition, select) {
           const mesh = meshes[j];
           mesh.geometry = facingGeometry(mesh, sources[j], camera?.position);
           mesh.visible = true;
-          upload(mesh.instanceMatrix, n);
+          if (!j || mesh.instanceMatrix !== meshes[0].instanceMatrix) upload(mesh.instanceMatrix, n);
           if (mesh.geometry.attributes.gait) upload(mesh.geometry.attributes.gait, n);
         }
       }

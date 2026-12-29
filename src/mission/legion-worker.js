@@ -1,8 +1,8 @@
-import { legionPoses } from './legion-engine.js?v=7b6c0534b8fc';
+import { legionPoses } from './legion-engine.js?v=f20551803454';
 
 // A second core can resolve the next collision grid while this one
 // computes bank, suspension, footfalls and the texture for the renderer.
-const simulation = new Worker(new URL('./legion-simulation.js?v=d0ee124dddb9', import.meta.url), { type: 'module' });
+const simulation = new Worker(new URL('./legion-simulation.js?v=a0dc62e2983a', import.meta.url), { type: 'module' });
 const pending = [];
 let pose;
 self.onmessage = ({ data }) => {

@@ -1,7 +1,7 @@
 // The simulation can run two ticks ahead while the other worker poses
 // the previous step. An order invalidates both speculative steps.
-import { copyLegionPursuit, createLegions, legionOrder, stepLegions } from './legions.js?v=aace81748777';
-import { actorBuffer, LiveFeed } from './live-feed.js?v=8eb884645b09';
+import { copyLegionPursuit, createLegions, legionOrder, stepLegions } from './legions.js?v=88c590eaff05';
+import { actorBuffer, LiveFeed } from './live-feed.js?v=28b3ecf41d32';
 import { fillFormationPoses, formationLength } from '../armada/formation.js?v=c80d9a6d0ec1';
 
 // The numerical frame doubles as the physical rollback checkpoint. Keep

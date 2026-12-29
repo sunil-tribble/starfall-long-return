@@ -403,13 +403,14 @@ export function assignEngineer(s, worker, origin = worker) {
   assign(worker, reserve(s, origin, minerals >= 2 * (gas + 1) ? 'gas' : 'minerals'));
 }
 
-export function launchUnit(s, base, kind) {
+export function launchUnit(s, base, kind, heading, direction = 1) {
   const radius = STATS[kind].radius;
   const reach = STATS[6].radius + radius + 0.35;
   // Try the front apron first, then look around the perimeter for a clear exit.
   let x, z;
   for (let i = 0; i < 16; i++) {
-    const angle = ((i - 2) * Math.PI) / 8;
+    const step = Math.ceil(i / 2) * (i % 2 ? direction : -direction);
+    const angle = heading == null ? ((i - 2) * Math.PI) / 8 : heading + (step * Math.PI) / 8;
     const px = base.x + reach * Math.cos(angle);
     const pz = base.z + reach * Math.sin(angle);
     if (Math.min(px, pz, SIZE - px, SIZE - pz) < radius) continue;

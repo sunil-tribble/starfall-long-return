@@ -1,17 +1,17 @@
 import { territoryLayout } from './territory.js';
-import { connect, createBattle, fight, issueOrders } from './confluence.js';
+import { captureRadius, connect, createBattle, fight } from './confluence.js';
 import { DT, STATS, dist, find, spawn } from './state.js';
-import { COST, RESEARCH, MAX_QUEUE, startConstruction, advanceConstruction, launchUnit } from './economy.js';
+import { MAX_QUEUE, startConstruction, advanceConstruction, launchUnit } from './economy.js';
+import { COST, RESEARCH, citadelRate, relayRate, fieldRate } from './skirmish-prices.js';
 import { placement, structure } from './placement.js';
 import { flightOrder } from './flight.js';
-import { tacticsOrder } from './tactics.js';
+import { fighter, tacticsOrder } from './tactics.js';
 import { direct, pressure } from './frontier.js';
 
 export const objective = 1000,
   holdTime = 20;
-export const seconds = (cost) => Math.ceil(cost.seconds / 2.5);
 export const operational = (u) => u.hp > 0 && !u.building && u.link !== null;
-export const fighter = (u) => STATS[u.kind].speed > 0 && STATS[u.kind].damage > 0;
+export { fighter };
 export const anchorRange = (a) => (a.core ? 8.6 : 5.6);
 const within = (p, a) => dist(p, a) <= anchorRange(a);
 const control = (s, side) => s.relays.filter((r) => r.side === side && r.link !== null);
@@ -48,20 +48,29 @@ export function createSkirmish(player = 0, mode = 'conquest', difficulty = 'stan
 export function resources(s, side) {
   const held = control(s, side);
   let used = 0,
+    queued = 0,
     cap = 0,
-    posts = 0;
+    posts = 0,
+    fields = 0;
   for (const u of s.units) {
     if (u.side !== side || u.hp <= 0) continue;
     if (!u.carrierId) used += STATS[u.kind].supply;
     if (u.passengers) for (const passenger of u.passengers) used += STATS[passenger.kind].supply;
     if (u.kind !== 6) continue;
-    for (const job of u.queue) if (job.kind >= 0) used += STATS[job.kind].supply;
+    for (const job of u.queue) if (job.kind >= 0) queued += STATS[job.kind].supply;
     if (!operational(u)) continue;
     cap += u.core ? 36 : 20;
-    if (!u.core) posts++;
+    if (!u.core) {
+      posts++;
+      if (held.some((r) => r.id === u.anchor)) fields++;
+    }
   }
   const points = held.length + Number(held.some((r) => r.id === -1));
-  return { used, cap, posts, linked: held.length, points, ore: 10 + points * 3, gas: 2 + points * 2 };
+  // A safe home queue adds capacity. A field outpost also extracts
+  // resources from its relay, so a cut suspends both benefits at once.
+  const ore = citadelRate.ore + points * relayRate.ore + fields * fieldRate.ore;
+  const gas = citadelRate.gas + points * relayRate.gas + fields * fieldRate.gas;
+  return { used: used + queued, queued, cap, posts, fields, linked: held.length, points, ore, gas };
 }
 
 export function anchors(s, side) {
@@ -109,9 +118,9 @@ function build(s, a, units, cmd) {
   const cost = COST[cmd.kind],
     error = spend(a, cost);
   if (error) return error;
-  const structure = startConstruction(s, worker, cmd.kind, cmd.x, cmd.z);
-  structure.link = structure.anchor = plan.anchor.id;
-  structure.building.remaining = structure.building.seconds = seconds(cost);
+  const foundation = startConstruction(s, worker, cmd.kind, cmd.x, cmd.z);
+  foundation.link = foundation.anchor = plan.anchor.id;
+  foundation.building.remaining = foundation.building.seconds = cost.seconds;
   return null;
 }
 function produce(s, a, units, cmd) {
@@ -123,7 +132,9 @@ function produce(s, a, units, cmd) {
     return null;
   }
   if (cmd.type === 'cancel') {
-    const job = bases.find((u) => u.queue.length)?.queue.pop();
+    // A group order can spread across several bases, even while paused.
+    const latest = (u) => u.queue.at(-1)?.ticket ?? 0;
+    const job = bases.filter((u) => u.queue.length).sort((u, v) => latest(v) - latest(u))[0]?.queue.pop();
     if (!job) return 'Queue empty.';
     a.minerals += job.minerals;
     a.gas += job.gas;
@@ -149,7 +160,8 @@ function produce(s, a, units, cmd) {
   }
   const error = spend(a, cost);
   if (error) return error;
-  base.queue.push({ ...cost, kind, remaining: seconds(cost), seconds: seconds(cost) });
+  a.ticket = (a.ticket ?? 0) + 1;
+  base.queue.push({ ...cost, kind, remaining: cost.seconds, ticket: a.ticket });
   return null;
 }
 
@@ -177,7 +189,7 @@ function command(s, side, ids, cmd) {
 export const playerOrder = (s, ids, cmd) => command(s, s.player, ids, cmd);
 
 function industry(s, a) {
-  if (s.tick % 20 === 0) {
+  if (s.tick % (1 / DT) === 0) {
     const rate = resources(s, a.side);
     a.minerals += rate.ore;
     a.gas += rate.gas;
@@ -199,7 +211,11 @@ function industry(s, a) {
     u.queue.shift();
     if (job.kind === -1) a.tier = job.tier;
     else {
-      const unit = launchUnit(s, u, job.kind);
+      // Face the center from each army's perspective. Alternate exits when
+      // the Spire blocks the apron so reserves can fill both flanks.
+      const crown = s.relays[0];
+      const heading = Math.atan2(crown.z - a.core.z, crown.x - a.core.x);
+      const unit = launchUnit(s, u, job.kind, heading, a.produced % 2 ? -1 : 1);
       a.produced++;
       if (u.rally) tacticsOrder(s, [unit.id], { type: fighter(unit) ? 'assault' : 'move', ...u.rally });
     }
@@ -262,135 +278,220 @@ function finish(s) {
   }
 }
 
-// Each opponent gets the same command interface and accounting as the player.
-// Spend on a foothold, then alternate ground control, counters and heavy support.
-const roster = [
-  [5, 3, 5, 1, 3, 5],
-  [3, 5, 4, 5, 2, 5, 11, 7, 1],
-  [8, 5, 3, 5, 9, 4, 5, 11, 13, 3, 5, 2],
-];
-
-function fortify(s, a, workers) {
-  if (!workers.length || s.tick < a.nextBuild) return;
-  for (const anchor of control(s, a.side)) {
-    const posts = s.units.filter((u) => u.anchor === anchor.id && u.side === a.side);
-    const kind = !posts.some((u) => u.kind === 6) ? 6 : 10;
-    if (kind === 10 && posts.some((u) => u.kind === 10)) continue;
-    if (a.minerals < COST[kind].minerals || a.gas < COST[kind].gas) continue;
-    const heading = Math.atan2(a.core.z - anchor.z, a.core.x - anchor.x);
+// Both commanders place legal foundations and pay for each order through
+// the same commands as the player. Prefer protected approaches over Crown.
+function fortify(s, a, units, rates, danger) {
+  const workers = units.filter((u) => u.kind === 0 && u.order?.type !== 'build').map((u) => u.id);
+  if (!workers.length) return;
+  const idle = units.find((u) => u.building && !u.building.builder && u.link !== null);
+  if (idle) return command(s, a.side, workers, { type: 'build', target: idle.id });
+  if (s.tick < a.nextBuild) return;
+  const tight = rates.cap - rates.used < 6;
+  const growing = units.some((u) => u.kind === 6 && u.building && u.link !== null);
+  const expand = !growing && (!rates.posts || tight || rates.ore > 22 * rates.posts);
+  const kind = danger || !expand ? 10 : 6;
+  const cost = COST[kind];
+  // Keep enough to replace a casualty before investing in another turret.
+  if (a.minerals < cost.minerals + COST[5].minerals || a.gas < cost.gas) return;
+  const sites = control(s, a.side).sort((u, v) => dist(u, a.core) - dist(v, a.core));
+  if (danger) sites.splice(0, sites.length, a.core);
+  else if (tight) sites.push(a.core);
+  for (const anchor of sites) {
+    const posts = units.filter((u) => u.anchor === anchor.id && u.kind === kind);
+    if (posts.length >= (anchor.core && kind === 10 ? 2 : 1)) continue;
+    if (!anchor.core) {
+      const power = pressure(s, anchor, 6);
+      if (power.some((n, side) => side !== a.side && n > power[a.side])) continue;
+    }
+    const toward = anchor.core ? s.relays[0] : a.core;
+    const heading = Math.atan2(toward.z - anchor.z, toward.x - anchor.x);
     for (let i = 0; i < 14; i++) {
-      const angle = heading + (kind === 10 ? 1.4 : 0) + Math.ceil(i / 2) * (i % 2 ? 1 : -1) * 0.45;
-      const radius = kind === 10 ? 2.9 : 4.25;
+      const angle = heading + (kind === 10 ? 1.1 : 0) + Math.ceil(i / 2) * (i % 2 ? 1 : -1) * 0.45;
+      const radius = anchor.core ? 5.2 : kind === 10 ? 2.9 : 4.25;
       const spot = { x: anchor.x + radius * Math.cos(angle), z: anchor.z + radius * Math.sin(angle) };
       if (sitePlan(s, a.side, kind, spot).anchor !== anchor) continue;
-      if (
-        !command(
-          s,
-          a.side,
-          workers.map((u) => u.id),
-          { type: 'build', kind, ...spot },
-        )
-      ) {
-        a.nextBuild = s.tick + (s.difficulty === 'cadet' ? 40 : 20) / DT;
+      if (!command(s, a.side, workers, { type: 'build', kind, ...spot })) {
+        a.nextBuild = s.tick + (s.difficulty === 'cadet' ? 30 : 15) / DT;
         return;
       }
     }
   }
 }
+
+// Count units on the field and in active queues. Losing a spotter or seeing
+// new aircraft changes the orders immediately, even mid-production cycle.
+function recruit(tier, count, enemy, danger) {
+  const infantry = count[1] + count[5];
+  const ground = infantry + count[3] + count[4] + count[8];
+  if (infantry < 3 || (danger && ground < 5)) return 5;
+  if (!count[1]) return 1;
+  if (tier >= 2 && enemy.air > 2 * (count[2] + count[11])) return count[2] > count[11] ? 11 : 2;
+  if (count[3] + count[8] < Math.max(1, infantry / 3)) return tier === 3 && !count[8] ? 8 : 3;
+  if (tier >= 2 && ground >= 5) {
+    if (!count[7] && enemy.infantry >= 6) return 7;
+    if (count[4] * 6 < ground) return 4;
+    if (tier === 3 && (count[9] + count[13]) * 10 < ground) return count[9] > count[13] ? 13 : 9;
+    if (enemy.infantry > 8 * count[7] && count[7] * 5 < ground) return 7;
+  }
+  return 5;
+}
+
+// Cautious commanders recruit a larger reserve before diverting a queue
+// to research. Difficulty never changes prices, income or build times.
+const beforeResearch = { cadet: [12, 24], standard: [7, 15], veteran: [2, 6] };
 function manage(s, a, units) {
-  const workers = units.filter((u) => u.kind === 0 && u.order?.type !== 'build');
-  const idle = units.find((u) => u.building && !u.building.builder && u.link !== null);
-  if (idle && workers.length)
-    command(
-      s,
-      a.side,
-      workers.map((u) => u.id),
-      { type: 'build', target: idle.id },
-    );
-  else fortify(s, a, workers);
+  const rates = resources(s, a.side);
   const bases = units.filter((u) => u.kind === 6 && operational(u));
-  const spare = units.filter((u) => u.kind === 0).length;
-  const { cap, used } = resources(s, a.side);
-  if (!spare && !bases.some((b) => b.queue.some((j) => j.kind === 0)))
-    command(s, a.side, [a.core.id], { type: 'train', kind: 0 });
-  if (s.time > (a.tier === 1 ? 40 : 110) && a.tier < 3 && used >= 8)
-    command(
-      s,
-      a.side,
-      bases.map((b) => b.id),
-      { type: 'research' },
-    );
+  const count = COST.map(() => 0);
+  for (const u of units) count[u.kind]++;
+  for (const base of bases) for (const job of base.queue) if (job.kind >= 0) count[job.kind]++;
+  const troops = units.filter(fighter);
+  const enemy = { air: 0, infantry: 0 };
+  let danger = false;
+  for (const u of s.units) {
+    if (u.side === a.side || !fighter(u)) continue;
+    if (STATS[u.kind].air) enemy.air++;
+    if (u.kind === 1 || u.kind === 5) enemy.infantry++;
+    if (dist(u, a.core) < 8) danger = true;
+  }
+  if (!count[0] && !danger) command(s, a.side, [a.core.id], { type: 'train', kind: 0 });
+  const tech = RESEARCH[a.tier + 1];
+  const needAirCover = s.difficulty === 'veteran' && a.tier === 1 && enemy.air;
+  const develop =
+    tech && !danger && troops.length >= (a.tier === 1 ? 6 : 9) &&
+    (needAirCover || a.produced >= beforeResearch[s.difficulty][a.tier - 1]) &&
+    !units.some((u) => u.queue.some((j) => j.kind === -1));
+  // Reserve the next tier when the line can hold. Use the Citadel so a
+  // relay cut never strands a global upgrade. A siege releases the reserve.
+  if (develop && a.gas >= tech.gas) {
+    if (a.minerals < tech.minerals) return;
+    command(s, a.side, [a.core.id], { type: 'research' });
+  }
+  if (danger || troops.length >= 6 || rates.used >= rates.cap)
+    fortify(s, a, units, rates, danger);
+  let free = rates.cap - rates.used;
   for (const base of bases) {
-    if (base.queue.length || used >= cap) continue;
-    const list = roster[a.tier - 1];
-    let kind = list[(a.serial + a.side * 2) % list.length];
-    if (command(s, a.side, [base.id], { type: 'train', kind })) {
-      // Save for capital ships rather than draining the reserve on infantry.
-      if (used > 10 && cap - used >= STATS[kind].supply) continue;
-      if (command(s, a.side, [base.id], { type: 'train', kind: 5 })) continue;
-    }
-    a.serial++;
+    if (base.queue.length || !free) continue;
+    let kind = recruit(a.tier, count, enemy, danger);
+    if (STATS[kind].supply > free || (develop && a.gas < tech.gas) || COST[kind].gas > a.gas) kind = 5;
+    if (a.minerals < COST[kind].minerals && (danger || troops.length < 5)) kind = 5;
+    if (command(s, a.side, [base.id], { type: 'train', kind })) break;
+    count[kind]++;
+    free -= STATS[kind].supply;
   }
 }
 
 function maneuver(s, a, units) {
   const troops = units.filter(fighter);
+  const [main = {}, flank = {}] = a.groups;
+  a.groups = [];
   if (!troops.length) return;
-  // Reconstitute a shattered attack under the home defenses. Still rush
-  // the nearest link if an opponent has started the victory countdown.
-  const regroup = s.difficulty === 'veteran' ? 8 : 6;
-  if (troops.length <= 3) a.regrouping = true;
-  if (troops.length >= regroup || s.armies.some((b) => b.side !== a.side && b.heldTicks))
-    a.regrouping = false;
-  if (a.regrouping) {
-    const line = { x: a.core.x * 0.85 + 32 * 0.15, z: a.core.z * 0.85 + 32 * 0.15 };
-    direct(s, (a.reserve ??= {}), troops, 'defend', line);
-    return;
-  }
-  const live = new Map(troops.map((u) => [u.id, u]));
-  const assigned = new Set();
-  for (const group of a.groups) {
-    group.ids = group.ids.filter((id) => live.has(id));
-    for (const id of group.ids) assigned.add(id);
-  }
-  a.groups = a.groups.filter((g) => g.ids.length);
-  for (const u of troops)
-    if (!assigned.has(u.id)) {
-      let group = a.groups.find((g) => g.ids.length < 5 && dist(live.get(g.ids[0]), u) < 9);
-      if (!group) {
-        group = { ids: [] };
-        a.groups.push(group);
-      }
-      group.ids.push(u.id);
+
+  const center = {
+    x: troops.reduce((sum, u) => sum + u.x, 0) / troops.length,
+    z: troops.reduce((sum, u) => sum + u.z, 0) / troops.length,
+  };
+  const rivals = s.armies.filter((b) => b.side !== a.side && !b.defeated);
+  const enemy = (power) => rivals.reduce((sum, b) => sum + power[b.side], 0);
+  const income = s.armies.map((b) => relayPoints(s, b.side));
+  // Score matters only in a race. Otherwise judge the current network,
+  // so an army that lost the lead can recover without drawing both rivals.
+  const race = s.mode === 'race';
+  const projected = s.armies.map((b) => (race ? b.score : 0) + holdTime * income[b.side]);
+  const lead = Math.max(...rivals.map((b) => projected[b.side]));
+  const urgent = rivals.some((b) => b.heldTicks || (race && projected[b.side] >= objective));
+  const home = enemy(pressure(s, a.core, 7));
+  const growing =
+    s.difficulty === 'veteran' && units.find((u) => u.kind === 6 && u.building && u.link !== null);
+  const options = s.relays.map((r) => {
+    const own = r.side === a.side;
+    const leader = projected[r.side] === lead;
+    // Removing one tree edge needn't isolate a sector. Try the capture
+    // against a private copy so alternate routes and reconnections count.
+    const relays = s.relays.map((n) => ({ ...n, side: n === r ? (own ? -1 : a.side) : n.side }));
+    const preview = { relays, armies: s.armies };
+    connect(preview);
+    const gain = relayPoints(preview, a.side) - income[a.side];
+    const cut = own || r.side < 0 ? 0 : income[r.side] - relayPoints(preview, r.side);
+    const resistance = enemy(pressure(s, r, 6));
+    let value;
+    if (own) {
+      const ring = enemy(pressure(s, r, captureRadius, true));
+      const protect = r.id === growing?.anchor;
+      const threatened = ring || resistance > 1 || protect;
+      value = threatened ? 7 + Math.min(10, -gain * 3) + (ring ? 6 : 0) + (protect ? 16 : 0) : 0;
+      // A distant final capture must beat idling at a safe junction.
+      if (!threatened && !a.heldTicks) value = -Infinity;
+    } else if (urgent && leader && cut) {
+      value = 30 + Math.min(2, cut) * 3;
+    } else {
+      value = gain * 8 + cut * (leader ? 5 : 3) + (r.claim === a.side ? 6 : 0);
     }
-  const threats = pressure(s, a.core, 10);
-  const emergency = threats.some((v, i) => i !== a.side && v > 0);
-  const linked = control(s, a.side);
-  const target = s.armies
-    .filter((b) => b.side !== a.side && b.core.hp > 0)
-    .sort((b, c) => c.score - b.score || b.core.hp - c.core.hp)
-    .find((b) => linked.some((r) => dist(r, b.core) <= 14));
-  const strike = target && (linked.length >= 4 || troops.length >= 14);
-  const local = [],
-    weights = a.groups
-      .slice()
-      .sort((u, v) => dist(live.get(u.ids[0]), a.core) - dist(live.get(v.ids[0]), a.core));
-  let reserve = emergency ? Math.max(5, Math.ceil(troops.length * 0.6)) : 0;
-  for (const g of weights) {
-    const squad = g.ids.map((id) => live.get(id));
-    // Reinforcements inherit existing squad destinations immediately.
-    if (squad.some((u) => !u.order && !u.focus && dist(u, g) > 6)) g.review = 0;
-    if (reserve > 0) {
-      direct(s, g, squad, 'defend', a.core);
-      reserve -= squad.length;
-    } else if (strike && local.length >= Math.ceil(weights.length * 0.45))
-      direct(s, g, squad, 'siege', target.core);
-    else local.push(g);
+    value -= Math.max(0, resistance - troops.length * 0.6) * 2 + resistance * 0.3;
+    const action = own ? 'defend' : cut ? 'interdict' : 'expand';
+    const priority = value + (main.target === r.id && !own ? 3 : 0) - dist(center, r) * 0.8;
+    return { r, action, priority, resistance, value };
+  });
+  options.sort((x, y) => y.priority - x.priority);
+  let { r: target, action, resistance } = options[0];
+  let rush = false;
+  if (troops.length <= 3) a.regrouping = true;
+  if (troops.length >= 6 || urgent) a.regrouping = false;
+  if (urgent) {
+    rush = dist(center, target) > captureRadius;
+  } else if (home || a.regrouping) {
+    target = { id: a.core.id, x: a.core.x * 0.85 + 32 * 0.15, z: a.core.z * 0.85 + 32 * 0.15 };
+    action = 'defend';
+    rush = !home && dist(center, target) > 4;
+  } else if (income[a.side] >= 5 && troops.length >= (main.action === 'siege' ? 8 : 12) && !a.heldTicks) {
+    // Commit from a linked foothold. Let the assault take losses before
+    // breaking off, or the first casualty will pull everyone back.
+    const linked = control(s, a.side);
+    const victim = rivals
+      .filter((b) => main.target === b.core.id || linked.some((n) => dist(n, b.core) <= 14))
+      .sort((b, c) => dist(center, b.core) - dist(center, c.core))[0];
+    if (victim) {
+      target = victim.core;
+      action = 'siege';
+    }
   }
-  issueOrders(s, { ...a, groups: local }, live);
+
+  // Keep the battle line together. Peel off just enough ground troops
+  // for an uncontested capture when there is room for a second front.
+  const raid =
+    !home &&
+    troops.length >= (s.difficulty === 'cadet' ? 12 : 8) &&
+    resistance < troops.length &&
+    options.find((o) => o.r !== target && o.action !== 'defend' && !o.resistance && o.value > 0);
+  const scouts = raid
+    ? troops
+        .filter((u) => u.kind === 1 || u.kind === 5)
+        .sort((u, v) => dist(u, raid.r) - dist(v, raid.r))
+        .slice(0, 2)
+    : [];
+  dispatch(s, a, main, troops.filter((u) => !scouts.includes(u)), action, target, rush);
+  if (scouts.length)
+    dispatch(s, a, flank, scouts, raid.action, raid.r, dist(scouts[0], raid.r) > captureRadius);
 }
 
-const intervals = { cadet: [38, 6], standard: [15, 3], veteran: [4, 1.5] };
+function relayPoints(s, side) {
+  return control(s, side).reduce((n, r) => n + (r.id === -1 ? 2 : 1), 0);
+}
+
+function dispatch(s, a, group, troops, action, target, rush) {
+  const review = group.review;
+  direct(s, group, troops, action, target, rush);
+  // A standing order still needs to reach new recruits. Leave the
+  // original formation, focus and detours intact until its next review.
+  if (group.review === review) {
+    const assigned = new Set(group.ids);
+    direct(s, {}, troops.filter((u) => !assigned.has(u.id)), action, target, rush);
+  }
+  group.ids = troops.map((u) => u.id);
+  a.groups.push(group);
+}
+
+const intervals = { cadet: [48, 7], standard: [2, 3], veteran: [1, 1.5] };
 export function stepSkirmish(s) {
   if (s.result) return;
   s.time = ++s.tick * DT;

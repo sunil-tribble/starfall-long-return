@@ -5,7 +5,7 @@ import { mountTools } from './mounts.js';
 import { airborne, altitude, grandAltitude, fieldKinds, frameSlot, modelKind, modelSlot, slotKind, rigSpan } from '../armada/catalog.js';
 import { flightSample, idlePosition, motionSample, strideEffort, stridePosition, strideSeed } from '../armada/locomotion.js';
 import { speedLane } from '../armada/formation.js';
-import { FormationRenderer } from './formation-render.js';
+import { blockSize, FormationRenderer, rankClip } from './formation-render.js';
 import { bindPoseDepth } from '../armada/pose-palette.js';
 import { fieldRig, moveVertex } from '../armada/models.js';
 import { createWorld } from './verdant/world.js';
@@ -249,7 +249,15 @@ function drawRanks(field, samples, tick, selected, focal, frame, following) {
   if (gpu) gpu.full = null;
   const units = packed ? null : live?.rows ?? frame.units;
   const length = packed ? live.size : units.length;
+  // When the lens spans half the board, walking the rows directly is
+  // cheaper. Tracked and selected actors also enter the near pass off camera.
+  const narrow = 4 * field.distance < size * camera.projectionMatrix.elements[5];
+  const blocks = packed && narrow && !entire && !selected && !field.unitView && gpu.blocks?.(live.coords, p);
   for (let i = 0; i < length; i++) {
+    if (blocks && i % blockSize === 0 && !blocks[i / blockSize]) {
+      i += blockSize - 1;
+      continue;
+    }
     const row = packed ? null : units[i];
     const id = packed ? live.details[4 * i] : row[0];
     const slot = packed ? gpu.byId[id] : frameSlot(row), rig = roster[slot];
@@ -267,14 +275,14 @@ function drawRanks(field, samples, tick, selected, focal, frame, following) {
       const d = p[3] * x0 + p[7] * lift + p[11] * z0 + p[15];
       const dx = entire ? 0 : Math.abs(p[0] * x0 + p[4] * lift + p[8] * z0 + p[12]);
       const dy = entire ? 0 : Math.abs(p[1] * x0 + p[5] * lift + p[9] * z0 + p[13]);
-      if (d < -2 || dx > 1.35 * d + 4 || dy > 1.5 * d + 4) continue;
+      if (d < rankClip.near || dx > rankClip.x * d + rankClip.pad || dy > rankClip.y * d + rankClip.pad) continue;
       if (field.filming) resolved *= 1 - 2 / 3 * clamp((d / field.distance - 1.3) / .53, 0, 1);
       if (resolved > 55 * d) {
         near.push(row ?? live.current(id));
         continue;
       }
       if (packed && resolved < 16 * d) {
-        if (dx > 1.35 * d || dy > 1.5 * d || d > camera.far) continue;
+        if (dx > rankClip.x * d || dy > rankClip.y * d || d > camera.far) continue;
         // This id needs no CPU pose unless picked or firing. Preserve
         // the effect fringe around the lens but submit only visible hulls.
         screen.set(id, true);
@@ -302,7 +310,7 @@ function drawRanks(field, samples, tick, selected, focal, frame, following) {
     if (!inside) {
       const dx = Math.abs(p[0] * x + p[4] * y + p[8] * z + p[12]);
       const dy = Math.abs(p[1] * x + p[5] * y + p[9] * z + p[13]);
-      if (dx > 1.35 * depth || dy > 1.5 * depth || depth > camera.far) continue;
+      if (dx > rankClip.x * depth || dy > rankClip.y * depth || depth > camera.far) continue;
       inside = dx <= depth && dy <= depth;
     }
     const pixels = resolved / depth;

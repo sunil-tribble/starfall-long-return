@@ -1,5 +1,5 @@
 import { motionIndex, releaseMotionIndex } from '../field/motion.js?v=914b564e3aff';
-import { DT, stats } from './state.js?v=0d20d7c56270';
+import { DT, stats } from './state.js?v=647e29fe6239';
 import { altitude, constructionScale, grandAltitude, modelKind } from '../armada/catalog.js?v=253a7bcc1355';
 
 // Wrecks last 370 ticks. A wreck entering the camera late also needs the

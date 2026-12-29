@@ -1,6 +1,7 @@
 import { factions, portrait } from '../armada/catalog.js';
 import { createConfluence } from './confluence.js';
 import { createSkirmish, restoreSkirmish, objective, holdTime } from './skirmish.js';
+import { fieldRate } from './skirmish-prices.js';
 import { ARMY_SIZE, GRAND_SIZE, createLegions } from './legions.js';
 export const $ = (id) => document.getElementById(id);
 export const colors = ['#73e1ff', '#ff896c', '#d3a5ff'];
@@ -8,7 +9,7 @@ export const names = factions.map((label) => label.split(' ')[0]);
 export const formatCount = new Intl.NumberFormat('en-US').format;
 export const clock = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 const slot = 'starfall.confluence.1';
-const tips = ['Armored hulls  ·  +10% health', 'Living armor  ·  +10% speed', 'Fold optics  ·  +8% range'];
+const tips = ['+10% hull · Base resupply', '+10% speed · Pack healing', '+8% range in formation'];
 function readSave() {
   try {
     return restoreSkirmish(JSON.parse(localStorage.getItem(slot)));
@@ -47,7 +48,11 @@ export function showRules(done) {
     'Command guide',
     `
   <p><strong>Hold the line.</strong> Send armed ground troops into a relay to capture it. Aircraft support them. A growing ring shows the challenger. Crown pays double. Take the enemy's link to their Citadel and the isolated relays, factories and turrets go offline.</p>
-  <p><strong>Expand.</strong> Select an engineer with E and place an outpost or a defensive Spire in a linked sector. Outposts add 20 supply and another production queue. Ore and gas arrive automatically every second.</p>
+  <p><strong>Expand.</strong> Press E to place a defensive Spire or an outpost. Each outpost adds 20 supply and a queue. Build at a linked relay to earn an extra ${fieldRate.ore} ore and ${fieldRate.gas} gas per second. A home outpost stays online through supply cuts. Select the resource bar for a breakdown.</p>
+  <p><strong>Research.</strong> A tier upgrade occupies one queue and unlocks units at all bases. Tier 2 adds siege and air support. Tier 3 brings heavy armor and capital ships.</p>
+  <p><strong>Cairn.</strong> Fight within 9 tiles of a connected base. Your guns reload 8% faster there and 8% slower outside.</p>
+  <p><strong>Serein.</strong> Keep fighters within 5 tiles of a squadmate to heal 2 HP per second. Hit one target together for 10% more damage.</p>
+  <p><strong>Oruun.</strong> Stay within 5 tiles of another fighter for 8% more range. If enemies get behind you, crossfire deals 12% more damage.</p>
   <p><strong>Orders.</strong> Click or box-select, Shift to add, double-click for the same type. Right-click ground to move, an enemy to attack or a relay to capture. Q then click to attack-move. Shift queues waypoints. On touch, select an order and tap the map.</p>
   <p><strong>Reinforce.</strong> H selects your Citadel. Click a portrait to train. Shift-click orders five. Right-click terrain with a base selected to rally new troops. F selects your army. Ctrl + 1–9 saves a group, number recalls it.</p>
   <p><strong>Camera.</strong> WASD, middle drag, two-finger pan or click the minimap. Scroll or pinch to zoom. C follows a selected unit. Z and X orbit. V toggles the HUD. Tab resets the view. Space pauses while you give orders. Esc cancels targeting or opens the menu.</p>`,
@@ -214,6 +219,9 @@ export function pauseMenu(s, setPause, paused) {
 function battleGuide(done) {
   openMenu('Grand Battle', `
     <p>Your ${formatCount(ARMY_SIZE)} units start in formation on a ${GRAND_SIZE} × ${GRAND_SIZE} field. Defeat both rivals without reinforcements. Choose <strong>Charge (G)</strong> to attack, or <strong>Start</strong> to hold the line.</p>
+    <p><strong>Cairn.</strong> Keep a heavy, siege battery, battleship or carrier near your front line to supply ammunition. Isolated troops reload more slowly.</p>
+    <p><strong>Serein.</strong> Close with both wings. Fighters regenerate within 5 tiles of each other and deal extra damage when their volleys hit the same target together.</p>
+    <p><strong>Oruun.</strong> Use your longer range to fire first. Guard the rear of each formation. Enemies within 5 tiles behind a target amplify incoming fire.</p>
     <p><strong>Take command.</strong> Tap a group or press 1–4 for left, center, right or support. <strong>5</strong> selects the air wing. <strong>6</strong> selects the fleet. F selects everyone. Drag a box for a smaller force. Hold Shift to add units.</p>
     <p><strong>Orders.</strong> Tap Attack (Q), then an enemy or destination. You can also right-click to attack or right-drag to set facing. Move (M) avoids combat. H holds position and R regroups. L, B and N form a line, wedge or column.</p>
     <p><strong>View.</strong> Scroll or pinch to zoom. Pan with WASD, two fingers or the minimap. Press C or tap a group twice to center it. Tab shows the field. <strong>Cinema (J)</strong> follows the action. Space pauses for orders.</p>`,

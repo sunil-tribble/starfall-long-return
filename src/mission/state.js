@@ -69,19 +69,13 @@ export const find = (s, id) => s.units.find((u) => u.id === id && u.hp > 0);
 export function spawn(s, kind, side, x, z, producerId) {
   const faction = factionOf(s, side);
   const hp = byFaction[faction][kind].hp;
-  const u = {
-    id: s.nextId++,
-    kind,
-    side,
-    faction,
-    x,
-    z,
-    hp,
-    max: hp,
-    order: null,
-    queue: [],
-    cooldown: 0,
-  };
+  const id = s.nextId++;
+  // Lay out the entire deployment record before the first tick. Extending
+  // 150,000 actors later spills frequently read fields into side storage.
+  const u = s.mode === 'legions'
+    ? { id, kind, side, faction, x, z, hp, max: hp, order: null, queue: [], cooldown: 0,
+      wing: null, lane: 0, wave: 0, section: 0, rotation: 0, focus: null, pass: null, ox: x, oz: z }
+    : { id, kind, side, faction, x, z, hp, max: hp, order: null, queue: [], cooldown: 0 };
   if (kind === 12) u.passengers = [];
   if (kind === 13) u.launchCooldown = 0;
   s.units.push(u);

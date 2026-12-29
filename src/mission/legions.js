@@ -1,6 +1,6 @@
 // An open-field battle. All combatants deploy at once and keep their campaign
-// identities, footprints, weapon ranges and firing cycles throughout the fight.
-import { DT, STATS, find, spawn, stats } from './state.js?v=0d20d7c56270';
+// identities, footprints, weapon ranges and weapons. Formation and supply change combat effectiveness.
+import { DT, STATS, find, spawn, stats } from './state.js?v=647e29fe6239';
 
 export const GRAND_SIZE = 576;
 export const ARMY_SIZE = 50000;
@@ -41,11 +41,17 @@ function openingCharge(u) {
     turn = [0.72, 0.98, 0.45, 0.67][section];
     bend = [0.48, 0.56, 0.26, -0.09][section];
   }
+  // Serein outriders wrap the flanks while the core advances with the
+  // artillery. Save their sprint for closing on exposed targets.
+  if (u.faction === 1 && (wing === 'left' || wing === 'right')) {
+    turn += 0.14;
+    bend += 0.22;
+  }
   const heading = u.rotation - u.lane * turn;
   const run = wing === 'fleet' || wing === 'support' ? 154 : u.kind === 1 ? 112 : 96;
   // Infantry pace the armored front, escorts stay within battleship cover.
   const lead = wing === 'center' ? 8 : u.kind === 11 ? 9 : u.kind;
-  const speed = stats({ kind: lead, faction: u.faction }).speed;
+  const speed = wing === 'center' || wing === 'support' ? STATS[lead].speed : stats({ kind: lead, faction: u.faction }).speed;
   const delay = wave * 1.3 + [0, 1.8, 0.5, 0.8][section % 4];
   return {
     type: 'charge',
@@ -69,10 +75,6 @@ function deploy(s, side) {
     u.wave = wave;
     u.section = section;
     u.rotation = rotation;
-    u.focus = null;
-    u.pass = null;
-    u.ox = u.x;
-    u.oz = u.z;
     u.order = side === s.player ? hold : openingCharge(u);
     troops.push(u);
   }
@@ -335,6 +337,8 @@ function frameFor(s) {
   let f = frames.get(s);
   if (!f) {
     f = {
+      supply: new Uint8Array(area),
+      pack: new Uint8Array(s.nextId),
       heads: new Uint32Array(area * s.factions.length),
       rows: new Uint32Array(zones * s.factions.length),
       guides: new Uint32Array(zones * zones * s.factions.length),
@@ -376,7 +380,21 @@ function snapshot(s) {
   const { heads, rows, next, live, guides } = f;
   guides.fill(0);
   heads.fill(0);
+  f.supply.fill(0);
+  f.pack.fill(0);
   rows.fill(0);
+  // Unengaged reserves should not all run down the smallest formation
+  // while a much stronger third army takes their flank. Rank only public
+  // survivor counts. Nearby threats and explicit targets still come first.
+  let largest = 0, second = 0, leader = -1;
+  for (const { side, count } of s.armies) {
+    if (count > largest) {
+      second = largest;
+      largest = count;
+      leader = side;
+    } else if (count > second) second = count;
+  }
+  f.threat = largest > second * 1.2 && s.armies.every((a) => a.count) ? leader : -1;
   if (s.tick % 20 === 0) f.pursuit.fill(0);
   live.fill(null);
   let scans = 0;
@@ -387,6 +405,9 @@ function snapshot(s) {
     rows[band] |= 1 << zone;
     guides[band * zones + zone] = u.id;
     const i = row * stride + col;
+    if (u.faction === 0 && (u.kind === 4 || u.kind === 8 || u.kind === 9 || u.kind === 13)) {
+      f.supply[i % area] = 1;
+    }
     next[u.id] = heads[i];
     heads[i] = u.id;
     const id = u.id;
@@ -429,7 +450,7 @@ const priority = STATS.map((_, kind) => STATS.map((target, other) => {
 // Beyond local contact, units marching in the same file can follow the
 // same enemy. Renew the guide once a second or as soon as the target dies.
 // Actual weapon locks and range checks remain individual on every approach.
-function pursuitTarget({ guides, rows, live, pursuit }, u) {
+function pursuitTarget({ guides, rows, live, pursuit, threat }, u) {
   const x = Math.floor(u.x / zoneWidth), z = Math.floor(u.z / zoneWidth);
   const origin = u.side * zones * zones + z * zones + x;
   const guide = live[pursuit[origin]];
@@ -437,13 +458,14 @@ function pursuitTarget({ guides, rows, live, pursuit }, u) {
   let nearest = Infinity, id = 0;
   for (let side = 0; side < 3; side++) {
     if (side === u.side) continue;
+    const weight = side === threat ? 0.25 : 1;
     for (let j = 0; j < zones; j++) {
-      const dz2 = (j - z) ** 2;
+      const dz2 = (j - z) ** 2 * weight;
       if (dz2 >= nearest) continue;
       const row = side * zones + j;
       for (let bits = rows[row]; bits; bits &= bits - 1) {
         const i = 31 - Math.clz32(bits & -bits);
-        const d = (i - x) ** 2 + dz2;
+        const d = (i - x) ** 2 * weight + dz2;
         if (d >= nearest) continue;
         nearest = d;
         id = guides[row * zones + i];
@@ -515,12 +537,62 @@ function volley(s, { heads, next, live }, u, enemy, range2) {
   if (right) s.shots.push([u.id, right]);
 }
 
+// Check only at reload or on a regeneration pulse. Keep all derived
+// formation state in the current snapshot so a worker rewind is exact.
+function supplied(f, u) {
+  const x = Math.floor(u.x / cell), z = Math.floor(u.z / cell);
+  for (let row = Math.max(0, z - 1); row <= Math.min(stride - 1, z + 1); row++) {
+    for (let col = Math.max(0, x - 1); col <= Math.min(stride - 1, x + 1); col++) {
+      if (f.supply[row * stride + col]) return true;
+    }
+  }
+  return false;
+}
+
+function inPack(f, u) {
+  const x = Math.floor(u.x / cell), z = Math.floor(u.z / cell);
+  for (let row = Math.max(0, z - 1); row <= Math.min(stride - 1, z + 1); row++) {
+    for (let col = Math.max(0, x - 1); col <= Math.min(stride - 1, x + 1); col++) {
+      for (let id = f.heads[u.side * area + row * stride + col]; id; id = f.next[id]) {
+        if (id !== u.id && distance2(u, f.live[id]) <= 25) return true;
+      }
+    }
+  }
+  return false;
+}
+
+// A second enemy must be on the far side of the defender. Test the
+// rear half-disc even across cell boundaries and at the edge of the map.
+function outflanked(f, u, v) {
+  const dx = v.x - u.x, dz = v.z - u.z;
+  const left = Math.max(0, Math.floor((v.x - 5) / cell));
+  const right = Math.min(stride - 1, Math.floor((v.x + 5) / cell));
+  const top = Math.max(0, Math.floor((v.z - 5) / cell));
+  const bottom = Math.min(stride - 1, Math.floor((v.z + 5) / cell));
+  for (let z = top; z <= bottom; z++) {
+    for (let x = left; x <= right; x++) {
+      const farX = (x + (dx > 0)) * cell, farZ = (z + (dz > 0)) * cell;
+      if ((farX - v.x) * dx + (farZ - v.z) * dz <= 0) continue;
+      for (let side = 0; side < 3; side++) {
+        if (side === v.side) continue;
+        for (let id = f.heads[side * area + z * stride + x]; id; id = f.next[id]) {
+          const w = f.live[id];
+          if ((w.x - v.x) * dx + (w.z - v.z) * dz > 0 && distance2(w, v) <= 25) return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
 function intent(s, f, u) {
   const { range, period } = stats(u);
   const range2 = range * range;
   u.cooldown = Math.max(0, u.cooldown - DT);
   let order = u.order;
-  if (order.type === 'charge' && s.tick > order.until) order = u.order = charge;
+  if (order.type === 'charge' && (s.tick > order.until ||
+      (order.ramp && f.threat >= 0 && u.side !== f.threat && (u.wing === 'support' || u.wing === 'fleet'))))
+    order = u.order = charge;
   if (order.type === 'move' || order.type === 'formation' || order.type === 'rally') return order;
   // Finish a bombing run even if the first hit kills its target. Any new
   // player order cancels the pass immediately.
@@ -548,7 +620,8 @@ function intent(s, f, u) {
   if (d2 > range2) return held ? null : enemy;
   if (u.cooldown < 1e-8) {
     volley(s, f, u, enemy, range2);
-    u.cooldown = period;
+    if (u.faction === 1 && f.pack[enemy.id] < 2) f.pack[enemy.id]++;
+    u.cooldown = u.faction === 0 && !supplied(f, u) ? period + (STATS[u.kind].air ? 2 : 1) * DT : period;
     if (!held && (u.kind === 7 || (u.kind === 2 && !STATS[enemy.kind].air))) {
       // Split alternate files into opposite banks on the way out, leaving
       // a firing lane for the rest of the squadron.
@@ -724,13 +797,22 @@ export function stepLegions(s) {
     const id = f.scans[i];
     f.goals[id] = intent(s, f, f.live[id]);
   }
+  if (s.tick % 20 === 0) {
+    for (const u of s.units) {
+      if (u.faction === 1 && u.hp > 0 && u.hp < u.max && inPack(f, u)) {
+        u.hp = Math.min(u.max, u.hp + Math.max(1, Math.round(u.max * 0.01)));
+      }
+    }
+  }
   // Commit all volleys before anyone marches, so mutual kills and shot
   // endpoints agree with LiveFeed. Massed ranks fire at reduced strength.
   for (const [from, to] of s.shots) {
     const u = f.live[from], v = f.live[to];
     if (!v.hp) continue;
     const armor = v.kind === 8 ? u.kind === 3 ? 1.25 : 0.85 : 1;
-    const impact = to === u.focus ? 1 : 0.4;
+    let impact = to === u.focus ? 1 : 0.4;
+    if (u.faction === 1 && f.pack[to] >= 2 && to === u.focus) impact *= 1.1;
+    if (v.faction === 2 && outflanked(f, u, v)) impact *= 1.06;
     v.hp = Math.max(0, v.hp - Math.round(stats(u).damage * armor * impact * 0.4));
     if (v.side === s.player) s.lastAlarm = s.time;
     if (!v.hp) s.armies[u.side].kills++;
