@@ -3,6 +3,9 @@ import { moveVertex } from '../armada/pose-palette.js';
 import { orbitalSkin, orbitalSurface, overheadIndex } from './lod.js';
 
 const T = globalThis.THREE;
+// Cover a pullback through several thousand units with less than 1 MiB
+// for both endpoints. A single row forced full uploads midway through cuts.
+const stripRows = 16, stripCapacity = 512 * stripRows;
 // Each worker snapshot stores three adjacent RGBA texels per permanent
 // actor ID, 512 actors per line. All 150,000 IDs fit exactly in float32.
 const positions = `
@@ -213,6 +216,8 @@ export class FormationRenderer {
     for (const u of field.formation.deployed) this.byId[u.id] = modelSlot(u.kind, u.side);
     this.pose = {};
     this.maps = [new T.DataTexture(), new T.DataTexture()];
+    this.strips = this.maps.map(() => new T.DataTexture(new Float32Array(stripCapacity * 12), 1536, stripRows, T.RGBAFormat, T.FloatType));
+    this.queued = 0;
     this.uniforms = {
       rankA: { value: null }, rankB: { value: null }, progress: { value: 0 },
       heightMap: { value: field.scene.userData.heightMap },
@@ -230,8 +235,8 @@ export class FormationRenderer {
     }
   }
 
-  // Reuse the last two textures. Advancing a tick uploads only the
-  // incoming endpoint, while a paused or rotating camera uploads neither.
+  // For full ranks, reuse both textures. A new tick only needs the
+  // incoming endpoint. Rotating a paused view needs neither snapshot.
   begin(a, b, alpha) {
     this.a = a;
     this.b = b;
@@ -294,6 +299,7 @@ export class FormationRenderer {
     const k = slot * 9 + tier;
     const group = this.groups[k];
     group.ids.array[group.count++] = id;
+    this.queued++;
   }
 
   board(live) {
@@ -333,6 +339,17 @@ export class FormationRenderer {
   }
 
   flush() {
+    // A close shot can have just one actor in the distant pass. Pack up
+    // to stripCapacity poses instead of uploading both army snapshots.
+    // Only GPU addresses change. HUD, trails and targeting keep live IDs.
+    const sparse = this.queued > 0 && this.queued <= stripCapacity;
+    this.queued = 0;
+    let address = 0;
+    if (sparse) {
+      this.uniforms.rankA.value = this.strips[0];
+      this.uniforms.rankB.value = this.strips[1];
+      for (const map of this.strips) map.needsUpdate = true;
+    }
     for (const group of this.groups) {
       if (!group) continue;
       const { count, meshes, ids } = group;
@@ -341,6 +358,17 @@ export class FormationRenderer {
         mesh.geometry.instanceCount = count;
       }
       if (!count) continue;
+      if (sparse) {
+        const a = this.strips[0].image.data, b = this.strips[1].image.data;
+        for (let i = 0; i < count; i++) {
+          const base = ids.array[i] * 12, dest = address * 12;
+          for (let j = 0; j < 12; j++) {
+            a[dest + j] = this.a.endpoints[base + j];
+            b[dest + j] = this.b.endpoints[base + j];
+          }
+          ids.array[i] = address++;
+        }
+      }
       ids.updateRange.count = count;
       ids.needsUpdate = true;
       group.count = 0;
