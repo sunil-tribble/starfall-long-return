@@ -117,8 +117,16 @@ export function unitDetailLevels(parts, span, select, grand = false) {
   const surfaces = far.map((geo, i) => ({ geo, mat: parts[i].mat }));
   const farDetail = detailLevels(surfaces, span, unitFarTiers, true);
   const formation = grand && detailLevels(surfaces.map(formationSurface), span, formationTiers);
+  // Formation cutoffs are inclusive whole pixels. Reuse the prepared geometry
+  // for each projected pixel size across ranks without walking the tier list
+  // for every actor. Leave the authored close-up transition unquantized.
+  const limit = formationTiers.at(-1)[0];
+  const ranks = formation && new Array(limit + 1);
   const detail = (pixels) => {
-    if (formation && pixels <= formationTiers.at(-1)[0]) return formation(pixels);
+    if (ranks && pixels <= limit) {
+      const size = Math.max(0, Math.ceil(pixels));
+      return ranks[size] ??= formation(size);
+    }
     const native = select(pixels);
     if (native !== full) return farDetail(pixels);
     return pixels > unitTiers.at(-1)[0] ? full : fullDetail(pixels);
