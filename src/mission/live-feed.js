@@ -106,7 +106,17 @@ class Ranks {
 
 // Both workers and the viewer share this layout. IDs, focus and dense
 // one-based ranks all exceed 16 bits at full deployment.
-export function actorBuffer(size, nextId, buffer = new ArrayBuffer(32 * size + nextId * 4)) {
+const rankBytes = (size, nextId) => 32 * size + nextId * 4;
+
+// Both worker hops clone the entire backing store. Retire oversized
+// checkpoints geometrically as ranks thin. A rewind can restore casualties.
+export function checkpointRanks(size, nextId, previous) {
+  const bytes = rankBytes(size, nextId), old = previous?.coords.buffer;
+  return actorBuffer(size, nextId, old && old.byteLength >= bytes && old.byteLength <= 1.5 * bytes
+    ? old : new ArrayBuffer(bytes));
+}
+
+function actorBuffer(size, nextId, buffer = new ArrayBuffer(rankBytes(size, nextId))) {
   return {
     coords: new Float64Array(buffer, 0, 2 * size),
     details: new Uint32Array(buffer, 16 * size, 4 * size),

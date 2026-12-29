@@ -1,7 +1,7 @@
 // The simulation can run two ticks ahead while the other worker poses
 // the previous step. An order invalidates both speculative steps.
-import { copyLegionPursuit, createLegions, legionOrder, stepLegions } from './legions.js?v=88c590eaff05';
-import { actorBuffer, LiveFeed } from './live-feed.js?v=28b3ecf41d32';
+import { copyLegionPursuit, createLegions, legionOrder, stepLegions } from './legions.js?v=ef7b33d42f06';
+import { checkpointRanks, LiveFeed } from './live-feed.js?v=18f79b067068';
 import { fillFormationPoses, formationLength } from '../armada/formation.js?v=c80d9a6d0ec1';
 
 // The numerical frame doubles as the physical rollback checkpoint. Keep
@@ -18,8 +18,7 @@ function checkpoint(s) {
       saved = { tick, time, lastAlarm, reason, result,
         armies: armies.map((a) => ({ ...a })), losses: losses.slice() };
       const size = units.length;
-      const old = ranks?.coords.buffer;
-      ranks = actorBuffer(size, s.nextId, old && size <= ranks.coords.length / 2 ? old : undefined);
+      ranks = checkpointRanks(size, s.nextId, ranks);
       const { coords, details, order } = ranks;
       order.fill(0);
       const changes = [];

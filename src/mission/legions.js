@@ -1,6 +1,7 @@
 // An open-field battle. All combatants deploy at once and keep their campaign
 // identities, footprints, weapon ranges and weapons. Formation and supply change combat effectiveness.
 import { DT, STATS, find, spawn, stats } from './state.js?v=647e29fe6239';
+import { contactBytes } from './legion-contacts.js?v=5e1869df162a';
 
 export const GRAND_SIZE = 576;
 export const ARMY_SIZE = 50000;
@@ -19,7 +20,7 @@ const mean = (units, key) => units.reduce((sum, u) => sum + u[key], 0) / units.l
 
 // The inner scouts cut forward first, then sweep around the infantry.
 // Each reserve rank gathers speed behind the wave immediately ahead of it.
-function openingCharge(u) {
+function openingCharge(u, start = 0) {
   const { wing, section, wave } = u;
   let turn, bend;
   if (wing === 'air') {
@@ -60,7 +61,8 @@ function openingCharge(u) {
     bend: bend * u.lane,
     gather: 0.13 * wave,
     ramp: (1 + delay * 2) / DT,
-    until: Math.ceil((run / speed + delay) / DT),
+    start,
+    until: start + Math.ceil((run / speed + delay) / DT),
   };
 }
 
@@ -287,8 +289,13 @@ export function legionOrder(s, ids, cmd) {
   for (const u of units) {
     const assigned = orders?.get(u.id);
     if (assigned) u.order = assigned;
-    else if (type === 'charge') u.order = s.tick ? charge : openingCharge(u);
-    else u.order = type === 'hold' ? hold : { type, target: cmd.target };
+    else if (type === 'charge') {
+      // Unreleased ranks start their own clock, including when other wings
+      // have already made contact. Repeating Charge never skips the roll-out.
+      if (u.order.type === 'charge') continue;
+      const parked = u.order.type === 'hold' && (u.x - u.ox) ** 2 + (u.z - u.oz) ** 2 < 1;
+      u.order = !s.tick || parked ? openingCharge(u, s.tick) : charge;
+    } else u.order = type === 'hold' ? hold : { type, target: cmd.target };
     u.focus = undefined;
     u.pass = null;
   }
@@ -303,34 +310,31 @@ const frames = new WeakMap();
 // into nine cells to keep individual target scans local in dense ranks.
 const stride = 96, cell = GRAND_SIZE / stride, area = stride * stride;
 const zones = 32, zoneWidth = GRAND_SIZE / zones;
-// Padded cells let contact scans visit the same nine offsets at the
-// perimeter. Preserve row order for deterministic pair corrections.
-const pitch = GRAND_SIZE + 2;
-const neighbors = new Int32Array([-pitch - 1, -pitch, 1 - pitch, -1, 0, 1, pitch - 1, pitch, pitch + 1]);
 
-// A file moving as one cannot collide with itself. A shared motion
-// bucket limits relative drift to sqrt(2)/48, below deployment clearance.
-// Offset signed displacements inside each half-word, reserving 0 and -1.
-const bucketWidth = GRAND_SIZE / 2 + 2;
-function mark(grid, cell, key) {
-  const previous = grid[cell];
-  if (previous !== key) grid[cell] = previous === 0 ? key : -1;
-}
-
-function screen(f, u) {
-  const plane = layer(u);
-  const x = plane === 2 ? u.x >> 1 : u.x | 0, z = plane === 2 ? u.z >> 1 : u.z | 0;
-  const start = plane * bucketWidth * bucketWidth + (z >> 1) * bucketWidth + (x >> 1);
-  const key = ((Math.floor((u.x - u.ox) * 48) + 30000) << 16) | (Math.floor((u.z - u.oz) * 48) + 30000);
-  // Mark the four corners around each unit. Its nearest corner now
-  // knows about every hull within one contact cell of its center.
-  const grid = f.swaths;
-  mark(grid, start, key);
-  mark(grid, start + 1, key);
-  mark(grid, start + bucketWidth, key);
-  mark(grid, start + bucketWidth + 1, key);
-  f.lookup[u.id] = start + (x & 1) + (z & 1) * bucketWidth;
-  f.indices[u.id] = plane * pitch * pitch + (z + 1) * pitch + x + 1;
+// One instance per battle. Only the numerical simulation instantiates it.
+// Hull fields and flags mirror tools/crossfire/legion-contacts.cpp.
+const PINNED = 1, ROTATING = 2, CHARGING = 4, ARRIVED = 8;
+let contactModule;
+function contacts(size) {
+  contactModule ??= new WebAssembly.Module(Uint8Array.from(atob(contactBytes), (c) => c.charCodeAt(0)));
+  const { memory, __heap_base, collisions } = new WebAssembly.Instance(contactModule).exports;
+  const offset = __heap_base.value;
+  // Each entry needs a 64-byte hull, 12-byte links and initially two
+  // 8-byte pairs. A dense pileup may grow memory and detach both views.
+  const pages = Math.ceil((offset + size * (64 + 12 + 16) - memory.buffer.byteLength) / 65536);
+  if (pages > 0) memory.grow(pages);
+  const grid = {
+    run(count, tick) {
+      collisions(count, tick);
+      if (grid.data.buffer !== memory.buffer) refresh();
+    },
+  };
+  function refresh() {
+    grid.data = new Float64Array(memory.buffer, offset, 8 * size);
+    grid.ids = new Uint32Array(memory.buffer, offset, 16 * size);
+  }
+  refresh();
+  return grid;
 }
 
 function frameFor(s) {
@@ -343,16 +347,11 @@ function frameFor(s) {
       rows: new Uint32Array(zones * s.factions.length),
       guides: new Uint32Array(zones * zones * s.factions.length),
       pursuit: new Uint32Array(zones * zones * s.factions.length),
-      contacts: new Uint32Array(3 * pitch * pitch),
-      swaths: new Int32Array(3 * bucketWidth * bucketWidth),
-      lookup: new Int32Array(s.nextId),
-      indices: new Int32Array(s.nextId),
+      contacts: contacts(s.nextId),
       scans: new Uint32Array(s.nextId),
       // Zone addresses are 1..3072; roster IDs stay in the 32-bit scans list.
       scanZones: new Uint16Array(s.nextId),
       danger: new Uint32Array(zones * s.factions.length),
-      phase: new Uint32Array(s.nextId),
-      pairs: [],
       next: new Uint32Array(s.nextId),
       live: new Array(s.nextId),
       goals: new Array(s.nextId),
@@ -394,7 +393,13 @@ function snapshot(s) {
       leader = side;
     } else if (count > second) second = count;
   }
-  f.threat = largest > second * 1.2 && s.armies.every((a) => a.count) ? leader : -1;
+  // Early in the battle a fresh army can wait for both rivals to
+  // bleed each other out long before a 20% lead becomes possible.
+  const losses = ARMY_SIZE - second;
+  const fresh = losses >= ARMY_SIZE * 0.1 && ARMY_SIZE - largest < losses * 0.6;
+  const dominant = largest > second * 1.2;
+  f.threat = (fresh || dominant) && s.armies.every((a) => a.count) ? leader : -1;
+  f.threatWeight = dominant ? 0.25 : 0.6;
   if (s.tick % 20 === 0) f.pursuit.fill(0);
   live.fill(null);
   let scans = 0;
@@ -412,6 +417,10 @@ function snapshot(s) {
     heads[i] = u.id;
     const id = u.id;
     live[id] = u;
+    // Divert reserves before the empty-neighborhood scan shortcut. Each
+    // file releases on its own scan tick over a two-second interval.
+    if (f.threat >= 0 && u.side !== f.threat && u.order.ramp && (s.tick + id) % 40 === 0 &&
+        (u.wing === 'fleet' || u.wing === 'support' || u.wave >= 2)) u.order = charge;
     // A free file with no lock or cooldown can continue its present
     // order between scans. New player commands force an immediate scan.
     if (u.focus === null && !u.cooldown && (u.order.type === 'hold' || (u.order.ramp && s.tick <= u.order.until))) {
@@ -450,25 +459,31 @@ const priority = STATS.map((_, kind) => STATS.map((target, other) => {
 // Beyond local contact, units marching in the same file can follow the
 // same enemy. Renew the guide once a second or as soon as the target dies.
 // Actual weapon locks and range checks remain individual on every approach.
-function pursuitTarget({ guides, rows, live, pursuit, threat }, u) {
+function pursuitTarget({ guides, rows, live, pursuit, threat, threatWeight }, u) {
   const x = Math.floor(u.x / zoneWidth), z = Math.floor(u.z / zoneWidth);
   const origin = u.side * zones * zones + z * zones + x;
   const guide = live[pursuit[origin]];
   if (guide) return guide;
-  let nearest = Infinity, id = 0;
+  let nearest = Infinity, tie = Infinity, id = 0;
   for (let side = 0; side < 3; side++) {
     if (side === u.side) continue;
-    const weight = side === threat ? 0.25 : 1;
+    const weight = side === threat ? threatWeight : 1;
     for (let j = 0; j < zones; j++) {
       const dz2 = (j - z) ** 2 * weight;
-      if (dz2 >= nearest) continue;
+      if (dz2 > nearest) continue;
       const row = side * zones + j;
       for (let bits = rows[row]; bits; bits &= bits - 1) {
         const i = 31 - Math.clz32(bits & -bits);
         const d = (i - x) ** 2 * weight + dz2;
-        if (d >= nearest) continue;
+        if (d > nearest) continue;
+        // Break equally distant zone ties by actual guide distance. Always
+        // taking the first zone made both rivals converge on the same seat.
+        const candidate = guides[row * zones + i];
+        const travel = distance2(u, live[candidate]) * weight;
+        if (d === nearest && travel >= tie) continue;
         nearest = d;
-        id = guides[row * zones + i];
+        tie = travel;
+        id = candidate;
       }
     }
   }
@@ -590,9 +605,7 @@ function intent(s, f, u) {
   const range2 = range * range;
   u.cooldown = Math.max(0, u.cooldown - DT);
   let order = u.order;
-  if (order.type === 'charge' && (s.tick > order.until ||
-      (order.ramp && f.threat >= 0 && u.side !== f.threat && (u.wing === 'support' || u.wing === 'fleet'))))
-    order = u.order = charge;
+  if (order.type === 'charge' && s.tick > order.until) order = u.order = charge;
   if (order.type === 'move' || order.type === 'formation' || order.type === 'rally') return order;
   // Finish a bombing run even if the first hit kills its target. Any new
   // player order cancels the pass immediately.
@@ -664,10 +677,10 @@ function march(u, goal, tick, arrival) {
       const remaining = Math.max(1, goal.until - tick + 1);
       pace = Math.min(step, d / remaining);
       if (goal.bend != null) {
-        const early = remaining / goal.until;
+        const early = remaining / (goal.until - goal.start);
         bend = goal.bend * early;
         // A smooth rolling start carries through each company in turn.
-        const t = Math.min(1, tick / goal.ramp);
+        const t = Math.min(1, (tick - goal.start) / goal.ramp);
         pace *= (1 - goal.gather * early) * (0.22 + 0.78 * t * t * (3 - 2 * t));
       }
     } else if (goal === u.pass) bend = goal.bank * (1 - u.cooldown / stats(u).period);
@@ -676,111 +689,6 @@ function march(u, goal, tick, arrival) {
     const stride = pace / (d * Math.sqrt(1 + bend * bend));
     u.x = clamp(u.x + (dx + dz * bend) * stride);
     u.z = clamp(u.z + (dz - dx * bend) * stride);
-  }
-}
-
-const gaps = STATS.map((a) => STATS.map((b) => a.radius + b.radius));
-function relax(u, v, dx, dz, d2, gap, tick, arrival) {
-  // Files close ranks while exchanging slots in the same maneuver.
-  if (u.order.rotation != null && u.side === v.side && u.order.until === v.order.until) {
-    gap = u.wing === 'fleet' ? 1.08 : 0.54;
-    if (d2 >= gap * gap) return;
-  }
-  const stationary = pinned(u, tick), fixed = pinned(v, tick);
-  if (fixed && stationary) return;
-  const d = Math.sqrt(d2);
-  // Dampen corrections between moving neighbors. A full correction here
-  // can shove the next rank straight through an opposing column.
-  const push = (gap - d) * (stationary || fixed ? 1 : 0.32);
-  const px = d ? push * dx / d : push, pz = d ? push * dz / d : 0;
-  if (!stationary) {
-    u.x = clamp(u.x + px);
-    u.z = clamp(u.z + pz);
-  }
-  if (!fixed) {
-    v.x = clamp(v.x - px);
-    v.z = clamp(v.z - pz);
-  }
-  // Settle against a held line that occupies an assigned slot.
-  if (fixed && tick > u.order.until && u.order.type !== 'charge') u.order = arrival;
-  if (stationary && tick > v.order.until && v.order.type !== 'charge') v.order = arrival;
-}
-
-function separate(s, { contacts, next, live, pairs, arrival, indices, swaths, lookup, phase }, active) {
-  contacts.fill(0);
-  let count = 0;
-  for (let i = 0; i < active; i++) {
-    const uid = phase[i];
-    if (swaths[lookup[uid]] !== -1) continue;
-    const u = live[uid];
-    const index = indices[uid];
-    const clearance = gaps[u.kind];
-    for (let j = 0; j < neighbors.length; j++) {
-      for (let id = contacts[index + neighbors[j]]; id; id = next[id]) {
-        const v = live[id];
-        const dx = u.x - v.x, dz = u.z - v.z;
-        const d2 = dx * dx + dz * dz, gap = clearance[v.kind];
-        // Include close neighbors that can be nudged into contact by
-        // another pair before this layer finishes moving.
-        if (d2 >= 1.44 * gap * gap) continue;
-        if (d2 < gap * gap) relax(u, v, dx, dz, d2, gap, s.tick, arrival);
-        pairs[count++] = u.id;
-        pairs[count++] = id;
-      }
-    }
-    next[u.id] = contacts[index];
-    contacts[index] = u.id;
-  }
-  // Recheck only these neighbors in encounter order. Each ID needs
-  // its own slot because the roster extends beyond 65,535.
-  for (let i = 0; i < count; i += 2) {
-    const u = live[pairs[i]], v = live[pairs[i + 1]];
-    const dx = u.x - v.x, dz = u.z - v.z;
-    const d2 = dx * dx + dz * dz, gap = gaps[u.kind][v.kind];
-    if (d2 < gap * gap) relax(u, v, dx, dz, d2, gap, s.tick, arrival);
-  }
-}
-
-// A late shove can squeeze two neighbors together after their contact
-// was resolved. Protect the center of each hull on its final footprint.
-// Reuse the contact grid, settling anchored defenders first.
-const core = 1 / 16;
-function reserve(f, u, offset, x, z) {
-  const { contacts, next, live } = f;
-  const west = Math.floor(x - core), east = Math.floor(x + core);
-  const north = Math.floor(z - core), south = Math.floor(z + core);
-  for (let row = north; row <= south; row++) {
-    for (let col = west; col <= east; col++) {
-      for (let id = contacts[offset + row * pitch + col]; id; id = next[id]) {
-        const v = live[id];
-        if ((x - v.x) ** 2 + (z - v.z) ** 2 < core * core) return false;
-      }
-    }
-  }
-  const cell = offset + Math.floor(z) * pitch + Math.floor(x);
-  next[u.id] = contacts[cell];
-  contacts[cell] = u.id;
-  return true;
-}
-
-function settle(f, u) {
-  const offset = layer(u) * pitch * pitch + pitch + 1;
-  if (reserve(f, u, offset, u.x, u.z)) return;
-  // Search outward in fixed rings, alternating the first side by ID.
-  // A coincident pair has no normal, and a map edge may block one side.
-  for (let ring = 1; ; ring++) {
-    for (let j = -ring; j < ring; j++) {
-      for (let k = 0; k < 4; k++) {
-        const side = (u.id + k) & 3;
-        const x = clamp(u.x + core * 2 * [ring, -j, -ring, j][side]);
-        const z = clamp(u.z + core * 2 * [j, ring, -j, -ring][side]);
-        if (reserve(f, u, offset, x, z)) {
-          u.x = x;
-          u.z = z;
-          return;
-        }
-      }
-    }
   }
 }
 
@@ -799,7 +707,7 @@ export function stepLegions(s) {
   }
   if (s.tick % 20 === 0) {
     for (const u of s.units) {
-      if (u.faction === 1 && u.hp > 0 && u.hp < u.max && inPack(f, u)) {
+      if (u.faction === 1 && u.hp > 0 && u.hp < u.max && u.cooldown < 1e-8 && inPack(f, u)) {
         u.hp = Math.min(u.max, u.hp + Math.max(1, Math.round(u.max * 0.01)));
       }
     }
@@ -817,20 +725,30 @@ export function stepLegions(s) {
     if (v.side === s.player) s.lastAlarm = s.time;
     if (!v.hp) s.armies[u.side].kills++;
   }
-  f.swaths.fill(0);
-  let active = 0, anchors = 0;
+  // Staged in roster order, which determines collision and reserve order.
+  // Positions and deadlines stay binary64. Index zero is the empty link.
+  const { data, ids } = f.contacts;
+  let active = 0;
   for (const u of s.units) {
     if (u.hp <= 0) continue;
     const goal = f.goals[u.id];
     if (goal && goal.hp !== 0) march(u, goal, s.tick, f.arrival);
     if (u.focus && !f.live[u.focus]?.hp) u.focus = null;
-    if (pinned(u, s.tick)) f.scans[anchors++] = u.id;
-    screen(f, u);
-    f.phase[active++] = u.id;
+    const p = 8 * ++active;
+    data[p] = u.x;
+    data[p + 1] = u.z;
+    data[p + 2] = STATS[u.kind].radius;
+    data[p + 3] = u.order.until;
+    data[p + 4] = u.ox;
+    data[p + 5] = u.oz;
+    ids[p * 2 + 12] = u.id;
+    ids[p * 2 + 13] = layer(u);
+    ids[p * 2 + 14] = u.side;
+    ids[p * 2 + 15] = (pinned(u, s.tick) ? PINNED : 0) |
+      (u.order.rotation != null ? ROTATING : 0) | (u.order.type === 'charge' ? CHARGING : 0);
   }
-  separate(s, f, active);
-  f.contacts.fill(0);
-  for (let i = 0; i < anchors; i++) settle(f, f.live[f.scans[i]]);
+  f.contacts.run(active, s.tick);
+  const positions = f.contacts.data, flags = f.contacts.ids;
   for (const a of s.armies) a.x = a.z = a.count = 0;
   let n = 0;
   for (const u of s.units) {
@@ -839,7 +757,10 @@ export function stepLegions(s) {
       s.losses[u.side]++;
       continue;
     }
-    if (!anchors || !pinned(u, s.tick)) settle(f, u);
+    const p = 8 * (n + 1);
+    u.x = positions[p];
+    u.z = positions[p + 1];
+    if (flags[p * 2 + 15] & ARRIVED) u.order = f.arrival;
     const a = s.armies[u.side];
     a.count++;
     a.x += u.x;

@@ -110,6 +110,59 @@ export function orbitalSurface(geo, span) {
   return skin;
 }
 
+// The first 128 rows are permanently reserved by formationPoses. Bake
+// each articulated corner once for those poses, keeping the authored
+// weights and unposed vertex attributes for paint and surface lighting.
+export function orbitalSkin(geometry, palette) {
+  const { position, normal, joint } = geometry.attributes;
+  const { width, data } = palette.image;
+  const stride = 8 * position.count;
+  const poses = new Float32Array(stride * 128);
+  for (let row = 0; row < 128; row++) {
+    for (let i = 0; i < position.count; i++) {
+      const k = stride * row + 8 * i;
+      const a = 4 * (width * row + 3 * joint.getX(i));
+      const b = 4 * (width * row + 3 * joint.getY(i));
+      const weight = joint.getZ(i);
+      for (let axis = 0; axis < 3; axis++) {
+        const p = a + 4 * axis, q = b + 4 * axis;
+        const x = data[p] + weight * (data[q] - data[p]);
+        const y = data[p + 1] + weight * (data[q + 1] - data[p + 1]);
+        const z = data[p + 2] + weight * (data[q + 2] - data[p + 2]);
+        const w = data[p + 3] + weight * (data[q + 3] - data[p + 3]);
+        poses[k + axis] = x * position.getX(i) + y * position.getY(i) + z * position.getZ(i) + w;
+        poses[k + axis + 4] = x * normal.getX(i) + y * normal.getY(i) + z * normal.getZ(i);
+      }
+    }
+  }
+  const T = globalThis.THREE;
+  const map = new T.DataTexture(poses, position.count * 2, 128, T.RGBAFormat, T.FloatType);
+  map.needsUpdate = true;
+  return map;
+}
+
+// Ground ranks can turn freely but never bank. If the horizontal part of
+// a face normal stays below 1.2 times its downward component in every
+// pose, the steep overview cannot see the front, even at a board corner.
+export function overheadIndex(index, poses) {
+  const { width, data } = poses.image;
+  const active = [];
+  const a = new globalThis.THREE.Vector3(), b = a.clone(), c = a.clone();
+  for (let i = 0; i < index.count; i += 3) {
+    const u = index.array[i], v = index.array[i + 1], w = index.array[i + 2];
+    for (let base = 0; base < data.length; base += width * 4) {
+      a.fromArray(data, base + 8 * u);
+      b.fromArray(data, base + 8 * v).sub(a);
+      c.fromArray(data, base + 8 * w).sub(a);
+      b.cross(c);
+      if (b.y < -.0001 && b.x * b.x + b.z * b.z < 1.44 * b.y * b.y) continue;
+      active.push(u, v, w);
+      break;
+    }
+  }
+  return active.length < index.count ? new globalThis.THREE.Uint16BufferAttribute(active, 1) : index;
+}
+
 // A flexible wing can have a different blend weight at every vertex,
 // preventing even neighboring subpixel edges from contracting. Quantize
 // only the distant copy. Preserve both joints and canonicalize rigid ends.

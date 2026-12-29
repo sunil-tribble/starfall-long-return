@@ -21,6 +21,7 @@ const bounceTaps = spiral(0, 10, (k) => 0.105 + 0.096 * k);
 const apertureTaps = spiral(1, 12, (k) => Math.sqrt(k / 12));
 const mistFalloff = 0.48;
 const harborCount = 2;
+const reflectionDepth = 21;
 
 const header = `
   #include <packing>
@@ -195,7 +196,7 @@ const mirror = `
     vec3 p=depthRay(plateTexel(v))*z;
     vec3 normal=normalize(cross(dFdx(p),dFdy(p)));
     vec3 up=vec3(0.,1.,0.)*mat3(toWorld);
-    if(z>=21. || (cover<.03 && rain<.05) || dot(normal,up)<.79){
+    if(z>=${reflectionDepth}. || (cover<.03 && rain<.05) || dot(normal,up)<.79){
       gl_FragColor=vec4(0.);
       return;
     }
@@ -455,7 +456,7 @@ const finish =
       color=mix(irradiance(bounce,here,normal),color,smoothstep(44.,56.,z));
       float level=dot(up,normal);
       float wet=max(1.-surface.a,.18*rain)*smoothstep(.80,.977,level);
-      if(wet>.04 && z<21.){
+      if(wet>.04 && z<${reflectionDepth}.){
         vec2 stepUV=dx*2.8;
         vec4 b=texture2D(mirrorMap,v)*.28;
         b+=.12*(texture2D(mirrorMap,v+stepUV)+texture2D(mirrorMap,v-stepUV));
@@ -463,7 +464,7 @@ const finish =
         b+=.12*(texture2D(mirrorMap,v+vec2(0.,stepUV.y*1.9))+texture2D(mirrorMap,v-vec2(0.,stepUV.y*1.9)));
         float glint=pow(1.-clamp(dot(normal,-normalize(d)),0.,1.),2.);
         float hot=smoothstep(.025,.29,b.r-b.b);
-        float range=wet*(1.-smoothstep(12.,21.,z));
+        float range=wet*(1.-smoothstep(12.,${reflectionDepth}.,z));
         color+=(b.rgb-color*b.a)*range*(.23+.49*glint+.35*hot);
         vec3 p=(toWorld*vec4(here,1.)).xyz;
         vec3 reflected=mat3(toWorld)*reflect(normalize(d),normal);
@@ -521,6 +522,7 @@ const finish =
 
 export function lens(field) {
   const { renderer, camera, scene, key } = field;
+  const region = scene.userData.region;
   // Resolve multisampled HDR only where the color attachment supports it.
   // Core WebGL2 implementations without renderable floats keep the LDR path.
   const gl = renderer.getContext?.();
@@ -563,7 +565,7 @@ export function lens(field) {
     pixelPitch: { value: 0 },
     // The dry steppe spans several times the harbor sightline. Keep the
     // second army readable through the backlight of a low tracking shot.
-    mistStrength: { value: scene.userData.region?.steppe ? 0.56 : 1 },
+    mistStrength: { value: region?.steppe ? 0.56 : 1 },
     grazing: { value: 0 },
     vapor: { value: new T.Color() },
     eyeMist: { value: new T.Vector2() },
@@ -582,7 +584,7 @@ export function lens(field) {
     clock: { value: 0 },
     cloudField: { value: scene.userData.surfaceMaps[10] },
     horizon: { value: new T.Color() },
-    outdoors: { value: scene.userData.region?.orbital || scene.userData.region?.lunar ? 0 : 1 },
+    outdoors: { value: region?.orbital || region?.lunar ? 0 : 1 },
   };
   function make(code) {
     return new T.ShaderMaterial({
@@ -636,7 +638,8 @@ export function lens(field) {
     const activeMotion = !!field.motionPlate && !field.unitView;
     const detailBoost = Math.max(1, Math.min(1.5, Math.sqrt((1920 * 1080) / (size.x * size.y))));
     const boost = activeMotion ? 1 : detailBoost;
-    if (!output.equals(size) || plateScale !== boost) {
+    const resized = !output.equals(size) || plateScale !== boost;
+    if (resized) {
       output.copy(size);
       plateScale = boost;
       // Screen effects and HUD remain at display scale. The motion path is
@@ -694,7 +697,12 @@ export function lens(field) {
     const height = Math.max(0, camera.matrixWorld.elements[13]);
     u.eyeMist.value.set(height, Math.exp(-mistFalloff * height));
     u.occluders.value = key.shadow.map.texture;
-    pass(trace, reflections);
+    // At the reflection cutoff even the longest off-axis ray must fall
+    // short of the highest ridge. Leave one view unit for depth rounding.
+    // Warm the shader and initialize the sampler on first use and resize.
+    const aboveRange = region?.steppe && height > region.ceiling + (reflectionDepth + 1) *
+      Math.hypot(1, Math.abs(r[0]) + Math.abs(r[12]), Math.abs(r[5]) + Math.abs(r[13]));
+    if (resized || !aboveRange) pass(trace, reflections);
     pass(volume, fog);
     u.sheet.value = fog.texture;
     u.axis.value.set(1.36 / fog.width, 0);

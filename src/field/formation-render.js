@@ -1,5 +1,6 @@
 import { frameSlot, modelSlot } from '../armada/catalog.js';
-import { orbitalSurface } from './lod.js';
+import { moveVertex } from '../armada/pose-palette.js';
+import { orbitalSkin, orbitalSurface, overheadIndex } from './lod.js';
 
 const T = globalThis.THREE;
 // Each worker snapshot stores three adjacent RGBA texels per permanent
@@ -45,11 +46,19 @@ const transform = `
 
 // Keep the same authored paint, joint palette and lighting as the close
 // rig. The shader supplies a rigid hull transform after skinning.
-function armor(source, rig, uniforms, survey) {
+function armor(source, rig, uniforms, survey, poseMap) {
   const mat = source.clone();
-  mat.customProgramCacheKey = () => 'rank-' + source.customProgramCacheKey();
+  mat.customProgramCacheKey = () => (poseMap ? 'orbit-' : 'rank-') + source.customProgramCacheKey();
   mat.onBeforeCompile = (shader) => {
     source.onBeforeCompile(shader);
+    if (poseMap) {
+      shader.uniforms.orbitalPoses = { value: poseMap };
+      shader.vertexShader = 'uniform highp sampler2D orbitalPoses;\n' + shader.vertexShader.replace(moveVertex, `
+        ivec2 pose = ivec2(2 * gl_VertexID, int(-surfaceState.x));
+        transformed = texelFetch(orbitalPoses,pose,0).xyz;
+        objectNormal = normalize(texelFetch(orbitalPoses,pose + ivec2(1,0),0).xyz);
+      `);
+    }
     Object.assign(shader.uniforms, uniforms, { rankLift: { value: rig.lift } });
     // An MSAA sample may land on a foil much smaller than a pixel.
     // Interpolate inside that foil so its colour and roughness cannot
@@ -71,6 +80,7 @@ function armor(source, rig, uniforms, survey) {
         #include <defaultnormal_vertex>
       `);
   };
+  if (poseMap) mat.addEventListener('dispose', () => poseMap.dispose());
   return mat;
 }
 
@@ -194,6 +204,8 @@ export class FormationRenderer {
     this.field = field;
     this.groups = [];
     this.slots = [];
+    this.ranks = [];
+    this.ground = [];
     this.widest = Math.max(...field.slots.map(i => field.roster[i].formation ? field.roster[i].unit.span : Infinity));
     if (Number.isFinite(this.widest))
       this.blocks = rankBlocks(field.formation.deployed.length, Math.max(...field.slots.map(i => field.roster[i].lift)));
@@ -224,6 +236,18 @@ export class FormationRenderer {
     this.a = a;
     this.b = b;
     this.alpha = alpha;
+    const { camera, size } = this.field;
+    if (camera) {
+      // Bound every ray to the board, padding both the edges and the
+      // flight ceiling. Keep a margin over the 1.2 slope in overheadIndex.
+      const { x, y, z } = camera.position;
+      const farX = Math.max(x, size - x) + 8, farZ = Math.max(z, size - z) + 8;
+      const overhead = y - 8 > 1.25 * Math.hypot(farX, farZ);
+      if (this.overhead !== overhead) {
+        for (const { geo, full, top } of this.ground) geo.index = overhead ? top : full;
+        this.overhead = overhead;
+      }
+    }
     const maps = this.maps;
     if (maps[0].frame !== a && (maps[1].frame === a || maps[0].frame === b)) maps.reverse();
     const bind = (map, frame) => {
@@ -242,11 +266,27 @@ export class FormationRenderer {
   group(slot, tier) {
     const field = this.field, rig = field.roster[slot], scene = field.scene;
     const survey = scene.userData.surfaceShader;
-    const materials = this.slots[slot] ??= rig.parts.map(({ mat }) => armor(mat, rig, this.uniforms, survey));
     const surfaces = tier === 2
       ? rig.select(0).map((geo) => orbitalSurface(geo, rig.unit.span))
       : field.detail[slot](tier);
-    return drawGroup(scene, rig, surfaces, materials, this.uniforms, survey);
+    if (tier !== 2) {
+      const ranks = this.ranks[slot] ??= rig.parts.map(({ mat }) => armor(mat, rig, this.uniforms, survey));
+      return drawGroup(scene, rig, surfaces, ranks, this.uniforms, survey);
+    }
+    const bind = { uniforms: {}, vertexShader: '' };
+    rig.animation.atlas.bind(bind, true);
+    const maps = surfaces.map(geo => orbitalSkin(geo, bind.uniforms.bones.value));
+    const materials = this.slots[slot] = rig.parts.map(({ mat }, i) => armor(mat, rig, this.uniforms, survey, maps[i]));
+    const group = drawGroup(scene, rig, surfaces, materials, this.uniforms, survey);
+    if (!rig.unit.air && !rig.hover) {
+      for (const [i, mat] of materials.entries()) {
+        if (mat.side !== T.FrontSide) continue;
+        const geo = group.meshes[i].geometry;
+        const top = overheadIndex(geo.index, maps[i]);
+        if (top !== geo.index) this.ground.push({ geo, full: geo.index, top });
+      }
+    }
+    return group;
   }
 
   add(slot, id, pixels) {

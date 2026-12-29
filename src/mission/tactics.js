@@ -2,6 +2,10 @@ import { ARMOR, HASTE, REGEN, groundEffect, territoryFor } from './territory.js'
 import { DT, SIZE, STATS, REPAIR_RADIUS, SCREEN_RADIUS, stats, dist, find } from './state.js';
 import { flightTick } from './flight.js';
 
+// Confluence only. The command panel quotes the same building bonuses.
+export const siegeRangeBonus = 4,
+  siegeFactor = 2.5;
+
 const maxRadius = Math.max(...STATS.map((shape) => shape.radius));
 export const fighter = (u) => STATS[u.kind].speed > 0 && STATS[u.kind].damage > 0;
 const fixed = (u) => !stats(u).speed || u.order?.type === 'hold';
@@ -134,26 +138,29 @@ export function tacticsOrder(s, ids, cmd) {
 
 // Idle defenders close a short gap but retain their post. Attack-move keeps
 // the destination on the order while a nearby opponent has their attention.
-function acquire(u, index, frame, range) {
+function acquire(u, index, frame, range, structureRange) {
   const { enemies, x, z, live } = frame;
   const ux = u.x,
     uz = u.z;
   const reach = range + (frame.pinned[index] ? 0 : u.order ? 3 : 2.75);
   let best,
     score = Infinity;
-  const reach2 = reach * reach;
+  const reach2 = reach * reach,
+    structureReach2 = structureRange * structureRange;
   for (const i of enemies[u.side]) {
     const dx = ux - x[i],
       dz = uz - z[i];
-    if (dx * dx + dz * dz > reach2) continue;
+    const distance2 = dx * dx + dz * dz;
+    if (distance2 > reach2 && (distance2 > structureReach2 || frame.unitStats[i].speed)) continue;
     const v = live[i];
     if (!canHit(u, v)) continue;
     const d = Math.hypot(dx, dz);
-    if (d > range && u.post && dist(u.post, v) > reach) continue;
     const target = frame.unitStats[i];
+    const inRange = d <= (target.speed ? range : structureRange);
+    if (!inRange && u.post && dist(u.post, v) > reach) continue;
     const cost =
       d +
-      (d > range ? 10 : 0) +
+      (inRange ? 0 : 10) +
       ((target.damage || v.convoy) && !v.building ? 0 : 4) -
       (v.id === u.focus ? 1.25 : 0) -
       (huntsAir(u) && target.air ? 7 : 0);
@@ -183,8 +190,11 @@ function intent(u, index, frame, shots) {
     frame.skirmish && speed && u.faction === 2 && !inPack(frame, u)
       ? STATS[u.kind].range
       : frame.unitStats[index].range;
+  // Batteries can shell buildings beyond the perimeter Spire. Keep the
+  // normal range against troops so a mobile screen can close on the guns.
+  const structureRange = frame.skirmish && u.kind === 4 ? range + siegeRangeBonus : range;
   const forced = order?.type === 'attack';
-  let enemy = forced ? frame.byId.get(order.target) : acquire(u, index, frame, range);
+  let enemy = forced ? frame.byId.get(order.target) : acquire(u, index, frame, range, structureRange);
   if (
     forced &&
     (!enemy ||
@@ -194,11 +204,17 @@ function intent(u, index, frame, shots) {
       (!speed && dist(u, enemy) > range))
   ) {
     u.order = null;
-    enemy = acquire(u, index, frame, range);
+    enemy = acquire(u, index, frame, range, structureRange);
+  }
+  // On the march to a building, a battery can clear a ground patrol
+  // already in range. Never chase it or divert a gun that can start shelling.
+  if (forced && enemy && structureRange > range && !stats(enemy).speed && dist(u, enemy) > structureRange) {
+    const blocker = acquire(u, index, frame, range, range);
+    if (blocker && fighter(blocker) && dist(u, blocker) <= range) enemy = blocker;
   }
   u.focus = enemy?.id ?? null;
   if (enemy) {
-    if (dist(u, enemy) > range) {
+    if (dist(u, enemy) > (stats(enemy).speed ? range : structureRange)) {
       if (!u.order && !u.post) u.post = { x: u.x, z: u.z };
       return enemy;
     }
@@ -534,7 +550,7 @@ function hit(frame, attacker, target, weight = 1) {
       amount *= 0.75;
   } else if (target.kind === 8 && !target.convoy) {
     amount *= attacker.kind === 3 ? 1.25 : 0.85;
-  } else if (!stats(target).speed && attacker.kind === 4) amount *= 1.35;
+  } else if (!stats(target).speed && attacker.kind === 4) amount *= frame.skirmish ? siegeFactor : 1.35;
   if (frame.spotters[attacker.side].some((u) => dist(u, target) <= stats(u).spot)) amount *= 1.15;
   if (frame.effects.get(target.id) === 0) amount *= 1 - ARMOR;
   if (frame.skirmish) {
@@ -622,7 +638,8 @@ export function tacticsTick(s) {
   }
   for (const u of live) {
     if (u.focus && !byId.get(u.focus)?.hp) {
-      if (u.order?.type === 'attack') u.order = null;
+      // Clearing a patrol must not cancel the original siege order.
+      if (u.order?.type === 'attack' && u.order.target === u.focus) u.order = null;
       u.focus = null;
     }
   }

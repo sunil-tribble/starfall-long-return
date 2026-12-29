@@ -1,3 +1,4 @@
+import { siegeFactor, siegeRangeBonus } from './tactics.js';
 import { design, mobile, modelKind, portrait } from '../armada/catalog.js';
 import { MAX_QUEUE } from './economy.js';
 import { COST, RESEARCH, citadelRate, relayRate, fieldRate } from './skirmish-prices.js';
@@ -88,8 +89,9 @@ export function commandPanel(s, onAction, go) {
       .map((k) => {
         const unit = info(k),
           c = COST[k],
-          locked = c.tier > a.tier;
-        return `<button data-action="train-${k}" data-hint="${unit.role} · ${price(c)} · ${STATS[k].supply} supply" class="${locked ? 'locked' : ''}"><img src="${portrait(k, side)}" alt=""><span>${unit.name}</span>${locked ? '<i>T' + c.tier + '</i>' : ''}</button>`;
+          locked = c.tier > a.tier,
+          bonus = k === 4 ? ` · Buildings +${siegeRangeBonus} range, ${siegeFactor}× damage` : '';
+        return `<button data-action="train-${k}" data-hint="${unit.role} · ${price(c)} · ${STATS[k].supply} supply${bonus}" class="${locked ? 'locked' : ''}"><img src="${portrait(k, side)}" alt=""><span>${unit.name}</span>${locked ? '<i>T' + c.tier + '</i>' : ''}</button>`;
       })
       .join('');
     const tech = RESEARCH[a.tier + 1];
