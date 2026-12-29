@@ -16,7 +16,7 @@ const takes = [
   { end: 15.5, focus: 'wing', fov: 36, d: [16.5, 10.6], pitch: [.83, .46], arc: 1.05 },
   { end: 20, focus: 'line', fov: 18, d: [26, 21], pitch: [.24, .31], arc: .26, slide: 6 },
   { end: 24.5, focus: 'impact', fov: 12, d: [18, 15], pitch: [.64, .55], arc: .41 },
-  { end: 30, focus: 'field', fov: 44, d: [SIZE * .37, SIZE * .79], pitch: [.59, 1.16], arc: -.85 },
+  { end: 30, focus: 'field', fov: 46, d: [SIZE * .54, SIZE * .79], pitch: [.68, 1.16], arc: -.85 },
   { end: 35, focus: 'fleet', fov: 31, d: [4.8, 10.6], pitch: [.58, .34], arc: -1.14 },
   { end: 39.5, focus: 'line', fov: 19, d: [10.5, 14], pitch: [.72, .49], arc: .84, slide: 4 },
   { end: 44, focus: 'fleet', fov: 37, d: [22, 7.5], pitch: [.55, .32], arc: .87 },
@@ -26,7 +26,7 @@ const cycle = takes.at(-1).end;
 // The launch pass skims an unobstructed deck. Once the fleets collide,
 // look down through the crossing fire, clear of nearby hulls and smoke.
 const returnPass = {
-  ...takes[0], focus: 'fleet', fov: 33, d: [11, 16], pitch: [.86, .52], arc: -.86, slide: 2.4,
+  ...takes[0], focus: 'fleet', fov: 41, d: [18, 26], pitch: [.95, .52], arc: -.86, slide: 5.4,
 };
 
 function subject(focus, kind) {
