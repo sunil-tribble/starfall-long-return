@@ -232,14 +232,14 @@
   text-align: center;
 }
 .grand .wings button kbd {
-  left: 3px;
-  width: 15px;
+  left: 2px;
+  width: 13px;
 }
 .grand .wings button b {
-  right: 3px;
-  padding: 0 4px;
+  right: 2px;
+  padding: 0 2px;
   color: #f6fcff;
-  font-size: 12px;
+  font-size: 11px;
 }
 .grand .wings button svg {
   height: 42%;
@@ -320,20 +320,26 @@
     gap: 5px;
     padding: 4px 7px;
   }
-  .grand #standings button em {
-    display: none;
+  .grand #standings button b {
+    font-size: 16px;
   }
   .grand #tools.live button {
     padding: 0 7px;
   }
   .grand .wings button b {
-    right: 2px;
-    padding: 0 2px;
+    right: 1px;
+    padding: 0 1px;
     font-size: 10px;
   }
   .grand .wings button kbd {
-    left: 2px;
-    width: 13px;
+    left: 1px;
+    width: 12px;
+  }
+}
+@media (max-width: 1210px), (max-height: 630px) {
+  .grand #standings button em,
+  .grand #standings svg {
+    display: none;
   }
 }
 @media (max-width: 1010px), (max-height: 630px) {
@@ -375,15 +381,8 @@
     font-size: 11px;
     height: 33px;
   }
-  .grand #standings button em {
-    display: none;
-  }
   .grand #standings button b {
-    font-size: 14px;
-  }
-  .grand #standings button svg {
-    width: 16px;
-    height: 16px;
+    font-size: 13px;
   }
   .grand .commands svg {
     width: 20px;
@@ -407,7 +406,7 @@
     top: 46px;
   }
   .grand .wings {
-    grid-template-columns: 1fr 1fr 1fr 1fr 1.16fr .92fr .92fr;
+    grid-template-columns: 1.16fr 1fr 1fr 1fr 1.16fr 1fr .8fr;
   }
   .grand #dock .wings button {
     font-size: 10px;
@@ -519,8 +518,12 @@
     text-wrap: balance;
     margin: 0;
   }
-  .grand #standings button svg {
-    display: none;
+  .grand #standings button {
+    padding: 3px 4px;
+    gap: 2px;
+  }
+  .grand #standings button b {
+    font-size: 12px;
   }
 }
 @media (max-width: 345px) {
@@ -578,9 +581,6 @@
   }
 }
 @media (max-height: 480px) and (min-width: 550px) and (max-width: 705px) {
-  .grand #standings button svg {
-    display: none;
-  }
   .grand #dock .wings button,
   .grand #dock .commands button {
     font-size: 9px;
@@ -594,12 +594,14 @@
   }
   .grand .wings button b {
     font-size: 9px;
+    padding: 0;
   }
   .grand #standings button {
     padding: 2px;
     width: 14.5vw;
+    font-size: 10px;
   }
   .grand #standings button b {
-    font-size: 12px;
+    font-size: 10px;
   }
 }

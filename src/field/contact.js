@@ -154,6 +154,9 @@ export function contact(stream, sample, samples, unit, body, yaw, span, speed, p
     // churn the ford or kick dust into the air behind a stride.
     // Shared poses have no per-actor foot contacts in world space.
     if (air || rig.hover || shared || pixels < 25 || speed < 0.1) return 0;
+    // Thousands of visible boots can fill the smoke stream before the
+    // first hit. Keep the closest strides and save room for the battle.
+    if (samples?.rows?.[9]?.grand && (pixels < 68 || stream.smoke.count >= 416)) return 0;
     const wet = shallows(x, z, y);
     // The same planted shoe drives skin, dust and water. Wheels and the
     // projector skirt leave a continuous trail behind their rear supports.

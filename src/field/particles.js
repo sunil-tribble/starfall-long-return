@@ -77,7 +77,7 @@ const vertexShader = `
       float width=source.w;
       if(style.x>=21.) {
         projected+=center.xy*along.z/max(.01,-center.z);
-        width=max(width,-center.z*(style.x==21.?.0028:.0015)/projectionMatrix[1][1]*2.8);
+        width=max(width,-center.z*(style.x==21. || style.x==24.?.0028:.0015)/projectionMatrix[1][1]*2.8);
       }
       vec2 normal=vec2(projected.y,-projected.x)/max(.00001,length(projected));
       center.xyz+=along*position.y+vec3(normal*width*position.x,0.);
@@ -236,12 +236,23 @@ const fragmentShader = `
       float mist=1.-smoothstep(.01,.28+.62*age,x);
       a*=mist*(1.-age*age)*(.64+.78*gas.r);
     } else if(params.x==23.) {
+      // Bright compression bands contract and lengthen under throttle.
+      // The phase belongs to this engine and is stable across camera cuts.
       float t=.5+.5*v.y;
-      float x=abs(v.x)/(.56+.44*t);
-      float core=(1.-smoothstep(.08,.34,x))*(1.-smoothstep(.04,.78,t));
+      float wave=cos((38.-params.z*11.)*t-params.y);
+      float x=abs(v.x)/(.46+.4*t+.069*wave);
+      float core=(1.-smoothstep(.04,.32+.065*wave,x))*(1.-smoothstep(.09,.8,t));
       float plume=(1.-smoothstep(.04,1.,x))*(1.-t);
-      rgb=mix(rgb,vec3(.95,.98,1.),.78*core);
-      a*=1.36*core+plume*plume*(1.+.15*cos(t*33.));
+      rgb=mix(rgb,vec3(.95,.98,1.),min(1.,(.84+.23*wave)*core));
+      a*=1.48*core+plume*plume*(1.+.19*wave);
+    } else if(params.x==24.) {
+      // A siege salvo leaves one continuous hot trail. The hottest gas
+      // lingers at the terminal end as the muzzle end clears.
+      float t=mix(params.y,params.z,.5+.5*v.y);
+      float x=abs(v.x);
+      float core=1.-smoothstep(.03,.24,x);
+      rgb=mix(rgb,vec3(1.,.92,.69),core*(.36+.61*t));
+      a*=(core+(.47+.31*t)*exp(-3.7*x))*smoothstep(0.,.18,t);
     } else if(params.x==19.) {
       // A hot, narrow tongue over two short lateral vents. The quad
       // follows the bore in view space, from the socket to the target.

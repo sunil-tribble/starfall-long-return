@@ -117,8 +117,12 @@ export function movement({ field, fx }) {
     // camera covers fewer tiles, so give it a denser sample of the ranks.
     const step = grand ? Math.max(1, Math.ceil(units.length / (distance < 24 ? 768 : 256))) : 1;
     let foot, air, base = 0, engines = 0, pan = 0, drive = 0, march = 0;
-    for (let i = step === 1 ? 0 : frame.t % step; i < units.length; i += step) {
-      const row = units[i];
+    for (let i = 0; i < units.length; i += step) {
+      // Stagger each block's starting file. A fixed even interval can
+      // alternate entire ticks of air and ground in paired ranks.
+      const offset = step === 1 ? 0 : (frame.t + Math.floor(step * strideSeed(i))) % step;
+      if (i + offset >= units.length) break;
+      const row = units[i + offset];
       const id = row[0], kind = row[1];
       const flying = airborne(kind);
       const accent = moving && now >= (flying ? nextAir : nextFoot);
@@ -162,8 +166,8 @@ export function movement({ field, fx }) {
       const span = design(kind, faction).span;
       const seed = strideSeed(id);
       const plants = (faction === 2 && kind === 3) || (faction === 1 && kind === 4) ? 3 : 2;
-      const mark = Math.floor(plants * stridePosition(profile, pose.travel / span, pose.corner, seed));
-      if (mark === Math.floor(plants * stridePosition(profile, old.travel / span, old.corner, seed)))
+      const mark = Math.floor(plants * stridePosition(profile, pose.travel / span, pose.corner, seed, grand));
+      if (mark === Math.floor(plants * stridePosition(profile, old.travel / span, old.corner, seed, grand)))
         continue;
       const mass = kind === 8 || kind === 4 ? 1.25 : kind === 3 ? 1.1 : 0.83;
       const power = mass * p.level * p.level;
@@ -183,19 +187,19 @@ export function movement({ field, fx }) {
       const pitch = kind === 2 ? 1.24 : kind === 7 ? 1.03 : grand ? 0.74 : 0.86;
       const side = (x) => Math.max(-0.92, Math.min(0.92, x));
       const start = side(p.x - sweep * 0.67);
-      const { x, rate } = fx(
-        field,
-        palettes[faction].air,
-        'drive',
-        now,
-        (grand ? 0.32 : 0.28) * p.level * (1 - 0.22 * tension),
-        start,
-        pitch,
-      );
+      const gain = (grand ? 0.32 : 0.28) * p.level * (1 - 0.22 * tension);
+      const { x, rate, level } = fx(field, palettes[faction].air, 'drive', now, gain, start, pitch);
+      const duration = grand ? 0.78 / pitch : 0.74;
+      if (grand) {
+        // Faster wings reach and leave the camera before a carrier would.
+        level.setValueAtTime(gain * 0.54, now);
+        level.linearRampToValueAtTime(gain * 1.27, now + duration * 0.4);
+        level.linearRampToValueAtTime(gain * 0.38, now + duration * 1.4);
+      }
       x.setValueAtTime(start, now);
-      x.linearRampToValueAtTime(side(p.x + sweep), now + 0.74);
+      x.linearRampToValueAtTime(side(p.x + sweep), now + duration);
       rate.setValueAtTime(pitch, now);
-      rate.linearRampToValueAtTime(pitch * 0.77, now + 0.74);
+      rate.linearRampToValueAtTime(pitch * 0.77, now + duration);
       lastAir = faction;
       nextAir = now + 2.7;
     }

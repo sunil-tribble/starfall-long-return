@@ -349,7 +349,7 @@ function basin(scene, size, maps, contact, tideFx) {
   const offshore = region?.tide && shoalChart([[size / 2, size / 2]], height, {
     pitch: 2, reach: 3, extent: size / 2 + 8, level: region.tide.waterline,
   });
-  const gridSize = steppe ? size + 2 * region.apron : 64;
+  const gridSize = steppe ? region.cells : 64;
   const heights = new Float32Array((gridSize + 3) ** 2);
   // Match patch resolution only where a coastline can enter the patch.
   // Smaller cells keep offscreen water out of both the camera and shadow pass.
@@ -418,7 +418,7 @@ function basin(scene, size, maps, contact, tideFx) {
   if (steppe) {
     // The level battlefield needs no shore tessellation. Share one survey
     // with picking, cameras and running gear, then wrap it in a distant range.
-    patch(-region.apron, -region.apron, gridSize);
+    patch(-region.apron, -region.apron, size + 2 * region.apron);
     addGround(region.horizon());
     region.height = floor.sample;
     return;
@@ -771,7 +771,12 @@ export function clearPitch(center, yaw, pitch, distance, ground = region?.cleara
   const dx = Math.sin(yaw),
     dz = Math.cos(yaw);
   const step = Math.min(0.36, distance / 16);
-  for (let d = step; d < distance * Math.cos(pitch); d += step) {
+  // The portrait overview can travel five field widths. No rising ray can
+  // meet the range after it clears the highest crest plus the full margin.
+  const limit = ground === region?.clearance && pitch > 0
+    ? (region.ceiling + 1.94 - center.y) / Math.tan(pitch)
+    : Infinity;
+  for (let d = step; d < limit && d < distance * Math.cos(pitch); d += step) {
     const range = d / distance,
       spread = Math.min(1.7, d * 0.21);
     const x = center.x + d * dx,

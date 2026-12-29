@@ -160,6 +160,15 @@ function instruments(ctx) {
     const stroke = 0.84 + 0.14 * Math.sin(TAU * 23.75 * t);
     return stroke * (low * 0.93 + mid * 0.24 + 0.12 * Math.sin(phase) + 0.064 * Math.sin(phase * 2.05));
   });
+  // A short pressure doublet and a tumbling, falling-pitch wake.
+  const whip = render(0.24, (t, low, mid, air, edge) => {
+    const snap = Math.exp(-Math.abs(t - 0.007) * 720) - Math.exp(-Math.abs(t - 0.01) * 530);
+    const pitch = TAU * (520 * t + 27 * (1 - Math.exp(-t * 35)));
+    return (
+      snap * (0.86 + mid + air * 1.2 + edge * 0.4) +
+      (low + mid * 1.04 + air * 0.37 + Math.sin(pitch + 2 * mid) * 0.19) * Math.exp(-t * 22)
+    );
+  });
   return {
     light,
     heavy,
@@ -176,6 +185,7 @@ function instruments(ctx) {
     glass,
     felt,
     inhale,
+    whip,
   };
 }
 
@@ -361,9 +371,10 @@ function battle({ field, distant, play, fx, report }) {
   let nextBlast = 0,
     nextSpawn = 0,
     nextShell = 0,
+    nextPass = 0,
     falling;
   const random = seededNoise(0xf14e, 2048);
-  return ({ frame, replay, speed, mission, tick = frame.t }, first, listen, now, reset) => {
+  return ({ frame, replay, speed, mission, tick = frame.t, center, distance, dual }, first, listen, now, reset) => {
     // Follow one falling hull in simulation time. Its touchdown then survives
     // speed changes and uses the camera at impact, even after a hard cut.
     if (reset) falling = undefined;
@@ -374,9 +385,11 @@ function battle({ field, distant, play, fx, report }) {
       falling = undefined;
     }
     const identity = (actor) => factionOf(mission, actor?.[2]);
+    const close = frame.grand && !dual && distance < 33 && now >= nextPass;
     let blast,
       spawn,
       shell,
+      crossing,
       volleys = [],
       shots = 0,
       deaths = 0;
@@ -410,12 +423,24 @@ function battle({ field, distant, play, fx, report }) {
         const faction = identity(shot.from);
         const group = groups[faction];
         const kind = shot.from?.[1];
+        // Only a line or assault round crossing within two tiles of the
+        // listener can make a close pass. Rank those separately from guns.
+        if (close && (kind === 3 || kind === 5) && !shot.fatal && shot.to && p.x * target.x < 0) {
+          const dx = shot.tx - shot.x, dz = shot.tz - shot.z;
+          const x = center[0] - shot.x, z = center[1] - shot.z;
+          const along = (x * dx + z * dz) / (dx * dx + dz * dz);
+          if (along > 0 && along < 1) {
+            const near = 1 - ((x - along * dx) ** 2 + (z - along * dz) ** 2) / 4;
+            const score = near * Math.abs(target.x - p.x);
+            if (score > (crossing?.score ?? 0.23)) crossing = { shot, p, target, t, along, score };
+          }
+        }
         // Let a deck gun interrupt a rifle volley. A separate cooldown
         // keeps successive battleships from drowning out the infantry.
         const capital = kind === 9 || kind === 13;
         if (frame.grand && now >= nextShell && (kind === 4 || capital || kind === 7) && target.level > 0.27) {
           const score = target.level * (kind === 4 ? 1.4 : capital ? 1 : 0.58);
-          if (score > (shell?.score ?? 0)) shell = { p, target, score, kind };
+          if (score > (shell?.score ?? 0)) shell = { shot, p, target, score, kind };
         }
         const broadside = frame.grand && capital && p.level > 0.2 && now >= group.broadside;
         if (now < group.shot && !broadside) continue;
@@ -428,14 +453,25 @@ function battle({ field, distant, play, fx, report }) {
         }
       }
     }
+    if (crossing) {
+      const { shot, p, target, t, along, score } = crossing;
+      const rate = (shot.from[1] === 3 ? 0.82 : 1.14) + 0.08 * rand(30);
+      const delay = (flight(shot) * along - (tick - t)) / (60 * speed);
+      const when = now + Math.max(0, delay - 0.007 / rate);
+      const { x } = play(field, 'whip', when, 0.17 * Math.min(1, score), p.x, rate);
+      x.setValueAtTime(p.x, when);
+      x.linearRampToValueAtTime(target.x, when + 0.085 / rate);
+      nextPass = now + 1.55 + 0.36 * rand(31);
+    }
     if (shell) {
       // The contact flash stays on the simulation clock. Follow it with
       // one rush of air and the pressure front of the loudest nearby gun.
-      const { p, target, kind } = shell;
-      const rate = 2.5 + rand(26) * 0.43;
-      const impact = now + 0.602 / rate;
+      const { shot, p, target, kind } = shell;
+      const range = Math.hypot(shot.x - shot.tx, shot.z - shot.tz);
+      const delay = 0.158 + Math.min(0.15, range * 0.011) + 0.012 * rand(26);
+      const impact = now + delay;
       const level = (kind === 7 ? 0.18 : 0.28) * Math.min(1, target.level);
-      const pass = play(field, 'inhale', now, level * 0.58, p.x, rate);
+      const pass = play(field, 'inhale', now, level * 0.58, p.x, 0.602 / delay);
       pass.x.setValueAtTime(p.x, now);
       pass.x.linearRampToValueAtTime(target.x, impact);
       play(bus(target), 'boom', impact, level, target.x, (kind === 7 ? 1.23 : 0.91) + rand(27) * 0.09);

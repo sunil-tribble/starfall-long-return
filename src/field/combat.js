@@ -410,8 +410,10 @@ export class BattleEffects {
   }
   trail(unit, body, speed, tick, span, high, history) {
     const [id, kind, side, px, pz, hp, max] = unit;
-    if (this.formation && airborne(kind) && speed > 0.12)
-      this.formation.aircraft(unit, body, speed);
+    if (this.formation) {
+      if (airborne(kind) && speed > 0.12) this.formation.aircraft(unit, body, speed);
+      if (hp >= 0.35 * max) return 0;
+    }
     const tracks = !this.roster[modelSlot(kind, side)].armada && tracked(kind);
     const { smoke, hot, marks } = this.stream;
     const height = marks.ground;
@@ -758,6 +760,21 @@ export class BattleEffects {
       const width = k === 9 ? (barrel ? 0.23 : 0.43) : k === 13 ? 0.32 : fleet ? 0.257 : heavyShot(shot) ? 0.187 : 0.114;
       const decay = limit((age - delay) / beamTicks(k));
       const strength = (1 - decay * decay) * (1 - 0.37 * crowd);
+      if (k === 4 && range > 1 && !airborne(to?.[1]) && hot.count < 360) {
+        // The siege cannon reports contact immediately. Trace the cooling
+        // ballistic path back from the strike without delaying its damage.
+        const rise = Math.min(1.85, range * 0.25);
+        const start = decay * decay;
+        let x = ax + ux * start, y = ay + uy * start + 4 * rise * start * (1 - start), z = az + uz * start;
+        for (let i = 1; i <= 5; i++) {
+          const u = start + (1 - start) * i / 5;
+          const a = ax + ux * u, b = ay + uy * u + rise * 4 * u * (1 - u), c = az + uz * u;
+          hot.line(x, y, z, a, b, c, 0.158, teamHeat[side], 1.04 * strength, 24, (i - 1) / 5, i / 5);
+          x = a; y = b; z = c;
+        }
+        if (flash) hot.write(ax, ay, az, 0.73, 0.73, teamCore[side], 1.32 * flash);
+        return;
+      }
       if (falling) {
         // Expose just the hot end of a falling bomb. Both endpoints are
         // on the same parabola and meet the recorded plate at flight().
@@ -1464,6 +1481,23 @@ export class BattleEffects {
         -span * 0.06,
         fire.split ? -1 - metal : 1 + metal,
       );
+    }
+    // The same parabola and forward glide that carry a broken hull also
+    // trace its burning fuel. Sample backwards so seeks need no history.
+    if (air && detailed && age > 0.6 && age < landing + 3) {
+      let px = hotX, py = hotY, pz = hotZ;
+      for (let i = 1; i <= 3; i++) {
+        const u = limit((age - 3 * i) / landing);
+        const f = u * (1.25 - 0.25 * u);
+        const a = lost.x + f * vx + 0.041 * i;
+        const b = y + lift * (1 - u * u) + 0.16 + 0.075 * i;
+        const c = lost.z + f * vz - 0.024 * i;
+        smoke.line(px, py, pz, a, b, c, size * 0.48, 0x251d1a,
+          0.61 * limit((landing + 3 - age) / 3), 22, (i - 1) / 3, i / 3);
+        if (i === 1) hot.line(px, py, pz, a, b, c, size * 0.23, fire.spill, 0.74 * heat);
+        if (!u) break;
+        px = a; py = b; pz = c;
+      }
     }
     // A falling ship vents above its old shadow. Ground dust, reflected
     // fire and the second detonation all start at the actual crash site.

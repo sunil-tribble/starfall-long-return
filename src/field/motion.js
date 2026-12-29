@@ -415,6 +415,7 @@ export function formationMotion(u, { rows, alpha: t }, out = {}) {
   out.drive = r * a.drive + t * b.drive;
   out.steer = r * a.steer + t * b.steer;
   out.load = r * a.load + t * b.load;
+  out.grand = true;
   return out;
 }
 
@@ -510,6 +511,7 @@ export function unitMotion(u, window, articulated = false, armada = false, out =
   let locomotion;
   if (armada && steering) {
     locomotion = out.locomotion ?? {};
+    locomotion.grand = !!rows[9].grand;
     const r = 1 - t;
     locomotion.travel = (a.travel ?? 0) * r + (b.travel ?? 0) * t;
     locomotion.corner = (a.corner ?? 0) * r + (b.corner ?? 0) * t;

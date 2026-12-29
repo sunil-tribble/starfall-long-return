@@ -2,11 +2,14 @@
 // identities, footprints, weapon ranges and firing cycles throughout the fight.
 import { DT, STATS, find, spawn, stats } from './state.js?v=0d20d7c56270';
 
-export const GRAND_SIZE = 160;
-export const ARMY_SIZE = 5000;
+export const GRAND_SIZE = 240;
+export const ARMY_SIZE = 10000;
 export const formations = ['line', 'wedge', 'column'];
 export const wings = ['left', 'center', 'right', 'support', 'air', 'fleet'];
 const middle = GRAND_SIZE / 2;
+// The worker checkpoints order references. All shared orders are immutable.
+const hold = Object.freeze({ type: 'hold' });
+const charge = Object.freeze({ type: 'charge' });
 // Small craft can fly under the capital ships. Their collision grids and
 // formation pitches are independent, even in a mixed selection.
 const layer = (u) => u.wing === 'fleet' ? 2 : u.wing === 'air' ? 1 : 0;
@@ -14,20 +17,24 @@ const clamp = (n) => Math.max(0.5, Math.min(GRAND_SIZE - 0.5, n));
 const distance2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
 const mean = (units, key) => units.reduce((sum, u) => sum + u[key], 0) / units.length;
 
-// AI columns push through the crossroads. Aircraft split to cover both
-// approaches while scouts wheel past them towards the rear batteries.
-const openingTurns = { left: 0.55, center: 0, right: 0.55, support: 0, air: 0.32, fleet: 0.22 };
+// The inner scouts cut forward first, then sweep around the infantry.
+// Each reserve rank gathers speed behind the wave immediately ahead of it.
+const openingTurns = { left: 0.56, center: 0.08, right: 0.56, support: 0.12, air: 0.3, fleet: 0.21 };
 function openingCharge(u) {
   const scout = u.kind === 1;
-  const heading = u.rotation - u.lane * (scout ? 0.88 : openingTurns[u.wing]);
-  const run = u.wing === 'fleet' || u.wing === 'support' ? 46 : scout ? 34 : 28;
-  // Keep the escort screen close enough for the battleships to cover it.
-  const pace = u.kind === 11 ? stats({ kind: 9, faction: u.faction }).speed : stats(u).speed;
+  const heading = u.rotation - u.lane * (scout ? 0.84 : openingTurns[u.wing]);
+  const run = u.wing === 'fleet' || u.wing === 'support' ? 69 : scout ? 49 : 42;
+  // Infantry pace the armored front, escorts stay within battleship cover.
+  const lead = u.wing === 'center' ? 8 : u.kind === 11 ? 9 : u.kind;
+  const speed = stats({ kind: lead, faction: u.faction }).speed;
+  const bend = scout ? 0.5 : u.wing === 'air' ? -0.16 : u.wing === 'fleet' ? -0.14 : -0.08;
   return {
     type: 'charge',
     x: clamp(u.x + run * Math.sin(heading)),
     z: clamp(u.z + run * Math.cos(heading)),
-    until: Math.ceil(run / (pace * DT)),
+    bend: bend * u.lane,
+    gather: 0.13 * u.wave,
+    until: Math.ceil((run / speed + u.wave * 0.8) / DT),
   };
 }
 
@@ -35,58 +42,64 @@ function deploy(s, side) {
   const rotation = [2, -2, 0][side] * Math.PI / 3;
   const dx = Math.sin(rotation), dz = Math.cos(rotation);
   const troops = [];
-  function place(wing, kind, across, depth, lane = across) {
+  function place(wing, kind, across, depth, wave, lane = across) {
     const u = spawn(s, kind, side, middle - dx * depth - dz * across, middle - dz * depth + dx * across);
     u.wing = wing;
     u.lane = Math.sign(lane);
+    u.wave = wave;
     u.rotation = rotation;
     u.focus = null;
     u.pass = null;
-    u.order = side === s.player ? { type: 'hold' } : openingCharge(u);
+    u.order = side === s.player ? hold : openingCharge(u);
     troops.push(u);
   }
-  // Five armored battalions cover the crossroads. Leave lanes through
-  // their infantry and stagger the shoulders behind the center of the line.
-  for (let row = 0; row < 30; row++) {
-    const kind = row < 2 ? 8 : row < 6 ? 3 : 5;
-    const depth = row < 6 ? 29 + row * 1.07 : 35.65 + (row - 6) * 0.77 + Math.floor((row - 6) / 8) * 0.95;
-    for (let col = 0; col < 50; col++) {
-      const block = Math.floor(col / 10) - 2;
-      place('center', kind, (col - 24.5) * 1.03 + block * 1.15, depth + Math.abs(block) * 1.45);
+  // Five armored battalions cover the crossroads. Each has a heavy
+  // vanguard, four companies of infantry and a battery in reserve.
+  for (let row = 0; row < 40; row++) {
+    const depth = row < 8 ? 43 + row * 1.07 : 52 + (row - 8) * 0.78 + Math.floor((row - 8) / 8) * 1.14;
+    for (let col = 0; col < 75; col++) {
+      const heavy = row < 2 || (row === 2 && col % 3 !== 1);
+      const block = Math.floor(col / 15) - 2;
+      const across = (col - 37) * 1.03 + block * 1.25;
+      place('center', heavy ? 8 : row < 8 ? 3 : 5, across, depth + Math.abs(block) * 1.7, Math.floor(row / 8), block);
     }
   }
-  for (let row = 0; row < 12; row++) {
+  for (let row = 0; row < 24; row++) {
     for (let col = 0; col < 55; col++) {
-      const across = (col - 27) * 1.04 + (Math.floor(col / 11) - 2) * 0.96;
-      place('support', row < 2 ? 3 : 4, across, 61.75 + row * 1.04 + (row >= 7 ? 0.8 : 0));
+      const across = (col - 27) * 1.06 + (Math.floor(col / 11) - 2) * 1.25;
+      place('support', row < 4 ? 3 : 4, across, 85 + row * 1.06 + Math.floor(row / 8) * 1.4, Math.floor(row / 8));
     }
   }
   for (const sign of [-1, 1]) {
-    for (let row = 0; row < 24; row++) {
-      for (let col = 0; col < 30; col++) {
-        const across = 29.4 + col * 0.74 + Math.floor(col / 10) * 0.84;
-        const depth = 41.35 + row * 0.74 + Math.floor(row / 8) * 0.8 + Math.abs(col % 10 - 4.5) * 0.16;
-        place(sign < 0 ? 'left' : 'right', col < 10 ? 1 : 5, sign * across, depth);
+    for (let row = 0; row < 40; row++) {
+      for (let col = 0; col < 36; col++) {
+        const across = 42.6 + col * 0.75 + Math.floor(col / 12) * 1.12;
+        const depth = 62.3 + row * 0.74 + Math.floor(row / 10) * 0.96 + Math.abs(col % 12 - 5.5) * 0.16;
+        place(sign < 0 ? 'left' : 'right', col < 12 ? 1 : 5, sign * across, depth, Math.floor(row / 10));
       }
     }
   }
-  // Two swept echelons of 13 and 12 squadrons. The trailing formation
-  // flies in the gaps, with the heavy fleet following behind its screen.
-  for (let squad = -12; squad <= 12; squad++) {
-    for (let row = 0; row < 8; row++) {
-      for (let col = -2; col <= 2; col++) {
-        const start = 21.8 + Math.abs(squad) * 1.58 + (squad % 2 ? 9.65 : 0);
-        place('air', row < 5 ? 2 : 7, squad * 3.3 + col, start + row * 0.97 + Math.abs(col) * 0.31, squad);
+  // Three nested chevrons. Alternate squadrons trail in the gaps.
+  for (let echelon = 0; echelon < 3; echelon++) {
+    const edge = echelon === 1 ? 15 : 16;
+    for (let squad = -edge; squad <= edge; squad += 2) {
+      const start = 34 + Math.abs(squad) * 1.73 + echelon * 9.95;
+      for (let row = 0; row < 8; row++) {
+        for (let col = -2; col <= 2; col++) {
+          place('air', row < 5 ? 2 : 7, squad * 3.35 + col, start + row * 0.97 + Math.abs(col) * 0.31, echelon, squad);
+        }
       }
     }
   }
-  for (let row = 0; row < 16; row++) {
-    const kind = row < 10 ? 11 : row < 14 ? 9 : 13;
-    const depth = row < 10 ? 49 + row * 1.2 : 61.5 + (row - 10) * 2.12;
-    for (let col = -12; col <= 12; col++) {
-      const block = Math.floor((col + 12) / 5) - 2;
-      const across = row < 10 ? col * 1.9 + block * 0.4 : col * 2.15 + block * 0.85;
-      place('fleet', kind, across, depth + Math.abs(across) * 0.1);
+  for (let row = 0; row < 20; row++) {
+    const kind = row < 10 ? 11 : row < 17 ? 9 : 13;
+    const count = row < 10 ? 50 : 30;
+    const depth = row < 10 ? 68 + row * 1.25 : 81 + (row - 10) * 2.15;
+    for (let col = 0; col < count; col++) {
+      const block = Math.floor(col / (count / 5)) - 2;
+      const across = (col - (count - 1) / 2) * (row < 10 ? 1.62 : 2.15) + block * 0.9;
+      const carrier = row === 16 && col % 3 === 1;
+      place('fleet', carrier ? 13 : kind, across, depth + Math.abs(across) * 0.4, Math.abs(block));
     }
   }
   const home = { x: mean(troops, 'x'), z: mean(troops, 'z') };
@@ -138,11 +151,15 @@ function layout(army, units, cmd, previewOnly = false) {
     const width = Math.ceil(Math.sqrt(group.length) * (formation === 'column' ? 0.7 : 1.55));
     const base = slots.length;
     let rowSum = 0;
-    group.sort((a, b) => ahead(b) - ahead(a));
+    // The HUD projects the ground rank at one height, so only the air
+    // and fleet slots need exact hull assignments during a pointer drag.
+    const assign = previewOnly !== 'project' || i !== 0;
+    if (assign) group.sort((a, b) => ahead(b) - ahead(a));
     for (let row = 0; slots.length - base < group.length; row++) {
       const start = slots.length - base;
       const n = formation === 'wedge' ? 1 + 2 * row : width;
-      const members = group.slice(start, start + n).sort((a, b) => across(a) - across(b));
+      const members = group.slice(start, start + n);
+      if (assign) members.sort((a, b) => across(a) - across(b));
       rowSum += row * members.length;
       for (let col = 0; col < members.length; col++) {
         const { id, kind } = members[col], x = col - (members.length - 1) / 2;
@@ -200,8 +217,10 @@ export function legionOrder(s, ids, cmd) {
     if (!target || target.side === s.player) return 'Choose a living enemy.';
   } else if (type !== 'charge' && type !== 'hold') return 'Unknown battlefield order.';
   for (const u of units) {
-    const launch = type === 'charge' && !s.tick;
-    u.order = orders?.get(u.id) ?? (launch ? openingCharge(u) : type === 'attack' ? { type, target: cmd.target } : { type });
+    const assigned = orders?.get(u.id);
+    if (assigned) u.order = assigned;
+    else if (type === 'charge') u.order = s.tick ? charge : openingCharge(u);
+    else u.order = type === 'hold' ? hold : { type, target: cmd.target };
     u.focus = undefined;
     u.pass = null;
   }
@@ -223,6 +242,7 @@ function frameFor(s) {
       rows: new Uint32Array(stride * s.factions.length),
       pursuit: new Int16Array(area * s.factions.length),
       contacts: new Int16Array(3 * pitch * pitch),
+      pairs: [],
       next: new Int16Array(s.nextId),
       live: new Array(s.nextId),
       goals: new Array(s.nextId),
@@ -315,6 +335,10 @@ function acquire({ heads, rows, next, live }, u, reach, range2) {
     for (let row = side * stride + north; row <= side * stride + south; row++) {
       for (let bits = rows[row] & mask; bits; bits &= bits - 1) {
         const col = 31 - Math.clz32(bits & -bits);
+        const dx = Math.max(col * cell - u.x, u.x - (col + 1) * cell, 0);
+        const z = (row - side * stride) * cell;
+        const dz = Math.max(z - u.z, u.z - z - cell, 0);
+        if (dx * dx + dz * dz > nearest) continue;
         for (let id = heads[row * stride + col]; id; id = next[id]) {
           const v = live[id];
           const d = distance2(u, v);
@@ -361,7 +385,7 @@ function intent(s, f, u) {
   const range2 = range * range;
   u.cooldown = Math.max(0, u.cooldown - DT);
   let order = u.order;
-  if (order.type === 'charge' && s.tick > order.until) order = u.order = { type: 'charge' };
+  if (order.type === 'charge' && s.tick > order.until) order = u.order = charge;
   if (order.type === 'move' || order.type === 'formation' || order.type === 'rally') return order;
   // Finish a bombing run even if the first hit kills its target. Any new
   // player order cancels the pass immediately.
@@ -369,7 +393,7 @@ function intent(s, f, u) {
   let enemy;
   if (order.type === 'attack') {
     enemy = f.live[order.target];
-    if (!enemy) order = u.order = { type: 'charge' };
+    if (!enemy) order = u.order = charge;
   }
   const held = order.type === 'hold';
   if (!enemy) {
@@ -390,8 +414,11 @@ function intent(s, f, u) {
   if (u.cooldown < 1e-8) {
     volley(s, f, u, enemy, range2);
     u.cooldown = period;
-    if (!held && u.kind === 7 && !STATS[enemy.kind].air) {
-      u.pass = { x: 3 * enemy.x - 2 * u.x, z: 3 * enemy.z - 2 * u.z };
+    if (!held && u.wing === 'air' && !STATS[enemy.kind].air) {
+      // Split alternate files into opposite banks on the way out, leaving
+      // a firing lane for the rest of the squadron.
+      const bank = (u.id % 2 ? 1 : -1) * (u.kind === 7 ? 0.82 : 1.2);
+      u.pass = { x: 3 * enemy.x - 2 * u.x, z: 3 * enemy.z - 2 * u.z, bank };
       return u.pass;
     }
     u.pass = null;
@@ -411,10 +438,9 @@ function intent(s, f, u) {
 
 // Give a newly parked file half a second to settle clear of existing
 // defenders. Pinning on the arrival tick can lock two hulls together.
-const arrived = (tick) => ({ type: 'hold', pin: tick + 10 });
 const pinned = (u, tick) => u.order.type === 'hold' && (u.order.pin ?? 0) <= tick;
 
-function march(u, goal, tick) {
+function march(u, goal, tick, arrival) {
   const dx = goal.x - u.x, dz = goal.z - u.z;
   const d = Math.sqrt(dx * dx + dz * dz);
   const step = stats(u).speed * DT;
@@ -422,67 +448,86 @@ function march(u, goal, tick) {
     u.x = goal.x;
     u.z = goal.z;
     u.rotation = goal.rotation ?? u.rotation;
-    u.order = goal.type === 'charge' ? { type: 'charge' } : arrived(tick);
+    u.order = goal.type === 'charge' ? charge : arrival;
   } else if (d > 0) {
-    const pace = goal === u.order ? Math.min(step, d / Math.max(1, goal.until - tick + 1)) : step;
-    u.x = clamp(u.x + pace * dx / d);
-    u.z = clamp(u.z + pace * dz / d);
+    let pace = step, bend = 0;
+    if (goal === u.order) {
+      const remaining = Math.max(1, goal.until - tick + 1);
+      pace = Math.min(step, d / remaining);
+      if (goal.bend != null) {
+        const early = remaining / goal.until;
+        bend = goal.bend * early;
+        pace *= 1 - goal.gather * early;
+      }
+    } else if (goal === u.pass) bend = goal.bank * (1 - u.cooldown / stats(u).period);
+    // Offset the heading, never the actual stride. The flank keeps its
+    // speed through a turn and straightens onto its attack line.
+    const stride = pace / (d * Math.sqrt(1 + bend * bend));
+    u.x = clamp(u.x + (dx + dz * bend) * stride);
+    u.z = clamp(u.z + (dz - dx * bend) * stride);
   }
 }
 
 const gaps = STATS.map((a) => STATS.map((b) => a.radius + b.radius));
-function separate(s, { contacts, next, live }) {
-  let changed = false;
+function relax(u, v, dx, dz, d2, gap, tick, arrival) {
+  // Files close ranks while exchanging slots in the same maneuver.
+  if (u.order.rotation != null && u.side === v.side && u.order.until === v.order.until) {
+    gap = u.wing === 'fleet' ? 1.08 : 0.54;
+    if (d2 >= gap * gap) return;
+  }
+  const stationary = pinned(u, tick), fixed = pinned(v, tick);
+  if (fixed && stationary) return;
+  const d = Math.sqrt(d2);
+  // Dampen corrections between moving neighbors. A full correction here
+  // can shove the next rank straight through an opposing column.
+  const push = (gap - d) * (stationary || fixed ? 1 : 0.32);
+  const px = d ? push * dx / d : push, pz = d ? push * dz / d : 0;
+  if (!stationary) {
+    u.x = clamp(u.x + px);
+    u.z = clamp(u.z + pz);
+  }
+  if (!fixed) {
+    v.x = clamp(v.x - px);
+    v.z = clamp(v.z - pz);
+  }
+  // Settle against a held line that occupies an assigned slot.
+  if (fixed && tick > u.order.until && u.order.type !== 'charge') u.order = arrival;
+  if (stationary && tick > v.order.until && v.order.type !== 'charge') v.order = arrival;
+}
+
+function separate(s, { contacts, next, live, pairs, arrival }) {
   contacts.fill(0);
+  let count = 0;
   for (const u of s.units) {
     if (u.hp <= 0) continue;
-    const plane = layer(u);
-    const width = plane === 2 ? 2 : 1;
+    const plane = layer(u), width = plane === 2 ? 2 : 1;
     const index = plane * pitch * pitch + (Math.floor(u.z / width) + 1) * pitch + Math.floor(u.x / width) + 1;
-    const stationary = pinned(u, s.tick);
     const clearance = gaps[u.kind];
-    let ux = u.x, uz = u.z;
     for (let row = index - pitch; row <= index + pitch; row += pitch) {
       for (let i = row - 1; i <= row + 1; i++) {
         for (let id = contacts[i]; id; id = next[id]) {
           const v = live[id];
-          const dx = ux - v.x, dz = uz - v.z;
-          const d2 = dx * dx + dz * dz;
-          let gap = clearance[v.kind];
-          if (d2 >= gap * gap) continue;
-          // Files in the same maneuver close ranks while passing, then
-          // resume normal clearance as soon as they reach their slots.
-          if (u.side === v.side && u.order.rotation != null && u.order.until === v.order.until) {
-            gap = 0.54 * width;
-            if (d2 >= gap * gap) continue;
-          }
-          const fixed = pinned(v, s.tick);
-          if (fixed && stationary) continue;
-          changed = true;
-          const d = Math.sqrt(d2);
-          const push = (gap - d) * (stationary || fixed ? 1 : 0.5);
-          const px = d ? push * dx / d : push, pz = d ? push * dz / d : 0;
-          if (!stationary) {
-            ux = clamp(ux + px);
-            uz = clamp(uz + pz);
-          }
-          if (!fixed) {
-            v.x = clamp(v.x - px);
-            v.z = clamp(v.z - pz);
-          }
-          // A held line can occupy a requested slot. Settle against that
-          // line instead of pushing in place forever after the march ends.
-          if (fixed && s.tick > u.order.until && u.order.type !== 'charge') u.order = arrived(s.tick);
-          if (stationary && s.tick > v.order.until && v.order.type !== 'charge') v.order = arrived(s.tick);
+          const dx = u.x - v.x, dz = u.z - v.z;
+          const d2 = dx * dx + dz * dz, gap = clearance[v.kind];
+          // Include close neighbors that can be nudged into contact by
+          // another pair before this layer finishes moving.
+          if (d2 >= 1.44 * gap * gap) continue;
+          if (d2 < gap * gap) relax(u, v, dx, dz, d2, gap, s.tick, arrival);
+          pairs[count++] = (u.id << 16) | id;
         }
       }
     }
-    u.x = ux;
-    u.z = uz;
     next[u.id] = contacts[index];
     contacts[index] = u.id;
   }
-  return changed;
+  // Each pair fits in two 16-bit IDs. Recheck just these neighbors in
+  // encounter order without building and scanning the entire grid again.
+  for (let i = 0; i < count; i++) {
+    const pair = pairs[i], u = live[pair >>> 16], v = live[pair & 65535];
+    const dx = u.x - v.x, dz = u.z - v.z;
+    const d2 = dx * dx + dz * dz, gap = gaps[u.kind][v.kind];
+    if (d2 < gap * gap) relax(u, v, dx, dz, d2, gap, s.tick, arrival);
+  }
 }
 
 export function stepLegions(s) {
@@ -491,6 +536,7 @@ export function stepLegions(s) {
   s.events = [];
   s.shots = [];
   const f = snapshot(s);
+  f.arrival = { type: 'hold', pin: s.tick + 10 };
   for (const u of s.units) if (u.hp > 0) f.goals[u.id] = intent(s, f, u);
   // Commit all volleys before anyone marches, so mutual kills and shot
   // endpoints agree with LiveFeed. Massed ranks fire at reduced strength.
@@ -506,11 +552,10 @@ export function stepLegions(s) {
   for (const u of s.units) {
     if (u.hp <= 0) continue;
     const goal = f.goals[u.id];
-    if (goal && goal.hp !== 0) march(u, goal, s.tick);
+    if (goal && goal.hp !== 0) march(u, goal, s.tick, f.arrival);
     if (u.focus && !f.live[u.focus]?.hp) u.focus = null;
   }
-  // Only a nudge can introduce a second contact on this tick.
-  if (separate(s, f)) separate(s, f);
+  separate(s, f);
   for (const a of s.armies) a.x = a.z = a.count = 0;
   let n = 0;
   for (const u of s.units) {

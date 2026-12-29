@@ -1,4 +1,4 @@
-import { motionIndex, releaseMotionIndex } from '../field/motion.js?v=ae1d7fb49b1b';
+import { motionIndex, releaseMotionIndex } from '../field/motion.js?v=f6affddcc742';
 import { DT, stats } from './state.js?v=0d20d7c56270';
 import { altitude, constructionScale, grandAltitude, modelKind } from '../armada/catalog.js?v=253a7bcc1355';
 
@@ -108,7 +108,7 @@ class Ranks {
 // has no production or building progress. Orders may rotate the formation,
 // so an authored heading change gets a fresh roster entry.
 class Actors extends Ranks {
-  constructor(s, previous, rows, packed, worker) {
+  constructor(s, previous, rows, packed, worker, changes) {
     const size = s.units.length;
     const buffer = packed ?? new ArrayBuffer(24 * size + s.nextId * 2);
     super(new Uint16Array(buffer, 24 * size, s.nextId), size);
@@ -120,10 +120,21 @@ class Actors extends Ranks {
     // A paused view can look up one actor indefinitely before the next tick.
     this.held = new Set();
     this.point = [0, 0, 0, 0, 0];
+    // The stream reports all new orders and rotations. A normal tick
+    // can decode the dense frame without chasing every simulation object.
+    if (changes && previous) {
+      for (const [id, , rotation] of changes) {
+        const spec = this.roster[id];
+        if (spec.rotation === rotation) continue;
+        if (this.roster === previous.roster) this.roster = this.roster.slice();
+        this.roster[id] = { ...spec, rotation };
+      }
+    }
     for (let i = 0; i < size; i++) {
-      const u = s.units[i], id = u.id;
+      const u = changes && previous ? null : s.units[i];
+      const id = u ? u.id : this.details[4 * i];
       let spec = this.roster[id];
-      if (!spec || spec.rotation !== u.rotation) {
+      if (u && (!spec || spec.rotation !== u.rotation)) {
         if (this.roster === previous?.roster) this.roster = this.roster.slice();
         this.roster[id] = spec = {
           id, kind: u.kind, side: u.side, faction: u.faction, max: Math.round(10 * u.max), rotation: u.rotation,
@@ -160,6 +171,41 @@ class Actors extends Ranks {
     return rows;
   }
 
+  // Most ranks are marching or waiting with full armor and no lock.
+  // Archive their exact coordinates, but only copy details for exceptions.
+  // The order table still maps every id to a one-based coordinate pair.
+  archive(indices) {
+    const { coords, details, size, order, roster } = this;
+    let active = 0, march = size, idle = 0;
+    for (let i = 0, last = 0; i < size; ++i) {
+      const id = details[4 * i];
+      if (id <= last) return;
+      last = id;
+      if (details[4 * i + 1] !== roster[id].max || details[4 * i + 2] || details[4 * i + 3] > 1)
+        indices[active++] = i;
+      else if (details[4 * i + 3]) indices[--march] = i;
+      else indices[size + idle++] = i;
+    }
+    if (active > size * 0.8) return;
+    const buffer = new ArrayBuffer(size * 16 + active * 8 + order.byteLength);
+    this.order = new Uint16Array(buffer, size * 16 + active * 8, order.length);
+    this.coords = new Float64Array(buffer, 0, size * 2);
+    this.details = new Uint16Array(buffer, size * 16, active * 4);
+    this.march = march;
+    for (let i = 0; i < size; ++i) {
+      const j = indices[i < active || i >= march ? i : size + i - active];
+      this.order[details[4 * j]] = i + 1;
+      this.coords[2 * i] = coords[2 * j];
+      this.coords[2 * i + 1] = coords[2 * j + 1];
+      if (i < active) {
+        this.details[4 * i] = details[4 * j];
+        this.details[4 * i + 1] = details[4 * j + 1];
+        this.details[4 * i + 2] = details[4 * j + 2];
+        this.details[4 * i + 3] = details[4 * j + 3];
+      }
+    }
+  }
+
   target(id) {
     const i = this.order[id];
     if (!i) return;
@@ -172,26 +218,31 @@ class Actors extends Ranks {
 
   current(id) {
     const i = this.order[id];
-    if (i) return this.rows ? this.rows[i - 1] : this.unpack(i - 1);
+    if (i) return this.rows ? this.rows[i - 1] : this.unpack(i - 1, id);
   }
 
-  unpack(i) {
-    const id = this.details[4 * i], spec = this.roster[id];
+  unpack(i, id = this.details[4 * i]) {
+    const spec = this.roster[id];
     return [
       id, spec.kind, spec.side, centi(this.coords[2 * i]), centi(this.coords[2 * i + 1]),
-      this.details[4 * i + 1], spec.max, this.details[4 * i + 3] & 3,
+      this.details[4 * i + 1] ?? spec.max, spec.max, (this.details[4 * i + 3] ?? +(i >= this.march)) & 3,
     ];
   }
 
   get(id) {
     const i = this.order[id];
     if (!i) return;
-    if (!this.rows) return this.unpack(i - 1);
+    if (!this.rows) return this.unpack(i - 1, id);
     this.held.add(i - 1);
     return this.rows[i - 1];
   }
 
   all() {
+    if (this.march !== undefined) {
+      const rows = [];
+      for (let id = 1; id < this.order.length; ++id) if (this.order[id]) rows.push(this.get(id));
+      return rows;
+    }
     return Array.from({ length: this.size }, (_, i) => this.unpack(i));
   }
 
@@ -286,12 +337,17 @@ class Pose {
   get load() { return this.data[this.offset + 14]; }
 }
 
-function formation(s, t, previous, rows, packed, worker) {
+function formation(s, t, previous, rows, packed, worker, changes, reusable) {
   const frame = {
-    t, grand: true, live: new Actors(s, previous?.live, rows, packed?.coords.buffer, worker),
+    t, grand: true, live: new Actors(s, previous?.live, rows, packed?.coords.buffer, worker, changes),
     get units() { return this.live.all(); },
   };
-  frame.steering = new Steering(frame, worker ? null : previous, packed?.steering.data);
+  // Worker messages copy steering before the next advance. Overwrite
+  // the expired slot, never the predecessor needed for a command replay.
+  const length = frame.live.size * STRIDE;
+  const data = reusable?.buffer.byteLength >= length * 8
+    ? new Float64Array(reusable.buffer, 0, length) : packed?.steering.data;
+  frame.steering = new Steering(frame, worker ? null : previous, data);
   return frame;
 }
 
@@ -321,11 +377,12 @@ export class LiveFeed {
       this.scratch = {};
       this.prior = new Pose(null, 0);
       this.shots = new Array(s.nextId);
+      if (!worker) this.indices = new Uint16Array(2 * s.nextId);
     }
-    // Only the renderer revisits wrecks. The producer can replace one
-    // speculative tick, so it needs just that tick and its predecessor.
+    // Keep both speculative steps and the last committed pose for an
+    // immediate command rewind at 4×. Only the renderer revisits wrecks.
     this.worker = worker;
-    this.history = new Array(worker ? 2 : HISTORY);
+    this.history = new Array(worker ? 3 : HISTORY);
     this.record(s);
   }
 
@@ -336,18 +393,20 @@ export class LiveFeed {
     return { t, coords: live.coords, details: live.details, steering: { data: steering.data }, shots, shotIds, events };
   }
 
-  receive(data, s) {
-    this.record(s, data);
+  receive(data, s, changes) {
+    this.record(s, data, changes);
   }
 
-  record(s, packed) {
+  record(s, packed, changes) {
     // Frame one is the opening tableau. Soundscape skips its spawn cues.
     const t = packed?.t ?? s.tick + 1;
     this.instant = this.latest === t;
     const previous = this.get(t - 1);
     const grand = s.mode === 'legions';
     const rows = grand && !this.worker && !this.instant ? this.get(t - 3)?.live.release() : undefined;
-    const frame = grand ? formation(s, t, previous, rows, packed, this.worker)
+    const slot = t % this.history.length;
+    const reusable = this.worker ? this.history[slot]?.steering.data : undefined;
+    const frame = grand ? formation(s, t, previous, rows, packed, this.worker, changes, reusable)
       : { units: new Array(s.units.length), live: new Map(), steering: new Map() };
     frame.t = t;
     frame.shots = packed?.shots ?? [];
@@ -370,10 +429,14 @@ export class LiveFeed {
       const cold = this.get(t - HOT);
       if (cold) {
         releaseMotionIndex(cold);
-        if (cold.steering.previous) cold.steering.data = cold.steering.cursor = null;
+        if (cold.steering.previous) {
+          cold.steering.data = cold.steering.cursor = null;
+          cold.live.archive(this.indices);
+          cold.steering.order = cold.live.order;
+        }
       }
     }
-    this.history[t % this.history.length] = frame;
+    this.history[slot] = frame;
     this.latest = t;
   }
 

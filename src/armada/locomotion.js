@@ -63,18 +63,29 @@ const sin = Math.sin,
   cos = Math.cos;
 
 export const strideSeed = (id) => cycle(id * 0.618033988749895);
+// The close rig and the distant pose palette must agree on when a planted
+// file starts walking, including a turn taken in place.
+export const strideEffort = (drive, steer) => ease(clamp01(2.3 * drive + 0.86 * Math.abs(steer)));
+// Decouple cadence from initial foot phase. A linear phase offset alone
+// leaves parallel marching files locked to the same beat indefinitely.
+const cadence = (seed) => cycle(0.5 + seed * (17 + 31 * seed)) - 0.5;
+const strideLength = (profile, variation) => profile ? profile.stride * (1 + 0.1 * variation) : 1;
+const strideAt = (stride, travel, corner, seed) => (travel + corner * 0.177) / stride + seed;
+
 // Turns spend stride length too. Keep the unwrapped cycle for contact sounds
 // so a slow draw that crosses a foot plant can still hear it once.
-export function stridePosition(profile, travel, corner, seed) {
-  return (travel + corner * 0.177) / (profile?.stride ?? 1) + seed;
+export function stridePosition(profile, travel, corner, seed, grand = false) {
+  return strideAt(strideLength(profile, grand ? cadence(seed) : 0), travel, corner, seed);
 }
 
-export function motionSample(unit, id, tick, pose, catalog) {
+export function motionSample(unit, id, tick, pose, catalog, a = {}) {
   const { kind, faction, span } = unit;
-  const { speed, recoil, locomotion } = pose;
+  const { speed, recoil = 0, locomotion } = pose;
   // The hangar advances at 60 Hz and the campaign at 20 Hz.
   const time = tick / (catalog ? 60 : 20);
   const seed = strideSeed(id);
+  const grand = locomotion?.grand ?? pose.grand ?? false;
+  const variation = grand ? cadence(seed) : 0;
   const drive = locomotion?.drive ?? speed;
   const travel = locomotion
     ? locomotion.travel / span
@@ -83,33 +94,33 @@ export function motionSample(unit, id, tick, pose, catalog) {
   const load = Math.tanh(locomotion?.load ?? 0);
   const work = locomotion?.work ?? 0;
   const profile = gait[faction][kind];
-  const phase = cycle(stridePosition(profile, travel, locomotion?.corner ?? 0, seed));
-  const run = ease(clamp01(2.3 * drive + 0.86 * Math.abs(steer)));
+  const stride = strideLength(profile, variation);
+  const phase = cycle(strideAt(stride, travel, locomotion?.corner ?? 0, seed));
+  const run = strideEffort(drive, steer);
   const breath = time * (faction === 1 ? 4.1 : faction === 2 ? 2.37 : 2.13) + seed * tau;
-  const a = {
-    time,
-    travel,
-    phase,
-    run,
-    drive,
-    steer,
-    load,
-    work,
-    recoil,
-    breath,
-    profile,
-    seed,
-    corner: locomotion?.corner ?? 0,
-    beat: breath,
-    pitch: 0,
-    roll: 0,
-    yaw: 0,
-    heave: 0,
-    shock: pose.suspension ?? 0,
-    tilt: pose.bank ?? 0,
-    aim: pose.elevation ?? 0,
-    firing: clamp01(1 - (pose.fireAge ?? Infinity) / 8),
-  };
+  // The draw loop reuses one sample across different rigs. Clear all hull
+  // channels before a walking unit can inherit a preceding flier's bank.
+  a.time = time;
+  a.travel = travel;
+  a.phase = phase;
+  a.run = run;
+  a.sprint = grand && profile ? ease(clamp01((drive - 0.43) * 1.85)) : 0;
+  a.stride = stride;
+  a.grand = grand;
+  a.drive = drive;
+  a.steer = steer;
+  a.load = load;
+  a.work = work;
+  a.recoil = recoil;
+  a.breath = a.beat = breath;
+  a.profile = profile;
+  a.seed = seed;
+  a.corner = locomotion?.corner ?? 0;
+  a.pitch = a.roll = a.yaw = a.heave = 0;
+  a.shock = pose.suspension ?? 0;
+  a.tilt = pose.bank ?? 0;
+  a.aim = pose.elevation ?? 0;
+  a.firing = clamp01(1 - (pose.fireAge ?? Infinity) / 8);
   const trim = flight[faction][kind];
   if (!trim) return a;
   const [incidence, bank, rise, spring, frequency] = trim;
@@ -118,7 +129,7 @@ export function motionSample(unit, id, tick, pose, catalog) {
   const beating = organic && (kind === 2 || kind === 7 || kind === 12);
   // Vary frequency by odometer, never by multiplying time by speed.
   // An instant throttle change therefore cannot teleport a wingtip.
-  const beat = (a.beat = tau * (frequency * time + seed + (beating ? travel * 0.24 : 0)));
+  const beat = (a.beat = tau * (frequency * (1 + variation * 0.105) * time + seed + (beating ? travel * 0.24 : 0)));
   const turn = Math.tanh(steer * 1.45);
   const ebb = sin(beat);
   const amplitude = beating ? 0.68 + drive * 0.37 : 1 - 0.58 * drive;
@@ -136,9 +147,24 @@ export function motionSample(unit, id, tick, pose, catalog) {
     rise * amplitude * (beating ? -cos(beat - 0.29) : ebb) +
     Math.abs(turn) * (hover ? 0.018 : 0.049) +
     0.023 * load;
+  if (grand) {
+    // A fast turn loads the outside wing. Pull the nose up while banked
+    // and bleed the lift away on rollout. Carriers take a shallower arc.
+    const nimble = kind === 2 || kind === 7;
+    const pressure = turn * drive;
+    const pull = pressure * pressure * (nimble ? 0.11 : hover ? 0.028 : 0.041);
+    a.pitch -= pull;
+    a.roll -= bank * pressure * (0.13 + variation * 0.18);
+    a.heave += pull * 0.51;
+    // A living airframe surges through its downstroke. Mechanical hulls
+    // trim with the rudder, while Fold craft slide into the turn.
+    if (beating) a.yaw += 0.043 * ebb * drive;
+    else if (faction === 0) a.yaw -= (nimble ? 0.056 : 0.023) * pressure;
+    else if (faction === 2) a.yaw += 0.072 * pressure;
+  }
   if (faction === 2) {
     a.heave += 0.013 * cos(breath * 0.77) - work * 0.042;
-    a.yaw = 0.081 * turn + 0.032 * sin(breath) * (1 - drive);
+    a.yaw += 0.081 * turn + 0.032 * sin(breath) * (1 - drive);
     a.pitch += work * 0.096;
   }
   if (catalog) {

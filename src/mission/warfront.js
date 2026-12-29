@@ -86,7 +86,7 @@ function fitOverview() {
       const high = 5.8 * (cosine + top * sine) / (sine - top * cosine);
       const depth = size + 1 + high;
       const fit = depth / Math.max(0.2, north - south);
-      wide.d = Math.min(3.4 * size, Math.max(fit, (size + 1) * h / (2 * lens * w) + size * 0.2));
+      wide.d = Math.min(field.camera.far - size, Math.max(fit, (size + 1) * h / (2 * lens * w) + size * 0.2));
       wide.z = (size - high + (north + south) * fit) / 2;
     }
   }
@@ -364,7 +364,7 @@ function advance() {
   if (paused || s.result) return;
   while (acc >= DT && !s.result) {
     if (stream) {
-      if (!stream.commit()) return;
+      if (!stream.commit(speed === 4)) return;
     } else {
       step(s);
       feed.record(s);

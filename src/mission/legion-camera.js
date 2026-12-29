@@ -11,16 +11,18 @@ const deck = (kind) => grandAltitude(kind) + .38;
 // Focal length stays fixed within a take. The camera travels through the
 // ranks so the foreground moves against the distant formations.
 const takes = [
-  { end: 5.5, focus: 'escort', fov: 41, d: [5.8, 18], pitch: [.36, .42], arc: -1.02 },
-  { end: 11, focus: 'field', fov: 46, d: [SIZE, SIZE * .51], pitch: [1.22, .69], arc: -.74 },
-  { end: 15.5, focus: 'wing', fov: 36, d: [16.5, 10.6], pitch: [.83, .46], arc: 1.05 },
-  { end: 20, focus: 'line', fov: 18, d: [26, 21], pitch: [.24, .31], arc: .26, slide: 6 },
-  { end: 24.5, focus: 'impact', fov: 12, d: [18, 15], pitch: [.64, .55], arc: .41 },
-  { end: 30, focus: 'field', fov: 46, d: [SIZE * .54, SIZE * .79], pitch: [.68, 1.16], arc: -.85 },
-  { end: 35, focus: 'fleet', fov: 31, d: [4.8, 10.6], pitch: [.58, .34], arc: -1.14 },
-  { end: 39.5, focus: 'line', fov: 19, d: [10.5, 14], pitch: [.72, .49], arc: .84, slide: 4 },
-  { end: 44, focus: 'fleet', fov: 37, d: [22, 7.5], pitch: [.55, .32], arc: .87 },
-  { end: 50, focus: 'rise', fov: 45, d: [14, SIZE * 1.02], pitch: [.56, 1.17], arc: .98 },
+  { end: 4.5, focus: 'escort', fov: 41, d: [5.2, 17], pitch: [.39, .43], arc: -1.12 },
+  { end: 8.5, focus: 'launch', fov: 35, d: [18, 9], pitch: [.88, .53], arc: -.90 },
+  { end: 13, focus: 'field', fov: 46, d: [SIZE, SIZE * .53], pitch: [1.26, .68], arc: -.68 },
+  { end: 18, focus: 'wing', fov: 34, d: [17, 11], pitch: [.89, .49], arc: 1.04 },
+  { end: 22, focus: 'line', fov: 17, d: [29, 24], pitch: [.32, .29], arc: .23, slide: 8 },
+  { end: 26.5, focus: 'sweep', fov: 43, d: [42, 24], pitch: [1.39, .77], arc: -.78, slide: 18 },
+  { end: 31, focus: 'impact', fov: 12, d: [18, 15], pitch: [.64, .55], arc: .41 },
+  { end: 36.5, focus: 'field', fov: 46, d: [SIZE * .51, SIZE * .82], pitch: [.64, 1.19], arc: -.87 },
+  { end: 41, focus: 'screen', fov: 35, d: [8.6, 16.7], pitch: [.78, .57], arc: -1.13 },
+  { end: 45.5, focus: 'line', fov: 19, d: [11.5, 15], pitch: [.74, .51], arc: .84, slide: 4 },
+  { end: 51.5, focus: 'fleet', fov: 29, d: [16.8, 4.9], pitch: [.49, .55], arc: 1.33 },
+  { end: 58, focus: 'rise', fov: 45, d: [18, SIZE * 1.05], pitch: [.52, 1.21], arc: .96 },
 ];
 const cycle = takes.at(-1).end;
 // The launch pass skims an unobstructed deck. Once the fleets collide,
@@ -31,7 +33,8 @@ const returnPass = {
 
 function subject(focus, kind) {
   if (focus === 'fleet' || focus === 'escort') return kind === 9 || kind === 13;
-  if (focus === 'wing') return kind === 2 || kind === 7;
+  if (focus === 'wing' || focus === 'launch') return kind === 2 || kind === 7;
+  if (focus === 'screen') return kind === 11;
   if (focus === 'impact') return kind === 8 || kind === 3;
   return false;
 }
@@ -70,7 +73,7 @@ function engagement(frame, feed, focus, side, units) {
       const kind = from[1], preferred = from[2] === side;
       const match = subject(focus, kind);
       const duel = focus === 'fleet' && grandAltitude(to[1]) >= grandAltitude(11);
-      const near = focus === 'rise' || (focus === 'line' && !grandAltitude(kind));
+      const near = focus === 'rise' || focus === 'sweep' || (focus === 'line' && !grandAltitude(kind));
       const value = match ? (duel ? 4 : 1) : near ? .4 : .025;
       const weight = value * (preferred ? 1.5 : 1);
       lane.x += weight * (x + tx);
@@ -91,7 +94,7 @@ function engagement(frame, feed, focus, side, units) {
   let best, top = 0;
   for (const lane of lanes.values()) {
     const rank = lane.weight / (1 + lane.cover * .07);
-    if (rank > top) {
+    if (!best || (lane.hero && !best.hero) || (!!lane.hero === !!best.hero && rank > top)) {
       top = rank;
       best = lane;
     }
@@ -104,7 +107,7 @@ function engagement(frame, feed, focus, side, units) {
   // Give the hull room ahead of its guns. Lock the bearing at the cut so
   // retargeting during a strafing pass never spins the camera.
   const actor = frame.steering.get(hero[0]);
-  const wing = focus === 'wing';
+  const wing = focus === 'wing' || focus === 'launch';
   const offset = focus === 'impact' ? .79 : wing ? .71 : .5;
   return {
     id: hero[0], x: actor.x, z: actor.z, lift: deck(hero[1]),
@@ -153,17 +156,21 @@ function plan(s, frame, feed, take, side) {
 
   const home = s.armies[side].home;
   const yaw = Math.atan2(home.x - mid, home.z - mid);
+  // Before contact, fly with a bomber in the advancing central chevron.
+  const launch = take.focus === 'launch';
+  const tx = launch ? mix(home.x, mid, .62) : home.x;
+  const tz = launch ? mix(home.z, mid, .62) : home.z;
   let x = 0, z = 0, spread = 0, anchor, closest = Infinity;
   for (const u of units) {
     const a = u[3] / 100, b = u[4] / 100;
     x += a;
     z += b;
     spread += a * a + b * b;
-    if (!at && u[2] === side && u[1] === 9 && take.focus !== 'field') {
-      const range = (a - home.x) ** 2 + (b - home.z) ** 2;
+    if (!at && u[2] === side && u[1] === (launch ? 7 : 9) && take.focus !== 'field') {
+      const range = (a - tx) ** 2 + (b - tz) ** 2;
       if (range < closest) {
         closest = range;
-        anchor = { id: u[0], lift: deck(9), yaw: yaw + .26 };
+        anchor = { id: u[0], lift: deck(u[1]), yaw: yaw + (launch ? .72 : .26) };
       }
     }
   }
@@ -218,7 +225,7 @@ export function legionCamera(s, clock, aspect = 16 / 9, feed) {
     }
     const a = feed.get(last).steering.get(at.id);
     const b = feed.get(tick + 1)?.steering.get(at.id) ?? a;
-    const lead = take.focus === 'impact' ? .5 + travel * .76 : 1;
+    const lead = take.focus === 'impact' ? .5 + travel * .76 : take.focus === 'fleet' ? .36 : 1;
     x = mix(a.x, b.x, t - tick) + lead * (at.leadX ?? 0);
     z = mix(a.z, b.z, t - tick) + lead * (at.leadZ ?? 0);
   }

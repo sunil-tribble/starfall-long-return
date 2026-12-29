@@ -70,7 +70,7 @@ export async function choose(onCinematicCharge) {
     $('display').setAttribute('aria-label', 'Grand Battle battlefield');
     $('cinema').title = 'Follow the fighting without the HUD (J)';
     $('cinema').setAttribute('aria-keyshortcuts', 'J');
-    $('intro').textContent = 'Lead 3,600 ground troops, 1,000 aircraft and 400 ships. Destroy both rival armies to win.';
+    $('intro').textContent = 'Lead 7,200 ground troops, 2,000 aircraft and 800 ships. Destroy both rival armies to win.';
     $('phase').textContent = 'Deploying ' + formatCount(ARMY_SIZE * factions.length) + ' units…';
     document.querySelector('.settings').hidden = true;
     $('watch').textContent = 'Watch with sound';

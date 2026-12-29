@@ -49,6 +49,7 @@ const press = (button, active) => {
   if (button.getAttribute('aria-pressed') !== String(active)) button.setAttribute('aria-pressed', active);
 };
 const tau = Math.PI * 2;
+const bannerHalfWidth = 52;
 const clamp = (n) => Math.max(0, Math.min(SIZE, n));
 const cursor = (e) => ({ x: e.clientX, z: e.clientY });
 const set = (el, value) => {
@@ -145,24 +146,23 @@ function commandDeck(s, units, go, act) {
 
 function tacticalMap(field, s, selected) {
   const radar = $('radar'), ctx = radar.getContext('2d');
-  // At two pixels per tile even edge units fit a 2×2 marker. Keep the
-  // terrain and grid in a static plate and upload all positions in one pass.
-  const n = radar.width = radar.height = 2 * SIZE;
+  // The 240-tile map already exceeds the dock's pixel width. Rasterize
+  // each tile once, then upload every soldier in a single image.
+  radar.width = radar.height = SIZE;
   mapGround(radar, SIZE);
-  ctx.setTransform(2, 0, 0, 2, 0, 0);
   ctx.fillStyle = '#03142692';
   ctx.fillRect(0, 0, SIZE, SIZE);
   ctx.strokeStyle = '#add8ef45';
   ctx.lineWidth = .5;
   ctx.beginPath();
-  for (let i = 20; i < SIZE; i += 20) {
+  for (let i = SIZE / 8; i < SIZE; i += SIZE / 8) {
     ctx.moveTo(i, 0);
     ctx.lineTo(i, SIZE);
     ctx.moveTo(0, i);
     ctx.lineTo(SIZE, i);
   }
   ctx.stroke();
-  const map = ctx.getImageData(0, 0, n, n);
+  const map = ctx.getImageData(0, 0, SIZE, SIZE);
   const pixels = new Uint32Array(map.data.buffer), terrain = pixels.slice();
   const tints = [...colors, '#f2fbff'].map((hex) => {
     const rgb = Number.parseInt(hex.slice(1), 16);
@@ -172,9 +172,9 @@ function tacticalMap(field, s, selected) {
     pixels.set(terrain);
     const all = selected.size === s.armies[s.player].count;
     for (const u of s.units) {
-      const i = Math.floor(2 * u.z - .5) * n + Math.floor(2 * u.x - .5);
+      const i = Math.floor(u.z) * SIZE + Math.floor(u.x);
       const picked = u.side === s.player && (all || selected.has(u.id));
-      pixels[i] = pixels[i + 1] = pixels[i + n] = pixels[i + n + 1] = tints[picked ? colors.length : u.side];
+      pixels[i] = tints[picked ? colors.length : u.side];
     }
     ctx.putImageData(map, 0, 0);
     const c = Math.cos(field.yaw), d = Math.sin(field.yaw);
@@ -340,7 +340,7 @@ export function marshalUI({ s, field, display, project, go, target, paused, star
   function hit(p, hostile = false) {
     let best, closest = Infinity;
     const scale = .54 * ppm();
-    const banner = !clean && banners.find((b) => Math.abs(p.x - b.x) < 46 && Math.abs(p.z - b.y) < 13);
+    const banner = !clean && banners.find((b) => Math.abs(p.x - b.x) < bannerHalfWidth && Math.abs(p.z - b.y) < 13);
     for (const u of s.units) {
       if (hostile && u.side === side) continue;
       if (banner) {
@@ -537,7 +537,7 @@ export function marshalUI({ s, field, display, project, go, target, paused, star
     const radius = Math.min(3, Math.max(.66, ppm() * .12));
     // A paused march already has exact slots, even when a different wing
     // is selected for the next maneuver.
-    for (const u of cmd ? legionSlots(s, selected, cmd, true) : units) {
+    for (const u of cmd ? legionSlots(s, selected, cmd, 'project') : units) {
       const slot = cmd ? u : u.order;
       if (slot.x == null) continue;
       const [x, y] = project(slot, height(slot.x, slot.z) + grandAltitude(u.kind));
@@ -619,16 +619,17 @@ export function marshalUI({ s, field, display, project, go, target, paused, star
       if (a.side === side || a.defeated) continue;
       const [px, py] = project(a);
       if (px < 0 || px > innerWidth || py < 0 || py > innerHeight) continue;
-      const x = Math.max(49, Math.min(innerWidth - 49, px));
+      const edge = bannerHalfWidth + 3;
+      const x = Math.max(edge, Math.min(innerWidth - edge, px));
       let y = py - 24;
-      if (banners.some((b) => Math.abs(b.x - x) < 95 && Math.abs(b.y - y) < 31)) y -= 32;
+      if (banners.some((b) => Math.abs(b.x - x) < 2 * edge && Math.abs(b.y - y) < 31)) y -= 32;
       if (y < bannerTop) continue;
       banners.push({ x, y, a });
       ctx.save();
       ctx.translate(x, y);
       ctx.fillStyle = '#040f1de6';
       ctx.beginPath();
-      ctx.roundRect(-46, -12, 92, 23, 3);
+      ctx.roundRect(-bannerHalfWidth, -12, 2 * bannerHalfWidth, 23, 3);
       ctx.fill();
       ctx.fillStyle = colors[a.side];
       ctx.beginPath();

@@ -1,6 +1,7 @@
 // A wind-scoured plain above the tide. Three worn approaches point back
 // to the deployments. Only the escarpment outside the grid breaks rank.
 import { shale } from './terrain-strand.js';
+import { parts } from './terrain-assembly.js';
 
 const T = globalThis.THREE;
 
@@ -24,9 +25,42 @@ function amber() {
   return geo;
 }
 
+// Each road is framed by a pair of survey towers. Repeat the bronze sun
+// compass from the plain, turned upright so it reads from a low orbit.
+function beacon() {
+  const b = parts(), slate = 0x374453, bronze = 0xbf803c, glow = -0xffb23e;
+  b.tube(0, 1.6, 0, 2.86, 4.8, slate, 2, 8);
+  b.tube(0, 4, 0, 2.1, .38, bronze, 2.1, 8);
+  b.tube(0, 6.6, 0, 1.68, 5, 0x495866, .92, 8);
+  b.tube(0, 9, 0, 1.12, .5, bronze, 1.27, 8);
+  b.tube(0, 9.16, 0, 1.28, .1, glow, 1.28, 8);
+  for (const sign of [-1, 1]) {
+    b.box(sign * 1.72, 6, 0, .54, 6.6, .96, slate, .14 * sign);
+    b.rod([0, 4.2, sign * 1.67], [0, 8.96, sign * .94], .15, glow);
+    b.box(sign * 2.19, 3, 0, .76, 4.3, 1.46, 0x242d37);
+  }
+  b.hoop(0, 11.21, 0, 2.04, .24, bronze, 0);
+  b.hoop(0, 11.21, 0, 1.8, .083, glow, 0);
+  b.tube(0, 10.25, 0, .34, 2.1, bronze, .16, 6);
+  b.box(0, 11.21, 0, .86, .86, .86, glow, Math.PI / 4);
+  const shape = b.mesh();
+  const { color, lamp } = shape.attributes;
+  for (let i = 0; i < color.count; i++)
+    if (lamp.getX(i)) color.setXYZ(i, 4, 1.6, .27);
+  return shape;
+}
+
 export function steppe(size, field, ramp) {
   const mid = size / 2, apron = 16;
+  // A two-tile survey puts both the plain and the surrounding range in
+  // 16-bit index buffers. The shader carries the sub-tile stone relief.
+  const pitch = 2, cells = (size + 2 * apron) / pitch;
+  const roadScale = Math.max(1, size / 176);
   const outside = (x, z) => Math.max(-x, -z, x - size, z - size);
+  function across(x, z) {
+    const u = Math.abs(x - mid), v = z - mid;
+    return v < -.57735027 * u ? u : Math.abs(.5 * u - .8660254 * v);
+  }
   function height(x, z) {
     const swell = 0.164 + 0.072 * field(0.112 * x, 0.1 * z);
     const distance = outside(x, z);
@@ -34,43 +68,43 @@ export function steppe(size, field, ramp) {
     const u = .8 * x - .6 * z, v = .6 * x + .8 * z;
     const ridge = field(.084 * u, .057 * v);
     const cut = field(x * .31, z * .43);
-    const bank = ramp(0, 14, distance * (.62 + ridge * .94));
+    // Continue the approaches through the towers, cutting into the ridge.
+    const pass = distance < 26 ? (1 - ramp(5, 13, across(x, z))) * (1 - ramp(11, 26, distance)) : 0;
+    const bank = ramp(0, 14, distance * (.62 + ridge * .94)) * (1 - .95 * pass);
     const spur = field(.026 * x + ridge * .21, .035 * z);
-    const peak = 1 - Math.abs(2 * field(.017 * u, .021 * v + .38 * spur) - 1);
+    const peak = 1 - (2 * field(.011 * u + .07 * ridge, .018 * v + .34 * spur) - 1) ** 2;
     return swell + bank * (.8 + 3.7 * ridge + 1.9 * ramp(.38, .61, cut) * (1 - ramp(8, 27, distance)))
-      + ramp(8, 38, distance) * (1.4 + 11 * spur * spur)
-      + ramp(32, 92, distance) * (3 + 26 * peak ** 3 * (.42 + .74 * spur)) * (1 - ramp(80, 200, distance));
+      + ramp(8, 35, distance) * (1.4 + 16 * spur * spur)
+      + ramp(28, 96, distance) * (5 + 32 * peak ** 6 * (.42 + .74 * spur)) * (1 - ramp(95, 320, distance));
   }
 
   function surface(x, z) {
-    const u = Math.abs(x - mid), v = z - mid;
-    const across = v < -.57735027 * u ? u : Math.abs(.5 * u - .8660254 * v);
     const cloud = field(.048 * x + 5, .051 * z);
     const drift = field(.087 * x, z * .24 + x * .092 + 1.5 * cloud);
     const fleck = field(x * .55, z * .48);
     const edge = outside(x, z);
-    const path = (1 - ramp(2.8, 7.4, across + 2.1 * drift)) * (1 - ramp(-4, 2, edge));
+    const path = (1 - ramp(2.8, 7.4, across(x, z) / roadScale + 2.1 * drift)) * (1 - ramp(9, 17, edge));
     const sand = .48 * cloud + .42 * drift + .16 * fleck + .6 * path;
-    const shelf = ramp(-5, 4, edge + 3 * cloud);
+    const shelf = ramp(-5, 4, edge + 3 * cloud) * (1 - path);
     const light = (.63 + .36 * cloud + .22 * fleck) * (1 - .44 * ramp(3, 52, edge));
     return [sand, shelf, light, path];
   }
 
   // Unroll one square skirt around the entire survey. Its first row shares
-  // every position, normal and material weight with the one-tile grid. Let
+  // every position, normal and material weight with the playable grid. Let
   // the row pitch grow only beyond that seam, out past the widest overview.
   function horizon() {
-    const side = size + 2 * apron, rows = 64, width = side * 4;
+    const rows = 80, width = cells * 4;
     const geo = new T.PlaneGeometry(1, 1, width, rows);
     const { position, normal, uv } = geo.attributes;
     const biome = new Float32Array(4 * position.count);
     for (let j = 0; j <= rows; j++) {
-      const reach = Math.expm1(j * .074) / .074;
-      const half = side / 2 + reach;
-      const step = 1 + .042 * reach;
+      const reach = pitch * Math.expm1(j * .05) / .05;
+      const half = mid + apron + reach;
+      const step = pitch + .027 * reach;
       for (let i = 0; i <= width; i++) {
-        const edge = Math.floor(i / side) % 4;
-        const offset = (i % side - side / 2) * (2 * half / side);
+        const edge = Math.floor(i / cells) % 4;
+        const offset = (i % cells - cells / 2) * (2 * half / cells);
         const x = mid + (edge === 0 ? offset : edge === 1 ? half : edge === 2 ? -offset : -half);
         const z = mid + (edge === 0 ? half : edge === 1 ? -offset : edge === 2 ? -half : offset);
         const dx = height(x - step, z) - height(x + step, z);
@@ -79,7 +113,17 @@ export function steppe(size, field, ramp) {
         position.setXYZ(p, x, height(x, z), z);
         normal.setXYZ(p, dx * k, 2 * step * k, dz * k);
         uv.setXY(p, x * .142, -z * .142);
-        biome.set(surface(x, z), p * 4);
+        const soil = surface(x, z);
+        // The moving shadow atlas follows the formations. Bake the distant
+        // ridges' fixed sun occlusion once so valleys retain their relief.
+        const y = position.getY(p);
+        let shade = 0;
+        for (let t = 3; t <= 48; t *= 2) {
+          const crest = height(x - t, z - t * 14 / 34);
+          shade = Math.max(shade, (crest - y) / t);
+        }
+        soil[2] *= 1 - .65 * ramp(.35, .88, shade) * ramp(0, 8, reach);
+        biome.set(soil, p * 4);
       }
     }
     geo.setAttribute('biome', new T.BufferAttribute(biome, 4));
@@ -119,9 +163,21 @@ export function steppe(size, field, ramp) {
     const veins = patches(scene, amber(), new T.MeshStandardMaterial({
       vertexColors: true, roughness: 0.3, metalness: 0.17,
     }));
+    const towers = patches(scene, beacon(), new T.MeshStandardMaterial({
+      vertexColors: true, roughness: .53, metalness: .32,
+    }));
+    for (const [dx, dz] of [[0, -1], [.8660254, .5], [-.8660254, .5]]) {
+      for (const lateral of [-8, 8]) {
+        // Intersect the offset road shoulders with the square rim.
+        const along = dx ? (mid + 8 - Math.sign(dx) * lateral * dz) / Math.abs(dx) : mid + 8;
+        const x = mid + dx * along + lateral * dz, z = mid + dz * along - lateral * dx;
+        towers.add(x, floor(x, z) - 1, z, 1, 1, 1, Math.atan2(dx, dz), 0, 0xffffff);
+        contact.mark(x, z, 4, .78);
+      }
+    }
     // Group chips with each spire and plant the sheltered, inward face.
     // Keep the entire footprint of every outcrop off traversable ground.
-    for (let i = 0; i < size * 2; i++) {
+    for (let i = 0; i < size * 1.5; i++) {
       const side = i % 4, sign = side < 2 ? -1 : 1;
       const along = (noise(i, 1) - 0.5) * (size + 12);
       for (let j = 0; j < 6; j++) {
@@ -129,6 +185,7 @@ export function steppe(size, field, ramp) {
         const out = sign * (mid + 1.5 * w + 4 * noise(i, j + 12));
         const a = along + 5.6 * noise(i, j + 41) - 2.8;
         const x = mid + (side % 2 ? out : a), z = mid + (side % 2 ? a : out);
+        if (across(x, z) < 5 + w) continue;
         const h = w * (0.68 + noise(i, j + 64) * 1.06);
         stone.add(x, floor(x, z) - 0.23 * h, z, w, h, w * 0.74, a * 0.2, 0.08,
           j ? 0x8a8f99 : 0xbc9666);
@@ -163,6 +220,7 @@ export function steppe(size, field, ramp) {
     stone.finish(trace);
     grass.finish();
     veins.finish(trace);
+    towers.finish(trace);
   }
 
   function material(maps, contact) {
@@ -170,13 +228,13 @@ export function steppe(size, field, ramp) {
     mat.onBeforeCompile = (sh) => {
       const inputs = {
         dune: maps[2], strata: maps[6], basalt: maps[8], grit: maps[10],
-        occlusion: contact.texture, span: contact.span, middle: mid,
+        occlusion: contact.texture, span: contact.span, middle: mid, roadScale,
       };
       for (const [name, value] of Object.entries(inputs)) sh.uniforms[name] = { value };
       sh.vertexShader = 'attribute vec4 biome; varying vec4 soil; varying vec3 bed;\n' +
         sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nsoil=biome; bed=position;');
       sh.fragmentShader =
-        'varying vec4 soil; varying vec3 bed; uniform sampler2D dune,strata,basalt,grit,occlusion; uniform float span,middle;\n' +
+        'varying vec4 soil; varying vec3 bed; uniform sampler2D dune,strata,basalt,grit,occlusion; uniform float span,middle,roadScale;\n' +
         sh.fragmentShader.replace('#include <map_fragment>', ground)
           .replace('#include <normal_fragment_maps>', relief)
           .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=.89-.48*cut;')
@@ -185,7 +243,10 @@ export function steppe(size, field, ramp) {
     };
     return mat;
   }
-  return { steppe: true, apron, horizon, clearance, height, surface, map, material, scatter };
+  // Bound the camera probe with the maximum swell, bank, spur and crest.
+  // The towers and all other rim scenery sit well below the high range.
+  const ceiling = .236 + 6.4 + 17.4 + 5 + 32 * 1.16;
+  return { steppe: true, apron, cells, horizon, clearance, ceiling, height, surface, map, material, scatter };
 }
 
 const ground = `
@@ -199,7 +260,7 @@ const ground = `
   vec3 dark=vec3(.023,.035,.042)+slate.rgb*.46;
   vec3 ochre=vec3(.046,.038,.029)+dust.rgb*vec3(.47,.56,.59);
   vec3 ground=mix(dark,ochre,sand);
-  vec3 layers=texture2D(strata,vec2(.142*(p.x+p.y),.28*bed.y+.04*p.x)).rgb;
+  vec3 layers=texture2D(strata,vec2(.094*p.x+.069*p.y,.24*bed.y+.053*p.x-.066*p.y)).rgb;
   ground=mix(ground,layers*vec3(.41,.54,.84),soil.y);
   float stone=cracks.a-.502;
   ground*=soil.z*(.82+.53*cracks.g+.42*gritValue+.67*stone);
@@ -215,7 +276,7 @@ const ground = `
   // as the survey so erosion and packed wheel beds follow each formation.
   if(soil.w>.0 && r>7.) {
     float along=max(-d.y,.5*d.y+.8660254*abs(d.x));
-    float across=d.y<-.57735027*abs(d.x) ? abs(d.x) : abs(.5*abs(d.x)-.8660254*d.y);
+    float across=(d.y<-.57735027*abs(d.x) ? abs(d.x) : abs(.5*abs(d.x)-.8660254*d.y))/roadScale;
     float fade=smoothstep(7.,8.3,r)*soil.w;
     float line=1.-smoothstep(.055-aa,.055+aa,abs(across-3.04));
     float joint=abs(fract(along*.45)-.5);
@@ -265,7 +326,8 @@ const air = `
   // The command camera can see far beyond the regular survey. Veil the
   // distant slopes gradually while keeping the live combat surface clear.
   float range=max(abs(d.x),abs(d.y))-middle;
-  float veil=smoothstep(9.,113.,range);
-  outgoingLight=mix(outgoingLight,vec3(.046,.082,.111)+.003*bed.y,veil*.82);
+  float veil=smoothstep(12.,167.,range);
+  vec3 vapor=vec3(.043,.071,.104)+vec3(.088,.074,.065)*smoothstep(10.,62.,bed.y);
+  outgoingLight=mix(outgoingLight,vapor,veil*.63);
   #include <output_fragment>
 `;

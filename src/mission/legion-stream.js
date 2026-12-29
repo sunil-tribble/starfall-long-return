@@ -4,25 +4,29 @@ import { legionOrder } from './legions.js';
 // order previews. Reuse those identities as the packed combat frame arrives.
 export function legionStream(s, feed, worker, fail, onReady) {
   const roster = [null, ...s.units];
-  let revision = 0, pending, failure;
-  const waiters = [];
+  let revision = 0, requested = s.tick, failure;
+  const waiters = [], pending = [];
   function request(command) {
-    pending = null;
-    worker.postMessage({ player: s.player, tick: s.tick, revision: ++revision, command });
+    if (command) {
+      pending.length = 0;
+      requested = s.tick;
+      revision++;
+    }
+    worker.postMessage({ player: s.player, tick: requested++, revision, command });
   }
   worker.onmessage = ({ data }) => {
     if (failure || data.revision !== revision) return;
-    pending = data;
+    pending.push(data);
     // At 4×, 80 ticks are due every second, even on a 60 Hz display.
     // Drain any debt between draws before waiting for another repaint.
     onReady?.();
-    if (!pending && !s.result) return;
+    if (!pending.length && !s.result) return;
     while (waiters.length) waiters.pop().resolve();
   };
   worker.onerror = worker.onmessageerror = (event) => {
     if (failure) return;
     failure = new Error(event.message || 'Grand Battle worker stopped');
-    pending = null;
+    pending.length = 0;
     worker.terminate();
     while (waiters.length) waiters.pop().reject(failure);
     fail(failure);
@@ -31,7 +35,7 @@ export function legionStream(s, feed, worker, fail, onReady) {
   return {
     ready() {
       if (failure) return Promise.reject(failure);
-      if (!pending && !s.result) return new Promise((resolve, reject) => waiters.push({ resolve, reject }));
+      if (!pending.length && !s.result) return new Promise((resolve, reject) => waiters.push({ resolve, reject }));
     },
     order(state, ids, cmd) {
       if (failure) return failure.message;
@@ -39,9 +43,9 @@ export function legionStream(s, feed, worker, fail, onReady) {
       if (!error) request({ ids: Uint16Array.from(ids), cmd });
       return error;
     },
-    commit() {
-      if (!pending) return false;
-      const { frame, changes, armies, losses, result, reason, time, lastAlarm } = pending;
+    commit(fast = false) {
+      if (!pending.length) return false;
+      const { frame, changes, armies, losses, result, reason, time, lastAlarm } = pending.shift();
       const { coords, details, shotIds, events, t } = frame;
       if (t !== s.tick + 2) throw Error('Unexpected Grand Battle tick');
       s.tick++;
@@ -63,10 +67,15 @@ export function legionStream(s, feed, worker, fail, onReady) {
         s.units[i] = u;
       }
       if (result) {
-        pending = null;
+        pending.length = 0;
         worker.terminate();
-      } else request();
-      feed.receive(frame, s);
+      } else {
+        // Keep the worker busy during the draw when two ticks can fall
+        // within one refresh. Drain back to one as soon as the rate drops.
+        const limit = s.tick + (fast ? 2 : 1);
+        while (requested < limit) request();
+      }
+      feed.receive(frame, s, changes);
       return true;
     },
   };

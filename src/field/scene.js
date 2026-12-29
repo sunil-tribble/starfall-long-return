@@ -3,7 +3,7 @@ import { bindUnitShadows, bindMobileShadow, shadowDetailDensity, formationContac
 import { contact } from './contact.js';
 import { mountTools } from './mounts.js';
 import { airborne, altitude, grandAltitude, fieldKinds, frameSlot, modelKind, modelSlot, slotKind, rigSpan } from '../armada/catalog.js';
-import { clamp01, ease, motionSample, stridePosition, strideSeed } from '../armada/locomotion.js';
+import { motionSample, strideEffort, stridePosition, strideSeed } from '../armada/locomotion.js';
 import { bindPoseDepth } from '../armada/pose-palette.js';
 import { fieldRig, moveVertex } from '../armada/models.js';
 import { createWorld } from './verdant/world.js';
@@ -45,7 +45,7 @@ function formationPoses({ animation, emitters, hover, unit }) {
   for (const speed of [0, 0.25, 0.62, 1]) {
     for (let i = 0; i < steps; i++) {
       const phase = i / steps;
-      const action = motionSample(unit, 0, 0, { speed, recoil: 0 });
+      const action = motionSample(unit, 0, 0, { speed, recoil: 0, grand: true });
       action.phase = phase;
       action.beat = action.breath = tau * phase;
       const row = animation.evaluate(action, origin, null, null, 0, 0, 0, 0, hover);
@@ -62,14 +62,14 @@ function formationPoses({ animation, emitters, hover, unit }) {
     const cycle = profile ? (lane ? phase : breath / tau) : beat / tau;
     return at(lane, cycle);
   }
-  const idle = motionSample(unit, 0, 1, { speed: 0, recoil: 0 });
+  const idle = motionSample(unit, 0, 1, { speed: 0, recoil: 0, grand: true });
   const breathing = idle.breath / tau;
   // Ground columns need only the odometer and the breathing clock.
   sample.ground = (id, tick, pose) => {
-    const run = ease(clamp01(2.3 * pose.drive + .86 * Math.abs(pose.steer)));
+    const run = strideEffort(pose.drive, pose.steer);
     const lane = speedLane(pose.drive, run);
     const phase = lane && idle.profile
-      ? stridePosition(idle.profile, pose.travel / unit.span, pose.corner, strideSeed(id))
+      ? stridePosition(idle.profile, pose.travel / unit.span, pose.corner, strideSeed(id), true)
       : tick * breathing + strideSeed(id);
     return at(lane, phase);
   };
@@ -100,6 +100,40 @@ export async function loadRoster(progress, factions = [0, 1], deployed) {
     progress?.(++loaded, slots.length);
   }));
   return roster;
+}
+
+// A deployment has dense, permanent ids. Record each visible id once in
+// submission order and keep direct access for targeting. Reusing both
+// arrays avoids rebuilding a large Map at the camera's refresh rate.
+export class FormationScreen {
+  constructor(capacity) {
+    this.rows = new Array(capacity + 1);
+    this.order = new Uint32Array(capacity);
+    this.size = 0;
+  }
+
+  clear() {
+    this.rows.fill(undefined);
+    this.size = 0;
+  }
+
+  set(id, row) {
+    this.rows[id] = row;
+    this.order[this.size++] = id;
+  }
+
+  get(id) { return this.rows[id]; }
+  has(id) { return !!this.rows[id]; }
+  keys() { return this.order.subarray(0, this.size).values(); }
+  *values() {
+    for (let i = 0; i < this.size; i++) yield this.rows[this.order[i]];
+  }
+  *[Symbol.iterator]() {
+    for (let i = 0; i < this.size; i++) {
+      const id = this.order[i];
+      yield [id, this.rows[id]];
+    }
+  }
 }
 
 // Cull against the combined camera matrix first. Resolve individual
@@ -140,7 +174,7 @@ function drawRanks(field, units, samples, tick, selected, focal) {
       cruise.speed = speed;
       cruise.bank = pose.bank;
       cruise.fireAge = pose.fireAge;
-      const action = motionSample(unit, id, tick, cruise);
+      const action = motionSample(unit, id, tick, cruise, null, field.scratchAction);
       base += action.heave * span;
       shared = rig.formation(action);
       hull.makeRotationFromEuler(lean.set(action.pitch, yaw + action.yaw, action.roll, 'YXZ'));
@@ -270,6 +304,7 @@ export class Field {
     this.distance = 18;
     this.screen = new Map();
     this.scratchPose = { locomotion: {} };
+    this.scratchAction = {};
     this.tools = [];
     this.tips = [];
     this.resize();
@@ -292,6 +327,7 @@ export class Field {
       // widths. Keep the opposite rim and its mountains in the frustum.
       this.camera.far = 6 * size;
       this.camera.updateProjectionMatrix();
+      this.screen = new FormationScreen(trails.deployed.length);
       this.formation = {
         contacts: formationContacts(scene, trails.deployed.length),
         ranks: [], near: [], cruise: { locomotion: {}, recoil: 0 },
@@ -375,6 +411,12 @@ export class Field {
     const { camera, center, distance, pitch, yaw, key } = this;
     const angle = inHangar ? pitch : clearPitch(center, yaw, pitch, distance);
     const radius = distance * Math.cos(angle);
+    // At orbital distances the fixed close-up near plane loses enough
+    // depth precision for the ground and its shadows to trade places.
+    if (this.grand) {
+      camera.near = Math.max(.07, distance * .01);
+      camera.updateProjectionMatrix();
+    }
     camera.position
       .set(radius * Math.sin(yaw), distance * Math.sin(angle), radius * Math.cos(yaw))
       .add(center);
@@ -460,7 +502,7 @@ export class Field {
       const floating = air || hover;
       // Only floating hulls need their animated heave to establish the
       // precise cull point. Grounded rigs sample after the exact cull.
-      let action = floating && rig.animation ? motionSample(rig.unit, id, tick, pose, catalog) : null;
+      let action = floating && rig.animation ? motionSample(rig.unit, id, tick, pose, catalog, this.scratchAction) : null;
       const support = floating || fixed ? ground : fordHeight;
       const ride = catalog?.ground ?? support(x, z);
       const clearance = floating || fixed ? 0.022 : 0.004;
@@ -477,7 +519,7 @@ export class Field {
         (Math.abs(delta.x) > 1.35 || Math.abs(delta.y) > 1.5 || Math.abs(delta.z) > 1)
       )
         continue;
-      if (rig.animation && !action) action = motionSample(rig.unit, id, tick, pose, catalog);
+      if (rig.animation && !action) action = motionSample(rig.unit, id, tick, pose, catalog, this.scratchAction);
       // Use the view-space depth already needed to project the health bar.
       delta.set(x, base + high * 0.62, z).applyMatrix4(camera.matrixWorldInverse);
       const pixels = (span * focal) / -delta.z;
@@ -494,6 +536,11 @@ export class Field {
       const visible = { u, x, z, sx, sy, hp, max, span, high, base };
       screen.set(id, visible);
 
+      // Camera margins retain targeting positions. Only solve an unseen
+      // skeleton for its sun silhouette or a weapon firing into the shot.
+      const reach = span * (fixed ? 1.45 : 1.02);
+      const submit = catalog ? 1 : this.world.visibility.unit(x, base + high * 0.5, z, reach);
+      if (formation && !submit && pose.fireAge >= 4) continue;
       const shared = formation && resolved <= 55 && rig.formation?.(action);
       if (catalog || floating || fixed || shared) slope.identity();
       else {
@@ -536,9 +583,6 @@ export class Field {
         else tip.copy(socket);
         visible.tip = tip.applyMatrix4(axis && elevation ? muzzle : hull);
       }
-      // Include wing tips, walking poses and off-camera shadow casters.
-      const reach = span * (fixed ? 1.45 : 1.02);
-      const submit = catalog ? 1 : this.world.visibility.unit(x, base + high * 0.5, z, reach);
       // A nearby off-camera caster must not promote an entire formation
       // in the color pass. The sun has its own orthographic footprint.
       if (submit & 1) projected[slot] = Math.max(projected[slot], detail);
@@ -597,6 +641,9 @@ export class Field {
         this.selection.visible = true;
       }
     }
+    // A cut back to shared poses can leave this scratch object unused
+    // for the rest of the battle. Release the last footwork window now.
+    this.scratchAction.samples = null;
     // PCF Soft already filters across four depth texels. Use its legal
     // sub-texel detail bound only in the depth pass, keeping color geometry
     // and close hero views at their authored resolution.

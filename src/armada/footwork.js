@@ -54,7 +54,7 @@ function solve(leg, bones) {
   link(bones[leg.lower], leg.knee, leg.ankle, knee, ankle);
 }
 
-// Reconstruct touchdown in the same quantized frame used by unitMotion.
+// Reconstruct touchdown at the same precision used by unitMotion.
 // During a turn the anchored shoe must counter-rotate inside today's hull.
 function anchor(foot, action, p, lead, stride) {
   const { samples, id, span, heading: yaw, x, z, travel, run, profile } = action;
@@ -64,18 +64,24 @@ function anchor(foot, action, p, lead, stride) {
   if (dist < 0) return 0;
   const weight = run * (1 - ease(clamp01((p - profile.duty) / 0.18)));
   if (weight === 0) return 0;
-  let b = samples.rows[10]?.steering?.get(id);
+  // The search visits each frame once. Its two endpoints can borrow the
+  // frame cursors without allocating a pose for every leg and step.
+  const grand = action.grand;
+  const next = samples.rows[10]?.steering;
+  let b = grand ? next?.sample(id) : next?.get(id);
   for (let j = 9; j >= -8; j--) {
     const row = j >= 0 ? samples.rows[j] : samples.replay?.get(samples.rows[9].t + j - 9);
-    const a = row?.steering?.get(id);
+    const a = grand ? row?.steering.sample(id) : row?.steering?.get(id);
     if (!a) break;
     const start = a.travel / span + a.corner * 0.177;
     if (b && start <= dist) {
       const length = b.travel / span + b.corner * 0.177 - start;
       if (length < 1e-7) break;
       const t = clamp01((dist - start) / length);
-      const dx = (Math.round(100 * a.x) * (1 - t) + Math.round(100 * b.x) * t) / 100 - x;
-      const dz = (Math.round(100 * a.z) * (1 - t) + Math.round(100 * b.z) * t) / 100 - z;
+      const dx = (grand ? a.x + t * (b.x - a.x)
+        : (Math.round(100 * a.x) * (1 - t) + Math.round(100 * b.x) * t) / 100) - x;
+      const dz = (grand ? a.z + t * (b.z - a.z)
+        : (Math.round(100 * a.z) * (1 - t) + Math.round(100 * b.z) * t) / 100) - z;
       const da = b.yaw - a.yaw;
       const twist = a.yaw + t * Math.atan2(sin(da), cos(da)) - yaw;
       const c = cos(twist),
@@ -96,20 +102,23 @@ function anchor(foot, action, p, lead, stride) {
 }
 
 export function footwork(leg, bones, a) {
-  const { span, run, profile, hull, support, kind, faction } = a;
-  const { stride, duty, lift } = profile;
+  const { span, run, sprint, stride, profile, hull, support, kind, faction } = a;
+  const { duty, lift } = profile;
   const p = cycle(a.phase + leg.offset);
   const swing = clamp01((p - duty) / (1 - duty));
   // A quintic return catches up at ground speed and zero acceleration.
   const release = swing ** 3 * (10 + swing * (6 * swing - 15));
-  const rise = sin(swing * Math.PI) ** 2;
+  // Recover the heel early in a sprint, then reach forward with the toe
+  // lifted for contact. Keep both ends of the swing flat and stationary.
+  const reach = sprint * (faction === 1 ? 0.41 : kind === 8 || kind === 4 ? 0.12 : 0.27);
+  const rise = sin(Math.PI * (swing + reach * swing * (1 - swing))) ** 2;
   const foot = leg.target.copy(leg.ankle);
   const spread = kind === 5 ? 0.76 : kind === 3 ? 0.42 : 0.5;
   const lead = (foot.z += (leg.hip.z - foot.z) * spread * run) + stride * duty * 0.5 * span;
   foot.z += (duty * 0.5 - p + release) * stride * run * span;
   foot.x += leg.side * rise * run * span * (faction === 1 ? 0.082 : 0.037);
   const twist = anchor(foot, a, p, lead, stride);
-  const toe = -0.21 * sin(2 * Math.PI * swing) * rise * run;
+  const toe = (a.grand ? 0.18 + reach * 0.41 : -0.21) * sin(2 * Math.PI * swing) * rise * run;
   const shoe = bones[leg.sole];
   shoe.makeRotationY(twist);
   rotation.setFromAxisAngle(axis.set(1, 0, 0), toe);
@@ -121,7 +130,7 @@ export function footwork(leg, bones, a) {
     const error = support(ground.x, ground.z) + 0.004 - ground.y;
     foot.y += max(-0.123 * span, min(0.13 * span, error / max(0.5, hull.elements[5])));
   }
-  foot.y += rise * lift * run * span;
+  foot.y += rise * lift * run * span * (1 + reach);
   shoe.setPosition(offset.copy(leg.ankle).applyMatrix4(shoe).negate().add(foot));
   leg.contact.copy(leg.foot).applyMatrix4(shoe).applyMatrix4(hull);
   leg.age = clamp01(p / min(0.39, duty));

@@ -51,6 +51,17 @@ function posture(bones, center, pads, a) {
     x = run * (tripod ? 0.044 : 0.023) * sin(step);
     y += run * profile.rise * (-0.18 - 0.62 * cos(beat - 0.42));
     z -= run * 0.025 * sin(beat) + load * 0.021;
+    if (a.grand) {
+      // Sink just after contact and extend into push-off. A scout carries
+      // momentum forward while the heavy frame settles on its suspension.
+      const landing = cos(beat - 0.83);
+      const compression = run * (0.5 + 0.5 * landing) ** 3;
+      y -= profile.rise * (heavy ? 0.54 : 0.34) * compression;
+      y += profile.rise * a.sprint * (live ? 0.52 : 0.33) * (1 - compression);
+      pitch += (heavy ? 0.027 : 0.063) * a.sprint - load * (heavy ? 0.071 : 0.028);
+      z -= (heavy ? 0.043 : 0.019) * load;
+      roll += profile.roll * (live ? 0.38 : 0.23) * a.sprint * sin(step - 0.63);
+    }
     if (kind === 0) {
       pitch += work * 0.095;
       y += 0.036 * drive + 0.012;
@@ -121,11 +132,11 @@ function mechanism(part, bones, a) {
         pitch =
           side > 0
             ? 0.077 * run * cos(phase) - a.aim * 0.44 - 0.16 * recoil
-            : -0.41 * run * cos(phase) + 0.081 * wave;
+            : -(0.41 + 0.19 * a.sprint) * run * cos(phase) + 0.081 * wave;
         yaw = side > 0 ? -0.084 * run * sin(phase) : 0.19 * wave;
         dz = -0.065 * recoil;
       } else {
-        pitch = side * (0.42 * run * cos(phase) + 0.066 * wave) - 0.38 * a.firing - 0.2 * recoil;
+        pitch = side * ((0.42 + 0.2 * a.sprint) * run * cos(phase) + 0.066 * wave) - 0.38 * a.firing - 0.2 * recoil;
         bank = side * (0.101 + 0.06 * run + 0.083 * recoil);
         dy = run * 0.059 + 0.029 * recoil;
       }
@@ -242,21 +253,19 @@ export function animator(unit, near, far) {
     bones,
     legs,
     parts,
-    evaluate(action, hull, support, samples, id, heading, x, z, hover) {
-      const a = Object.assign(action, {
-        kind: unit.kind,
-        faction: unit.faction,
-        air: unit.air,
-        span: unit.span,
-        hull,
-        support,
-        samples,
-        id,
-        heading,
-        x,
-        z,
-        hover,
-      });
+    evaluate(a, hull, support, samples, id, heading, x, z, hover) {
+      a.kind = unit.kind;
+      a.faction = unit.faction;
+      a.air = unit.air;
+      a.span = unit.span;
+      a.hull = hull;
+      a.support = support;
+      a.samples = samples;
+      a.id = id;
+      a.heading = heading;
+      a.x = x;
+      a.z = z;
+      a.hover = hover;
       posture(bones, center, pads, a);
       for (const part of parts) mechanism(part, bones, a);
       for (const leg of legs) footwork(leg, bones, a);

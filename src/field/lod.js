@@ -15,7 +15,7 @@ const unitFarTiers = [[72, 62], [156, 128]];
 // A telephoto pass can frame hundreds of infantry at 40–56 pixels.
 // Keep packed edges through that rank, including its fallen hulls.
 const formationTiers = [
-  [4, 4], [6, 5.5], [8, 7], [11, 9], [16, 13], [20, 16], [25, 20], [31, 24], [40, 31], [56, 44],
+  [3, 3], [4, 4], [6, 5.5], [8, 7], [11, 9], [16, 13], [20, 16], [25, 20], [31, 24], [40, 31], [56, 44],
 ];
 
 // From orbit, a single visor or the seams between neighboring plates can
@@ -97,7 +97,7 @@ export function detailLevels(parts, span, schedule = tiers, indexOnly = false) {
         resolution,
         parts.map(({ geo, mat }) => {
           if (schedule === formationTiers && (cutoff <= 6 || mat.transparent))
-            return silhouette(geo, span, mat.transparent ? Math.max(4, resolution * .68) : resolution);
+            return silhouette(geo, span, mat.transparent ? Math.max(3, resolution * .68) : resolution);
           return mat.name === 'Glow' || mat.transparent ? geo : contract(geo, span, resolution, indexOnly, cutoff);
         }),
       );
