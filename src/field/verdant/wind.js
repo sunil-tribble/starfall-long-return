@@ -614,7 +614,7 @@ export async function wind(ctx) {
       display = fallbackPositions(state, time, at, cpuDisplay);
       if (compute?.failed) backend = 'cpu-deterministic';
     }
-    const density = [weather.motes, weather.leaves, weather.rain, weather.mist];
+    const density = [weather.motes, ctx.field?.grand ? 0 : weather.leaves, weather.rain, weather.mist];
     for (let i = 0; i < streams.length; i++) streams[i].sync(display, time, camera, density[i]);
     contacts.update(time, at, weather.rain);
   }

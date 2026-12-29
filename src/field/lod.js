@@ -12,10 +12,44 @@ const unitTiers = [[230, 192]];
 // In a wide Confluence view the rear formations project to a few dozen
 // pixels. Collapse their subpixel hardware independently of the lead rank.
 const unitFarTiers = [[72, 62], [156, 128]];
-// The mass deployment includes entire companies below 40 pixels. Use
-// midpoint packing there to preserve split normals, paint and every joint.
-// Maximum movement is half a cell diagonal: 0.5 * cutoff / resolution.
-const formationTiers = [[8, 7], [11, 9], [16, 13], [20, 16], [25, 20], [31, 24], [40, 31]];
+// A telephoto pass can frame hundreds of infantry at 40–56 pixels.
+// Keep packed edges through that rank, including its fallen hulls.
+const formationTiers = [
+  [4, 4], [6, 5.5], [8, 7], [11, 9], [16, 13], [20, 16], [25, 20], [31, 24], [40, 31], [56, 44],
+];
+
+// From orbit, a single visor or the seams between neighboring plates can
+// cost more triangles than a whole squad. Cluster in the volume of the
+// authored mesh so even the smallest ranks still turn, bank and articulate.
+function silhouette(geo, span, resolution) {
+  const { position } = geo.attributes;
+  const p = position.array;
+  const scale = resolution / span;
+  const cells = new Map(), vertices = new Uint32Array(position.count);
+  const sample = [], low = [], high = [];
+  for (let i = 0; i < position.count; i++) {
+    const k = 3 * i;
+    const code = Math.round(p[k] * scale) + 128 * Math.round(p[k + 1] * scale)
+      + 16384 * Math.round(p[k + 2] * scale);
+    let v = cells.get(code);
+    if (v === undefined) {
+      v = cells.size;
+      cells.set(code, v);
+      sample.push(i);
+      low.push(p[k], p[k + 1], p[k + 2]);
+      high.push(p[k], p[k + 1], p[k + 2]);
+    } else {
+      for (let j = 0; j < 3; j++) {
+        const a = 3 * v + j;
+        low[a] = Math.min(low[a], p[k + j]);
+        high[a] = Math.max(high[a], p[k + j]);
+      }
+    }
+    vertices[i] = v;
+  }
+  const scratch = new Uint32Array(2 * position.count);
+  return pack(geo, (i) => vertices[i], low, high, scratch, sample);
+}
 
 // A flexible wing can have a different blend weight at every vertex,
 // preventing even neighboring subpixel edges from contracting. Quantize
@@ -61,9 +95,11 @@ export function detailLevels(parts, span, schedule = tiers, indexOnly = false) {
     if (!levels.has(resolution))
       levels.set(
         resolution,
-        parts.map(({ geo, mat }) =>
-          mat.name === 'Glow' || mat.transparent ? geo : contract(geo, span, resolution, indexOnly, cutoff),
-        ),
+        parts.map(({ geo, mat }) => {
+          if (schedule === formationTiers && (cutoff <= 6 || mat.transparent))
+            return silhouette(geo, span, mat.transparent ? Math.max(4, resolution * .68) : resolution);
+          return mat.name === 'Glow' || mat.transparent ? geo : contract(geo, span, resolution, indexOnly, cutoff);
+        }),
       );
     return levels.get(resolution);
   };
@@ -303,6 +339,12 @@ function contract(geo, span, resolution, indexOnly, pixels) {
     mesh.setIndex(new globalThis.THREE.BufferAttribute(keep.subarray(0, n), 1));
     return mesh;
   }
+  return pack(geo, root, low, high, weld);
+}
+
+function pack(geo, root, low, high, weld, sample) {
+  const position = geo.attributes.position, index = geo.index.array;
+  const faces = sample && new Set();
   // Reuse the half-full weld table for both directions of the packing
   // map. Draw surviving corners in the original order, numbering each on
   // first use. Hard edges and wear splits still need separate color rows.
@@ -316,6 +358,15 @@ function contract(geo, span, resolution, indexOnly, pixels) {
       b = root(index[i + 1]),
       c = root(index[i + 2]);
     if (a === b || b === c || c === a) continue;
+    if (faces) {
+      // Keep opposite windings for thin wings. A pile of subpixel
+      // fittings that maps onto one face needs only its first surface.
+      const size = sample.length;
+      const key = a < b && a < c ? a + size * (b + size * c)
+        : b < c ? b + size * (c + size * a) : c + size * (a + size * b);
+      if (faces.has(key)) continue;
+      faces.add(key);
+    }
     for (let j = i; j < i + 3; j++) {
       const v = index[j];
       if (!remap[v]) {
@@ -344,7 +395,10 @@ function contract(geo, span, resolution, indexOnly, pixels) {
     }
     const array = new attr.array.constructor(count * attr.itemSize);
     const packed = new T.BufferAttribute(array, attr.itemSize, attr.normalized);
-    for (let v = 0; v < count; v++) packed.copyAt(v, attr, rows[v]);
+    // Keep a cell on one articulated joint, leaving each original
+    // corner its own paint and split normal.
+    const bind = sample && name === 'joint';
+    for (let v = 0; v < count; v++) packed.copyAt(v, attr, bind ? sample[root(rows[v])] : rows[v]);
     mesh.setAttribute(name, packed);
   }
   // WebGL reserves 0xffff for primitive restart with 16-bit indices.
@@ -509,7 +563,7 @@ export function columnDetail(scene, bodies, condition, select) {
     split(near, count, camera) {
       // Grand formations overlap in depth. Sort their glass back to
       // front by tier instead of letting one canopy promote a whole wing.
-      if (select.formation ? count < 2 : count < columnSize || bodies.some((b) => b.material.transparent)) {
+      if (select.formation ? count < 2 || near === select(0) : count < columnSize || bodies.some((b) => b.material.transparent)) {
         for (let j = 0; j < bodies.length; j++) {
           const b = bodies[j];
           b.geometry = facingGeometry(b, near[j], camera?.position);

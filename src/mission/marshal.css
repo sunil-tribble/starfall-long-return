@@ -326,6 +326,15 @@
   .grand #tools.live button {
     padding: 0 7px;
   }
+  .grand .wings button b {
+    right: 2px;
+    padding: 0 2px;
+    font-size: 10px;
+  }
+  .grand .wings button kbd {
+    left: 2px;
+    width: 13px;
+  }
 }
 @media (max-width: 1010px), (max-height: 630px) {
   .grand {
@@ -397,6 +406,12 @@
     left: 50%;
     top: 46px;
   }
+  .grand .wings {
+    grid-template-columns: 1fr 1fr 1fr 1fr 1.16fr .92fr .92fr;
+  }
+  .grand #dock .wings button {
+    font-size: 10px;
+  }
 }
 @media (max-width: 705px) {
   .grand {
@@ -428,13 +443,8 @@
   .grand .formation-status span {
     font-size: 9px;
   }
-  .grand #dock .wings button {
-    font-size: clamp(9px, 2.75vw, 10px);
-  }
   .grand .wings button b {
-    right: 2px;
     line-height: 14px;
-    font-size: 10px;
   }
   .grand .wings button svg {
     height: 38%;
@@ -473,9 +483,6 @@
   .grand .wings [data-command=army] {
     grid-row: span 2;
   }
-  .grand #dock .wings button {
-    font-size: 10px;
-  }
   .grand .wings img {
     object-position: 50% 45%;
   }
@@ -509,6 +516,7 @@
   }
   .grand #economy small {
     letter-spacing: .05em;
+    text-wrap: balance;
     margin: 0;
   }
   .grand #standings button svg {
@@ -582,12 +590,10 @@
     grid-template-columns: auto 1.36fr 1fr;
   }
   .grand .wings {
-    grid-template-columns: 1fr 1fr 1fr 1fr 1.16fr .92fr .92fr;
     gap: 2px;
   }
   .grand .wings button b {
     font-size: 9px;
-    padding: 0 2px;
   }
   .grand #standings button {
     padding: 2px;

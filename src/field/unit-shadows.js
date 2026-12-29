@@ -1,5 +1,49 @@
 import { facingGeometry } from './lod.js';
 
+// Most of a deployed army lies outside the finite sun atlas. Keep a
+// separate contact pass for small projected actors so the last ranks get
+// the same grounding as the first, without spending the impact stream.
+export function formationContacts(scene, capacity) {
+  const T = globalThis.THREE;
+  const plane = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const geo = new T.InstancedBufferGeometry();
+  geo.index = plane.index;
+  geo.attributes = plane.attributes;
+  const data = new Float32Array(4 * capacity);
+  const shades = new T.InstancedBufferAttribute(data, 4).setUsage(T.DynamicDrawUsage);
+  geo.setAttribute('footprint', shades);
+  const mesh = new T.Mesh(geo, new T.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    vertexShader: `
+      attribute vec4 footprint;
+      varying vec3 shade;
+      void main(){
+        shade=vec3(uv*2.-1.,footprint.w<0.?.27:.63);
+        vec3 p=footprint.xyz+position*abs(footprint.w);
+        gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+      }`,
+    fragmentShader: `
+      varying vec3 shade;
+      void main(){
+        gl_FragColor=vec4(.001,.002,.005,shade.z*(1.-smoothstep(.03,1.,dot(shade.xy,shade.xy))));
+      }`,
+  }));
+  mesh.frustumCulled = mesh.visible = false;
+  mesh.renderOrder = -1;
+  scene.add(mesh);
+  return {
+    data,
+    flush(n) {
+      geo.instanceCount = n;
+      mesh.visible = n > 0;
+      if (n) {
+        shades.updateRange.count = n * 4;
+        shades.needsUpdate = true;
+      }
+    },
+  };
+}
+
 // The body and its shadow execute the same articulation program. The
 // light and color cameras can see different units, so instance rows are
 // copied by casterRows before color batches split into detail tiers.

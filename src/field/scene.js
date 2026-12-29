@@ -1,16 +1,16 @@
 import { groundLight } from './verdant/irradiance.js';
-import { bindUnitShadows, bindMobileShadow, shadowDetailDensity } from './unit-shadows.js';
+import { bindUnitShadows, bindMobileShadow, shadowDetailDensity, formationContacts } from './unit-shadows.js';
 import { contact } from './contact.js';
 import { mountTools } from './mounts.js';
 import { airborne, altitude, grandAltitude, fieldKinds, frameSlot, modelKind, modelSlot, slotKind, rigSpan } from '../armada/catalog.js';
-import { motionSample } from '../armada/locomotion.js';
+import { clamp01, ease, motionSample, stridePosition, strideSeed } from '../armada/locomotion.js';
 import { bindPoseDepth } from '../armada/pose-palette.js';
 import { fieldRig, moveVertex } from '../armada/models.js';
 import { createWorld } from './verdant/world.js';
 import { siteRotation, siteVertex, emitCitadel } from './citadel.js';
 import { BattleEffects } from './combat.js';
 import { wreckDetail } from './salvage.js';
-import { poseWindow, unitMotion, plateHeat } from './motion.js';
+import { poseWindow, unitMotion, formationMotion, plateHeat } from './motion.js';
 import { columnDetail, prepareDetails, prepareFlyby, unitDetailLevels } from './lod.js';
 import { skyProbe } from './armor.js';
 import { height, landscape, clearPitch } from './terrain.js';
@@ -19,6 +19,7 @@ const up = new T.Vector3(0, 1, 0);
 const across = new T.Vector3(1, 0, 0);
 const temp = new T.Object3D();
 const delta = new T.Vector3();
+const projection = new T.Matrix4();
 const hull = new T.Matrix4(),
   turret = new T.Matrix4(),
   muzzle = new T.Matrix4(),
@@ -53,20 +54,34 @@ function formationPoses({ animation, emitters, hover, unit }) {
     }
   }
   animation.atlas.reserve();
-  return (action) => {
+  const speedLane = (drive, run) => drive > .81 ? 3 : drive > .44 ? 2 : run > .22 ? 1 : 0;
+  const at = (lane, phase) => poses[lane * steps + (Math.round(phase * steps) & (steps - 1))];
+  function sample(action) {
     const { profile, phase, beat, breath, drive, run } = action;
-    const lane = drive > 0.81 ? 3 : drive > 0.44 ? 2 : run > 0.22 ? 1 : 0;
+    const lane = speedLane(drive, run);
     const cycle = profile ? (lane ? phase : breath / tau) : beat / tau;
-    return poses[lane * steps + (Math.round(cycle * steps) & (steps - 1))];
+    return at(lane, cycle);
+  }
+  const idle = motionSample(unit, 0, 1, { speed: 0, recoil: 0 });
+  const breathing = idle.breath / tau;
+  // Ground columns need only the odometer and the breathing clock.
+  sample.ground = (id, tick, pose) => {
+    const run = ease(clamp01(2.3 * pose.drive + .86 * Math.abs(pose.steer)));
+    const lane = speedLane(pose.drive, run);
+    const phase = lane && idle.profile
+      ? stridePosition(idle.profile, pose.travel / unit.span, pose.corner, strideSeed(id))
+      : tick * breathing + strideSeed(id);
+    return at(lane, phase);
   };
+  return sample;
 }
 
 export async function loadRoster(progress, factions = [0, 1], deployed) {
   // A fixed deployment has no reinforcements. Leave its unused slots empty
   // so frameSlot keeps the same indices for targeting, shadows and wrecks.
   const roster = new Array(fieldKinds.length * factions.length);
-  // Reserve one row per deployed actor in every pass. The campaign has
-  // reinforcements, while a Grand Battle can start with 432 of one chassis.
+  // Reserve a row per deployed actor. One infantry block alone can
+  // exceed the campaign's whole per-model reinforcement reserve.
   const counts = deployed && new Uint32Array(roster.length);
   if (counts) for (const u of deployed) counts[modelSlot(modelKind(u), u.side)]++;
   const slots = [...roster.keys()].filter((slot) => !counts || counts[slot]);
@@ -77,11 +92,105 @@ export async function loadRoster(progress, factions = [0, 1], deployed) {
     const rig = await fieldRig(fieldKinds[slotKind(slot)], factions[side], side, poses);
     if (!rig.unit.site) mountTools(rig);
     rig.deployed = counts?.[slot];
-    if (counts && rig.armada && !rig.tools) rig.formation = formationPoses(rig);
+    if (counts && rig.armada && !rig.tools) {
+      rig.formation = formationPoses(rig);
+      rig.lift = rig.unit.air ? grandAltitude(rig.unit.kind) + .022 : rig.hover ? .113 * rig.unit.span + .022 : .004;
+    }
     roster[slot] = rig;
     progress?.(++loaded, slots.length);
   }));
   return roster;
+}
+
+// Cull against the combined camera matrix first. Resolve individual
+// suspensions and planted feet only for the ranks visible at that scale.
+function drawRanks(field, units, samples, tick, selected, focal) {
+  const { camera, screen, projected, roster, scene } = field;
+  const { surfaceHeight: ground } = scene.userData;
+  const { contacts, ranks, cruise, near } = field.formation;
+  const p = projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements;
+  const halfWidth = innerWidth / 2, halfHeight = innerHeight / 2;
+  const footprints = contacts.data;
+  let count = 0;
+  near.length = 0;
+  for (const u of units) {
+    const id = u[0], slot = frameSlot(u), rig = roster[slot];
+    const { high, lift, unit } = rig;
+    const { span, air } = unit;
+    const x0 = u[3] * .01, z0 = u[4] * .01;
+    const d = p[3] * x0 + p[7] * lift + p[11] * z0 + p[15];
+    const blur = field.filming ? clamp((d / field.distance - 1.3) / .53, 0, 1) : 0;
+    const resolved = span * focal * (1 - 2 / 3 * blur);
+    if (id === field.unitView || id === selected || !rig.formation) {
+      near.push(u);
+      continue;
+    }
+    // A loose margin includes the interpolated step, bob and relief.
+    if (d < -2 || Math.abs(p[0] * x0 + p[4] * lift + p[8] * z0 + p[12]) > 1.35 * d + 4 ||
+      Math.abs(p[1] * x0 + p[5] * lift + p[9] * z0 + p[13]) > 1.5 * d + 4) continue;
+    if (resolved > 55 * d) {
+      near.push(u);
+      continue;
+    }
+    const pose = formationMotion(u, samples, cruise.locomotion);
+    const { x, z, yaw, speed } = pose;
+    const floor = ground(x, z);
+    let base = floor + lift, shared;
+    if (air || rig.hover) {
+      cruise.speed = speed;
+      cruise.bank = pose.bank;
+      cruise.fireAge = pose.fireAge;
+      const action = motionSample(unit, id, tick, cruise);
+      base += action.heave * span;
+      shared = rig.formation(action);
+      hull.makeRotationFromEuler(lean.set(action.pitch, yaw + action.yaw, action.roll, 'YXZ'));
+    } else {
+      shared = rig.formation.ground(id, tick, pose);
+      hull.makeRotationY(yaw);
+    }
+    const y = base + high * .62;
+    const depth = p[3] * x + p[7] * y + p[11] * z + p[15];
+    const dx = (p[0] * x + p[4] * y + p[8] * z + p[12]) / depth;
+    const dy = (p[1] * x + p[5] * y + p[9] * z + p[13]) / depth;
+    if (Math.abs(dx) > 1.35 || Math.abs(dy) > 1.5 || depth > camera.far) continue;
+    hull.setPosition(x, base, z);
+    const row = ranks[id] ??= { span, high };
+    row.u = u;
+    row.x = x;
+    row.z = z;
+    row.sx = (1 + dx) * halfWidth;
+    row.sy = (1 - dy) * halfHeight;
+    row.hp = u[5];
+    row.max = u[6];
+    row.base = base;
+    row.tip = undefined;
+    if (pose.fireAge < 4 && shared.tips) {
+      const tip = row.socket ??= new T.Vector3();
+      row.tip = tip.copy(shared.tips[(id + samples.rows[9].t) % shared.tips.length]).applyMatrix4(hull);
+    }
+    screen.set(id, row);
+    const pixels = resolved / depth;
+    const small = pixels < 16;
+    const submit = small && Math.abs(dx) <= 1 && Math.abs(dy) <= 1 ? 1
+      : field.world.visibility.unit(x, base + high * .5, z, span * 1.02) & (small ? 1 : 3);
+    if (!submit) continue;
+    const bodies = field.bodies[slot], n = bodies[0].count;
+    field.condition[slot].setXYZW(n, shared.row, 1 - u[5] / u[6], Math.max(0, 1 - pose.fireAge / 4), speed);
+    if (submit & 2) bodies[0].caster.write(hull);
+    if (!(submit & 1)) continue;
+    const detail = pixels * .43;
+    field.columns[slot].spans[n] = detail;
+    projected[slot] = Math.max(projected[slot], detail);
+    for (let i = 0; i < bodies.length; i++) bodies[i].setMatrixAt(bodies[i].count++, hull);
+    const k = 4 * count++;
+    footprints[k] = x;
+    footprints[k + 1] = floor + .018;
+    footprints[k + 2] = z;
+    footprints[k + 3] = span * (air ? -1.38 : 1.18);
+    if (air || u[5] < u[6]) field.fx.trail(u, hull, speed, tick, span, high, samples);
+  }
+  contacts.flush(count);
+  return near;
 }
 
 function batch(scene, geometry, mat, cap, shadow = false) {
@@ -178,6 +287,16 @@ export class Field {
     const scene = this.scene;
     this.size = size;
     this.grand = !!trails?.grand;
+    if (this.grand) {
+      // The portrait overview can pull back over three battlefield
+      // widths. Keep the opposite rim and its mountains in the frustum.
+      this.camera.far = 6 * size;
+      this.camera.updateProjectionMatrix();
+      this.formation = {
+        contacts: formationContacts(scene, trails.deployed.length),
+        ranks: [], near: [], cruise: { locomotion: {}, recoil: 0 },
+      };
+    }
     const [key, roster] = await Promise.all([
       landscape(scene, this.renderer, size, trails),
       loadRoster(progress, trails?.factions, trails?.deployed),
@@ -294,13 +413,15 @@ export class Field {
       b.count = 0;
       if (b.caster) b.caster.count = catalog ? -1 : 0;
     }
-    this.fx.begin(catalog, ground, catalog ? 0 : this.world.weather.rain);
+    this.fx.begin(catalog, ground, catalog ? 0 : this.world.weather.rain, this);
     this.selection.visible = false;
     screen.clear();
     let worker = 0, firing = 0;
     if (!catalog) this.world.visibility.project();
     const samples = catalog ? null : poseWindow(replay, tick);
-    for (const u of frame.units) {
+    const units = frame.live?.rows ?? frame.units;
+    const near = formation && frame.grand ? drawRanks(this, units, samples, tick, selected, focal) : units;
+    for (const u of near) {
       const [id, kind, side, px, pz, hp, max] = u;
       const slot = frameSlot(u);
       const rig = this.roster[slot];
@@ -513,7 +634,7 @@ export class Field {
     // All three armies are known at deployment. Stage close geometry while
     // orders are being issued, before the first camera pass over the fleet.
     const warm = !catalog && (this.grand || (this.motionPlate && this.filming));
-    if (warm) this.flyby ??= prepareFlyby(this, frame.units.map(frameSlot));
+    if (warm) this.flyby ??= prepareFlyby(this, units.map(frameSlot));
     this.flyby?.(!!warm);
     if (!catalog) this.scene.userData.terrainTraffic?.(screen, this.center, camera.position, tick);
     if (!catalog) return this.world.render(tick);

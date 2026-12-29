@@ -132,10 +132,11 @@ export async function sky({ scene, renderer, size, low, weather, layout, field }
   u.mantle = { value: clouds.texture };
   mat.fragmentShader = horizon;
   scene.add(dome);
-  const ring = await loadModel(new URL('./watershed.glb', import.meta.url).href);
-  const ridges = ring.scene;
-  ridges.position.set(size * 0.5, 0, size * 0.5);
-  ridges.traverse((node) => {
+  // The harbor range reaches inside the larger steppe. Its own continuous
+  // escarpment already rises into the sky beyond the deployment lines.
+  const ridges = field.grand ? null : (await loadModel(new URL('./watershed.glb', import.meta.url).href)).scene;
+  ridges?.position.set(size * 0.5, 0, size * 0.5);
+  ridges?.traverse((node) => {
     if (!node.isMesh) return;
     const m = node.material;
     m.fog = false;
@@ -155,13 +156,13 @@ export async function sky({ scene, renderer, size, low, weather, layout, field }
     };
     node.castShadow = false;
   });
-  scene.add(ridges);
+  if (ridges) scene.add(ridges);
   return {
     update(t, camera, mode) {
       u.time.value = t;
       u.darkness.value = weather.darkness;
       u.rain.value = weather.rain;
-      ridges.visible = mode !== 'battle' || field.pitch < 0.54;
+      if (ridges) ridges.visible = mode !== 'battle' || field.pitch < 0.54;
     },
     dispose() {
       clouds.dispose();

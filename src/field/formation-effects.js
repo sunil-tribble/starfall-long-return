@@ -2,6 +2,7 @@
 // Spend the existing instanced streams in order of projected importance.
 import { airborne, grandAltitude, fallTicks, frameSlot, slotKind } from '../armada/catalog.js';
 import { flight, shotActors } from './motion.js';
+import { scorchTicks, wreckTicks } from './salvage.js';
 
 const T = globalThis.THREE;
 export const isFleet = kind => kind === 9 || kind === 11 || kind === 13;
@@ -9,23 +10,64 @@ export const beamTicks = kind => kind === 9 || kind === 13 ? 3.65 : kind === 11 
 const exhaust = [0x39bcff, 0xff4519, 0xb055ff];
 const vapor = [0xafdaed, 0xf5b79e, 0xdabef4];
 const closest = (a, b) => b.score - a.score;
-const projection = new T.Matrix4();
+const tip = new T.Vector3();
+const wakeSamples = [3, 7, 12, 18];
+const noBlockers = [];
+export const maxWrecks = 212;
 
-// The rigs merge their meshes before deployment. Pick two real outlets
-// on the aft surface once, favoring luminous vertices on the fixed hull.
-function outlets(rig, slot) {
-  if (!airborne(slotKind(slot))) return;
+// A min-heap keeps only the best candidates. Accepted rows are reused
+// across draws, including the pose matrices. Sort just the winning entries.
+class Shortlist {
+  constructor(capacity) {
+    this.rows = Array.from({ length: capacity }, () => ({ score: 0 }));
+    this.count = 0;
+  }
+  offer(score) {
+    const a = this.rows;
+    let i = this.count;
+    let entry;
+    if (i < a.length) {
+      entry = a[i];
+      this.count++;
+      while (i && a[(i - 1) >> 1].score > score) {
+        a[i] = a[(i - 1) >> 1];
+        i = (i - 1) >> 1;
+      }
+    } else {
+      if (score <= a[0].score) return;
+      entry = a[0];
+      i = 0;
+      while (2 * i + 1 < a.length) {
+        let child = 2 * i + 1;
+        if (child + 1 < a.length && a[child + 1].score < a[child].score) child++;
+        if (a[child].score >= score) break;
+        a[i] = a[child];
+        i = child;
+      }
+    }
+    entry.score = score;
+    a[i] = entry;
+    return entry;
+  }
+  sorted() {
+    return this.rows.slice(0, this.count).sort(closest);
+  }
+}
+
+// Rigs merge their meshes before deployment. Locate weapon and exhaust
+// outlets once, favoring luminous vertices on the fixed hull.
+function portsAt(rig, forward, across, height) {
   const { position, glow, joint } = rig.parts[0].geo.attributes;
   const span = rig.unit.span;
   const ports = [];
   for (const sign of [-1, 1]) {
     let best = Infinity, index = 0;
     for (let i = 0; i < position.count; i++) {
-      const x = sign * position.getX(i) / span - 0.14;
-      const y = position.getY(i) / rig.high - 0.46;
-      const z = position.getZ(i) / span + 0.55;
+      const x = sign * position.getX(i) / span - across;
+      const y = position.getY(i) / rig.high - height;
+      const z = position.getZ(i) / span - forward;
       const heat = glow ? Math.max(glow.getX(i), glow.getY(i), glow.getZ(i)) : 0;
-      const score = x*x + 0.18*y*y + z*z - 0.091 * heat + (joint?.getW(i) ? 0.04 : 0);
+      const score = x * x + 0.18 * y * y + z * z - 0.091 * heat + (joint?.getW(i) ? 0.04 : 0);
       if (score < best) {
         best = score;
         index = i;
@@ -37,65 +79,100 @@ function outlets(rig, slot) {
   return ports;
 }
 
-function priority(field, x, y, z, reach) {
-  if (!field.camera) return 1 / (1 + ((x-field.center.x)**2 + (z-field.center.z)**2) / field.distance**2);
-  const e = projection.elements;
-  const depth = e[3]*x + e[7]*y + e[11]*z + e[15];
-  if (depth <= 0) return 0;
-  const dx = Math.abs(e[0]*x + e[4]*y + e[8]*z + e[12]);
-  const dy = Math.abs(e[1]*x + e[5]*y + e[9]*z + e[13]);
-  if (Math.max(dx, dy) > depth + reach * 3) return 0;
-  return 1 / (0.22 + (dx*dx + dy*dy) / (depth*depth) + depth / field.distance);
+// Resolve launch order once per feed sample. A battleship or bomber
+// reports its primary contact first, followed by the other real hits.
+function prepareShots(frame) {
+  const lanes = [];
+  let last, primary, barrel = 0;
+  for (const shot of shotActors(frame)) {
+    if (!shot.from || !shot.to || (!shot.vertical && shot.x === shot.tx && shot.z === shot.tz)) continue;
+    const [id, kind] = shot.from;
+    barrel = id === last ? barrel + 1 : 0;
+    last = id;
+    if (!barrel) primary = shot;
+    const starboard = (shot.tx - primary.tx) * (primary.tz - primary.z) >
+      (shot.tz - primary.tz) * (primary.tx - primary.x);
+    const duration = beamTicks(kind);
+    const delay = flight(shot);
+    lanes.push({
+      shot, id, target: shot.to[0], delay, barrel, starboard,
+      cellX: Math.floor(shot.tx / 2), cellZ: Math.floor(shot.tz / 2),
+      until: delay + duration, fromY: grandAltitude(kind), toY: grandAltitude(shot.to[1]),
+      weight: isFleet(kind) ? 2.3 : kind === 7 ? 1.74 : airborne(kind) ? 1.32 : 1,
+    });
+  }
+  return { frame, lanes };
 }
 
 export class FormationEffects {
   constructor(roster) {
-    this.mounts = roster.map(outlets);
-    this.airframes = [];
-    this.moving = [];
-    this.rounds = [];
-    this.contacts = [];
-    this.losses = [];
-    this.hits = new Map();
-    this.density = new Map();
+    this.mounts = roster.map((rig, slot) => airborne(slotKind(slot)) && portsAt(rig, -0.55, 0.14, 0.46));
+    this.batteries = roster.map((rig, slot) => slotKind(slot) === 9 && portsAt(rig, 0.17, 0.19, 0.68));
+    this.projection = new T.Matrix4();
+    this.moving = new Shortlist(144);
+    this.rounds = new Shortlist(152);
+    this.contacts = new Shortlist(70);
+    this.losses = new Shortlist(maxWrecks);
+    this.hits = [];
+    this.touched = [];
+    this.shots = new Array(6);
+    this.epoch = 0;
   }
-  reset() {
-    this.moving.length = this.rounds.length = this.contacts.length = this.losses.length = 0;
-    this.hits.clear();
-    this.density.clear();
+  reset(field) {
+    this.moving.count = this.rounds.count = this.contacts.count = this.losses.count = 0;
+    this.epoch++;
+    this.touched.length = 0;
+    this.field = field;
+    if (field) this.view(field);
+  }
+  view(field) {
+    const { camera } = field;
+    this.field = field;
+    this.focus = field.focalActor || field.unitView;
+    if (camera) this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  }
+  priority(x, y, z, reach) {
+    const field = this.field;
+    if (!field?.camera) {
+      if (!field) return 1;
+      return 1 / (1 + ((x - field.center.x) ** 2 + (z - field.center.z) ** 2) / field.distance ** 2);
+    }
+    const e = this.projection.elements;
+    const depth = e[3] * x + e[7] * y + e[11] * z + e[15];
+    if (depth <= 0) return 0;
+    const dx = Math.abs(e[0] * x + e[4] * y + e[8] * z + e[12]);
+    const dy = Math.abs(e[1] * x + e[5] * y + e[9] * z + e[13]);
+    if (Math.max(dx, dy) > depth + reach * 3) return 0;
+    return 1 / (0.22 + (dx * dx + dy * dy) / (depth * depth) + depth / field.distance);
   }
   aircraft(u, matrix, speed) {
-    // The scene reuses one pose matrix. Capture it before the next actor,
-    // then rank all moving aircraft together instead of favoring side zero.
-    const item = this.airframes[this.moving.length] ??= { body: new T.Matrix4() };
-    item.body.copy(matrix);
+    const e = matrix.elements;
+    const near = this.priority(e[12], e[13], e[14], 1);
+    if (!near) return;
+    const item = this.moving.offer(near * (u[0] === this.focus ? 10 : 1 + 0.28 * speed));
+    if (!item) return;
+    (item.body ??= new T.Matrix4()).copy(matrix);
     item.u = u;
     item.speed = speed;
-    this.moving.push(item);
   }
-  wakes(fx, replay, tick, field) {
+  wakes(fx, replay, tick) {
     const { hot, smoke } = fx.stream;
-    for (const item of this.moving) {
-      const e = item.body.elements;
-      item.score = priority(field, e[12], e[13], e[14], 1) *
-        (item.u[0] === field.unitView ? 10 : 1 + 0.28*item.speed);
-    }
-    this.moving.sort(closest);
-    const tip = new T.Vector3();
+    const moving = this.moving.sorted();
     const now = Math.floor(tick);
-    const rows = [3, 7, 12, 18].map(n => replay.get(now - n)?.steering);
-    for (let i = 0; i < Math.min(144, this.moving.length); i++) {
-      const { body, u, speed, score } = this.moving[i];
-      if (!score) break;
+    const rows = wakeSamples.map(n => replay.get(now - n)?.steering);
+    const following = wakeSamples.map(n => replay.get(now - n + 1)?.steering);
+    const phase = tick - now;
+    for (let i = 0; i < moving.length; i++) {
+      const { body, u, speed } = moving[i];
       const [id, kind, side] = u;
       const slot = frameSlot(u), span = fx.roster[slot].unit.span;
       const e = body.elements;
       const run = span * (0.19 + speed * 0.46);
-      const power = (0.41 + 0.59 * speed) * Math.min(1, (144 - i) / 32);
+      const power = (0.41 + 0.59 * speed) * Math.min(1, (this.moving.rows.length - i) / 32);
       for (const port of this.mounts[slot]) {
         tip.copy(port).applyMatrix4(body);
         let { x, y, z } = tip;
-        hot.line(x, y, z, x - run*e[8], y - run*e[9], z - run*e[10],
+        hot.line(x, y, z, x - run * e[8], y - run * e[9], z - run * e[10],
           0.153 * span, exhaust[side], 1.19 * power, 23);
         if (i >= 48 || speed < 0.31) continue;
         // Fixed replay samples leave the old trail in the air through a
@@ -104,87 +181,143 @@ export class FormationEffects {
         for (let j = 0; j < rows.length; j++) {
           const p = rows[j]?.get(id);
           if (!p || p.speed < 0.12) break;
-          const sin = Math.sin(p.yaw), cos = Math.cos(p.yaw);
-          const a = p.x + port.x * cos + port.z * sin;
-          const c = p.z - port.x * sin + port.z * cos;
-          const b = smoke.ground(p.x, p.z) + grandAltitude(kind) + port.y + 0.022;
+          const q = following[j]?.get(id) ?? p;
+          const px = p.x + (q.x - p.x) * phase;
+          const pz = p.z + (q.z - p.z) * phase;
+          const heading = p.yaw + (q.yaw - p.yaw) * phase;
+          const sin = Math.sin(heading), cos = Math.cos(heading);
+          const a = px + port.x * cos + port.z * sin;
+          const c = pz - port.x * sin + port.z * cos;
+          const b = smoke.ground(px, pz) + grandAltitude(kind) + port.y + 0.022;
           const next = (j + 1) / rows.length;
           smoke.line(x, y, z, a, b, c, 0.233 * span, vapor[side],
-            power * 0.47 * Math.min(1, (48-i)/12), 22, age, next);
+            power * 0.47 * Math.min(1, (48 - i) / 12), 22, age, next);
           age = next;
           x = a; y = b; z = c;
         }
       }
     }
   }
+  // Only the actual secondary batteries fire off axis. Keep the primary
+  // on the animated forward socket even during a hard turn.
+  broadside(lane, frame, source) {
+    if (!source || !lane.barrel || lane.shot.from[1] !== 9) return;
+    const yaw = frame?.steering?.get(lane.id)?.yaw;
+    if (yaw === undefined) return;
+    const points = this.batteries[frameSlot(lane.shot.from)];
+    const port = points[+lane.starboard] ?? points[0];
+    const sin = Math.sin(yaw), cos = Math.cos(yaw);
+    return tip.set(
+      source.x + port.x * cos + port.z * sin, source.base + port.y,
+      source.z - port.x * sin + port.z * cos,
+    );
+  }
+  fire(frame, t, age) {
+    const index = t % this.shots.length;
+    if (this.shots[index]?.frame !== frame) this.shots[index] = prepareShots(frame);
+    // The replay owns stable unit ids. Tag only the touched targets this
+    // draw and count all converging impacts without clearing a 15k table.
+    for (const lane of this.shots[index].lanes) {
+      const { id, target, shot, delay, until } = lane;
+      const elapsed = age - delay;
+      if (elapsed >= 5) continue;
+      const near = this.priority(shot.tx, lane.toY, shot.tz, 1.5);
+      const weight = id === this.focus || target === this.focus ? 12 : lane.weight;
+      const cell = lane.cellZ * this.stride + lane.cellX;
+      if (age < until) {
+        const source = this.priority(shot.x, lane.fromY, shot.z, 1.5);
+        if (near || source) {
+          const streak = this.rounds.offer(weight * Math.max(near, source) / (1 + age));
+          if (streak) {
+            streak.lane = lane;
+            streak.t = t;
+            streak.cell = cell;
+          }
+        }
+      }
+      if (!near) continue;
+      this.density[cell]++;
+      if (elapsed < 0) continue;
+      const score = near * weight / (1 + elapsed);
+      const hit = this.hits[target] ??= {};
+      if (hit.epoch === this.epoch && hit.score >= score) continue;
+      if (hit.epoch !== this.epoch) this.touched.push(hit);
+      hit.epoch = this.epoch;
+      hit.score = score;
+      hit.lane = lane;
+      hit.t = t;
+      hit.elapsed = elapsed;
+      hit.cell = cell;
+    }
+  }
   draw(fx, replay, tick, field) {
-    const { camera, screen } = field;
-    if (camera) projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    const { rounds, hits, contacts, density, losses } = this;
+    if (field !== this.field) this.view(field);
+    const { screen } = field;
+    const stride = Math.ceil((field.size ?? 160) / 2) + 1;
+    if (this.stride !== stride) {
+      this.stride = stride;
+      this.density = new Uint16Array(stride * stride);
+    } else this.density.fill(0);
     const now = Math.floor(tick);
-    for (let t = now; t >= Math.max(1, now - 370); t--) {
+    const firstWreck = Math.max(1, Math.ceil(tick - wreckTicks));
+    for (let t = now; t >= firstWreck; t--) {
       const frame = replay.get(t);
       if (!frame) continue;
       const age = tick - t;
-      if (age < 6 && frame.shots.length)
-        for (const shot of shotActors(frame)) {
-          if (!shot.from || !shot.to || (!shot.vertical && shot.x === shot.tx && shot.z === shot.tz)) continue;
-          const [id, kind] = shot.from, target = shot.to[0];
-          const from = screen.get(id), to = screen.get(target);
-          const y = to?.base ?? fx.stream.hot.ground(shot.tx, shot.tz) + grandAltitude(shot.to[1]);
-          const near = priority(field, shot.tx, y, shot.tz, 1);
-          const source = from && priority(field, from.x, from.base, from.z, 1);
-          if (!near && !source) continue;
-          const weight = id === field.unitView || target === field.unitView ? 12 :
-            isFleet(kind) ? 2.3 : airborne(kind) ? 1.32 : 1;
-          const elapsed = age - flight(shot);
-          const cell = Math.floor(shot.tx / 2)*65536 + Math.floor(shot.tz / 2);
-          density.set(cell, (density.get(cell) ?? 0) + 1);
-          if (elapsed < beamTicks(kind))
-            rounds.push({ shot, t, age, cell, score: weight * Math.max(near, source || 0) / (1 + age) });
-          if (!near || elapsed < 0 || elapsed >= 5) continue;
-          const score = near * weight / (1 + elapsed);
-          if ((hits.get(target)?.score ?? 0) < score)
-            hits.set(target, { shot, t, elapsed, score, cell });
-        }
+      if (age < 6 && frame.shots.length) this.fire(frame, t, age);
       for (const event of frame.events) {
         if (event[0] !== 1) continue;
         const [, id, x, z] = event;
-        const lost = fx.lost(replay, event, t);
-        const lift = grandAltitude(lost.kind);
-        const ground = fx.stream.marks.ground(x, z);
-        const near = priority(field, x, ground + lift, z, 2.4 + lift);
+        const lift = grandAltitude(frame.fallen?.get(id)?.[1]);
+        const near = this.priority(x, lift, z, 3 + lift);
         if (!near) continue;
-        if (age > 117) {
-          if (fx.stream.marks.full) continue;
-          fx.blast(lost, age, 0, 0, false);
-          continue;
-        }
         const since = lift ? Math.abs(age - fallTicks(lift)) : age;
-        const score = near * (id === field.unitView ? 12 : 1 + 0.37*lift) / (1 + Math.min(since, age) * 0.34);
-        losses.push({ lost, age, score });
+        const weight = id === this.focus ? 12 : 1 + 0.37 * lift;
+        const loss = this.losses.offer(near * weight / (1 + Math.min(since, age) * 0.34));
+        if (loss) {
+          loss.event = event;
+          loss.t = t;
+        }
       }
     }
-    // Reserve complete muzzle-to-plate exposures before spending slots on
-    // debris. A focus volley leaves one wound on the actual target.
-    rounds.sort(closest);
-    const crowd = cell => Math.min(1, (density.get(cell)-1) / 9);
-    for (let i = 0; i < Math.min(152, rounds.length); i++) {
-      const { shot, age, t, cell } = rounds[i];
-      fx.volley(shot, t, age, screen, false, crowd(cell));
+    for (const hit of this.touched) {
+      const slot = this.contacts.offer(hit.score);
+      if (slot) slot.hit = hit;
     }
-    this.wakes(fx, replay, tick, field);
-    losses.sort(closest);
-    for (const { lost, age } of losses.slice(0, 9)) fx.blast(lost, age, 0.22);
-    for (const hit of hits.values()) contacts.push(hit);
-    contacts.sort(closest);
-    for (let i = 0; i < Math.min(70, contacts.length); i++) {
-      const { shot, elapsed, t, cell } = contacts[i];
-      fx.strike(shot, t, elapsed, screen, i < 12, crowd(cell), [], i < 18);
+    const crowd = cell => Math.min(1, Math.max(0, this.density[cell] - 1) / 9);
+    const frame = replay.get(now);
+    for (const { lane, t, cell } of this.rounds.sorted()) {
+      const port = this.broadside(lane, frame, screen.get(lane.id));
+      fx.volley(lane.shot, t, tick - t, screen, false, crowd(cell), lane.barrel, port);
     }
-    for (let i = 9; i < losses.length; i++) {
-      const { lost, age } = losses[i];
-      fx.blast(lost, age, 0.86, 0, false);
+    this.wakes(fx, replay, tick);
+    const losses = this.losses.sorted();
+    for (let i = 0; i < Math.min(8, losses.length); i++) {
+      const { event, t } = losses[i];
+      fx.blast(fx.lost(replay, event, t), tick - t, 0.22);
+    }
+    const contacts = this.contacts.sorted();
+    for (let i = 0; i < contacts.length; i++) {
+      const { lane, elapsed, t, cell } = contacts[i].hit;
+      fx.strike(lane.shot, t, elapsed, screen, i < 12, crowd(cell), noBlockers, i < 16, lane.barrel);
+    }
+    for (let i = 8; i < losses.length; i++) {
+      const { event, t } = losses[i];
+      fx.blast(fx.lost(replay, event, t), tick - t, 0.86, 0, false);
+    }
+    // Cold scorch marks spend only the remaining space after all live
+    // contact, dust and fires. Skip their history at the wide battle scale.
+    if (field.distance < 72) {
+      let left = Math.min(160, fx.stream.marks.cap - fx.stream.marks.count);
+      for (let t = firstWreck - 1; left && t >= Math.max(1, now - scorchTicks); t--) {
+        const frame = replay.get(t);
+        if (!frame) continue;
+        for (const event of frame.events) {
+          if (event[0] !== 1 || !this.priority(event[2], 0, event[3], 2)) continue;
+          fx.blast(fx.lost(replay, event, t), tick - t, 0, 0, false);
+          if (!--left) break;
+        }
+      }
     }
   }
 }

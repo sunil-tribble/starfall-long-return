@@ -1,4 +1,4 @@
-import { design, factionOf, factions } from '../armada/catalog.js';
+import { design, factionOf, factions } from '../armada/catalog.js?v=253a7bcc1355';
 
 // Coordinates use the renderer's world tiles. Times are simulation seconds.
 export const DT = 1 / 20,

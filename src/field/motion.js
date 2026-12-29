@@ -1,4 +1,4 @@
-import { airborne, altitude, grandAltitude } from '../armada/catalog.js';
+import { airborne, altitude, grandAltitude } from '../armada/catalog.js?v=253a7bcc1355';
 
 // Index the immutable feed, never the order of frames presented. Pauses, seeks
 // and the two simultaneous cameras must resolve to the same pose and impacts.
@@ -59,9 +59,15 @@ export function motionIndex(frame) {
       impulses.set(actor[0], load);
     }
   }
-  data = { live, shots, aim, impulses, t: frame.t, steering: frame.steering };
+  data = { live, shots, aim, impulses, t: frame.t, steering: frame.steering, grand: frame.grand };
   indexes.set(frame, data);
   return data;
+}
+
+// Older Grand Battle frames keep their raw shots and actor data. Drop
+// the derived contacts and their row references until an actual seek.
+export function releaseMotionIndex(frame) {
+  indexes.delete(frame);
 }
 
 export function shotActors(frame) {
@@ -345,8 +351,11 @@ export function gradeTransfer(samples, id, sample, y, span) {
 export function impactLoad({ rows, alpha }, id, yaw) {
   let x = 0, z = 0, load = 0;
   const live = !!rows[9].steering;
+  const hits = rows[9].grand ? rows[9].live.hits(id) : -1;
   for (let i = 9; i > (live ? 0 : 6); --i) {
-    const after = rows[i]?.live.get(id), before = rows[i - 1]?.live.get(id);
+    if (!(hits & (1 << (9 - i)))) continue;
+    const after = rows[9].grand ? rows[i]?.live.current(id) : rows[i]?.live.get(id);
+    const before = rows[9].grand ? rows[i - 1]?.live.current(id) : rows[i - 1]?.live.get(id);
     if (!before || !after) break;
     const drop = before[5] - after[5];
     if (!(drop > 0)) continue;
@@ -388,26 +397,60 @@ export function plateHeat({ rows, alpha }, id) {
   return 0;
 }
 
+// Distant ranks retain the actual trajectory, bank and stride phase.
+// Leave the per-hit suspension, recoil and turret work for the near pass.
+export function formationMotion(u, { rows, alpha: t }, out = {}) {
+  const id = u[0];
+  const a = rows[9].steering.sample(id);
+  const b = rows[10]?.steering.sample(id) ?? a;
+  out.x = a.x + (b.x - a.x) * t;
+  out.z = a.z + (b.z - a.z) * t;
+  out.yaw = a.yaw + wrap(b.yaw - a.yaw) * t;
+  out.bank = a.bank + (b.bank - a.bank) * t;
+  out.speed = a.speed + (b.speed - a.speed) * t;
+  out.fireAge = a.fireAge + t;
+  const r = 1 - t;
+  out.travel = r * a.travel + t * b.travel;
+  out.corner = r * a.corner + t * b.corner;
+  out.drive = r * a.drive + t * b.drive;
+  out.steer = r * a.steer + t * b.steer;
+  out.load = r * a.load + t * b.load;
+  return out;
+}
+
 // Draw loops can supply scratch storage. Seeks and other retained samples
 // receive their own pose by default, even when two cameras share a feed.
 export function unitMotion(u, window, articulated = false, armada = false, out = {}) {
   const { rows, alpha: t } = window;
   const [id, kind, side, x, z] = u;
-  const dest = rows[10]?.live.get(id) ?? u;
   const tracks = !armada && tracked(kind);
   const air = airborne(kind);
-  const steering = rows[9].steering?.get(id);
+  const steering = rows[9].grand ? rows[9].steering.sample(id) : rows[9].steering?.get(id);
   // Preserve the timing of shared passing arcs. A delayed reverse there
   // would send the other vehicle through a slower-moving chassis.
   const arc = !steering && t && rows[10] && passingOffsets(rows[9], rows[10]).get(id);
-  // Continuous feeds already resolve collisions. They have no lookahead
-  // beyond the destination, so a cubic endpoint would brake every step.
+  // Resolve both endpoints independently. Wrapping against a changing
+  // heading mid-turn can flip a half-completed turn through 180 degrees.
+  const a = steering ?? directions(rows, 9, id, kind, side, articulated, armada);
+  const b = steering
+    ? (rows[9].grand ? rows[10]?.steering.sample(id) : rows[10]?.steering.get(id)) ?? a
+    : (t || air) && rows[10]
+      ? directions(rows, 10, id, kind, side, articulated, armada)
+      : a;
+  // Live paths already resolve collisions. Without a lookahead sample,
+  // a cubic endpoint would brake every step. Grand Battle also tracks
+  // close aircraft at the full precision of the simulation.
   let px, pz;
-  if (steering) {
+  if (rows[9].grand) {
+    px = a.x + (b.x - a.x) * t;
+    pz = a.z + (b.z - a.z) * t;
+  } else if (steering) {
+    const dest = rows[10]?.live.get(id) ?? u;
     px = (x + (dest[3] - x) * t) / 100;
     pz = (z + (dest[4] - z) * t) / 100;
   } else {
     const prev = rows[8]?.live.get(id) ?? u;
+    const dest = rows[10]?.live.get(id) ?? u;
     const next = rows[11]?.live.get(id) ?? dest;
     px = curve(prev[3], x, dest[3], next[3], t, tracks && !arc) / 100;
     pz = curve(prev[4], z, dest[4], next[4], t, tracks && !arc) / 100;
@@ -417,14 +460,6 @@ export function unitMotion(u, window, articulated = false, armada = false, out =
     px += arc.x * amount;
     pz += arc.z * amount;
   }
-  // Resolve both endpoints independently. Wrapping against a changing
-  // heading mid-turn can flip a half-completed turn through 180 degrees.
-  const a = steering ?? directions(rows, 9, id, kind, side, articulated, armada);
-  const b = steering
-    ? (rows[10]?.steering.get(id) ?? a)
-    : (t || air) && rows[10]
-      ? directions(rows, 10, id, kind, side, articulated, armada)
-      : a;
   let bank = steering ? a.bank + (b.bank - a.bank) * t : 0;
   if (air && !steering) {
     // Resolve roll and heading at both ends using the same neighborhood.
@@ -452,7 +487,7 @@ export function unitMotion(u, window, articulated = false, armada = false, out =
       yaw = curve(before, a.yaw, b.yaw, after, t);
     }
     ({ suspension, bank, compression, shiftX, shiftZ } = chassisLoad(rows, id, kind, yaw, t));
-  } else if ((armada || kind !== 5) && kind !== 6 && u[5] < u[6]) {
+  } else if ((armada || kind !== 5) && kind !== 6 && u[5] < u[6] && (!rows[9].grand || rows[9].live.hits(id))) {
     // Suits solve around planted ankles. The Spire yields at the upper
     // bearing only. Airframes can translate without dragging contact points.
     const hit = impactLoad(window, id, yaw);

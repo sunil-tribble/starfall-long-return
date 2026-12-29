@@ -317,11 +317,12 @@ function bedrock(maps, contact, tideFx, aprons, territory) {
 // Independent terrain patches let the renderer cull most of the world.
 // Sample one ring beyond each patch so adjacent normals meet at the seam.
 function basin(scene, size, maps, contact, tideFx) {
-  const floor = supportSurface(height);
+  const steppe = region?.steppe;
+  const floor = supportSurface(steppe ? region.height : height);
   scene.userData.surfaceHeight = floor.sample;
   // The mesh renders the waterline. Foot soles and drive wheels touch the
   // ford below it. Keep spray, wakes and aiming on the visible surface.
-  scene.userData.fordHeight = (x, z) => {
+  scene.userData.fordHeight = steppe ? floor.sample : (x, z) => {
     const y = floor.sample(x, z);
     return y - 0.052 * ramp(0, region ? 0.076 : 0.041, waterDepth(x, z, y));
   };
@@ -348,7 +349,7 @@ function basin(scene, size, maps, contact, tideFx) {
   const offshore = region?.tide && shoalChart([[size / 2, size / 2]], height, {
     pitch: 2, reach: 3, extent: size / 2 + 8, level: region.tide.waterline,
   });
-  const gridSize = 64;
+  const gridSize = steppe ? size + 2 * region.apron : 64;
   const heights = new Float32Array((gridSize + 3) ** 2);
   // Match patch resolution only where a coastline can enter the patch.
   // Smaller cells keep offscreen water out of both the camera and shadow pass.
@@ -359,7 +360,7 @@ function basin(scene, size, maps, contact, tideFx) {
     );
   function patch(ox, oz, span) {
     const coastal = !region && near(ox, oz, span);
-    const grid = coastal ? gridSize : span * 2,
+    const grid = coastal || steppe ? gridSize : span * 2,
       stride = grid + 3,
       step = span / grid;
     const west = coastal && !near(ox - span, oz, span),
@@ -407,9 +408,20 @@ function basin(scene, size, maps, contact, tideFx) {
     }
     if (!region?.orbital) floor.add(ox, oz, span, grid, position.array);
     geo.setAttribute('biome', new T.BufferAttribute(mix, 4));
+    addGround(geo);
+  }
+  function addGround(geo) {
     const ground = new T.Mesh(geo, material);
     ground.receiveShadow = ground.castShadow = true;
     scene.add(ground);
+  }
+  if (steppe) {
+    // The level battlefield needs no shore tessellation. Share one survey
+    // with picking, cameras and running gear, then wrap it in a distant range.
+    patch(-region.apron, -region.apron, gridSize);
+    addGround(region.horizon());
+    region.height = floor.sample;
+    return;
   }
   if (region?.orbital) {
     // A finite, level hull ends exactly one tile outside the command grid.
@@ -494,11 +506,11 @@ export function crag() {
   return geo;
 }
 
-function fronds() {
+function fronds(count = 26) {
   const xyz = [],
     color = [],
     idx = [];
-  for (let j = 0; j < 26; j++) {
+  for (let j = 0; j < count; j++) {
     const a = j * 2.4,
       x = Math.cos(a),
       z = Math.sin(a);
@@ -755,7 +767,7 @@ export async function landscape(scene, renderer, size, trails) {
 // orbit sphere. Taking the smaller angle avoids snapping to a vertical view
 // for hills that are already behind the camera. The three rays leave room
 // for the lower frame and for rocks beside the central line of sight.
-export function clearPitch(center, yaw, pitch, distance, ground = height) {
+export function clearPitch(center, yaw, pitch, distance, ground = region?.clearance ?? height) {
   const dx = Math.sin(yaw),
     dz = Math.cos(yaw);
   const step = Math.min(0.36, distance / 16);

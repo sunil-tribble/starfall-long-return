@@ -105,30 +105,53 @@ export function movement({ field, fx }) {
   let nextFoot = 0,
     nextAir = 0,
     lastAir,
+    lastFoot,
     previous;
-  return ({ frame, mission }, listen, now, tension, reset) => {
+  return ({ frame, mission, distance }, listen, now, tension, reset) => {
     const before = previous;
     previous = frame.steering;
-    if (reset || !before || !previous || (now < nextFoot && now < nextAir)) return;
-    let foot, air;
-    for (const [id, kind, side, x, z] of frame.units) {
+    const moving = !reset && before && previous && before !== previous;
+    const { grand } = frame;
+    const units = frame.live?.rows ?? frame.units;
+    // Sample across every army, rotating the file each tick. The close
+    // camera covers fewer tiles, so give it a denser sample of the ranks.
+    const step = grand ? Math.max(1, Math.ceil(units.length / (distance < 24 ? 768 : 256))) : 1;
+    let foot, air, base = 0, engines = 0, pan = 0, drive = 0, march = 0;
+    for (let i = step === 1 ? 0 : frame.t % step; i < units.length; i += step) {
+      const row = units[i];
+      const id = row[0], kind = row[1];
       const flying = airborne(kind);
-      if (now < (flying ? nextAir : nextFoot)) continue;
+      const accent = moving && now >= (flying ? nextAir : nextFoot);
+      const machinery = kind === 6 || kind === 0;
+      if (!accent && !flying && !machinery && !grand) continue;
+      const p = listen(row[3] / 100, row[4] / 100);
+      if (!p.level) continue;
+      const advancing = row[7] === 1;
+      if (machinery) base += p.level * (kind === 6 ? 1 : 0.12);
+      if (flying) {
+        const power = p.level * (kind === 9 || kind === 13 ? 1 : advancing ? 0.43 : 0.15);
+        engines += power;
+        pan += power * p.x;
+        if (advancing) drive += power;
+      }
+      if (grand && advancing) march += p.level;
+      if (!accent || p.level < 0.36) continue;
       const pose = previous.get(id),
         old = before.get(id);
       if (!old || !pose?.speed || pose.travel <= old.travel) continue;
-      const p = flying ? listen(pose.x, pose.z) : listen(x / 100, z / 100);
-      if (p.level < 0.36) continue;
-      const faction = factionOf(mission, side);
+      const faction = factionOf(mission, row[2]);
       if (flying) {
         if (pose.drive <= 0.4) continue;
         const prior = listen(old.x, old.z);
         const crossing = (prior.x < 0) !== (p.x < 0);
         const entering = p.level > 0.74 && prior.level <= 0.74;
-        if (!crossing && !entering && old.drive > 0.4) continue;
+        const overhead = grand && p.level > 0.81 && pose.drive > 0.7;
+        if (!crossing && !entering && !overhead && old.drive > 0.4) continue;
         // Distance along the route keeps a pass the same width even
         // when a slow draw crosses several replay ticks.
-        const sweep = Math.max(-0.62, Math.min(0.62, (11 * (p.x - prior.x)) / (pose.travel - old.travel)));
+        const width = grand ? 18 : 11;
+        const drift = (listen(pose.x, pose.z).x - prior.x) / (pose.travel - old.travel);
+        const sweep = Math.max(-0.68, Math.min(0.68, width * drift));
         const wing = kind === 2 || kind === 7;
         const score = p.level * (wing ? 1 : 0.62) * (1 + Math.abs(sweep)) * (lastAir === faction ? 0.65 : 1);
         if (score > (air?.score ?? 0)) air = { faction, kind, p, score, sweep };
@@ -143,19 +166,21 @@ export function movement({ field, fx }) {
       if (mark === Math.floor(plants * stridePosition(profile, old.travel / span, old.corner, seed)))
         continue;
       const mass = kind === 8 || kind === 4 ? 1.25 : kind === 3 ? 1.1 : 0.83;
-      const score = mass * p.level * p.level;
-      if (score > (foot?.score ?? 0)) foot = { p, score, mass, seed, faction, mark };
+      const power = mass * p.level * p.level;
+      const score = grand && faction === lastFoot ? power * 0.65 : power;
+      if (score > (foot?.score ?? 0)) foot = { p, power, score, mass, seed, faction, mark };
     }
     if (foot) {
-      const { p, score, mass, seed, faction, mark } = foot;
+      const { p, power, mass, seed, faction, mark } = foot;
       const pitch = (0.91 + 0.12 * seed + (mark % 2) * 0.085) / mass;
-      const gain = Math.min(0.26, 0.157 * score) * (1 - 0.74 * tension);
+      const gain = Math.min(0.26, (grand ? 0.25 : 0.157) * power) * (1 - 0.74 * tension);
       fx(field, palettes[faction].step, 'drive', now, gain, p.x, pitch);
+      lastFoot = faction;
       nextFoot = now + 0.113 * mass + 0.04 * seed + 0.06 * tension;
     }
     if (air) {
       const { p, faction, kind, sweep } = air;
-      const pitch = kind === 2 ? 1.24 : kind === 7 ? 1.03 : 0.86;
+      const pitch = kind === 2 ? 1.24 : kind === 7 ? 1.03 : grand ? 0.74 : 0.86;
       const side = (x) => Math.max(-0.92, Math.min(0.92, x));
       const start = side(p.x - sweep * 0.67);
       const { x, rate } = fx(
@@ -163,7 +188,7 @@ export function movement({ field, fx }) {
         palettes[faction].air,
         'drive',
         now,
-        0.28 * p.level * (1 - 0.22 * tension),
+        (grand ? 0.32 : 0.28) * p.level * (1 - 0.22 * tension),
         start,
         pitch,
       );
@@ -174,5 +199,12 @@ export function movement({ field, fx }) {
       lastAir = faction;
       nextAir = now + 2.7;
     }
+    return {
+      base: Math.min(1, base),
+      engines: Math.min(1, engines),
+      x: pan / (engines + 0.001),
+      drive: Math.min(1, drive),
+      march: Math.min(1, march / 8),
+    };
   };
 }

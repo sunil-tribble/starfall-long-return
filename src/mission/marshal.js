@@ -2,8 +2,8 @@ import { design, grandAltitude, portrait } from '../armada/catalog.js';
 import { footprint } from '../field/telemetry.js';
 import { height, mapGround } from '../field/terrain.js';
 import { $, clock, colors, formatCount, names } from './skirmish-menu.js';
-import { SIZE, dist } from './state.js';
-import { formations, legionOrder, legionSlots, wings } from './legions.js';
+import { dist } from './state.js';
+import { ARMY_SIZE, GRAND_SIZE as SIZE, formations, legionOrder, legionSlots, wings } from './legions.js';
 
 const labels = {
   army: 'Army', left: 'Left', center: 'Center', right: 'Right', support: 'Support', air: 'Air', fleet: 'Fleet',
@@ -66,16 +66,16 @@ function control(id, image = '') {
   </button>`;
 }
 
-function commandDeck(s, go, act) {
+function commandDeck(s, units, go, act) {
   const side = s.player;
   const radar = $('radar');
-  const own = s.units.filter((u) => u.side === side);
   const roster = divisions.map((id) => {
-    const members = id === 'army' ? own : own.filter((u) => u.wing === id);
+    const members = id === 'army' ? units : units.filter((u) => u.wing === id);
     // The cards represent each wing's actual opening complement, even after casualties.
     const kind = members.find((u) => u.kind === portraits[id])?.kind ?? members[0].kind;
-    return { id, kind, count: members.length };
+    return { id, kind, count: members.length, alive: members.length, picked: 0 };
   });
+  const byWing = Object.fromEntries(roster.map((card) => [card.id, card]));
   $('economy').innerHTML = icon('star') + '<div>Grand battle<small id="strength"></small></div>';
   const standings = s.armies.map((a) => {
     const button = document.createElement('button');
@@ -85,7 +85,7 @@ function commandDeck(s, go, act) {
     button.title = 'Center on ' + names[a.side];
     button.onclick = () => go(a.x, a.z, 36, .23);
     $('standings').append(button);
-    return { button, count: a.count, army: a };
+    return { button, army: a };
   });
   const dock = $('dock');
   dock.innerHTML = `
@@ -113,63 +113,70 @@ function commandDeck(s, go, act) {
     set(button.querySelector('b'), formatCount(value));
     button.querySelector('i').style.transform = 'scaleX(' + value / full + ')';
   }
-  return (units, selected, formation, mode) => {
-    for (const { button, count, army: a } of standings) strength(button, a.count, count);
+  return (chosen, formation, mode, changed) => {
+    for (const { button, army: a } of standings) strength(button, a.count, ARMY_SIZE);
     set($('strength'), clock(s.time) + '  ·  ' + formatCount(s.units.length) + ' units');
-    const counts = { army: units.length }, inGroup = { army: selected.size };
-    let first, mixed = false;
-    for (const u of units) {
-      counts[u.wing] = (counts[u.wing] || 0) + 1;
-      if (!selected.has(u.id)) continue;
-      inGroup[u.wing] = (inGroup[u.wing] || 0) + 1;
-      if (!first) first = u;
-      else if (u.order?.type !== first.order?.type) mixed = true;
-    }
-    for (const { id, count } of roster) {
-      const button = buttons.get(id);
-      const complete = inGroup[id] && inGroup[id] === counts[id];
-      const picked = !!complete && (id === 'army' || selected.size < units.length);
-      strength(button, counts[id] || 0, count);
-      press(button, picked);
-      button.classList.toggle('partial', !!inGroup[id] && !complete);
+    // Unit membership changes only on casualties or an explicit selection.
+    if (changed) {
+      for (const card of roster) card.alive = card.picked = 0;
+      for (const u of units) byWing[u.wing].alive++;
+      for (const u of chosen) byWing[u.wing].picked++;
+      byWing.army.alive = units.length;
+      byWing.army.picked = chosen.length;
+      for (const { id, count, alive, picked } of roster) {
+        const button = buttons.get(id);
+        strength(button, alive, count);
+        press(button, !!picked && picked === alive && (id === 'army' || chosen.length < units.length));
+        button.classList.toggle('partial', !!picked && picked < alive);
+      }
+      set($('picked'), chosen.length === 1 ? design(chosen[0].kind, side).name : formatCount(chosen.length) + ' selected');
     }
     for (const id of [...orders, ...formations]) {
       const button = buttons.get(id);
-      const disabled = !selected.size || !!s.result;
+      const disabled = !chosen.length || !!s.result;
       if (disabled !== button.disabled) button.disabled = disabled;
       press(button, id === mode || id === formation);
     }
-    set($('picked'), selected.size === 1 ? design(first.kind, side).name : formatCount(selected.size) + ' selected');
-    const type = first?.order?.type;
-    set($('stance'), !selected.size ? 'Choose a wing' : mixed ? 'Split orders' : states[type] ?? 'Ready');
+    const type = chosen[0]?.order.type;
+    const mixed = chosen.some((u) => u.order.type !== type);
+    set($('stance'), !chosen.length ? 'Choose a wing' : mixed ? 'Split orders' : states[type] ?? 'Ready');
   };
 }
 
 function tacticalMap(field, s, selected) {
   const radar = $('radar'), ctx = radar.getContext('2d');
-  const terrain = document.createElement('canvas');
-  terrain.width = terrain.height = 176;
-  mapGround(terrain, SIZE);
-  const scale = radar.width / SIZE;
-  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  // At two pixels per tile even edge units fit a 2×2 marker. Keep the
+  // terrain and grid in a static plate and upload all positions in one pass.
+  const n = radar.width = radar.height = 2 * SIZE;
+  mapGround(radar, SIZE);
+  ctx.setTransform(2, 0, 0, 2, 0, 0);
+  ctx.fillStyle = '#03142692';
+  ctx.fillRect(0, 0, SIZE, SIZE);
+  ctx.strokeStyle = '#add8ef45';
+  ctx.lineWidth = .5;
+  ctx.beginPath();
+  for (let i = 20; i < SIZE; i += 20) {
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i, SIZE);
+    ctx.moveTo(0, i);
+    ctx.lineTo(SIZE, i);
+  }
+  ctx.stroke();
+  const map = ctx.getImageData(0, 0, n, n);
+  const pixels = new Uint32Array(map.data.buffer), terrain = pixels.slice();
+  const tints = [...colors, '#f2fbff'].map((hex) => {
+    const rgb = Number.parseInt(hex.slice(1), 16);
+    return new Uint32Array(Uint8Array.of(rgb >> 16, rgb >> 8, rgb, 255).buffer)[0];
+  });
   return () => {
-    ctx.drawImage(terrain, 0, 0, SIZE, SIZE);
-    ctx.fillStyle = '#03142692';
-    ctx.fillRect(0, 0, SIZE, SIZE);
-    ctx.strokeStyle = '#add8ef45';
-    ctx.lineWidth = .22;
-    ctx.beginPath();
-    for (let i = 8; i < SIZE; i += 8) {
-      ctx.moveTo(i, 0);
-      ctx.lineTo(i, SIZE);
-      ctx.moveTo(0, i);
-      ctx.lineTo(SIZE, i);
-    }
-    ctx.stroke();
+    pixels.set(terrain);
+    const all = selected.size === s.armies[s.player].count;
     for (const u of s.units) {
-      ctx.fillStyle = selected.has(u.id) ? '#f2fbff' : colors[u.side];
-      ctx.fillRect(u.x - .4, u.z - .4, .8, .8);
+      const i = Math.floor(2 * u.z - .5) * n + Math.floor(2 * u.x - .5);
+      const picked = u.side === s.player && (all || selected.has(u.id));
+      pixels[i] = pixels[i + 1] = pixels[i + n] = pixels[i + n + 1] = tints[picked ? colors.length : u.side];
     }
+    ctx.putImageData(map, 0, 0);
     const c = Math.cos(field.yaw), d = Math.sin(field.yaw);
     ctx.beginPath();
     for (const [x, z] of footprint(field, false))
@@ -178,10 +185,10 @@ function tacticalMap(field, s, selected) {
     ctx.fillStyle = '#9bd8ff19';
     ctx.fill();
     ctx.strokeStyle = '#061320bf';
-    ctx.lineWidth = 1.3;
+    ctx.lineWidth = 2.5;
     ctx.stroke();
     ctx.strokeStyle = '#ffdfab';
-    ctx.lineWidth = .55;
+    ctx.lineWidth = 1.1;
     ctx.stroke();
   };
 }
@@ -216,15 +223,16 @@ export function formationLift(units, selected) {
   return selected.size ? total / selected.size : 0;
 }
 
-export function marshalUI({ s, field, display, project, go, target, paused, start, notify }) {
+export function marshalUI({ s, field, display, project, go, target, paused, start, notify, order = legionOrder }) {
   const side = s.player, army = s.armies[side], own = colors[side];
   const touch = matchMedia('(pointer: coarse)').matches;
-  const refresh = commandDeck(s, go, action);
+  const units = s.units.filter((u) => u.side === side);
+  const refresh = commandDeck(s, units, go, action);
   const selected = new Set(), keys = new Set(), pointers = new Map();
   const minimap = tacticalMap(field, s, selected);
   const fallen = new Set(), banners = [];
   const ray = new THREE.Raycaster(), point = new THREE.Vector3();
-  let units = s.units.filter((u) => u.side === side), mode = '', formation = formations[0],
+  let chosen = units, changed = true, lastTick = -1, lift = 0, plan, mode = '', formation = formations[0],
     clean = false, drag, pinch, mouse, tap, beacon, message, until = 0;
   const ppm = () => innerHeight / (field.distance * .69);
   const ready = () => !s.tick && paused();
@@ -235,13 +243,22 @@ export function marshalUI({ s, field, display, project, go, target, paused, star
   }
   function aim(value = '') {
     mode = value;
+    plan = null;
+    lastTick = -1;
     display.style.cursor = mode ? 'crosshair' : '';
     until = 0;
+  }
+  function syncSelection() {
+    chosen = selected.size === units.length ? units : units.filter((u) => selected.has(u.id));
+    lift = formationLift(chosen, selected);
+    changed = true;
+    plan = null;
   }
   function select(group, add = false) {
     aim();
     if (!add) selected.clear();
     for (const u of group) selected.add(u.id);
+    syncSelection();
   }
   function frame(group, lift, minimum) {
     if (group.length === 1) return go(group[0].x, group[0].z, minimum, lift + .23);
@@ -268,18 +285,18 @@ export function marshalUI({ s, field, display, project, go, target, paused, star
   }
   function center() {
     if (!selected.size) return toast('Choose a wing or press F for the army');
-    frame(units.filter((u) => selected.has(u.id)), formationLift(units, selected), 12);
+    frame(chosen, lift, 12);
   }
   function submit(cmd) {
     if (!selected.size) return toast('Choose a wing or press F for the army');
-    const error = legionOrder(s, selected, cmd);
+    const error = order(s, selected, cmd);
     if (error) return toast(error);
     aim();
     const target = cmd.type === 'attack' ? s.units.find((u) => u.id === cmd.target) :
       cmd.type === 'rally' ? army.home : cmd;
     if (target?.x != null) {
-      const lift = cmd.type === 'attack' ? grandAltitude(target.kind) : formationLift(units, selected);
-      beacon = { id: target.id, x: target.x, z: target.z, lift, at: performance.now() };
+      const altitude = cmd.type === 'attack' ? grandAltitude(target.kind) : lift;
+      beacon = { id: target.id, x: target.x, z: target.z, lift: altitude, at: performance.now() };
     }
     if (cmd.type === 'formation') formation = cmd.formation;
     else if (ready()) start();
@@ -347,7 +364,6 @@ export function marshalUI({ s, field, display, project, go, target, paused, star
   }
   const enemy = (p) => hit(p, true);
   function destination(p) {
-    const lift = formationLift(units, selected);
     return marshalOrder({ mode, formation, from: drag?.from ?? p, to: p, ground: (q) => ground(q, lift), enemy });
   }
   function release(p) {
@@ -367,7 +383,7 @@ export function marshalUI({ s, field, display, project, go, target, paused, star
     const now = performance.now();
     if (u.id === tap?.id && now - tap.at < 380)
       select(units.filter((v) => v.kind === u.kind), shift);
-    else if (shift && selected.has(u.id)) selected.delete(u.id);
+    else if (shift && selected.delete(u.id)) syncSelection();
     else select([u], shift);
     tap = { id: u.id, at: now };
   }
@@ -417,6 +433,9 @@ export function marshalUI({ s, field, display, project, go, target, paused, star
     const b = radar.getBoundingClientRect();
     const p = { x: clamp((e.clientX - b.left) * SIZE / b.width), z: clamp((e.clientY - b.top) * SIZE / b.height) };
     if ((mode || e.button === 2) && !inactive()) {
+      // Touch implicitly captures the pointer. Releasing it keeps the rest
+      // of this gesture from panning the map after the order clears mode.
+      if (radar.hasPointerCapture(e.pointerId)) radar.releasePointerCapture(e.pointerId);
       submit({ ...p, type: mode || 'assault', formation });
     } else {
       radar.setPointerCapture(e.pointerId);
@@ -475,9 +494,15 @@ export function marshalUI({ s, field, display, project, go, target, paused, star
       field.yaw += orbit * dt * 1.65;
     }
     if (units.length !== army.count) {
-      units = s.units.filter((u) => u.side === side);
-      const alive = new Set(units.map((u) => u.id));
-      for (const id of selected) if (!alive.has(id)) selected.delete(id);
+      // No reinforcements. Compact the player's ranks in place even when
+      // fast-forward stepped over several volleys between display frames.
+      let n = 0;
+      for (const u of units) {
+        if (u.hp > 0) units[n++] = u;
+        else selected.delete(u.id);
+      }
+      units.length = n;
+      syncSelection();
       if (!selected.size && mode) aim();
     }
     for (const a of s.armies) {
@@ -502,6 +527,25 @@ export function marshalUI({ s, field, display, project, go, target, paused, star
     return '';
   }
 
+  function projectedSlots(cmd) {
+    // Reuse the projected path between simulation steps, especially during
+    // tactical pause. Changing orders or selection also clears the plan.
+    const key = [s.tick, cmd?.x, cmd?.z, cmd?.rotation, field.distance, field.pitch, field.yaw,
+      field.center.x, field.center.y, field.center.z, innerWidth, innerHeight];
+    if (plan && key.every((v, i) => v === plan.key[i])) return plan.path;
+    const path = new Path2D();
+    const radius = Math.min(3, Math.max(.66, ppm() * .12));
+    // A paused march already has exact slots, even when a different wing
+    // is selected for the next maneuver.
+    for (const u of cmd ? legionSlots(s, selected, cmd, true) : units) {
+      const slot = cmd ? u : u.order;
+      if (slot.x == null) continue;
+      const [x, y] = project(slot, height(slot.x, slot.z) + grandAltitude(u.kind));
+      path.rect(x - radius, y - radius, 2 * radius, 2 * radius);
+    }
+    plan = { key, path };
+    return path;
+  }
   function preview(ctx, cmd) {
     if (cmd?.type === 'attack') {
       const v = field.screen.get(cmd.target);
@@ -513,23 +557,19 @@ export function marshalUI({ s, field, display, project, go, target, paused, star
       ctx.stroke();
       return;
     }
-    const radius = Math.min(3, Math.max(1.25, ppm() * .12));
-    ctx.fillStyle = '#fdde9a';
+    const path = projectedSlots(cmd);
+    const detail = ppm() > 9;
+    ctx.fillStyle = detail ? '#fdde9a' : '#ffdb8fd9';
+    ctx.fill(path);
+    // At overview scale the outlines of adjacent slots would merge and
+    // obscure the troops underneath a full-army preview.
     ctx.strokeStyle = '#151310cc';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    // A paused march has already been assigned its slots. Show those exact
-    // orders even when a different wing is selected for the next maneuver.
-    for (const u of cmd ? legionSlots(s, selected, cmd, true) : units) {
-      const slot = cmd ? u : u.order;
-      if (slot.x == null) continue;
-      const [x, y] = project(slot, height(slot.x, slot.z) + grandAltitude(u.kind));
-      ctx.rect(x - radius, y - radius, 2 * radius, 2 * radius);
+    if (detail) {
+      ctx.lineWidth = 1;
+      ctx.stroke(path);
     }
-    ctx.fill();
-    ctx.stroke();
     if (cmd?.rotation == null) return;
-    const [x, y] = project(cmd, height(cmd.x, cmd.z) + formationLift(units, selected));
+    const [x, y] = project(cmd, height(cmd.x, cmd.z) + lift);
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(Math.atan2(mouse.z - y, mouse.x - x));
@@ -549,11 +589,10 @@ export function marshalUI({ s, field, display, project, go, target, paused, star
   }
   function marks(ctx) {
     const scale = ppm(), detail = selected.size < 45 || field.distance < 15;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = detail ? 1.5 : Math.min(1.5, Math.max(.75, scale * .14));
     ctx.strokeStyle = own;
     ctx.beginPath();
-    for (const u of units) {
-      if (!selected.has(u.id)) continue;
+    for (const u of chosen) {
       const v = field.screen.get(u.id);
       if (!v) continue;
       const r = Math.max(4, scale * v.span * .57);
@@ -568,7 +607,7 @@ export function marshalUI({ s, field, display, project, go, target, paused, star
         ctx.fillStyle = own;
         ctx.fillRect(v.sx - r, bar, r * 2 * (u.hp / u.max), 2);
       } else {
-        const w = Math.max(1.2, r * .36);
+        const w = Math.max(.72, scale * v.span * .2);
         ctx.moveTo(v.sx - w, y + r * .35);
         ctx.lineTo(v.sx + w, y + r * .35);
       }
@@ -606,7 +645,11 @@ export function marshalUI({ s, field, display, project, go, target, paused, star
   let nextMap = 0;
   function draw(ctx) {
     const now = performance.now();
-    refresh(units, selected, formation, mode);
+    if (changed || lastTick !== s.tick) {
+      refresh(chosen, formation, mode, changed);
+      lastTick = s.tick;
+      changed = false;
+    }
     set($('notice'), instructions(now));
     if (now >= nextMap) {
       minimap();
@@ -637,7 +680,7 @@ export function marshalUI({ s, field, display, project, go, target, paused, star
       ctx.strokeRect(x, z, mouse.x - x, mouse.z - z);
     } else if (mouse && (mode || drag?.button === 2) && !pinch && selected.size && !inactive())
       preview(ctx, destination(mouse));
-    else if (paused() && !s.result && units.some((u) => u.order.x != null)) preview(ctx);
+    else if (paused() && !s.result) preview(ctx);
     ctx.restore();
   }
   function status() {

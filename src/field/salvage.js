@@ -1,6 +1,8 @@
 import { slotKind } from '../armada/catalog.js';
 import { detailLevels } from './lod.js';
 
+export const wreckTicks = 117, scorchTicks = 370;
+
 // Keep debris in the original faction and model space. A wreck uses the
 // same position, normal and paint streams, with independent damage rows.
 const T = globalThis.THREE;
@@ -181,7 +183,7 @@ export function wreckDetail(solids, details) {
   };
 }
 
-export function wrecks(scene, roster) {
+export function wrecks(scene, roster, limit = Infinity) {
   const remains = {}, structures = {};
   roster.forEach((rig, slot) => {
     const kind = slotKind(slot);
@@ -198,7 +200,9 @@ export function wrecks(scene, roster) {
     }
     const surface = rig.parts.findIndex(({ mat }) => !mat.transparent);
     const geo = shell(rig.parts[surface]?.geo);
-    const body = metal(scene, geo, rig.deployed ?? 48);
+    // Each formation draw admits a bounded set of losses across all
+    // designs. Neither camera tier can need more than that many rows.
+    const body = metal(scene, geo, Math.min(rig.deployed ?? 48, limit));
     body.userData.breach = true;
     body.userData.slot = slot;
     body.userData.surface = surface;

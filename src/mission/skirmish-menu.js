@@ -1,7 +1,7 @@
 import { factions, portrait } from '../armada/catalog.js';
 import { createConfluence } from './confluence.js';
 import { createSkirmish, restoreSkirmish, objective, holdTime } from './skirmish.js';
-import { createLegions } from './legions.js';
+import { ARMY_SIZE, GRAND_SIZE, createLegions } from './legions.js';
 export const $ = (id) => document.getElementById(id);
 export const colors = ['#73e1ff', '#ff896c', '#d3a5ff'];
 export const names = factions.map((label) => label.split(' ')[0]);
@@ -70,7 +70,8 @@ export async function choose(onCinematicCharge) {
     $('display').setAttribute('aria-label', 'Grand Battle battlefield');
     $('cinema').title = 'Follow the fighting without the HUD (J)';
     $('cinema').setAttribute('aria-keyshortcuts', 'J');
-    $('intro').textContent = 'Lead 720 ground troops, 200 aircraft and 80 ships. Destroy both rival armies to win.';
+    $('intro').textContent = 'Lead 3,600 ground troops, 1,000 aircraft and 400 ships. Destroy both rival armies to win.';
+    $('phase').textContent = 'Deploying ' + formatCount(ARMY_SIZE * factions.length) + ' units…';
     document.querySelector('.settings').hidden = true;
     $('watch').textContent = 'Watch with sound';
     $('watch').title = 'Start a full charge in Cinema. Press J to take command.';
@@ -212,7 +213,7 @@ export function pauseMenu(s, setPause, paused) {
 }
 function battleGuide(done) {
   openMenu('Grand Battle', `
-    <p>Your 1,000 units start in formation. Defeat both rivals without reinforcements. Choose <strong>Charge (G)</strong> to attack, or <strong>Start</strong> to hold the line.</p>
+    <p>Your ${formatCount(ARMY_SIZE)} units start in formation on a ${GRAND_SIZE} × ${GRAND_SIZE} field. Defeat both rivals without reinforcements. Choose <strong>Charge (G)</strong> to attack, or <strong>Start</strong> to hold the line.</p>
     <p><strong>Take command.</strong> Tap a group or press 1–4 for left, center, right or support. <strong>5</strong> selects the air wing. <strong>6</strong> selects the fleet. F selects everyone. Drag a box for a smaller force. Hold Shift to add units.</p>
     <p><strong>Orders.</strong> Tap Attack (Q), then an enemy or destination. You can also right-click to attack or right-drag to set facing. Move (M) avoids combat. H holds position and R regroups. L, B and N form a line, wedge or column.</p>
     <p><strong>View.</strong> Scroll or pinch to zoom. Pan with WASD, two fingers or the minimap. Press C or tap a group twice to center it. Tab shows the field. <strong>Cinema (J)</strong> follows the action. Space pauses for orders.</p>`,
@@ -230,7 +231,7 @@ export function battleReport(s) {
   const air = s.units.filter((u) => u.wing === 'air').length;
   const fleet = s.units.filter((u) => u.wing === 'fleet').length;
   const standing = survivors
-    ? `<p>Survivors &nbsp; ${survivors - air - fleet} ground · ${air} aircraft · ${fleet} ${fleet === 1 ? 'ship' : 'ships'}</p>`
+    ? `<p>Survivors &nbsp; ${formatCount(survivors - air - fleet)} ground · ${formatCount(air)} aircraft · ${fleet} ${fleet === 1 ? 'ship' : 'ships'}</p>`
     : '';
   return `<table class="battle-report">
     <thead><tr><th>Army</th><th>Standing</th><th>Lost</th><th>Kills</th></tr></thead>

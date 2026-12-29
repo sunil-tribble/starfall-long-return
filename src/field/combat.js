@@ -1,10 +1,10 @@
 import { airborne, altitude, grandAltitude, fallTicks, frameSlot, modelSlot, slotKind, rigSpan } from '../armada/catalog.js';
 import { sternWash } from './contact.js';
-import { wrecks, burn } from './salvage.js';
+import { wrecks, burn, scorchTicks, wreckTicks } from './salvage.js';
 import { height, shallows } from './terrain.js';
 import { flight, kinetic, maxFlight, motionIndex, poseWindow, unitMotion, shotActors, tracked } from './motion.js';
 import { particles, lightCount } from './particles.js';
-import { FormationEffects, isFleet, beamTicks } from './formation-effects.js';
+import { FormationEffects, isFleet, beamTicks, maxWrecks } from './formation-effects.js';
 
 const T = globalThis.THREE;
 const limit = (x) => Math.max(0, Math.min(1, x));
@@ -30,7 +30,6 @@ function recordedHeight(to, target, ground, liftAt) {
 const plateTicks = 12;
 const scarTicks = 96;
 const muzzleTicks = 1.67;
-const wreckTicks = 117;
 const phaseNoise = (t) => Math.sin(t * 0.24) * 2;
 const vec = new T.Vector3(),
   end = new T.Vector3(),
@@ -305,7 +304,7 @@ export class BattleEffects {
     this.liftAt = grand ? grandAltitude : altitude;
     this.formation = grand ? new FormationEffects(roster) : null;
     this.stream = particles(scene, shadow);
-    Object.assign(this, wrecks(scene, roster));
+    Object.assign(this, wrecks(scene, roster, grand ? maxWrecks : undefined));
     const { turbulence } = this.stream.hot.mesh.material.uniforms;
     for (const [slot, body] of Object.entries(this.remains))
       bindRupture(body, rigSpan(roster[slot], slotKind(slot)), turbulence);
@@ -317,8 +316,8 @@ export class BattleEffects {
     });
     this.deaths = new WeakMap();
   }
-  begin(catalog, surface = height, rain = 0) {
-    this.formation?.reset();
+  begin(catalog, surface = height, rain = 0, field) {
+    this.formation?.reset(field);
     const ground = catalog?.ground === undefined ? surface : () => catalog.ground;
     for (const stream of Object.values(this.stream)) {
       stream.count = 0;
@@ -683,7 +682,7 @@ export class BattleEffects {
     const gaps = laneGaps(hulls, ax, az, bx, bz, from?.[0], to?.[0]);
     hotLine(this.stream.hot, ax, ay, az, bx, by, bz, side, size, fade, gaps);
   }
-  volley(shot, t, age, screen, arc, crowd = 0) {
+  volley(shot, t, age, screen, arc, crowd = 0, barrel = 0, port) {
     const { x, z, tx, tz, from, to } = shot;
     const { hot } = this.stream;
     const sample = hot.ground;
@@ -702,10 +701,11 @@ export class BattleEffects {
     const pitch = airborne(to?.[1]) && !airborne(k) ? 0.08 : 0;
     const reach = Math.min(range * 0.46, span * (k === 9 ? 0.37 : k === 8 ? 0.455 : 0.32));
     const offset = span * (k === 8 ? 0.072 : k === 9 ? 0.16 : 0) * ((t + id) % 2 ? 1 : -1);
-    const ax = source?.tip?.x ?? (source?.x ?? x) + (dx * reach + dz * offset) / range;
-    const az = source?.tip?.z ?? (source?.z ?? z) + (dz * reach - dx * offset) / range;
+    const tip = port ?? source?.tip;
+    const ax = tip?.x ?? (source?.x ?? x) + (dx * reach + dz * offset) / range;
+    const az = tip?.z ?? (source?.z ?? z) + (dz * reach - dx * offset) / range;
     const ay =
-      source?.tip?.y ??
+      tip?.y ??
       Math.max(
         sample(ax, az) + 0.095,
         (source?.base ?? sample(x, z) + (this.liftAt(k) || (unit.hover ? 0.113 * span : 0)) + 0.022) + unit.high * 0.68 + pitch,
@@ -746,31 +746,45 @@ export class BattleEffects {
     const uz = hitZ - dz * edge - az;
     const uy = hitY - ay;
     const head = delay ? limit(0.1 + (0.9 * age) / delay) : 1;
+    const falling = this.formation && k === 7 && !airborne(to?.[1]);
     // Keep the vapor path anchored until contact. It then clears from
     // the muzzle forward so each streak still points to its own target.
     const tail = limit((age - delay - 0.08) / 0.57);
     const ex = ax + ux * head,
-      ey = ay + uy * head,
+      ey = ay + uy * (falling ? head * head : head),
       ez = az + uz * head;
     if (this.formation) {
       const fleet = isFleet(k);
-      const width = k === 9 ? 0.39 : k === 13 ? 0.32 : fleet ? 0.257 : heavyShot(shot) ? 0.187 : 0.114;
+      const width = k === 9 ? (barrel ? 0.23 : 0.43) : k === 13 ? 0.32 : fleet ? 0.257 : heavyShot(shot) ? 0.187 : 0.114;
       const decay = limit((age - delay) / beamTicks(k));
       const strength = (1 - decay * decay) * (1 - 0.37 * crowd);
+      if (falling) {
+        // Expose just the hot end of a falling bomb. Both endpoints are
+        // on the same parabola and meet the recorded plate at flight().
+        const u = head - (1 - decay) * Math.min(head, 0.31);
+        hot.line(ax + ux * u, ay + uy * u * u, az + uz * u,
+          ex, ey, ez, barrel ? 0.15 : 0.23, 0xffd194, 1.76 * strength, 9);
+        hot.write(ex, ey, ez, 0.37, 0.37, teamHeat[side], strength);
+        if (flash) hot.write(ax, ay, az, 0.41, 0.41, teamCore[side], flash);
+        return;
+      }
       const start = fleet ? 0 : decay * decay;
+      const surge = barrel ? 0.74 + 0.21 * Math.sin(7 * age - 1.81 * barrel) : 1;
       hot.line(
         ax + ux * start, ay + uy * start, az + uz * start,
-        ex, ey, ez, width, corona[side], strength * (fleet ? 1.12 : 0.74),
-        21, delay && age < delay ? 1 : 0.08 + decay * 1.13, side,
+        ex, ey, ez, width, corona[side], strength * (fleet ? 1.12 * surge : 0.74),
+        21, delay && age < delay ? 1 : 0.08 + decay * 1.13 - barrel * 0.11, side,
       );
       if (fleet || flash) {
         const w = width * (fleet ? 3.56 : 2.9);
-        const power = fleet ? 0.51 * strength + flash : flash;
+        const power = fleet ? (0.51 * strength + flash) * surge : flash;
         hot.write(ax, ay, az, w, w, teamHeat[side], power);
         if (fleet) {
           hot.write(ax, ay, az, w * 0.4, w * 0.4, teamCore[side], 1.65 * power);
-          hot.line(ax, ay, az, ex, ey, ez, 1.64 * width, corona[side], 0.36 * strength);
-          this.light(ax, ay + 0.15, az, 3.1 * power, 2.3 * span, teamHeat[side]);
+          if (!barrel) {
+            hot.line(ax, ay, az, ex, ey, ez, 1.64 * width, corona[side], 0.36 * strength);
+            this.light(ax, ay + 0.15, az, 3.1 * power, 2.3 * span, teamHeat[side]);
+          }
         }
       }
       if (age < delay) hot.write(ex, ey, ez, width * 2.2, width * 2.2, teamCore[side], 1.57);
@@ -981,14 +995,14 @@ export class BattleEffects {
       }
     }
   }
-  strike(shot, t, age, screen, retain = false, crowd = 0, hulls = silhouettes(screen), detailed = true) {
+  strike(shot, t, age, screen, retain = false, crowd = 0, hulls = silhouettes(screen), detailed = true, barrel = 0) {
     const { tx, tz, from, to } = shot;
     const { hot, marks, smoke } = this.stream;
     const side = from?.[2] ?? 0;
     const seed = hash(t * 73 + (from?.[0] ?? 0) * 19 + tx + tz * 37);
     const fleet = this.formation && isFleet(from?.[1]);
     const heavy = heavyShot(shot) || fleet;
-    const size = fleet ? (from[1] === 11 ? 1.16 : 1.57) : heavy ? 1 : 0.68;
+    const size = fleet ? (barrel || from[1] === 11 ? 1.16 : 1.57) : heavy ? 1 : 0.68;
     const target = to && this.roster[frameSlot(to)];
     const sample = marks.ground;
     const ground = sample(tx, tz);
@@ -1018,6 +1032,21 @@ export class BattleEffects {
     const a = age + seed * 0.14;
     const duration = (3.68 - 1.98 * glance) * (1 - 0.46 * crowd);
     const exposure = 1 - 0.58 * crowd;
+    if (this.formation && from?.[1] === 7 && !air) {
+      // The feed records the primary bomb followed by its actual splash
+      // contacts. Stagger the rising pressure fronts across that footprint.
+      const u = (age - barrel * 0.38) / 3.8;
+      if (u >= 0 && u < 1) {
+        const roll = (1 - (1 - u) ** 3) * (barrel ? 0.89 : 1.28);
+        const radius = 0.47 + 1.63 * roll;
+        const strength = limit(u * 9) * (1 - u * u) * (1 - 0.41 * crowd);
+        smoke.write(tx, ground + 0.27 + 0.76 * u, tz, radius, radius * (0.93 + 0.4 * u),
+          wet ? 0xc4edf2 : 0xff530c, strength, wet ? 1 : 20, seed * 13, u, bearing);
+        if (detailed)
+          marks.project(tx, tz, 1.71 * radius, 1.71 * radius, wet ? 0xe1ffff : 0xff9836,
+            strength * (1 - u), wet ? 12 : 5, seed * 11, u, bearing);
+      }
+    }
     if (fade) {
       // The footprint stays on the struck tile as a surviving hull moves on.
       const cx = tx + dx,
@@ -1238,15 +1267,20 @@ export class BattleEffects {
   lost(replay, event, t) {
     if (this.deaths.has(event)) return this.deaths.get(event);
     const [, id, x, z] = event;
-    const actor = motionIndex(replay.get(t - 1))?.live.get(id);
-    const prior = motionIndex(replay.get(t - 2))?.live.get(id);
+    const frame = replay.get(t);
+    const last = replay.get(t - 1), before = replay.get(t - 2);
+    const actor = frame?.fallen?.get(id) ?? (last?.live ?? motionIndex(last)?.live)?.get(id);
+    const prior = (before?.live ?? motionIndex(before)?.live)?.get(id);
     // A checkpoint can start on the loss itself. Keep the explosion but
     // only draw a hull if the feed identifies its design and fleet.
     const kind = actor?.[1];
     const slot = actor && frameSlot(actor);
     const rig = actor && this.roster[slot];
-    const pose = replay.get(t - 1)?.steering?.get(id) ??
-      (actor ? unitMotion(actor, poseWindow(replay, t - 1), !!rig.axis, rig.armada) : null);
+    // A camera cut can introduce hundreds of cold wrecks. Their last
+    // heading was frozen on loss, before the feed compacted its poses.
+    const yaw = frame?.fallenYaw?.get(id);
+    const pose = yaw === undefined && (last?.steering?.get(id) ??
+      (actor && unitMotion(actor, poseWindow(replay, t - 1), !!rig.axis, rig.armada)));
     const glide = this.formation && airborne(kind) ? 0.4 * fallTicks(this.liftAt(kind)) : 0.34;
     const lost = {
       slot,
@@ -1256,7 +1290,7 @@ export class BattleEffects {
       id,
       kind,
       side: actor?.[2] ?? 0,
-      yaw: pose?.yaw ?? id,
+      yaw: yaw ?? pose?.yaw ?? id,
       bearing: pose?.bearing ?? id,
       span: rig ? rigSpan(rig, kind) : 1,
       fire: burn(id),
@@ -1313,7 +1347,7 @@ export class BattleEffects {
       alongZ = Math.sin(seam);
     const scarWidth = size * (2.14 + 0.61 * hashId + 0.71 * fire.spread);
     const scarDepth = size * (1.24 + 0.82 * fire.width + 0.61 * (1 - hashId));
-    if (grounded && (detailed || age > wreckTicks))
+    if (grounded)
       marks.write(
         x,
         y + 0.031,
@@ -1321,7 +1355,7 @@ export class BattleEffects {
         scarWidth,
         scarDepth,
         wet ? 0x082028 : 0x1e1714,
-        wet ? 0.52 * limit(1 - age / 75) : 0.94 * limit((370 - age) / 120),
+        wet ? 0.52 * limit(1 - age / 75) : 0.94 * limit((scorchTicks - age) / 120),
         wet ? 4 : 15,
         id,
         fire.split ? 1.13 : 0.68,
@@ -1879,7 +1913,7 @@ export class BattleEffects {
     for (const faction of lanes)
       for (const lane of faction.toSorted((a, b) => b.score - a.score).slice(0, 3))
         this.relation(lane.shot, lane.age, field.screen, lane.crowd, hulls);
-    for (let t = now; t >= Math.max(1, now - 370); t--) {
+    for (let t = now; t >= Math.max(1, now - scorchTicks); t--) {
       const frame = replay.get(t);
       if (!frame) continue;
       const age = tick - t;

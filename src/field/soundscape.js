@@ -284,13 +284,13 @@ function mixer(ctx) {
 
 // The camera's local right axis rotates with the spectator. Position units
 // and shots in centitiles, spawn/death events in tiles, exactly as in replay.
-function listener({ center, distance, yaw = -0.55, dual, secondCenter, frame }) {
+function listener({ center, distance, yaw = -0.55, dual, secondCenter, frame, mission }) {
   const right = Math.cos(yaw),
     back = -Math.sin(yaw);
   const radius = Math.max(2.6, distance * 0.49);
   // The Grand overview can pull back well beyond the entire battlefield.
   // Keep its flanks apart and the foreground audible at that scale.
-  const width = frame.grand ? Math.min(radius, 21) : radius;
+  const width = frame.grand ? Math.min(radius, (mission?.size ?? 64) * 0.32) : radius;
   const zoom = clamp(1.42 - distance * 0.025, frame.grand ? 0.59 : 0.39, 1.25);
   return (x, z) => {
     let dx = x - center[0],
@@ -315,43 +315,26 @@ function listener({ center, distance, yaw = -0.55, dual, secondCenter, frame }) 
   };
 }
 
-function activity(frame, listen) {
-  let base = 0,
-    engines = 0,
-    x = 0,
-    drive = 0;
-  for (const [, kind, , px, pz, , , pose] of frame.units) {
-    const machinery = kind === 6 || kind === 0;
-    if (!machinery && !airborne(kind)) continue;
-    const p = listen(px / 100, pz / 100);
-    if (!p.level) continue;
-    if (machinery) {
-      base += p.level * (kind === 6 ? 1 : 0.12);
-      continue;
-    }
-    const power = p.level * (kind === 9 || kind === 13 ? 1 : pose === 1 ? 0.43 : 0.15);
-    engines += power;
-    x += power * p.x;
-    if (pose === 1) drive += power;
-  }
-  return { base: clamp(base), engines: clamp(engines), x: x / (engines + 0.001), drive: clamp(drive) };
-}
-
 function conductor(mix) {
   const { field, play } = mix;
   const arrange = battleScore(mix);
   const windL = play(field, 'wind', 0, 0.145, -0.82, 0.72, true);
   const windR = play(field, 'wind', 0, 0.145, 0.82, 0.89, true);
   const engine = play(field, 'turbine', 0, 0, 0, 0.31, true);
-  let movement = 0.7;
+  let movement = 0.7, advance = 0, last = 0;
   return (now, energy, zone, state, reset) => {
-    const { base, engines, x, drive } = zone;
-    arrange(now, energy, state, reset);
+    const { base, engines, x, drive, march = 0 } = zone;
+    // Let the ranks build the pulse before contact. A stationary deployment
+    // stays quiet and a camera cut alone cannot trigger an attack.
+    advance = reset ? 0 : march + (advance - march) * Math.exp(-(now - last) / 2.3);
+    last = now;
+    arrange(now, Math.max(energy, 0.53 * advance), state, reset);
     engine.x.setTargetAtTime(x, now, 0.35);
     engine.rate.setTargetAtTime(0.27 + 0.14 * drive, now, 0.42);
-    engine.level.setTargetAtTime(0.18 * engines + 0.115 * base, now, 0.4);
-    windL.level.setTargetAtTime(0.086 + 0.032 * Math.sin(now * 0.97), now, 0.38);
-    windR.level.setTargetAtTime(0.086 + 0.035 * Math.sin(now * 0.82 + 2), now, 0.38);
+    const space = state.frame.grand ? 1 - 0.61 * energy : 1;
+    engine.level.setTargetAtTime((0.18 * engines + 0.115 * base) * space, now, 0.4);
+    windL.level.setTargetAtTime((0.086 + 0.032 * Math.sin(now * 0.97)) * space, now, 0.38);
+    windR.level.setTargetAtTime((0.086 + 0.035 * Math.sin(now * 0.82 + 2)) * space, now, 0.38);
 
     // Quiet machinery shifts position independently of the meter.
     if (!state.speaking && now >= movement && (base > 0.05 || drive > 0.05)) {
@@ -377,6 +360,7 @@ function battle({ field, distant, play, fx, report }) {
   const groups = palettes.map(() => ({ shot: 0, siege: 0, detail: 0, broadside: 0 }));
   let nextBlast = 0,
     nextSpawn = 0,
+    nextShell = 0,
     falling;
   const random = seededNoise(0xf14e, 2048);
   return ({ frame, replay, speed, mission, tick = frame.t }, first, listen, now, reset) => {
@@ -392,6 +376,7 @@ function battle({ field, distant, play, fx, report }) {
     const identity = (actor) => factionOf(mission, actor?.[2]);
     let blast,
       spawn,
+      shell,
       volleys = [],
       shots = 0,
       deaths = 0;
@@ -399,7 +384,10 @@ function battle({ field, distant, play, fx, report }) {
     for (let t = first; t <= frame.t; t++) {
       const f = t === frame.t ? frame : replay?.get(t);
       if (!f) continue;
-      for (const event of f.events) {
+      // Grand Battle opens with one spawn event per deployed actor.
+      // The entire formation is already present on the first frame.
+      const events = f.grand && t === 1 ? [] : f.events;
+      for (const event of events) {
         if (event[0] === 1) {
           const p = listen(event[2], event[3]);
           deaths += p.level;
@@ -425,6 +413,10 @@ function battle({ field, distant, play, fx, report }) {
         // Let a deck gun interrupt a rifle volley. A separate cooldown
         // keeps successive battleships from drowning out the infantry.
         const capital = kind === 9 || kind === 13;
+        if (frame.grand && now >= nextShell && (kind === 4 || capital || kind === 7) && target.level > 0.27) {
+          const score = target.level * (kind === 4 ? 1.4 : capital ? 1 : 0.58);
+          if (score > (shell?.score ?? 0)) shell = { p, target, score, kind };
+        }
         const broadside = frame.grand && capital && p.level > 0.2 && now >= group.broadside;
         if (now < group.shot && !broadside) continue;
         const siege = broadside || ((kind === 4 || capital) && now >= group.siege);
@@ -435,6 +427,19 @@ function battle({ field, distant, play, fx, report }) {
           volleys[faction] = { shot, p, target, kind, heavy, siege, broadside, score, t };
         }
       }
+    }
+    if (shell) {
+      // The contact flash stays on the simulation clock. Follow it with
+      // one rush of air and the pressure front of the loudest nearby gun.
+      const { p, target, kind } = shell;
+      const rate = 2.5 + rand(26) * 0.43;
+      const impact = now + 0.602 / rate;
+      const level = (kind === 7 ? 0.18 : 0.28) * Math.min(1, target.level);
+      const pass = play(field, 'inhale', now, level * 0.58, p.x, rate);
+      pass.x.setValueAtTime(p.x, now);
+      pass.x.linearRampToValueAtTime(target.x, impact);
+      play(bus(target), 'boom', impact, level, target.x, (kind === 7 ? 1.23 : 0.91) + rand(27) * 0.09);
+      nextShell = now + 1.58 + rand(28) * 0.39;
     }
     if (spawn && now >= nextSpawn) {
       const { p, faction } = spawn;
@@ -516,9 +521,12 @@ function battle({ field, distant, play, fx, report }) {
       }
       if (broadside) group.broadside = now + 1.85;
       if (siege) group.siege = now + 1.04;
-      group.shot =
-        now + (siege ? 0.41 : heavy ? 0.297 : 0.206) + rand(seed + 9) * 0.031 + 0.006 * Math.log2(speed);
+      // Leave some air between whole ranks of overlapping fire. Stagger
+      // the armies' next attacks so they don't settle onto the same beat.
+      const gap = frame.grand ? 0.071 + 0.068 * rand(seed + 9) : 0.031 * rand(seed + 9);
+      group.shot = now + (siege ? 0.41 : heavy ? 0.297 : 0.206) + gap + 0.006 * Math.log2(speed);
     }
+    if (frame.grand) return clamp(0.078 * Math.sqrt(shots) + 0.17 * Math.sqrt(deaths));
     return clamp(0.28 * Math.sqrt(shots) + 0.41 * Math.sqrt(deaths));
   };
 }
@@ -537,6 +545,7 @@ export function createSoundscape() {
     move = movement(mix);
   let disposed = false,
     active = false,
+    zone,
     lastTick,
     lastView,
     lastSpeed,
@@ -613,16 +622,19 @@ export function createSoundscape() {
     }
     if (jump || view || !running) tension = 0;
     else tension *= Math.exp(-(now - lastTime) / 2.7);
+    // Sample the initial deployment once, while paused. Charge can open
+    // the score and machinery together without a second pass over that tick.
+    if (!running && frame.grand && !zone) zone = move(state, listener(state), now, 0, true);
     if (running && (now >= nextMix || t !== lastTick)) {
       const listen = listener(state);
+      const reset = jump || !active || lastView !== null;
       if (!view && t !== lastTick) {
-        const reset = jump || !active || lastView !== null;
         const event = encounter(state, reset ? t : lastTick + 1, listen, now, reset);
         tension = Math.max(tension, event);
-        move(state, listen, now, tension, reset);
       }
+      if (view) zone = { base: 0.68, engines: 0.87, x: 0, drive: 0.26 };
+      else if (!zone || t !== lastTick || !frame.grand) zone = move(state, listen, now, tension, reset);
       if (now >= nextMix) {
-        const zone = view ? { base: 0.68, engines: 0.87, x: 0, drive: 0.26 } : activity(frame, listen);
         conduct(now, tension, zone, state, jump || !active);
         nextMix = now + 0.056;
       }

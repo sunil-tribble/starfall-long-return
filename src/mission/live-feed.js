@@ -1,6 +1,6 @@
-import { motionIndex } from '../field/motion.js';
-import { DT, stats } from './state.js';
-import { altitude, constructionScale, grandAltitude, modelKind } from '../armada/catalog.js';
+import { motionIndex, releaseMotionIndex } from '../field/motion.js?v=ae1d7fb49b1b';
+import { DT, stats } from './state.js?v=0d20d7c56270';
+import { altitude, constructionScale, grandAltitude, modelKind } from '../armada/catalog.js?v=253a7bcc1355';
 
 // Wrecks last 370 ticks. A wreck entering the camera late also needs the
 // victim's previous pose window (another ten ticks) and our interpolation step.
@@ -10,7 +10,7 @@ const centi = (v) => Math.round(100 * v);
 const approach = (a, b, rate) => (a ?? 0) * (1 - rate) + b * rate;
 const turnBy = (a, grand) => grand && Math.abs(a) < Math.PI ? a : Math.atan2(Math.sin(a), Math.cos(a));
 
-function steer(u, previous, index, grand, pose = {}) {
+function steer(u, previous, index, grand, pose = {}, shots) {
   const { x, z, kind, side } = u;
   // Base entrances face the command camera. Weapon platforms face the front.
   let yaw = previous?.yaw ?? (kind === 6 ? 0 : ((side ? -1 : 3) * Math.PI) / 4);
@@ -18,7 +18,7 @@ function steer(u, previous, index, grand, pose = {}) {
     dz = z - (previous?.z ?? z);
   const hull = stats(u);
   const stride = hull.speed * DT;
-  const distance = dx || dz ? Math.hypot(dx, dz) : 0;
+  const distance = grand ? Math.sqrt(dx * dx + dz * dz) : Math.hypot(dx, dz);
   const speed = stride ? Math.min(1, distance / stride) : 0;
   const flyer = grand && hull.air;
   const light = kind === 2 || kind === 7;
@@ -41,8 +41,8 @@ function steer(u, previous, index, grand, pose = {}) {
     const turn = turnBy(facing - yaw, grand);
     yaw += Math.max(-step, Math.min(step, turn));
   }
-  const aim = index.aim.get(u.id),
-    target = index.live.get(u.focus);
+  const aim = shots ? shots[u.id] : index.aim.get(u.id),
+    target = u.focus && (grand ? index.live.target(u.focus) : index.live.get(u.focus));
   let bearing = moving ? yaw : (previous?.bearing ?? yaw);
   // A vertical shot has elevation but no new compass heading.
   if (aim) bearing = aim.bearing ?? bearing;
@@ -79,7 +79,7 @@ function steer(u, previous, index, grand, pose = {}) {
   // would change a footfall after a camera cut, pause or off-screen march.
   pose.travel = (previous?.travel ?? 0) + (moving ? distance : 0);
   pose.corner = (previous?.corner ?? 0) + Math.abs(turn);
-  const lean = flyer && !moving ? 0 : Math.tanh(turn * 4.5);
+  const lean = flyer && !moving ? 0 : grand && Math.abs(turn) < 1e-9 ? turn * 4.5 : Math.tanh(turn * 4.5);
   pose.steer = approach(previous?.steer, lean, flyer && !light ? 0.25 : 0.38);
   pose.drive = approach(previous?.drive, pose.speed, moving ? 0.44 : 0.3);
   pose.work = approach(previous?.work, working ? 1 : 0, 0.32);
@@ -104,45 +104,117 @@ class Ranks {
   }
 }
 
-// The live impact window needs ten actor samples plus the destination.
-// Older wrecks still need exact rows, usually for just one victim at a time.
-const HOT = 11;
+// Grand Battle keeps exact positions alongside a compact row. The roster
+// has no production or building progress. Orders may rotate the formation,
+// so an authored heading change gets a fresh roster entry.
 class Actors extends Ranks {
-  constructor(order, size) {
-    super(order, size);
-    this.rows = new Array(size);
+  constructor(s, previous, rows, packed, worker) {
+    const size = s.units.length;
+    const buffer = packed ?? new ArrayBuffer(24 * size + s.nextId * 2);
+    super(new Uint16Array(buffer, 24 * size, s.nextId), size);
+    this.coords = new Float64Array(buffer, 0, 2 * size);
+    this.details = new Uint16Array(buffer, 16 * size, 4 * size);
+    this.roster = previous?.roster ?? new Array(s.nextId);
+    this.rows = worker ? null : rows ?? new Array(size);
+    if (this.rows) this.rows.length = size;
+    // A paused view can look up one actor indefinitely before the next tick.
+    this.held = new Set();
+    this.point = [0, 0, 0, 0, 0];
+    for (let i = 0; i < size; i++) {
+      const u = s.units[i], id = u.id;
+      let spec = this.roster[id];
+      if (!spec || spec.rotation !== u.rotation) {
+        if (this.roster === previous?.roster) this.roster = this.roster.slice();
+        this.roster[id] = spec = {
+          id, kind: u.kind, side: u.side, faction: u.faction, max: Math.round(10 * u.max), rotation: u.rotation,
+        };
+      }
+      if (!packed) {
+        this.order[id] = i + 1;
+        this.coords[2 * i] = u.x;
+        this.coords[2 * i + 1] = u.z;
+        this.details[4 * i] = id;
+        this.details[4 * i + 1] = Math.round(10 * u.hp);
+        this.details[4 * i + 2] = u.focus ?? 0;
+      }
+      if (worker) continue;
+      const row = this.rows[i] ??= [0, 0, 0, 0, 0, 0, 0, 0];
+      row[0] = id;
+      row[1] = spec.kind;
+      row[2] = spec.side;
+      row[3] = centi(this.coords[2 * i]);
+      row[4] = centi(this.coords[2 * i + 1]);
+      row[5] = this.details[4 * i + 1];
+      row[6] = spec.max;
+      row[7] = this.details[4 * i + 3] & 3;
+    }
   }
 
-  pack() {
-    // The fixed roster has no construction or alternate model fields.
-    // Its ids, map coordinates and tenths of health all fit in 16 bits.
-    this.data = new Uint16Array(this.size * 8);
-    for (let i = 0; i < this.size; i++) this.data.set(this.rows[i], 8 * i);
-    this.rows = null;
+  // Draw rows are borrowed only for the current view. Keep snapshots
+  // retained by shots and fallen actors separate when recycling a pass.
+  release() {
+    const rows = this.rows;
+    if (!rows) return;
+    for (const i of this.held) rows[i] = undefined;
+    this.rows = this.held = null;
+    return rows;
   }
 
-  unpack(i) {
-    const j = i * 8, d = this.data;
-    return [d[j], d[j + 1], d[j + 2], d[j + 3], d[j + 4], d[j + 5], d[j + 6], d[j + 7]];
+  target(id) {
+    const i = this.order[id];
+    if (!i) return;
+    if (this.rows) return this.rows[i - 1];
+    this.point[1] = this.roster[id].kind;
+    this.point[3] = centi(this.coords[2 * i - 2]);
+    this.point[4] = centi(this.coords[2 * i - 1]);
+    return this.point;
   }
 
-  get(id) {
+  current(id) {
     const i = this.order[id];
     if (i) return this.rows ? this.rows[i - 1] : this.unpack(i - 1);
   }
 
+  unpack(i) {
+    const id = this.details[4 * i], spec = this.roster[id];
+    return [
+      id, spec.kind, spec.side, centi(this.coords[2 * i]), centi(this.coords[2 * i + 1]),
+      this.details[4 * i + 1], spec.max, this.details[4 * i + 3] & 3,
+    ];
+  }
+
+  get(id) {
+    const i = this.order[id];
+    if (!i) return;
+    if (!this.rows) return this.unpack(i - 1);
+    this.held.add(i - 1);
+    return this.rows[i - 1];
+  }
+
   all() {
-    return this.rows ?? Array.from({ length: this.size }, (_, i) => this.unpack(i));
+    return Array.from({ length: this.size }, (_, i) => this.unpack(i));
+  }
+
+  hits(id) {
+    return this.details[4 * this.order[id] - 1] >> 2;
   }
 }
 
-// Keep all 384 ticks at full precision without retaining a million pose
-// objects. Readers, including the foot solver, touch only the fields they use.
+// The feet, exhaust and impacts need the most recent second. A seek can
+// recover older steering with at most 31 fixed steps from an exact keyframe.
+const HOT = 20;
+const INTERVAL = 32;
 const STRIDE = 15;
 class Steering extends Ranks {
-  constructor(order, size) {
+  constructor(frame, previous, packed) {
+    const { order, size } = frame.live;
     super(order, size);
-    this.data = new Float64Array(size * STRIDE);
+    this.data = packed ?? new Float64Array(size * STRIDE);
+    this.cursor = new Pose(this.data, 0);
+    if (previous && frame.t % INTERVAL) {
+      this.previous = previous.steering;
+      this.frame = frame;
+    }
   }
 
   set(id, p) {
@@ -167,7 +239,27 @@ class Steering extends Ranks {
 
   get(id) {
     const i = this.order[id];
-    if (i) return new Pose(this.data, (i - 1) * STRIDE);
+    if (!i) return;
+    if (this.data) return new Pose(this.data, (i - 1) * STRIDE);
+    return this.recover(id, i);
+  }
+
+  // Drawing samples adjacent frames. One transient view per frame keeps
+  // those two reads independent without allocating two objects per unit.
+  sample(id) {
+    const i = this.order[id];
+    if (!i) return;
+    if (!this.data) return this.recover(id, i);
+    this.cursor.offset = (i - 1) * STRIDE;
+    return this.cursor;
+  }
+
+  recover(id, i) {
+    const { coords, details, roster } = this.frame.live;
+    const u = {
+      ...roster[id], x: coords[2 * i - 2], z: coords[2 * i - 1], focus: details[4 * i - 2],
+    };
+    return steer(u, this.previous.get(id), motionIndex(this.frame), true);
   }
 }
 
@@ -194,14 +286,13 @@ class Pose {
   get load() { return this.data[this.offset + 14]; }
 }
 
-function formation(s) {
-  const size = s.units.length, order = new Uint16Array(s.nextId);
-  return {
-    grand: true,
-    live: new Actors(order, size),
-    steering: new Steering(order, size),
+function formation(s, t, previous, rows, packed, worker) {
+  const frame = {
+    t, grand: true, live: new Actors(s, previous?.live, rows, packed?.coords.buffer, worker),
     get units() { return this.live.all(); },
   };
+  frame.steering = new Steering(frame, worker ? null : previous, packed?.steering.data);
+  return frame;
 }
 
 function resolveShots(s, frame) {
@@ -224,60 +315,118 @@ function resolveShots(s, frame) {
 }
 
 export class LiveFeed {
-  constructor(s) {
+  constructor(s, { worker = false } = {}) {
     // Only packed frames copy each pose immediately. Ordinary maps retain it.
-    if (s.mode === 'legions') this.scratch = {};
-    this.history = new Array(HISTORY);
+    if (s.mode === 'legions') {
+      this.scratch = {};
+      this.prior = new Pose(null, 0);
+      this.shots = new Array(s.nextId);
+    }
+    // Only the renderer revisits wrecks. The producer can replace one
+    // speculative tick, so it needs just that tick and its predecessor.
+    this.worker = worker;
+    this.history = new Array(worker ? 2 : HISTORY);
     this.record(s);
   }
 
-  record(s) {
+  // The worker and renderer own separate histories. Send only the current
+  // numerical state and events. Cached indexes and roster are local.
+  pack() {
+    const { t, live, steering, shots, shotIds, events } = this.get(this.latest);
+    return { t, coords: live.coords, details: live.details, steering: { data: steering.data }, shots, shotIds, events };
+  }
+
+  receive(data, s) {
+    this.record(s, data);
+  }
+
+  record(s, packed) {
     // Frame one is the opening tableau. Soundscape skips its spawn cues.
-    const t = s.tick + 1;
+    const t = packed?.t ?? s.tick + 1;
     this.instant = this.latest === t;
-    const previous = motionIndex(this.get(t - 1));
+    const previous = this.get(t - 1);
     const grand = s.mode === 'legions';
-    const frame = grand ? formation(s) : { units: new Array(s.units.length), live: new Map(), steering: new Map() };
+    const rows = grand && !this.worker && !this.instant ? this.get(t - 3)?.live.release() : undefined;
+    const frame = grand ? formation(s, t, previous, rows, packed, this.worker)
+      : { units: new Array(s.units.length), live: new Map(), steering: new Map() };
     frame.t = t;
-    frame.shots = [];
-    frame.shotIds = [];
+    frame.shots = packed?.shots ?? [];
+    frame.shotIds = packed?.shotIds ?? [];
     frame.fallen = new Map();
-    frame.events = s.events.map((event) => event.slice());
+    if (grand) frame.fallenYaw = new Map();
+    frame.events = packed?.events ?? s.events.map((event) => event.slice());
     for (const [type, id] of frame.events) {
       const actor = type === 1 && previous?.live.get(id);
-      if (actor) frame.fallen.set(id, actor);
+      if (actor) {
+        frame.fallen.set(id, actor);
+        // A wreck can first enter the camera long after its death. Retain
+        // its last heading without replaying the whole steering interval.
+        if (grand) frame.fallenYaw.set(id, previous.steering.get(id).yaw);
+      }
     }
-    const units = frame.units;
-    for (let i = 0; i < units.length; i++) {
+    if (!packed) this.sample(s, frame, previous);
+    if (this.worker) releaseMotionIndex(frame);
+    else if (grand && !this.instant) {
+      const cold = this.get(t - HOT);
+      if (cold) {
+        releaseMotionIndex(cold);
+        if (cold.steering.previous) cold.steering.data = cold.steering.cursor = null;
+      }
+    }
+    this.history[t % this.history.length] = frame;
+    this.latest = t;
+  }
+
+  sample(s, frame, previous) {
+    const grand = frame.grand, units = grand ? frame.live.rows : frame.units;
+    if (!grand) for (let i = 0; i < units.length; i++) {
       const u = s.units[i];
       const row = [
         u.id, u.kind, u.side, centi(u.x), centi(u.z), Math.round(10 * u.hp), Math.round(10 * u.max), 0,
       ];
+      const model = modelKind(u);
+      if (model !== u.kind) row[8] = model;
+      if (u.building) row[9] = constructionScale(u.building);
       units[i] = row;
-      if (grand) frame.live.order[u.id] = i + 1;
-      else frame.live.set(u.id, row);
+      frame.live.set(u.id, row);
     }
     resolveShots(s, frame);
     const index = motionIndex(frame);
-    for (let i = 0; i < units.length; i++) {
-      const u = s.units[i],
-        old = previous?.live.get(u.id);
-      // Optional rendering metadata. Replay rows without it retain their original kind.
-      const model = modelKind(u);
-      if (model !== u.kind) units[i][8] = model;
-      if (u.building) units[i][9] = constructionScale(u.building);
-      const pose = steer(u, previous?.steering.get(u.id), index, grand, this.scratch);
+    if (grand) {
+      const { shots, prior, scratch } = this;
+      const before = previous?.live.details;
+      const order = previous?.live.order;
+      const { details } = frame.live;
+      const moving = frame.steering;
+      prior.data = previous?.steering.data;
+      for (const [id, aim] of index.aim) shots[id] = aim;
+      for (let i = 0; i < s.units.length; i++) {
+        const u = s.units[i], j = order?.[u.id];
+        prior.offset = (j - 1) * STRIDE;
+        const last = j ? prior.data ? prior : previous.steering.get(u.id) : undefined;
+        const pose = steer(u, last, index, true, scratch, shots);
+        moving.set(u.id, pose);
+        // The upper nine bits mark actual health drops. A damaged hull
+        // can skip quiet ticks while retaining simultaneous impacts.
+        const hit = j && before[4 * j - 3] > details[4 * i + 1];
+        const recent = j ? (before[4 * j - 1] & 1020) << 1 : 0;
+        const state = hit || !pose.fireAge ? 2 : pose.speed ? 1 : 0;
+        details[4 * i + 3] = recent | (hit ? 4 : 0) | state;
+        if (units) units[i][7] = state;
+      }
+      for (const id of index.aim.keys()) shots[id] = undefined;
+    } else for (let i = 0; i < units.length; i++) {
+      const u = s.units[i];
+      const pose = steer(u, previous?.steering.get(u.id), index, false);
       frame.steering.set(u.id, pose);
-      const hit = old && old[5] > units[i][5];
-      units[i][7] = hit || index.aim.has(u.id) ? 2 : pose.speed ? 1 : 0;
+      const hit = previous?.live.get(u.id)?.[5] > units[i][5];
+      units[i][7] = hit || !pose.fireAge ? 2 : pose.speed ? 1 : 0;
     }
-    if (grand && !this.instant) this.get(t - HOT)?.live.pack();
-    this.history[t % HISTORY] = frame;
-    this.latest = t;
   }
 
   get(t) {
-    const frame = this.history[t % HISTORY];
+    if (t > this.latest) return;
+    const frame = this.history[t % this.history.length];
     if (frame?.t === t) return frame;
   }
 

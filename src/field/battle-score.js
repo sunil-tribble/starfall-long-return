@@ -77,7 +77,10 @@ function direction({ play, bow, score }) {
     danger = false;
   return (now, s, reset) => {
     if (!s) return 0;
-    if (!home || reset) home = s.units.find((u) => u.core && u.side === (s.player ?? 0));
+    // Grand Battle has no Citadel. A missing one would rescan every rank
+    // for a hull warning each time the score advances.
+    if (!home || reset)
+      home = s.mode === 'legions' ? undefined : s.units.find((u) => u.core && u.side === (s.player ?? 0));
     const critical = home && home.hp < home.max * 0.35;
     const escalated = critical && !danger && s.time - s.lastAlarm < 16;
     const hit = Math.max(s.lastAlarm, s.objective?.lastAlarm ?? -Infinity);

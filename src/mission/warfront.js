@@ -1,9 +1,9 @@
-import { altitude } from '../armada/catalog.js';
+import { altitude, grandAltitude } from '../armada/catalog.js';
 import { Field } from '../field/scene.js';
 import { height } from '../field/terrain.js';
 import { createSoundscape } from '../field/soundscape.js';
 import { LiveFeed } from './live-feed.js';
-import { DT } from './state.js';
+import { DT, SIZE } from './state.js';
 import { trackingShot } from './camera-track.js';
 import { front } from './fronts.js';
 import { stepConfluence, citadels } from './confluence.js';
@@ -11,7 +11,7 @@ import { stepConfluence, citadels } from './confluence.js';
 import { $, names, colors, choose, pauseMenu, ending } from './skirmish-menu.js';
 import { captureLayout, stepSkirmish } from './skirmish.js';
 import { legionCamera } from './legion-camera.js';
-import { stepLegions } from './legions.js';
+import { legionStream } from './legion-stream.js';
 import { marshalUI } from './marshal.js';
 import { createDeposits } from './deposits.js';
 import { commandUI } from './skirmish-command.js';
@@ -37,21 +37,22 @@ const s = await choose(() => {
 });
 const live = s.player != null,
   grand = s.mode === 'legions',
-  step = grand ? stepLegions : live ? stepSkirmish : stepConfluence;
+  size = grand ? s.size : SIZE,
+  step = live ? stepSkirmish : stepConfluence;
 const field = new Field($('world')),
   feed = new LiveFeed(s);
-let ui;
+let ui, stream;
 let camera = 'auto',
   paused = false,
   speed = 1,
   drag,
   last,
   acc = 0;
-const wide = { x: 32, z: 32, d: 46, pitch: 1.04, yaw: 0.12 };
+const wide = { x: size / 2, z: size / 2, d: 46, pitch: 1.04, yaw: 0.12 };
 let shot = wide,
   nextShot,
-  x = 32,
-  z = 32;
+  x = wide.x,
+  z = wide.z;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 let w, h, scale;
 function resize() {
@@ -83,10 +84,10 @@ function fitOverview() {
       const north = top / (sine - top * cosine);
       const south = bottom / (sine - bottom * cosine);
       const high = 5.8 * (cosine + top * sine) / (sine - top * cosine);
-      const depth = 65 + high;
+      const depth = size + 1 + high;
       const fit = depth / Math.max(0.2, north - south);
-      wide.d = Math.min(212, Math.max(fit, 32.5 * h / (lens * w) + 16));
-      wide.z = (64 - high + (north + south) * fit) / 2;
+      wide.d = Math.min(3.4 * size, Math.max(fit, (size + 1) * h / (2 * lens * w) + size * 0.2));
+      wide.z = (size - high + (north + south) * fit) / 2;
     }
   }
 }
@@ -113,6 +114,7 @@ function filmCamera(tick, dt) {
     field.yaw = shot.yaw;
     field.pitch = shot.pitch;
     field.distance = shot.d;
+    field.focalActor = shot.focalActor || 0;
     setLens(shot.fov);
     return;
   }
@@ -173,6 +175,7 @@ function setCamera(mode, target = wide) {
     $('command').hidden = false;
     // The player may have rotated the screen while the deck was hidden.
     fitOverview();
+    field.focalActor = 0;
     setLens(commandFov);
     // Restore the player's orders view immediately, including manual orbit.
     x = target.x;
@@ -357,22 +360,32 @@ function overlay() {
   text(headline, w / 2, middle + 6 * k, 18, s.result ? tint(s.result - 1) : tint(e?.to), 'center', 750);
 }
 
+function advance() {
+  if (paused || s.result) return;
+  while (acc >= DT && !s.result) {
+    if (stream) {
+      if (!stream.commit()) return;
+    } else {
+      step(s);
+      feed.record(s);
+    }
+    acc -= DT;
+  }
+  if (s.result) {
+    $('pause').disabled = true;
+    if (field.filming) setCamera('wide');
+    if (live) ending(s);
+  }
+}
+
 function frame(now) {
   const dt = last === undefined ? 0 : clamp((now - last) / 1000, 0, 0.2);
   last = now;
   if (!paused && !s.result) {
     acc += dt * speed;
-    while (acc >= DT && !s.result) {
-      step(s);
-      feed.record(s);
-      acc -= DT;
-    }
-    if (s.result) {
-      $('pause').disabled = true;
-      if (grand && field.filming) setCamera('wide');
-      if (live) ending(s);
-      else if (field.filming) setCamera('wide');
-    }
+    // Limit backlog after a suspension. Never skip a combat tick.
+    if (stream) acc = Math.min(acc, 0.2 * Math.max(1, speed));
+    advance();
   }
   const tick = feed.time(s.result ? 1 : acc / DT);
   ui?.update(dt);
@@ -388,9 +401,9 @@ function frame(now) {
   }
   field.pose(x, z, false, shot.lift ?? 0.23);
   if (!grand) field.scene.userData.expand(s, captureLayout);
-  // Lens owns this quality tier. Limit the native-resolution plate to moving
-  // spectator shots, leaving a paused frame and player-controlled view intact.
-  field.motionPlate = !paused && (camera === 'auto' || camera === 'cinema');
+  // Keep the full formation at native resolution in motion. Pausing restores
+  // supersampling for unit inspection on smaller screens.
+  field.motionPlate = !paused && (grand || camera === 'auto' || camera === 'cinema');
   field.draw(feed, tick, null);
   overlay();
   sound?.update({
@@ -479,14 +492,14 @@ function follow(u) {
     z: u.z,
     d,
     pitch: clamp(0.2 + d * 0.042, 0.34, 1.05),
-    lift: altitude(u.kind) + 0.29,
+    lift: (grand ? grandAltitude : altitude)(u.kind) + 0.29,
   });
 }
 function go(x, z, d = shot.d, lift = grand ? shot.lift : undefined) {
   setCamera('manual', {
-    x: clamp(x, 0, 64),
-    z: clamp(z, 0, 64),
-    d: clamp(d, 5, grand ? Math.max(196, wide.d) : 82),
+    x: clamp(x, 0, size),
+    z: clamp(z, 0, size),
+    d: clamp(d, 5, grand ? Math.max(3 * size, wide.d) : 82),
     lift,
     pitch: clamp(0.51 + d * 0.016, 0.58, 1.12),
   });
@@ -504,8 +517,8 @@ if (!live) {
     drag.dragged = true;
     const unit = (field.distance * 0.69) / h;
     setCamera('manual', {
-      x: clamp(drag.x - dx * unit, 0, 64),
-      z: clamp(drag.z - (dy * unit) / Math.sin(field.pitch), 0, 64),
+      x: clamp(drag.x - dx * unit, 0, size),
+      z: clamp(drag.z - (dy * unit) / Math.sin(field.pitch), 0, size),
       d: field.distance,
       pitch: field.pitch,
     });
@@ -524,8 +537,17 @@ if (!live) {
   };
 }
 async function start() {
+  if (grand) {
+    const worker = new Worker(import.meta.resolve('./legion-worker.js'), { type: 'module' });
+    stream = legionStream(s, feed, worker, (event) => {
+      setPause(true);
+      $('boot').hidden = false;
+      $('phase').textContent = 'Battle simulation stopped. Refresh to restart.';
+      console.error('Grand Battle simulation stopped', event.message);
+    }, advance);
+  }
   await field.init(
-    64,
+    size,
     {
       mission: 1,
       grand,
@@ -533,13 +555,14 @@ async function start() {
       bases: citadels,
       factions: s.factions,
       nodes: [],
-      tiles: Array.from({ length: 4096 }, (_, i) => i),
+      tiles: grand ? [] : Array.from({ length: size * size }, (_, i) => i),
     },
     (n, total) => {
       $('load').max = total;
       $('load').value = n;
     },
   );
+  await stream?.ready();
   resize();
   addEventListener('resize', resize);
   field.world.frame('battle');
@@ -557,6 +580,7 @@ async function start() {
     const controls = grand ? marshalUI : commandUI;
     setPause(true);
     ui = controls({
+      order: stream?.order,
       start: () => setPause(false),
       s,
       field,
@@ -590,6 +614,7 @@ async function start() {
   }
   $('boot').hidden = true;
   window.warfront = {
+    ready: stream?.ready,
     status: (detail = true) => ({
       ...(detail && ui?.status()),
       paused,

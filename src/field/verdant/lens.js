@@ -210,7 +210,7 @@ const atmosphere = `
   uniform float clock, outdoors, focus;
   uniform vec2 eyeMist;
   uniform vec3 horizon, sunRadiance, vapor;
-  uniform float grazing;
+  uniform float grazing, mistStrength;
   vec3 atmosphere(vec3 color,vec3 here,float z){
     if(z<110. && outdoors>.5) {
       // Project two moving cloud layers in world space along the sun ray.
@@ -236,7 +236,7 @@ const atmosphere = `
       float moisture=smoothstep(.26,.72,low*.72+high*.28);
       float path=column*(z-start);
       float veil=(1.-exp(-path*(.053+.077*rain)))*(.28+.54*moisture);
-      color=mix(color,vapor,veil*local);
+      color=mix(color,vapor,veil*local*mistStrength);
       // Let distant terrain catch a little of the key light before it
       // disappears into the humid bank. This starts behind the tracked
       // formation, so the tactical read retains a clean foreground plane.
@@ -262,7 +262,7 @@ const atmosphere = `
     if(z<=1.24*focus)return color;
     float air=1.-exp(-(z-1.24*focus)*mix(.025,.038,night*.4+rain*.6));
     vec3 daylight=mix(vec3(.322,.418,.473),vec3(.037,.075,.155),night);
-    color=mix(color,daylight,air*(flight>0?.64:.24)*(1.-smoothstep(120.,210.,z)));
+    color=mix(color,daylight,air*mistStrength*(flight>0?.64:.24)*(1.-smoothstep(120.,210.,z)));
     return color;
   }`;
 // Reuse the horizontal haze target after the vertical pass. The mask
@@ -561,6 +561,9 @@ export function lens(field) {
     sunRadiance: { value: new T.Color() },
     viewSun: { value: new T.Vector3() },
     pixelPitch: { value: 0 },
+    // The dry steppe spans several times the harbor sightline. Keep the
+    // second army readable through the backlight of a low tracking shot.
+    mistStrength: { value: scene.userData.region?.steppe ? 0.56 : 1 },
     grazing: { value: 0 },
     vapor: { value: new T.Color() },
     eyeMist: { value: new T.Vector2() },
@@ -628,9 +631,8 @@ export function lens(field) {
   return (weather, cinematic, seconds) => {
     u.clock.value = seconds;
     renderer.getDrawingBufferSize(size);
-    // The moving director already has MSAA at its native buffer size. Avoid
-    // supersampling the entire 189-unit plate on every animated frame, but
-    // preserve the denser plate for paused stills and every hero inspection.
+    // The moving plate already has MSAA at native resolution. Preserve
+    // supersampling for paused stills and close inspections.
     const activeMotion = !!field.motionPlate && !field.unitView;
     const detailBoost = Math.max(1, Math.min(1.5, Math.sqrt((1920 * 1080) / (size.x * size.y))));
     const boost = activeMotion ? 1 : detailBoost;
@@ -688,7 +690,7 @@ export function lens(field) {
     // following formation. The director's wider shots use city haze.
     const elevation = camera.matrixWorld.elements[9];
     const spray = u.flight.value === 2 ? 0.34 : cinematic ? 0 : 1;
-    u.grazing.value = spray * (1 - T.MathUtils.smoothstep(elevation, 0.46, 0.86));
+    u.grazing.value = spray * u.mistStrength.value * (1 - T.MathUtils.smoothstep(elevation, 0.46, 0.86));
     const height = Math.max(0, camera.matrixWorld.elements[13]);
     u.eyeMist.value.set(height, Math.exp(-mistFalloff * height));
     u.occluders.value = key.shadow.map.texture;

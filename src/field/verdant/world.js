@@ -160,7 +160,7 @@ export async function createWorld({ field, size, env, mission, nodes, height }) 
       // The steppe overview pulls much farther back than the harbor camera.
       // Cap the fog across the active ranks as the eye climbs.
       scene.fog.density = steppe
-        ? Math.min(0.008, 0.21 / field.distance)
+        ? Math.min(0.0038, 0.21 / field.distance)
         : (cinematic ? 0.0101 : 0.008) + weather.rain * 0.005;
       for (const layer of visibleLayers) layer.update?.(t, camera, mode, visibility.view);
       visibility.update();
