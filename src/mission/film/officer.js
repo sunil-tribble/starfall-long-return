@@ -332,6 +332,14 @@ export function officer(stage, role = 'dock') {
     orientation.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), twist));
     reachWrist(rightUpper, rightFore, rightHand, target.clone(), orientation, blend);
   };
+  // Match the left dive glove in the reverse. Keep the elbow beside the
+  // ribs as her fingers roll away from the pane and the shoulder relaxes.
+  if (role === 'ana') root.withdraw = (lower, blend) => {
+    if (blend <= 0) return;
+    const wrist = new T.Vector3(0.065 + 0.076 * lower, 0.201 - 0.16 * lower, -0.099 - 0.072 * lower);
+    const palm = new T.Quaternion().setFromEuler(new T.Euler(-0.12, -0.06 + 0.34 * lower, 0.72 - 1.65 * lower, 'ZYX'));
+    reachWrist(leftUpper, leftFore, leftHand, wrist, palm, blend, new T.Vector3(0.48, -1, -0.15));
+  };
   root.present = (wrist, lower, blend) => {
     if (blend <= 0) return;
     // Lead with the fingers along the top of the evidence. Keep the

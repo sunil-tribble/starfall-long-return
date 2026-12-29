@@ -87,22 +87,22 @@ export function touchGlass(put, q, facingAna = false) {
   // Slide along the glass on the crack. Hold through Ana's last word,
   // then let Ivo draw back first while her fingertips trail his.
   const slip = smooth(0.893, 0.939, q);
-  const release = smooth(0.91, 0.949, q);
+  const release = smooth(0.91, 0.952, q);
   const follow = smooth(0.922, 0.964, q);
   put('hand', diveGlove, sign * (-0.098 - 0.058 * slip), -0.137 - 0.055 * slip,
-    sign * (0.07 + 0.081 * follow), 1.22, yaw + 0.04, -0.146, -0.063)
-    .grip(0.05 + 0.29 * follow, -0.125);
+    sign * (0.07 + 0.085 * follow), 1.22, yaw + 0.04 + 0.26 * follow, -0.146, -0.063 - 0.08 * follow)
+    .grip(0.05 + 0.61 * follow, -0.125);
   put(
     'reply',
     diveGlove,
-    sign * (0.025 - 0.117 * reach + 0.043 * slip),
-    -0.365 + 0.228 * reach - 0.127 * release,
-    sign * (-0.163 + 0.092 * press - 0.107 * release),
+    sign * (0.025 - 0.117 * reach + 0.049 * slip + 0.017 * release),
+    -0.365 + 0.228 * reach - 0.255 * release,
+    sign * (-0.163 + 0.092 * press - 0.131 * release),
     1.26,
-    yaw + PI - 0.04,
-    -0.146,
-    0.22 - 0.26 * reach - 0.12 * release,
-  ).grip(0.53 - 0.49 * reach + 0.34 * release, -0.128 * press);
+    yaw + PI - 0.04 - 0.44 * release,
+    -0.146 - 0.14 * release,
+    0.22 - 0.26 * reach + 0.34 * release,
+  ).grip(0.53 - 0.49 * reach + 0.87 * release, -0.128 * press);
   return { reach, press };
 }
 

@@ -4,7 +4,7 @@
 // instanced so this six-second reveal stays a cinematic set, not a frame-time
 // spike.
 import { officer } from './officer.js';
-import { parts, seeded, tau, hands, ink, iron, steel, brass } from './workshop.js';
+import { parts, seeded, tau, hands, ink, iron, steel, brass, smooth } from './workshop.js';
 
 const T = globalThis.THREE;
 const { sin, cos, PI, exp, max, abs } = Math;
@@ -429,10 +429,13 @@ function prison(stage) {
     const taps = knockTimes.map((at) => bell(time, at));
     const tap = max(...taps);
     const held = clamp((time - knockTimes.at(-1)) / 0.34);
-    ana.act(time, 0.06 * sin(time), 0.07 + 0.045 * sin(time * 0.8), 0.11 * held, 0.025, stage.shot);
+    const recoil = 1 - smooth(0.11, 0.85, time);
+    ana.act(time, 0.06 * sin(time) + 0.19 * recoil, 0.07 + 0.045 * sin(time * 0.8) + 0.12 * recoil,
+      0.11 * held, 0.025 - 0.09 * recoil, stage.shot);
     ana.speak();
     ana.pulse(0.12 + 0.88 * (tap + 0.25 * held));
     ana.rotation.y = 0.04 * sin(time * 0.42);
+    ana.withdraw(smooth(-0.09, 0.55, time), 1 - smooth(0.32, 0.79, time));
     beacon.material.opacity = 0.42 + 0.58 * (tap + 0.24 * held);
     beacon.scale.setScalar(0.09 + 0.16 * (tap + 0.22 * held));
     pressure.material.opacity = witness.material.opacity = 0.08 + 0.92 * tap;
@@ -449,9 +452,12 @@ export function cellblock(stage) {
   const { put, air, particles, travel, focus } = stage;
   air('lamps', false);
   stage.scene.fog = new T.FogExp2(0x020a12, 0.039);
-  stage.light(0xb9efff, 1.46, 2.8, -0.31, 0.93, -0.23);
-  stage.rim.color.setHex(0x5ee8ff);
-  stage.rim.intensity = 1.48;
+  // Carry the same red flash across the cut while her arm drops.
+  const alarm = 1 - smooth(0.09, 0.79, stage.t);
+  const wash = new T.Color(0xb9efff).lerp(new T.Color(0xff1712), alarm);
+  stage.light(wash.getHex(), 1.46 + 1.3 * alarm, 2.8, -0.31, 0.93, -0.23);
+  stage.rim.color.setHex(0x5ee8ff).lerp(new T.Color(0xff1c0f), alarm);
+  stage.rim.intensity = 1.48 + 0.9 * alarm;
   stage.fill.color.setHex(0x071b31);
   stage.fill.intensity = 0.19;
   const prisonSet = put('ana-cellblock', prison);
