@@ -2,8 +2,8 @@
 // identities, footprints, weapon ranges and firing cycles throughout the fight.
 import { DT, STATS, find, spawn, stats } from './state.js?v=0d20d7c56270';
 
-export const GRAND_SIZE = 240;
-export const ARMY_SIZE = 10000;
+export const GRAND_SIZE = 360;
+export const ARMY_SIZE = 20000;
 export const formations = ['line', 'wedge', 'column'];
 export const wings = ['left', 'center', 'right', 'support', 'air', 'fleet'];
 const middle = GRAND_SIZE / 2;
@@ -19,22 +19,42 @@ const mean = (units, key) => units.reduce((sum, u) => sum + u[key], 0) / units.l
 
 // The inner scouts cut forward first, then sweep around the infantry.
 // Each reserve rank gathers speed behind the wave immediately ahead of it.
-const openingTurns = { left: 0.56, center: 0.08, right: 0.56, support: 0.12, air: 0.3, fleet: 0.21 };
 function openingCharge(u) {
-  const scout = u.kind === 1;
-  const heading = u.rotation - u.lane * (scout ? 0.84 : openingTurns[u.wing]);
-  const run = u.wing === 'fleet' || u.wing === 'support' ? 69 : scout ? 49 : 42;
+  const { wing, section, wave } = u;
+  let turn, bend;
+  if (wing === 'air') {
+    // Fighters fan out while their bombers split off across the center.
+    // Each chevron banks as a squadron, trailing flights reverse the turn.
+    const sweep = (section % 3 - 1) * 0.12;
+    turn = [0.34, -0.24, -0.05, 0.48][wave] + sweep - (u.kind === 7 ? 0.29 : 0);
+    bend = [0.22, -0.34, 0.31, -0.23][wave] - sweep;
+  } else if (wing === 'center') {
+    turn = [0, 0.12, 0.23][section];
+    bend = [0, 0.09, -0.19][section];
+  } else if (wing === 'fleet') {
+    turn = section === 3 ? 0.32 : 0.13 * section;
+    bend = section === 3 ? -0.24 : -0.08;
+  } else if (wing === 'support') {
+    turn = 0.07 * section;
+    bend = section % 2 ? 0.14 : -0.14;
+  } else {
+    turn = [0.72, 0.98, 0.45, 0.67][section];
+    bend = [0.48, 0.56, 0.26, -0.09][section];
+  }
+  const heading = u.rotation - u.lane * turn;
+  const run = wing === 'fleet' || wing === 'support' ? 100 : u.kind === 1 ? 72 : 61;
   // Infantry pace the armored front, escorts stay within battleship cover.
-  const lead = u.wing === 'center' ? 8 : u.kind === 11 ? 9 : u.kind;
+  const lead = wing === 'center' ? 8 : u.kind === 11 ? 9 : u.kind;
   const speed = stats({ kind: lead, faction: u.faction }).speed;
-  const bend = scout ? 0.5 : u.wing === 'air' ? -0.16 : u.wing === 'fleet' ? -0.14 : -0.08;
+  const delay = wave * 1.3 + [0, 1.8, 0.5, 0.8][section % 4];
   return {
     type: 'charge',
     x: clamp(u.x + run * Math.sin(heading)),
     z: clamp(u.z + run * Math.cos(heading)),
     bend: bend * u.lane,
-    gather: 0.13 * u.wave,
-    until: Math.ceil((run / speed + u.wave * 0.8) / DT),
+    gather: 0.13 * wave,
+    ramp: (1 + delay * 2) / DT,
+    until: Math.ceil((run / speed + delay) / DT),
   };
 }
 
@@ -42,64 +62,80 @@ function deploy(s, side) {
   const rotation = [2, -2, 0][side] * Math.PI / 3;
   const dx = Math.sin(rotation), dz = Math.cos(rotation);
   const troops = [];
-  function place(wing, kind, across, depth, wave, lane = across) {
+  function place(wing, kind, across, depth, wave, section, lane = across) {
     const u = spawn(s, kind, side, middle - dx * depth - dz * across, middle - dz * depth + dx * across);
     u.wing = wing;
     u.lane = Math.sign(lane);
     u.wave = wave;
+    u.section = section;
     u.rotation = rotation;
     u.focus = null;
     u.pass = null;
     u.order = side === s.player ? hold : openingCharge(u);
     troops.push(u);
   }
-  // Five armored battalions cover the crossroads. Each has a heavy
-  // vanguard, four companies of infantry and a battery in reserve.
-  for (let row = 0; row < 40; row++) {
-    const depth = row < 8 ? 43 + row * 1.07 : 52 + (row - 8) * 0.78 + Math.floor((row - 8) / 8) * 1.14;
-    for (let col = 0; col < 75; col++) {
-      const heavy = row < 2 || (row === 2 && col % 3 !== 1);
-      const block = Math.floor(col / 15) - 2;
-      const across = (col - 37) * 1.03 + block * 1.25;
-      place('center', heavy ? 8 : row < 8 ? 3 : 5, across, depth + Math.abs(block) * 1.7, Math.floor(row / 8), block);
+  // Five armored battalions cover the crossroads. Heavy armor breaks
+  // the line, with assault units, infantry and batteries in depth.
+  for (let row = 0; row < 60; row++) {
+    const depth = row < 12 ? 57 + row * 1.07 : 70 + (row - 12) * 0.78 + Math.floor((row - 12) / 12) * 1.14;
+    for (let col = 0; col < 100; col++) {
+      const block = Math.floor(col / 20) - 2;
+      const across = (col - 49.5) * 1.03 + block * 1.55;
+      const bow = Math.abs(block) * 2.4 + Math.abs(col % 20 - 9.5) * 0.24;
+      place('center', row < 4 ? 8 : row < 12 ? 3 : 5, across, depth + bow, Math.floor(row / 12), Math.abs(block), block);
     }
   }
-  for (let row = 0; row < 24; row++) {
-    for (let col = 0; col < 55; col++) {
-      const across = (col - 27) * 1.06 + (Math.floor(col / 11) - 2) * 1.25;
-      place('support', row < 4 ? 3 : 4, across, 85 + row * 1.06 + Math.floor(row / 8) * 1.4, Math.floor(row / 8));
+  for (let row = 0; row < 30; row++) {
+    for (let col = 0; col < 88; col++) {
+      const block = Math.floor(col / 11) - 3.5, section = Math.floor(Math.abs(block));
+      const across = (col - 43.5) * 1.06 + block * 1.25;
+      const depth = 120 + row * 1.06 + Math.floor(row / 10) * 1.4 + [2, 6, 0, 4][section];
+      place('support', row < 5 ? 3 : 4, across, depth, Math.floor(row / 10), section);
     }
   }
   for (const sign of [-1, 1]) {
-    for (let row = 0; row < 40; row++) {
-      for (let col = 0; col < 36; col++) {
-        const across = 42.6 + col * 0.75 + Math.floor(col / 12) * 1.12;
-        const depth = 62.3 + row * 0.74 + Math.floor(row / 10) * 0.96 + Math.abs(col % 12 - 5.5) * 0.16;
-        place(sign < 0 ? 'left' : 'right', col < 12 ? 1 : 5, sign * across, depth, Math.floor(row / 10));
+    for (let row = 0; row < 60; row++) {
+      for (let col = 0; col < 48; col++) {
+        const across = 59 + col * 0.75 + Math.floor(col / 16) * 1.12;
+        const section = col < 16 ? Math.floor(col / 8) : 1 + Math.floor(col / 16);
+        const depth = 88 + row * 0.74 + Math.floor(row / 12) * 0.96 + Math.abs(col % 16 - 7.5) * 0.34;
+        const bow = [0, 1.8, 5.7, 1.4][section];
+        place(sign < 0 ? 'left' : 'right', col < 16 ? 1 : 5, sign * across, depth + bow, Math.floor(row / 12), section);
       }
     }
   }
-  // Three nested chevrons. Alternate squadrons trail in the gaps.
-  for (let echelon = 0; echelon < 3; echelon++) {
-    const edge = echelon === 1 ? 15 : 16;
-    for (let squad = -edge; squad <= edge; squad += 2) {
-      const start = 34 + Math.abs(squad) * 1.73 + echelon * 9.95;
+  // Four nested chevrons. Alternate squadrons trail in the gaps.
+  for (let echelon = 0; echelon < 4; echelon++) {
+    for (let squad = -12; squad <= 12; squad++) {
+      const lane = squad + (echelon === 1 ? 0.5 : echelon === 3 ? -0.5 : 0);
+      const start = 44 + Math.abs(lane) * 3.46 + echelon * 10.2;
       for (let row = 0; row < 8; row++) {
         for (let col = -2; col <= 2; col++) {
-          place('air', row < 5 ? 2 : 7, squad * 3.35 + col, start + row * 0.97 + Math.abs(col) * 0.31, echelon, squad);
+          place('air', row < 5 ? 2 : 7, lane * 6.7 + col, start + row * 0.97 + Math.abs(col) * 0.31, echelon, Math.floor(Math.abs(lane)), lane);
         }
       }
     }
   }
-  for (let row = 0; row < 20; row++) {
-    const kind = row < 10 ? 11 : row < 17 ? 9 : 13;
-    const count = row < 10 ? 50 : 30;
-    const depth = row < 10 ? 68 + row * 1.25 : 81 + (row - 10) * 2.15;
+  // Two forward strike groups cover the flanks. The carrier group
+  // follows the air columns and arrives in a later wave.
+  for (const sign of [-1, 1]) {
+    for (let row = 0; row < 20; row++) {
+      const escort = row < 10;
+      const depth = escort ? 86 + row * 1.25 : 99 + (row - 10) * 2.15;
+      for (let col = 0; col < (escort ? 15 : 10); col++) {
+        const across = col * (escort ? 1.48 : 2.15);
+        place('fleet', escort ? 11 : 9, sign * (92 + across), depth + across * 0.5, 0, 3);
+      }
+    }
+  }
+  for (let row = 0; row < 24; row++) {
+    const kind = row < 14 ? 11 : row < 19 ? 9 : 13;
+    const count = row < 14 ? 50 : 40;
+    const depth = row < 14 ? 87 + row * 1.25 : 106 + (row - 14) * 2.15;
     for (let col = 0; col < count; col++) {
       const block = Math.floor(col / (count / 5)) - 2;
-      const across = (col - (count - 1) / 2) * (row < 10 ? 1.62 : 2.15) + block * 0.9;
-      const carrier = row === 16 && col % 3 === 1;
-      place('fleet', carrier ? 13 : kind, across, depth + Math.abs(across) * 0.4, Math.abs(block));
+      const across = (col - (count - 1) / 2) * (row < 14 ? 1.62 : 2.15) + block * 0.9;
+      place('fleet', kind, across, depth + Math.abs(across) * 0.5, Math.abs(block), Math.abs(block));
     }
   }
   const home = { x: mean(troops, 'x'), z: mean(troops, 'z') };
@@ -233,17 +269,21 @@ export function legionOrder(s, ids, cmd) {
 const frames = new WeakMap();
 // One occupancy word per row skips empty ground on long approaches.
 const stride = 32, cell = GRAND_SIZE / stride, area = stride * stride;
+// Padded cells let contact scans visit the same nine offsets at the
+// perimeter. Preserve row order for deterministic pair corrections.
 const pitch = GRAND_SIZE + 2;
+const neighbors = new Int32Array([-pitch - 1, -pitch, 1 - pitch, -1, 0, 1, pitch - 1, pitch, pitch + 1]);
+
 function frameFor(s) {
   let f = frames.get(s);
   if (!f) {
     f = {
-      heads: new Int16Array(area * s.factions.length),
+      heads: new Uint16Array(area * s.factions.length),
       rows: new Uint32Array(stride * s.factions.length),
-      pursuit: new Int16Array(area * s.factions.length),
-      contacts: new Int16Array(3 * pitch * pitch),
+      pursuit: new Uint16Array(area * s.factions.length),
+      contacts: new Uint16Array(3 * pitch * pitch),
       pairs: [],
-      next: new Int16Array(s.nextId),
+      next: new Uint16Array(s.nextId),
       live: new Array(s.nextId),
       goals: new Array(s.nextId),
       turns: new Array(s.nextId),
@@ -259,7 +299,7 @@ export function copyLegionPursuit(s, backup, restore = false) {
   const { pursuit } = frameFor(s);
   if (restore) pursuit.set(backup);
   else {
-    backup ??= new Int16Array(pursuit.length);
+    backup ??= new Uint16Array(pursuit.length);
     backup.set(pursuit);
   }
   return backup;
@@ -414,7 +454,7 @@ function intent(s, f, u) {
   if (u.cooldown < 1e-8) {
     volley(s, f, u, enemy, range2);
     u.cooldown = period;
-    if (!held && u.wing === 'air' && !STATS[enemy.kind].air) {
+    if (!held && (u.kind === 7 || (u.kind === 2 && !STATS[enemy.kind].air))) {
       // Split alternate files into opposite banks on the way out, leaving
       // a firing lane for the rest of the squadron.
       const bank = (u.id % 2 ? 1 : -1) * (u.kind === 7 ? 0.82 : 1.2);
@@ -423,12 +463,13 @@ function intent(s, f, u) {
     }
     u.pass = null;
   }
-  if (!held && u.kind === 2) {
-    // Interceptors bank around their quarry instead of hovering in a pile.
+  if (!held && (u.kind === 2 || u.kind === 9)) {
+    // Fighters turn tightly around their quarry. Capitals present a
+    // broadside and wheel together along the edge of their gun range.
     const turn = f.turns[u.id] ??= {};
     const dx = enemy.x - u.x, dz = enemy.z - u.z;
-    const radial = Math.sqrt(d2) - 0.65 * range;
-    const bank = u.id % 2 ? 1 : -1;
+    const radial = Math.sqrt(d2) - (u.kind === 9 ? 0.87 : 0.65) * range;
+    const bank = u.kind === 9 ? u.lane : u.id % 2 ? 1 : -1;
     turn.x = u.x + radial * dx - bank * dz;
     turn.z = u.z + radial * dz + bank * dx;
     return turn;
@@ -457,7 +498,9 @@ function march(u, goal, tick, arrival) {
       if (goal.bend != null) {
         const early = remaining / goal.until;
         bend = goal.bend * early;
-        pace *= 1 - goal.gather * early;
+        // A smooth rolling start carries through each company in turn.
+        const t = Math.min(1, tick / goal.ramp);
+        pace *= (1 - goal.gather * early) * (0.22 + 0.78 * t * t * (3 - 2 * t));
       }
     } else if (goal === u.pass) bend = goal.bank * (1 - u.cooldown / stats(u).period);
     // Offset the heading, never the actual stride. The flank keeps its
@@ -503,18 +546,16 @@ function separate(s, { contacts, next, live, pairs, arrival }) {
     const plane = layer(u), width = plane === 2 ? 2 : 1;
     const index = plane * pitch * pitch + (Math.floor(u.z / width) + 1) * pitch + Math.floor(u.x / width) + 1;
     const clearance = gaps[u.kind];
-    for (let row = index - pitch; row <= index + pitch; row += pitch) {
-      for (let i = row - 1; i <= row + 1; i++) {
-        for (let id = contacts[i]; id; id = next[id]) {
-          const v = live[id];
-          const dx = u.x - v.x, dz = u.z - v.z;
-          const d2 = dx * dx + dz * dz, gap = clearance[v.kind];
-          // Include close neighbors that can be nudged into contact by
-          // another pair before this layer finishes moving.
-          if (d2 >= 1.44 * gap * gap) continue;
-          if (d2 < gap * gap) relax(u, v, dx, dz, d2, gap, s.tick, arrival);
-          pairs[count++] = (u.id << 16) | id;
-        }
+    for (let j = 0; j < neighbors.length; j++) {
+      for (let id = contacts[index + neighbors[j]]; id; id = next[id]) {
+        const v = live[id];
+        const dx = u.x - v.x, dz = u.z - v.z;
+        const d2 = dx * dx + dz * dz, gap = clearance[v.kind];
+        // Include close neighbors that can be nudged into contact by
+        // another pair before this layer finishes moving.
+        if (d2 >= 1.44 * gap * gap) continue;
+        if (d2 < gap * gap) relax(u, v, dx, dz, d2, gap, s.tick, arrival);
+        pairs[count++] = (u.id << 16) | id;
       }
     }
     next[u.id] = contacts[index];

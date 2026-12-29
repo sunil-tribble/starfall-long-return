@@ -12,7 +12,8 @@ export function legionStream(s, feed, worker, fail, onReady) {
       requested = s.tick;
       revision++;
     }
-    worker.postMessage({ player: s.player, tick: requested++, revision, command });
+    const buffer = feed?.takeBuffer();
+    worker.postMessage({ player: s.player, tick: requested++, revision, command, buffer }, buffer ? [buffer] : []);
   }
   worker.onmessage = ({ data }) => {
     if (failure || data.revision !== revision) return;
@@ -49,6 +50,15 @@ export function legionStream(s, feed, worker, fail, onReady) {
       const { coords, details, shotIds, events, t } = frame;
       if (t !== s.tick + 2) throw Error('Unexpected Grand Battle tick');
       s.tick++;
+      if (result) {
+        pending.length = 0;
+        worker.terminate();
+      } else {
+        // Keep the worker busy during the draw when two ticks can fall
+        // within one refresh. Drain back to one as soon as the rate drops.
+        const limit = s.tick + (fast ? 2 : 1);
+        while (requested < limit) request();
+      }
       Object.assign(s, { losses, result, reason, time, lastAlarm, shots: shotIds, events });
       for (const army of armies) Object.assign(s.armies[army.side], army);
       for (const [type, id] of events) if (type === 1) roster[id].hp = 0;
@@ -65,15 +75,6 @@ export function legionStream(s, feed, worker, fail, onReady) {
         u.hp = details[4 * i + 1] / 10;
         u.focus = details[4 * i + 2] || null;
         s.units[i] = u;
-      }
-      if (result) {
-        pending.length = 0;
-        worker.terminate();
-      } else {
-        // Keep the worker busy during the draw when two ticks can fall
-        // within one refresh. Drain back to one as soon as the rate drops.
-        const limit = s.tick + (fast ? 2 : 1);
-        while (requested < limit) request();
       }
       feed.receive(frame, s, changes);
       return true;

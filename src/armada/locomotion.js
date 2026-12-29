@@ -61,6 +61,10 @@ export const ease = (v) => v * v * (3 - 2 * v);
 export const cycle = (x) => x - Math.floor(x);
 const sin = Math.sin,
   cos = Math.cos;
+const lagCos = cos(0.29), lagSin = sin(0.29);
+// Straight ranks often have a residual turn or suspension load close to
+// zero. In this interval the cubic term is below double precision.
+const response = (x) => Math.abs(x) < 1e-9 ? x : Math.tanh(x);
 
 export const strideSeed = (id) => cycle(id * 0.618033988749895);
 // The close rig and the distant pose palette must agree on when a planted
@@ -69,6 +73,9 @@ export const strideEffort = (drive, steer) => ease(clamp01(2.3 * drive + 0.86 * 
 // Decouple cadence from initial foot phase. A linear phase offset alone
 // leaves parallel marching files locked to the same beat indefinitely.
 const cadence = (seed) => cycle(0.5 + seed * (17 + 31 * seed)) - 0.5;
+const breathRate = [2.13, 4.1, 2.37];
+const tempo = (variation) => 1 + variation * 0.18;
+export const idlePosition = (tick, breathing, seed) => tick * breathing * tempo(cadence(seed)) + seed;
 const strideLength = (profile, variation) => profile ? profile.stride * (1 + 0.1 * variation) : 1;
 const strideAt = (stride, travel, corner, seed) => (travel + corner * 0.177) / stride + seed;
 
@@ -91,13 +98,13 @@ export function motionSample(unit, id, tick, pose, catalog, a = {}) {
     ? locomotion.travel / span
     : (catalog ? (catalog.travelTick ?? 0) / 60 : time) * 1.67;
   const steer = locomotion?.steer ?? -(pose.bank ?? 0);
-  const load = Math.tanh(locomotion?.load ?? 0);
+  const load = response(locomotion?.load ?? 0);
   const work = locomotion?.work ?? 0;
   const profile = gait[faction][kind];
   const stride = strideLength(profile, variation);
   const phase = cycle(strideAt(stride, travel, locomotion?.corner ?? 0, seed));
   const run = strideEffort(drive, steer);
-  const breath = time * (faction === 1 ? 4.1 : faction === 2 ? 2.37 : 2.13) + seed * tau;
+  const breath = time * breathRate[faction] * tempo(variation) + seed * tau;
   // The draw loop reuses one sample across different rigs. Clear all hull
   // channels before a walking unit can inherit a preceding flier's bank.
   a.time = time;
@@ -123,28 +130,60 @@ export function motionSample(unit, id, tick, pose, catalog, a = {}) {
   a.firing = clamp01(1 - (pose.fireAge ?? Infinity) / 8);
   const trim = flight[faction][kind];
   if (!trim) return a;
-  const [incidence, bank, rise, spring, frequency] = trim;
+  attitude(unit, trim, a, variation, travel, steer, load, a.tilt, grand);
+  a.pitch += a.shock - 0.092 * recoil;
+  if (faction === 2) {
+    a.heave -= work * 0.042;
+    a.pitch += work * 0.096;
+  }
+  if (catalog) {
+    a.heave *= 0.45;
+    a.roll *= 0.55;
+    a.pitch *= 0.5;
+  }
+  return a;
+}
+
+// Shared skeletons already carry the wing and engine animation. Sample
+// only the palette clock and hull channels, keeping the same bank and
+// odometer as an individual rig when the camera crosses the detail limit.
+export function flightSample(unit, id, tick, pose, a = {}) {
+  const { drive, steer, load, bank } = pose;
+  const seed = strideSeed(id), variation = cadence(seed);
+  a.time = tick / 20;
+  a.seed = seed;
+  a.drive = drive;
+  a.run = strideEffort(drive, steer);
+  a.profile = undefined;
+  a.breath = a.time * breathRate[unit.faction] * tempo(variation) + seed * tau;
+  a.yaw = 0;
+  return attitude(unit, flight[unit.faction][unit.kind], a, variation,
+    pose.travel / unit.span, steer, response(load), bank, true);
+}
+
+function attitude(unit, trim, a, variation, travel, steer, load, tilt, grand) {
+  const { kind, faction } = unit;
+  const { drive, time, seed, breath } = a;
+  const incidence = trim[0], bank = trim[1], rise = trim[2], spring = trim[3], frequency = trim[4];
   const organic = faction === 1;
   const hover = !unit.air;
   const beating = organic && (kind === 2 || kind === 7 || kind === 12);
   // Vary frequency by odometer, never by multiplying time by speed.
   // An instant throttle change therefore cannot teleport a wingtip.
   const beat = (a.beat = tau * (frequency * (1 + variation * 0.105) * time + seed + (beating ? travel * 0.24 : 0)));
-  const turn = Math.tanh(steer * 1.45);
-  const ebb = sin(beat);
+  const turn = response(steer * 1.45);
+  const ebb = sin(beat), crest = organic ? cos(beat) : 0;
   const amplitude = beating ? 0.68 + drive * 0.37 : 1 - 0.58 * drive;
   a.pitch =
     incidence * drive +
     spring * load * (hover || kind === 12 ? 1 : -1) +
-    (organic ? -0.063 * cos(beat) : 0.015 * ebb) -
-    0.092 * recoil +
-    a.shock;
+    (organic ? -0.063 * crest : 0.015 * ebb);
   a.roll =
     -bank * turn +
-    0.31 * a.tilt +
+    0.31 * tilt +
     (organic ? 0.082 : faction === 2 ? 0.051 : 0.026) * sin(breath * 0.78) * (1 - 0.62 * drive);
   a.heave =
-    rise * amplitude * (beating ? -cos(beat - 0.29) : ebb) +
+    rise * amplitude * (beating ? -(crest * lagCos + ebb * lagSin) : ebb) +
     Math.abs(turn) * (hover ? 0.018 : 0.049) +
     0.023 * load;
   if (grand) {
@@ -156,6 +195,11 @@ export function motionSample(unit, id, tick, pose, catalog, a = {}) {
     a.pitch -= pull;
     a.roll -= bank * pressure * (0.13 + variation * 0.18);
     a.heave += pull * 0.51;
+    // Flare only as the drive winds down. Heavy ships settle gently,
+    // while a ground skimmer dips on its cushion before rebounding.
+    const flare = Math.max(0, -load) * (1 - drive);
+    a.pitch -= spring * flare * (nimble ? 1.53 : hover ? 0.24 : 0.86);
+    a.heave += flare * (hover ? -0.031 : nimble ? 0.045 : 0.014);
     // A living airframe surges through its downstroke. Mechanical hulls
     // trim with the rudder, while Fold craft slide into the turn.
     if (beating) a.yaw += 0.043 * ebb * drive;
@@ -163,14 +207,8 @@ export function motionSample(unit, id, tick, pose, catalog, a = {}) {
     else if (faction === 2) a.yaw += 0.072 * pressure;
   }
   if (faction === 2) {
-    a.heave += 0.013 * cos(breath * 0.77) - work * 0.042;
+    a.heave += 0.013 * cos(breath * 0.77);
     a.yaw += 0.081 * turn + 0.032 * sin(breath) * (1 - drive);
-    a.pitch += work * 0.096;
-  }
-  if (catalog) {
-    a.heave *= 0.45;
-    a.roll *= 0.55;
-    a.pitch *= 0.5;
   }
   return a;
 }

@@ -69,7 +69,7 @@ const vertexShader = `
       float veil=1.-smoothstep(1.1,6.8,-center.z);
       if(style.x==1. || style.x==20.) color.a*=1.-.54*veil;
     #endif
-    if(style.x==3. || style.x==8. || style.x==9. || style.x==19. || style.x>=21.) {
+    if(style.x==3. || style.x==8. || style.x==9. || style.x==19. || (style.x>=21. && style.x<=25.)) {
       vec3 along=mat3(modelViewMatrix)*axis.xyz;
       // Aim the ribbon perpendicular to the projected flight path. Near
       // the frame edge a diving shot can run almost along the view ray.
@@ -105,7 +105,7 @@ const vertexShader = `
         vec2 jet=(mat3(viewMatrix)*vec3(axis.x,0.,axis.y)).xy;
         q+=jet*axis.w*(.26+.72*position.y);
       }
-      if(style.x>=4. && style.x!=13. && style.x!=20.)center.xyz+=mat3(modelViewMatrix)*vec3(q.x,dot(q,axis.xy),q.y);
+      if(style.x>=4. && style.x!=13. && style.x!=20. && style.x!=26.)center.xyz+=mat3(modelViewMatrix)*vec3(q.x,dot(q,axis.xy),q.y);
       else {
         center.xy+=q;
         if(style.x==1.) {
@@ -211,11 +211,12 @@ const fragmentShader = `
       float x=abs(v.x);
       float head=exp(-84.*wake*wake);
       float pump=1.;
-      if(params.z==1.) {
+      float faction=mod(params.z,3.);
+      if(faction==1.) {
         float wave=.5+.5*cos(25.*wake);
         pump=.63+.68*wave*wave;
         x/=pump;
-      } else if(params.z==2.) {
+      } else if(faction==2.) {
         float shard=smoothstep(-.98,-.22,cos(33.*wake));
         pump=.28+.72*shard;
         rgb=mix(rgb,vec3(1.,.66,.21),.48*(1.-shard));
@@ -227,6 +228,10 @@ const fragmentShader = `
       rgb=mix(rgb,vec3(.99,1.,.97),(.58+.41*head)*core);
       a*=edge*pump*(.14+.86*smoothstep(-.04,.08,t))*
         (1.31*core+glow*glow*(.32+.59*head));
+      if(params.z>=3.) {
+        float surge=exp(-90.*(wake+.23)*(wake+.23));
+        a+=edge*color.a*glow*glow*(.66*head+.38*surge);
+      }
     } else if(params.x==22.) {
       // Age is measured along the entire curved wake. The swirl and
       // opacity are continuous as one recorded segment gives way to another.
@@ -253,6 +258,24 @@ const fragmentShader = `
       float core=1.-smoothstep(.03,.24,x);
       rgb=mix(rgb,vec3(1.,.92,.69),core*(.36+.61*t));
       a*=(core+(.47+.31*t)*exp(-3.7*x))*smoothstep(0.,.18,t);
+    } else if(params.x==25.) {
+      // Time since passage is continuous along the missile train. Hot
+      // exhaust cools and breaks into turbulent, translucent vapor.
+      float age=mix(params.y,params.z,.5+.5*v.y);
+      vec2 gas=texture2D(turbulence,vec2(.24*v.x,age*2.6)).rg;
+      float x=abs(v.x+.49*(gas.y-.45)*age);
+      float edge=.2+.7*age;
+      rgb=mix(vec3(1.,.66,.28),rgb,smoothstep(0.,.24,age));
+      a*=(1.-smoothstep(.035,edge,x))*(.4+gas.r)*(1.-age*age);
+    } else if(params.x==26.) {
+      // An expanding shell of condensed vapor breaks into thin bright
+      // crescents. Keep the center open so the ruptured hull shows.
+      vec2 gas=texture2D(turbulence,.63*v+params.y).rg;
+      float rim=abs(r-.74+.094*(gas.g-.43));
+      float thickness=.024+.12*params.z;
+      float wave=1.-smoothstep(.005,thickness+fwidth(r),rim);
+      a*=wave*smoothstep(.15,.68,gas.x+.19*v.y);
+      rgb=mix(rgb,vec3(1.,.97,.85),.59*wave*(1.-params.z));
     } else if(params.x==19.) {
       // A hot, narrow tongue over two short lateral vents. The quad
       // follows the bore in view space, from the socket to the target.
@@ -433,7 +456,7 @@ class Quads {
     if (this.full || alpha < 0.002) return;
     const i = this.count++,
       a = this.attr;
-    if (type < 3 || type === 20) dz = y - this.ground(x, z);
+    if (type < 3 || type === 20 || type === 26) dz = y - this.ground(x, z);
     a.source.setXYZW(i, x, y, z, w);
     a.axis.setXYZW(i, dx, dy, dz, h);
     a.tone.setXYZW(i, (col >> 16) / 255, ((col >> 8) & 255) / 255, (col & 255) / 255, alpha);

@@ -1,54 +1,47 @@
 // Fast forward can have two fixed steps in flight. An order invalidates
 // both so that its firing locks and collisions apply on the very next step.
-import { copyLegionPursuit, createLegions, legionOrder, stepLegions } from './legions.js?v=c59b74014cad';
-import { LiveFeed } from './live-feed.js?v=022663660c4c';
+import { copyLegionPursuit, createLegions, legionOrder, stepLegions } from './legions.js?v=3593ae2f7676';
+import { LiveFeed } from './live-feed.js?v=6d3f932e2ec4';
 
+// The immutable feed already owns exact positions, rotation and integer
+// damage. Only capture the remaining simulation state for command replay.
 function checkpoint(s) {
-  // A dense, one-based roster survives compaction. Keep doubles exact and
-  // preserve the distinction between a cleared lock and a fresh command.
-  const roster = [null, ...s.units], active = new Uint16Array(s.nextId);
-  const values = new Float64Array(5 * s.nextId);
+  const cooldown = new Float64Array(s.nextId);
   const focus = new Array(s.nextId), orders = new Array(s.nextId), passes = new Array(s.nextId);
   let saved, pursuit;
   return {
-    save() {
+    orders,
+    save(live, previous) {
+      this.live = live;
       pursuit = copyLegionPursuit(s, pursuit);
       const { tick, time, lastAlarm, reason, result, units, armies, losses } = s;
-      saved = { tick, time, lastAlarm, reason, result, count: units.length,
+      saved = { tick, time, lastAlarm, reason, result,
         armies: armies.map((a) => ({ ...a })), losses: losses.slice() };
+      const changed = [];
       for (let i = 0; i < units.length; i++) {
-        const u = units[i], id = u.id, j = 5 * id;
-        active[i] = id;
-        values[j] = u.x;
-        values[j + 1] = u.z;
-        values[j + 2] = u.hp;
-        values[j + 3] = u.cooldown;
-        values[j + 4] = u.rotation;
+        const u = units[i], id = u.id;
+        if (previous && (u.order !== previous.orders[id] || live.roster[id] !== previous.live.roster[id]))
+          changed.push([id, u.order, u.rotation]);
+        cooldown[id] = u.cooldown;
         focus[id] = u.focus;
         orders[id] = u.order;
         passes[id] = u.pass;
       }
-    },
-    changes() {
-      const changed = [];
-      for (const u of s.units)
-        if (u.order !== orders[u.id] || u.rotation !== values[5 * u.id + 4])
-          changed.push([u.id, u.order, u.rotation]);
       return changed;
     },
-    restore() {
-      const { count, ...state } = saved;
-      Object.assign(s, state);
+    restore(roster) {
+      Object.assign(s, saved);
       copyLegionPursuit(s, pursuit, true);
-      s.units.length = count;
-      for (let i = 0; i < count; i++) {
-        const id = active[i], u = roster[id], j = 5 * id;
+      const { size, details, coords } = this.live;
+      s.units.length = size;
+      for (let i = 0; i < size; i++) {
+        const id = details[4 * i], u = roster[id];
         s.units[i] = u;
-        u.x = values[j];
-        u.z = values[j + 1];
-        u.hp = values[j + 2];
-        u.cooldown = values[j + 3];
-        u.rotation = values[j + 4];
+        u.x = coords[2 * i];
+        u.z = coords[2 * i + 1];
+        u.hp = details[4 * i + 1] / 10;
+        u.cooldown = cooldown[id];
+        u.rotation = this.live.roster[id].rotation;
         u.focus = focus[id];
         u.order = orders[id];
         u.pass = passes[id];
@@ -59,21 +52,25 @@ function checkpoint(s) {
 
 export function legionEngine(player) {
   const s = createLegions(player), feed = new LiveFeed(s, { worker: true });
-  const checkpoints = [checkpoint(s), checkpoint(s)];
+  const roster = [null, ...s.units];
+  const checkpoints = Array.from({ length: feed.history.length }, () => checkpoint(s));
+  checkpoints[0].save(feed.get(feed.latest).live);
   return ({ tick, command, revision }) => {
     const before = checkpoints[tick % checkpoints.length];
-    if (tick < s.tick && s.tick - tick <= checkpoints.length) before.restore();
+    if (tick < s.tick && s.tick - tick < checkpoints.length) before.restore(roster);
     if (tick !== s.tick) throw Error('Grand Battle simulation lost its place');
     // A prefetched request can follow a terminal step before the UI sees it.
     if (s.result) return;
     if (command) {
       const error = legionOrder(s, command.ids, command.cmd);
       if (error) throw Error(error);
+      // Multiple orders can replace the very same speculative tick.
+      before.save(before.live);
     }
-    before.save();
     stepLegions(s);
     feed.record(s);
-    const changes = before.changes();
+    const after = checkpoints[s.tick % checkpoints.length];
+    const changes = after.save(feed.get(feed.latest).live, before);
     const { armies, losses, result, reason, lastAlarm, time } = s;
     return { revision, changes, frame: feed.pack(), armies, losses, result, reason, lastAlarm, time };
   };

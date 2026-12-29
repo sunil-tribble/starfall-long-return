@@ -15,7 +15,7 @@ const unitFarTiers = [[72, 62], [156, 128]];
 // A telephoto pass can frame hundreds of infantry at 40–56 pixels.
 // Keep packed edges through that rank, including its fallen hulls.
 const formationTiers = [
-  [3, 3], [4, 4], [6, 5.5], [8, 7], [11, 9], [16, 13], [20, 16], [25, 20], [31, 24], [40, 31], [56, 44],
+  [2, 2.6], [3, 3], [4, 4], [6, 5.5], [8, 7], [11, 9], [16, 13], [20, 16], [25, 20], [31, 24], [40, 31], [56, 44],
 ];
 
 // From orbit, a single visor or the seams between neighboring plates can
@@ -48,7 +48,16 @@ function silhouette(geo, span, resolution) {
     vertices[i] = v;
   }
   const scratch = new Uint32Array(2 * position.count);
-  return pack(geo, (i) => vertices[i], low, high, scratch, sample);
+  const mesh = pack(geo, (i) => vertices[i], low, high, scratch, sample);
+  // Keep long, thin hulls volumetric even at the orbital cutoff. If
+  // their keel contracts into a single seam, retain the next finer tier.
+  if (resolution < 3) {
+    mesh.computeBoundingBox();
+    const { x, y, z } = mesh.boundingBox.getSize(new globalThis.THREE.Vector3());
+    if (mesh === geo || Math.max(x, y, z) < .55 * span || Math.min(x, y, z) < .02 * span)
+      return silhouette(geo, span, 3);
+  }
+  return mesh;
 }
 
 // A flexible wing can have a different blend weight at every vertex,

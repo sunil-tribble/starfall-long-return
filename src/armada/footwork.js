@@ -9,8 +9,8 @@ const from = new T.Vector3(),
   to = new T.Vector3(),
   offset = new T.Vector3();
 const rotation = new T.Quaternion();
-const turnMatrix = new T.Matrix4();
 const { cos, sin, abs, max, min } = Math;
+const wrap = (angle) => angle - 2 * Math.PI * Math.floor((angle + Math.PI) / (2 * Math.PI));
 
 // Rotate the authored long axis onto the solved strut. If a step is just
 // outside its reach, extend the piston along its axis, never across the shoe.
@@ -19,8 +19,8 @@ function link(matrix, start, end, a, b) {
   to.subVectors(b, a);
   const length = from.length(),
     reach = to.length();
-  from.normalize();
-  to.normalize();
+  from.divideScalar(length || 1);
+  to.divideScalar(reach || 1);
   matrix.makeRotationFromQuaternion(rotation.setFromUnitVectors(from, to));
   if (abs(length - reach) > 0.00001) {
     const e = matrix.elements;
@@ -82,8 +82,7 @@ function anchor(foot, action, p, lead, stride) {
         : (Math.round(100 * a.x) * (1 - t) + Math.round(100 * b.x) * t) / 100) - x;
       const dz = (grand ? a.z + t * (b.z - a.z)
         : (Math.round(100 * a.z) * (1 - t) + Math.round(100 * b.z) * t) / 100) - z;
-      const da = b.yaw - a.yaw;
-      const twist = a.yaw + t * Math.atan2(sin(da), cos(da)) - yaw;
+      const twist = wrap(a.yaw + t * wrap(b.yaw - a.yaw) - yaw);
       const c = cos(twist),
         s = sin(twist);
       const cross = dx * cos(yaw) - dz * sin(yaw) + foot.x * (c - 1) + lead * s;
@@ -94,7 +93,7 @@ function anchor(foot, action, p, lead, stride) {
         weight / max(1, abs(cross) / (0.123 * span), abs(forward) / (0.145 * span), abs(s) / 0.72);
       foot.x += cross * amount;
       foot.z += forward * amount;
-      return Math.atan2(s, c) * amount;
+      return twist * amount;
     }
     b = a;
   }
@@ -120,9 +119,12 @@ export function footwork(leg, bones, a) {
   const twist = anchor(foot, a, p, lead, stride);
   const toe = (a.grand ? 0.18 + reach * 0.41 : -0.21) * sin(2 * Math.PI * swing) * rise * run;
   const shoe = bones[leg.sole];
-  shoe.makeRotationY(twist);
-  rotation.setFromAxisAngle(axis.set(1, 0, 0), toe);
-  shoe.multiply(turnMatrix.makeRotationFromQuaternion(rotation));
+  if (!toe) shoe.makeRotationY(twist);
+  else {
+    // Ry(twist) Rx(toe), only during swing.
+    const c = cos(twist), s = sin(twist), x = cos(toe), y = sin(toe);
+    shoe.set(c, s * y, s * x, 0, 0, x, -y, 0, -s, c * y, c * x, 0, 0, 0, 0, 1);
+  }
   foot.y -= leg.foot.y;
   const ground = leg.contact.set(foot.x, 0, foot.z).applyMatrix4(hull);
   // Residual terrain height after the hull has already taken the local grade.

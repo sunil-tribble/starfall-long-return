@@ -318,7 +318,7 @@ function bedrock(maps, contact, tideFx, aprons, territory) {
 // Sample one ring beyond each patch so adjacent normals meet at the seam.
 function basin(scene, size, maps, contact, tideFx) {
   const steppe = region?.steppe;
-  const floor = supportSurface(steppe ? region.height : height);
+  const floor = steppe ? region : supportSurface(height);
   scene.userData.surfaceHeight = floor.sample;
   // The mesh renders the waterline. Foot soles and drive wheels touch the
   // ford below it. Keep spray, wakes and aiming on the visible surface.
@@ -350,7 +350,7 @@ function basin(scene, size, maps, contact, tideFx) {
     pitch: 2, reach: 3, extent: size / 2 + 8, level: region.tide.waterline,
   });
   const gridSize = steppe ? region.cells : 64;
-  const heights = new Float32Array((gridSize + 3) ** 2);
+  const heights = steppe ? region.survey : new Float32Array((gridSize + 3) ** 2);
   // Match patch resolution only where a coastline can enter the patch.
   // Smaller cells keep offscreen water out of both the camera and shadow pass.
   const near = (ox, oz, width) =>
@@ -406,7 +406,7 @@ function basin(scene, size, maps, contact, tideFx) {
       if (offshore) uv.setXY(i, offshore(x, z), 0);
       else uv.setXY(i, x * 0.142, -z * 0.142);
     }
-    if (!region?.orbital) floor.add(ox, oz, span, grid, position.array);
+    if (!steppe && !region?.orbital) floor.add(ox, oz, span, grid, position.array);
     geo.setAttribute('biome', new T.BufferAttribute(mix, 4));
     addGround(geo);
   }

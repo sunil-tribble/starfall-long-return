@@ -169,6 +169,13 @@ function instruments(ctx) {
       (low + mid * 1.04 + air * 0.37 + Math.sin(pitch + 2 * mid) * 0.19) * Math.exp(-t * 22)
     );
   });
+  // A motor catches, then the exhaust breaks up in the wake.
+  const boost = render(0.39, (t, low, mid, air) => {
+    const ignition = Math.exp(-t * 87);
+    const jet = clamp(t * 62) * Math.exp(-t * 8) * (1 + 0.21 * Math.sin(241 * t));
+    const spin = Math.sin(TAU * (205 * t + 480 * t * t) + mid);
+    return (low * 3.2 + mid + air) * ignition + jet * (low * 1.9 + mid + air * 0.28 + spin * 0.13);
+  });
   return {
     light,
     heavy,
@@ -186,6 +193,7 @@ function instruments(ctx) {
     felt,
     inhale,
     whip,
+    boost,
   };
 }
 
@@ -300,9 +308,10 @@ function listener({ center, distance, yaw = -0.55, dual, secondCenter, frame, mi
   const radius = Math.max(2.6, distance * 0.49);
   // The Grand overview can pull back well beyond the entire battlefield.
   // Keep its flanks apart and the foreground audible at that scale.
-  const width = frame.grand ? Math.min(radius, (mission?.size ?? 64) * 0.32) : radius;
+  const width = frame.grand ? Math.min(radius, (mission?.size ?? 64) * 0.255) : radius;
+  const falloff = 1 / (radius * radius);
   const zoom = clamp(1.42 - distance * 0.025, frame.grand ? 0.59 : 0.39, 1.25);
-  return (x, z) => {
+  return (x, z, out = {}) => {
     let dx = x - center[0],
       dz = z - center[1],
       side = -1;
@@ -316,12 +325,11 @@ function listener({ center, distance, yaw = -0.55, dual, secondCenter, frame, mi
         side = 1;
       }
     }
-    const r2 = (dx * dx + dz * dz) / (radius * radius);
+    const r2 = (dx * dx + dz * dz) * falloff;
     const pan = clamp((dx * right + dz * back) / width, -0.88, 0.88);
-    return {
-      level: (zoom * clamp(1 - r2 / 7)) / (1 + r2 * 0.8),
-      x: dual ? side * 0.48 + pan * 0.44 : pan,
-    };
+    out.level = r2 >= 7 ? 0 : (zoom * (1 - r2 / 7)) / (1 + r2 * 0.8);
+    out.x = dual ? side * 0.48 + pan * 0.44 : pan;
+    return out;
   };
 }
 
@@ -331,7 +339,7 @@ function conductor(mix) {
   const windL = play(field, 'wind', 0, 0.145, -0.82, 0.72, true);
   const windR = play(field, 'wind', 0, 0.145, 0.82, 0.89, true);
   const engine = play(field, 'turbine', 0, 0, 0, 0.31, true);
-  let movement = 0.7, advance = 0, last = 0;
+  let movement = 0.7, advance = 0, last = 0, depth = 0;
   return (now, energy, zone, state, reset) => {
     const { base, engines, x, drive, march = 0 } = zone;
     // Let the ranks build the pulse before contact. A stationary deployment
@@ -339,6 +347,11 @@ function conductor(mix) {
     advance = reset ? 0 : march + (advance - march) * Math.exp(-(now - last) / 2.3);
     last = now;
     arrange(now, Math.max(energy, 0.53 * advance), state, reset);
+    // The field loses high frequencies across open ground. Keep interface
+    // feedback and the score on their own buses through a camera cut.
+    const far = state.frame.grand ? clamp((state.distance - 25) / 105) : 0;
+    if (depth !== far) field.frequency.setTargetAtTime(14200 - far * 7600, now, 0.072);
+    depth = far;
     engine.x.setTargetAtTime(x, now, 0.35);
     engine.rate.setTargetAtTime(0.27 + 0.14 * drive, now, 0.42);
     const space = state.frame.grand ? 1 - 0.61 * energy : 1;
@@ -372,9 +385,11 @@ function battle({ field, distant, play, fx, report }) {
     nextSpawn = 0,
     nextShell = 0,
     nextPass = 0,
+    nextFlank = 0,
+    flankSide = 0,
     falling;
   const random = seededNoise(0xf14e, 2048);
-  return ({ frame, replay, speed, mission, tick = frame.t, center, distance, dual }, first, listen, now, reset) => {
+  return ({ frame, replay, speed, mission, tick = frame.t, center, distance, dual, focalActor }, first, listen, now, reset) => {
     // Follow one falling hull in simulation time. Its touchdown then survives
     // speed changes and uses the camera at impact, even after a hard cut.
     if (reset) falling = undefined;
@@ -386,10 +401,12 @@ function battle({ field, distant, play, fx, report }) {
     }
     const identity = (actor) => factionOf(mission, actor?.[2]);
     const close = frame.grand && !dual && distance < 33 && now >= nextPass;
+    const wide = frame.grand && !dual && distance > 47 && now >= nextFlank;
     let blast,
       spawn,
       shell,
       crossing,
+      flank,
       volleys = [],
       shots = 0,
       deaths = 0;
@@ -414,25 +431,37 @@ function battle({ field, distant, play, fx, report }) {
         }
       }
       if (!f.shots.length) continue;
+      // Project into two scratch points. Keep only winning positions
+      // from the thousands of shots that can cross a draw at 4x.
+      const p = {}, target = {};
       for (const shot of shotActors(f)) {
-        const p = listen(shot.x, shot.z);
-        const target = listen(shot.tx, shot.tz);
+        listen(shot.x, shot.z, p);
+        listen(shot.tx, shot.tz, target);
         const level = Math.max(p.level, 0.78 * target.level);
         if (level < 0.035) continue;
         shots += level;
         const faction = identity(shot.from);
         const group = groups[faction];
         const kind = shot.from?.[1];
-        // Only a line or assault round crossing within two tiles of the
-        // listener can make a close pass. Rank those separately from guns.
-        if (close && (kind === 3 || kind === 5) && !shot.fatal && shot.to && p.x * target.x < 0) {
+        // A broad shot can hear the distant flank behind the foreground
+        // guns. Prefer the opposite bank if both are actively firing.
+        if (wide) {
+          const score = Math.abs(p.x) * p.level * (p.x * flankSide > 0 ? 0.56 : 1);
+          if (score > (flank?.score ?? 0.095)) flank = { score, shot, faction, x: p.x, level: p.level };
+        }
+        // Missiles and close kinetic passes share one moving voice.
+        // The latter must cross within two tiles of the listener.
+        if (close && shot.guided) {
+          const score = Math.min(p.level, target.level) * (1 + Math.abs(target.x - p.x));
+          if (score > (crossing?.score ?? 0.41)) crossing = { shot, p: { ...p }, target: { ...target }, t, faction, score };
+        } else if (close && (kind === 3 || kind === 5) && !shot.fatal && shot.to && p.x * target.x < 0) {
           const dx = shot.tx - shot.x, dz = shot.tz - shot.z;
           const x = center[0] - shot.x, z = center[1] - shot.z;
           const along = (x * dx + z * dz) / (dx * dx + dz * dz);
           if (along > 0 && along < 1) {
             const near = 1 - ((x - along * dx) ** 2 + (z - along * dz) ** 2) / 4;
             const score = near * Math.abs(target.x - p.x);
-            if (score > (crossing?.score ?? 0.23)) crossing = { shot, p, target, t, along, score };
+            if (score > (crossing?.score ?? 0.23)) crossing = { shot, p: { ...p }, target: { ...target }, t, along, score };
           }
         }
         // Let a deck gun interrupt a rifle volley. A separate cooldown
@@ -440,20 +469,38 @@ function battle({ field, distant, play, fx, report }) {
         const capital = kind === 9 || kind === 13;
         if (frame.grand && now >= nextShell && (kind === 4 || capital || kind === 7) && target.level > 0.27) {
           const score = target.level * (kind === 4 ? 1.4 : capital ? 1 : 0.58);
-          if (score > (shell?.score ?? 0)) shell = { shot, p, target, score, kind };
+          if (score > (shell?.score ?? 0)) shell = { shot, p: { ...p }, target: { ...target }, score, kind };
         }
         const broadside = frame.grand && capital && p.level > 0.2 && now >= group.broadside;
         if (now < group.shot && !broadside) continue;
         const siege = broadside || ((kind === 4 || capital) && now >= group.siege);
         const heavy = capital || [3, 4, 7, 8, 10, 11].includes(kind);
         const weight = broadside ? 2.35 : siege ? 1.6 : kind === 11 ? 1.31 : heavy ? 1.17 : 1;
-        const score = level * (1 + 0.24 * rand((shot.from?.[0] ?? 0) + t)) * weight;
+        const focused = focalActor && shot.from?.[0] === focalActor;
+        const score = level * (1 + 0.24 * rand((shot.from?.[0] ?? 0) + t)) * (focused ? 4 : weight);
         if (score > (volleys[faction]?.score ?? 0)) {
-          volleys[faction] = { shot, p, target, kind, heavy, siege, broadside, score, t };
+          volleys[faction] = { shot, p: { ...p }, target: { ...target }, kind, heavy, siege, broadside, score, t };
         }
       }
     }
-    if (crossing) {
+    if (flank && shots > 8 && volleys[flank.faction]?.shot !== flank.shot) {
+      const { faction, x, level } = flank;
+      const voice = palettes[faction].heavy;
+      fx(distant, voice, 'recoil', now + 0.13 + 0.15 * Math.abs(x), 0.24 * level, x, 0.72 + 0.07 * faction);
+      nextFlank = now + 0.76 + 0.14 * rand(35);
+      flankSide = x;
+    }
+    if (crossing?.shot.guided) {
+      const { shot, p, target, t, faction, score } = crossing;
+      const flightTime = Math.max(0, flight(shot) - (tick - t)) / (60 * speed);
+      const pitch = 0.89 + 0.16 * faction;
+      const { x, rate } = play(field, 'boost', now, 0.24 * Math.min(1, score), p.x, pitch);
+      x.setValueAtTime(p.x, now);
+      x.linearRampToValueAtTime(target.x, now + flightTime);
+      rate.setValueAtTime(pitch, now);
+      rate.linearRampToValueAtTime(pitch * 0.68, now + flightTime + 0.06);
+      nextPass = now + 1.4 + 0.41 * rand(31);
+    } else if (crossing) {
       const { shot, p, target, t, along, score } = crossing;
       const rate = (shot.from[1] === 3 ? 0.82 : 1.14) + 0.08 * rand(30);
       const delay = (flight(shot) * along - (tick - t)) / (60 * speed);

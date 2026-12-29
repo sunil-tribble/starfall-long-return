@@ -61,6 +61,17 @@ function posture(bones, center, pads, a) {
       pitch += (heavy ? 0.027 : 0.063) * a.sprint - load * (heavy ? 0.071 : 0.028);
       z -= (heavy ? 0.043 : 0.019) * load;
       roll += profile.roll * (live ? 0.38 : 0.23) * a.sprint * sin(step - 0.63);
+      // Settle onto the front supports under braking. At rest keep both
+      // soles planted while the shoulders shift over the supporting leg.
+      const brake = Math.max(0, -load);
+      const ready = (1 - run) * (1 - a.firing);
+      const shift = ready * cos(breath);
+      const crouch = ready * (0.5 + 0.5 * sin(breath)) ** 3;
+      x += shift * (tripod ? 0.021 : 0.014);
+      roll -= shift * (live ? 0.042 : 0.029);
+      yaw += shift * (faction === 2 ? 0.081 : 0.049);
+      pitch += brake * (heavy ? 0.075 : 0.034) + crouch * (live ? 0.078 : 0.027);
+      y -= profile.rise * (0.42 * brake + 0.27 * a.firing + (live ? 0.33 : 0.18) * crouch);
     }
     if (kind === 0) {
       pitch += work * 0.095;

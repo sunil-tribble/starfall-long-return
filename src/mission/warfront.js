@@ -115,6 +115,7 @@ function filmCamera(tick, dt) {
     field.pitch = shot.pitch;
     field.distance = shot.d;
     field.focalActor = shot.focalActor || 0;
+    field.focalTarget = shot.focalTarget || 0;
     setLens(shot.fov);
     return;
   }
@@ -176,6 +177,7 @@ function setCamera(mode, target = wide) {
     // The player may have rotated the screen while the deck was hidden.
     fitOverview();
     field.focalActor = 0;
+    field.focalTarget = 0;
     setLens(commandFov);
     // Restore the player's orders view immediately, including manual orbit.
     x = target.x;
@@ -191,6 +193,9 @@ function setCamera(mode, target = wide) {
   field.director = mode === 'auto';
   if (!live) field.world.weather.darkness = field.filming ? 0.68 : field.world.baseline.darkness;
   if (field.filming) {
+    // Clear the tactical canvas once on entry. Repainting a transparent
+    // full-screen layer would compete with every frame of the flyby.
+    ctx.clearRect(0, 0, w, h);
     take = null;
     shotIndex = 0;
     recent = [];
@@ -287,10 +292,11 @@ function marker(r) {
 
 const clock = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 function overlay() {
+  if (field.filming) return;
   const k = scale,
     compact = w < 820;
   ctx.clearRect(0, 0, w, h);
-  if (field.filming || ui?.clean) return;
+  if (ui?.clean) return;
   if (grand) return ui.draw(ctx);
   for (const relay of s.relays) route(relay);
   for (const relay of s.relays) marker(relay);
@@ -412,6 +418,7 @@ function frame(now) {
     tick,
     replay: feed,
     speaking: false,
+    focalActor: field.filming ? field.focalActor : 0,
     playing: !paused && !s.result,
     center: [x, z],
     distance: field.distance,

@@ -1,13 +1,17 @@
-import { legionEngine } from './legion-engine.js?v=29a06ef38598';
+import { legionEngine } from './legion-engine.js?v=590a59e338bd';
 
 let advance;
 self.onmessage = ({ data }) => {
   advance ??= legionEngine(data.player);
   const result = advance(data);
   if (!result) return;
-  // The worker needs the original pose for the next tick and rollback.
-  // Copy the 3.6 MB pose on this side so the renderer can adopt it directly.
+  // The original is still needed for command rollback. Refill an expired
+  // viewer buffer so a dense march doesn't allocate megabytes every tick.
   const { steering } = result.frame;
-  steering.data = steering.data.slice();
+  const source = steering.data;
+  if (data.buffer?.byteLength >= source.byteLength) {
+    steering.data = new Float64Array(data.buffer, 0, source.length);
+    steering.data.set(source);
+  } else steering.data = source.slice();
   self.postMessage(result, [steering.data.buffer]);
 };

@@ -408,6 +408,12 @@ export class BattleEffects {
       hot.line(vec.x, vec.y, vec.z, end.x, end.y, end.z, span * 0.055, teamCore[side], 1.35);
     }
   }
+  // Test before constructing a distant actor's full transform. Its only
+  // effects are engine exhaust or smoke from a critically damaged hull.
+  trailCandidate(u) {
+    return !this.formation || (airborne(u[1]) && this.formation.exhaust(u[0])) ||
+      (u[5] < 0.35 * u[6] && this.stream.hot.count < 112 && this.stream.smoke.count < 220);
+  }
   trail(unit, body, speed, tick, span, high, history) {
     const [id, kind, side, px, pz, hp, max] = unit;
     if (this.formation) {
@@ -756,7 +762,10 @@ export class BattleEffects {
       ey = ay + uy * (falling ? head * head : head),
       ez = az + uz * head;
     if (this.formation) {
+      if (shot.guided)
+        return this.formation.missile(this, shot, age, delay, ax, ay, az, ux, uy, uz, flash, crowd);
       const fleet = isFleet(k);
+      const featured = id === this.formation.focus || id === this.formation.target;
       const width = k === 9 ? (barrel ? 0.23 : 0.43) : k === 13 ? 0.32 : fleet ? 0.257 : heavyShot(shot) ? 0.187 : 0.114;
       const decay = limit((age - delay) / beamTicks(k));
       const strength = (1 - decay * decay) * (1 - 0.37 * crowd);
@@ -790,7 +799,7 @@ export class BattleEffects {
       hot.line(
         ax + ux * start, ay + uy * start, az + uz * start,
         ex, ey, ez, width, corona[side], strength * (fleet ? 1.12 * surge : 0.74),
-        21, delay && age < delay ? 1 : 0.08 + decay * 1.13 - barrel * 0.11, side,
+        21, delay && age < delay ? 1 : 0.08 + decay * 1.13 - barrel * 0.11, featured ? side + 3 : side,
       );
       if (fleet || flash) {
         const w = width * (fleet ? 3.56 : 2.9);
@@ -1104,6 +1113,10 @@ export class BattleEffects {
       const tint = wet ? impactCore[side] : impactHeat[side];
       const glow = flareSize * (0.91 + 1.09 * u) * this.spill;
       hot.write(px, py, pz, glow, glow, tint, 0.37 * heat + 0.28 * flash);
+      if (this.formation && detailed && (fleet || shot.guided || (heavy && !air))) {
+        const span = flareSize * (0.64 + 1.37 * (1 - (1 - u) ** 3));
+        hot.write(px, py, pz, span, span * (air ? 0.91 : 0.53), tint, 0.67 * heat, 26, seed, u, shear);
+      }
       const width = flareSize * (0.38 + 0.44 * glance);
       const ox = width * Math.sin(bearing),
         oz = width * Math.cos(bearing);
@@ -1510,6 +1523,11 @@ export class BattleEffects {
       smoke.write(x, y + 0.17 + 0.34 * u, z, r, r * 0.52, wet ? 0xcfe7eb : 0xcbbba3,
         0.72 * strength, 1, id, u);
       hot.write(x, y + 0.21, z, r, r * 0.68, 0xff7721, strength);
+      if (detailed) {
+        hot.write(x, y + 0.38, z, 0.71 * r, 0.48 * r, 0xffba76, strength, 26, hashId, u);
+        smoke.write(x, y + 0.24 + u * size * 0.73, z, 0.64 * r, 0.52 * r,
+          wet ? 0xd0ecf1 : 0xff7316, 0.91 * strength, wet ? 1 : 20, id, u, seam);
+      }
       this.light(x, y + 0.44, z, 4.7 * size * strength, 2.91 * size);
     }
     if (!detailed) {

@@ -406,7 +406,7 @@
     top: 46px;
   }
   .grand .wings {
-    grid-template-columns: 1.16fr 1fr 1fr 1fr 1.16fr 1fr .8fr;
+    grid-template-columns: 1.16fr repeat(3, 1fr) 1.24fr 1fr 1fr;
   }
   .grand #dock .wings button {
     font-size: 10px;
@@ -587,7 +587,7 @@
     letter-spacing: 0;
   }
   .grand #dock {
-    grid-template-columns: auto 1.36fr 1fr;
+    grid-template-columns: auto 1.45fr 1fr;
   }
   .grand .wings {
     gap: 2px;

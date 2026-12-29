@@ -70,7 +70,7 @@ export async function choose(onCinematicCharge) {
     $('display').setAttribute('aria-label', 'Grand Battle battlefield');
     $('cinema').title = 'Follow the fighting without the HUD (J)';
     $('cinema').setAttribute('aria-keyshortcuts', 'J');
-    $('intro').textContent = 'Lead 7,200 ground troops, 2,000 aircraft and 800 ships. Destroy both rival armies to win.';
+    $('intro').textContent = 'Lead 14,400 ground troops, 4,000 aircraft and 1,600 ships. Destroy both rival armies to win.';
     $('phase').textContent = 'Deploying ' + formatCount(ARMY_SIZE * factions.length) + ' units…';
     document.querySelector('.settings').hidden = true;
     $('watch').textContent = 'Watch with sound';
@@ -231,7 +231,7 @@ export function battleReport(s) {
   const air = s.units.filter((u) => u.wing === 'air').length;
   const fleet = s.units.filter((u) => u.wing === 'fleet').length;
   const standing = survivors
-    ? `<p>Survivors &nbsp; ${formatCount(survivors - air - fleet)} ground · ${formatCount(air)} aircraft · ${fleet} ${fleet === 1 ? 'ship' : 'ships'}</p>`
+    ? `<p>Survivors &nbsp; ${formatCount(survivors - air - fleet)} ground · ${formatCount(air)} aircraft · ${formatCount(fleet)} ${fleet === 1 ? 'ship' : 'ships'}</p>`
     : '';
   return `<table class="battle-report">
     <thead><tr><th>Army</th><th>Standing</th><th>Lost</th><th>Kills</th></tr></thead>

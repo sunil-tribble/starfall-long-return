@@ -1,4 +1,4 @@
-import { motionIndex, releaseMotionIndex } from '../field/motion.js?v=f6affddcc742';
+import { motionIndex, releaseMotionIndex } from '../field/motion.js?v=914b564e3aff';
 import { DT, stats } from './state.js?v=0d20d7c56270';
 import { altitude, constructionScale, grandAltitude, modelKind } from '../armada/catalog.js?v=253a7bcc1355';
 
@@ -82,7 +82,7 @@ function steer(u, previous, index, grand, pose = {}, shots) {
   const lean = flyer && !moving ? 0 : grand && Math.abs(turn) < 1e-9 ? turn * 4.5 : Math.tanh(turn * 4.5);
   pose.steer = approach(previous?.steer, lean, flyer && !light ? 0.25 : 0.38);
   pose.drive = approach(previous?.drive, pose.speed, moving ? 0.44 : 0.3);
-  pose.work = approach(previous?.work, working ? 1 : 0, 0.32);
+  pose.work = grand ? 0 : approach(previous?.work, working ? 1 : 0, 0.32);
   // Integrate load transfer at the simulation rate. Releasing the drive
   // compresses the leading supports before the weaker return stroke.
   const load = previous?.load ?? 0;
@@ -251,28 +251,30 @@ class Actors extends Ranks {
   }
 }
 
-// The feet, exhaust and impacts need the most recent second. A seek can
-// recover older steering with at most 31 fixed steps from an exact keyframe.
-const HOT = 20;
+// Footwork needs the latest ten rows and one interpolation step.
+// Engine wakes reach further back but need only altitude-independent motion.
+const HOT = 11, WAKE = 20;
 const INTERVAL = 32;
-const STRIDE = 15;
+// Steering shares the exact actor coordinates. Grand Battle never
+// deploys workers, so the work cycle is identically zero.
+const STRIDE = 12;
+const tau = Math.PI * 2;
 class Steering extends Ranks {
   constructor(frame, previous, packed) {
     const { order, size } = frame.live;
     super(order, size);
     this.data = packed ?? new Float64Array(size * STRIDE);
-    this.cursor = new Pose(this.data, 0);
+    this.coords = frame.live.coords;
+    this.cursor = new Pose(this.data, this.coords, 0);
     if (previous && frame.t % INTERVAL) {
       this.previous = previous.steering;
       this.frame = frame;
     }
   }
 
-  set(id, p) {
+  set(i, p) {
     const d = this.data;
-    let j = (this.order[id] - 1) * STRIDE;
-    d[j++] = p.x;
-    d[j++] = p.z;
+    let j = i * STRIDE;
     d[j++] = p.yaw;
     d[j++] = p.bank;
     d[j++] = p.bearing;
@@ -283,7 +285,6 @@ class Steering extends Ranks {
     d[j++] = p.corner;
     d[j++] = p.steer;
     d[j++] = p.drive;
-    d[j++] = p.work;
     d[j++] = p.velocity;
     d[j++] = p.load;
   }
@@ -291,8 +292,16 @@ class Steering extends Ranks {
   get(id) {
     const i = this.order[id];
     if (!i) return;
-    if (this.data) return new Pose(this.data, (i - 1) * STRIDE);
-    return this.recover(id, i);
+    if (!this.data) return this.recover(id, i);
+    // A retained camera or sound sample must survive transfer of the
+    // expired buffer back to the worker. Draw loops borrow sample() instead.
+    const data = this.data, p = (i - 1) * STRIDE;
+    return {
+      x: this.coords[2 * i - 2], z: this.coords[2 * i - 1], yaw: data[p], bank: data[p + 1],
+      bearing: data[p + 2], elevation: data[p + 3], fireAge: data[p + 4], speed: data[p + 5],
+      travel: data[p + 6], corner: data[p + 7], steer: data[p + 8], drive: data[p + 9],
+      work: 0, velocity: data[p + 10], load: data[p + 11],
+    };
   }
 
   // Drawing samples adjacent frames. One transient view per frame keeps
@@ -301,8 +310,60 @@ class Steering extends Ranks {
     const i = this.order[id];
     if (!i) return;
     if (!this.data) return this.recover(id, i);
+    this.cursor.row = i - 1;
     this.cursor.offset = (i - 1) * STRIDE;
     return this.cursor;
+  }
+
+  trail() {
+    const data = this.data;
+    const trail = this.trailData = new Float64Array(this.size * 3);
+    for (let i = 0, j = 0; i < data.length; i += STRIDE) {
+      trail[j++] = data[i];
+      trail[j++] = data[i + 1];
+      trail[j++] = data[i + 5];
+    }
+    this.data = this.cursor = null;
+    return data.buffer;
+  }
+
+  wake(id) {
+    const trail = this.trailData;
+    if (!trail) return this.sample(id);
+    const i = this.order[id] - 1;
+    if (!(i >= 0)) return;
+    const pose = this.wakePose ??= {};
+    pose.x = this.coords[2 * i];
+    pose.z = this.coords[2 * i + 1];
+    pose.yaw = trail[3 * i];
+    pose.bank = trail[3 * i + 1];
+    pose.speed = trail[3 * i + 2];
+    return pose;
+  }
+
+  // The wide shot can read two dense frames directly. A casualty holds
+  // its last transform until the effect replaces it on the next tick.
+  interpolate(id, next, t, out) {
+    const i = this.order[id] - 1, j = next?.order[id] - 1;
+    const after = j >= 0 ? next : this;
+    const k = j >= 0 ? j : i;
+    const r = 1 - t, a = this.data, b = after.data;
+    const p = STRIDE * i, q = STRIDE * k;
+    const x = this.coords[2 * i], z = this.coords[2 * i + 1];
+    out.x = x + (after.coords[2 * k] - x) * t;
+    out.z = z + (after.coords[2 * k + 1] - z) * t;
+    const angle = b[q] - a[p];
+    out.yaw = a[p] + (angle - tau * Math.floor((angle + Math.PI) / tau)) * t;
+    out.bank = a[p + 1] + (b[q + 1] - a[p + 1]) * t;
+    out.speed = a[p + 5] + (b[q + 5] - a[p + 5]) * t;
+    out.fireAge = a[p + 4] + t;
+    out.travel = r * a[p + 6] + t * b[q + 6];
+    out.corner = r * a[p + 7] + t * b[q + 7];
+    out.drive = r * a[p + 9] + t * b[q + 9];
+    out.steer = r * a[p + 8] + t * b[q + 8];
+    out.load = r * a[p + 11] + t * b[q + 11];
+    out.grand = true;
+    return out;
   }
 
   recover(id, i) {
@@ -315,26 +376,28 @@ class Steering extends Ranks {
 }
 
 class Pose {
-  constructor(data, offset) {
+  constructor(data, coords, row) {
     this.data = data;
-    this.offset = offset;
+    this.coords = coords;
+    this.row = row;
+    this.offset = row * STRIDE;
   }
 
-  get x() { return this.data[this.offset]; }
-  get z() { return this.data[this.offset + 1]; }
-  get yaw() { return this.data[this.offset + 2]; }
-  get bank() { return this.data[this.offset + 3]; }
-  get bearing() { return this.data[this.offset + 4]; }
-  get elevation() { return this.data[this.offset + 5]; }
-  get fireAge() { return this.data[this.offset + 6]; }
-  get speed() { return this.data[this.offset + 7]; }
-  get travel() { return this.data[this.offset + 8]; }
-  get corner() { return this.data[this.offset + 9]; }
-  get steer() { return this.data[this.offset + 10]; }
-  get drive() { return this.data[this.offset + 11]; }
-  get work() { return this.data[this.offset + 12]; }
-  get velocity() { return this.data[this.offset + 13]; }
-  get load() { return this.data[this.offset + 14]; }
+  get x() { return this.coords[2 * this.row]; }
+  get z() { return this.coords[2 * this.row + 1]; }
+  get yaw() { return this.data[this.offset]; }
+  get bank() { return this.data[this.offset + 1]; }
+  get bearing() { return this.data[this.offset + 2]; }
+  get elevation() { return this.data[this.offset + 3]; }
+  get fireAge() { return this.data[this.offset + 4]; }
+  get speed() { return this.data[this.offset + 5]; }
+  get travel() { return this.data[this.offset + 6]; }
+  get corner() { return this.data[this.offset + 7]; }
+  get steer() { return this.data[this.offset + 8]; }
+  get drive() { return this.data[this.offset + 9]; }
+  get work() { return 0; }
+  get velocity() { return this.data[this.offset + 10]; }
+  get load() { return this.data[this.offset + 11]; }
 }
 
 function formation(s, t, previous, rows, packed, worker, changes, reusable) {
@@ -375,7 +438,7 @@ export class LiveFeed {
     // Only packed frames copy each pose immediately. Ordinary maps retain it.
     if (s.mode === 'legions') {
       this.scratch = {};
-      this.prior = new Pose(null, 0);
+      this.prior = new Pose(null, null, 0);
       this.shots = new Array(s.nextId);
       if (!worker) this.indices = new Uint16Array(2 * s.nextId);
     }
@@ -391,6 +454,14 @@ export class LiveFeed {
   pack() {
     const { t, live, steering, shots, shotIds, events } = this.get(this.latest);
     return { t, coords: live.coords, details: live.details, steering: { data: steering.data }, shots, shotIds, events };
+  }
+
+  // Each transfer hands the worker exclusive ownership of one expired
+  // frame. Keyframes stay here as exact anchors for historical seeks.
+  takeBuffer() {
+    const buffer = this.retired;
+    this.retired = undefined;
+    return buffer;
   }
 
   receive(data, s, changes) {
@@ -426,11 +497,16 @@ export class LiveFeed {
     if (!packed) this.sample(s, frame, previous);
     if (this.worker) releaseMotionIndex(frame);
     else if (grand && !this.instant) {
-      const cold = this.get(t - HOT);
+      const tail = this.get(t - HOT)?.steering;
+      if (tail?.previous && tail.data) {
+        const buffer = tail.trail();
+        if (packed) this.retired = buffer;
+      }
+      const cold = this.get(t - WAKE);
       if (cold) {
         releaseMotionIndex(cold);
         if (cold.steering.previous) {
-          cold.steering.data = cold.steering.cursor = null;
+          cold.steering.trailData = cold.steering.coords = null;
           cold.live.archive(this.indices);
           cold.steering.order = cold.live.order;
         }
@@ -462,13 +538,15 @@ export class LiveFeed {
       const { details } = frame.live;
       const moving = frame.steering;
       prior.data = previous?.steering.data;
+      prior.coords = previous?.steering.coords;
       for (const [id, aim] of index.aim) shots[id] = aim;
       for (let i = 0; i < s.units.length; i++) {
         const u = s.units[i], j = order?.[u.id];
+        prior.row = j - 1;
         prior.offset = (j - 1) * STRIDE;
         const last = j ? prior.data ? prior : previous.steering.get(u.id) : undefined;
         const pose = steer(u, last, index, true, scratch, shots);
-        moving.set(u.id, pose);
+        moving.set(i, pose);
         // The upper nine bits mark actual health drops. A damaged hull
         // can skip quiet ticks while retaining simultaneous impacts.
         const hit = j && before[4 * j - 3] > details[4 * i + 1];

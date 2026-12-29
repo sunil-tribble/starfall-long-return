@@ -1038,13 +1038,15 @@ dialog a {
   .grand dialog {padding: 16px}
   .battle-report {font-size: 12px}
 }
+@media (max-height: 640px) {
+  .grand .setup {padding: 8px 0}
+  .grand header, .grand .fronts, #doctrine {margin-bottom: 10px}
+}
 @media (max-height: 640px) and (max-width: 599px) {
   .grand .factions button img {height: 10vh}
   .grand .factions button span {padding: 4px 9px}
-  .grand .fronts, #doctrine {margin-bottom: 10px}
 }
 @media (max-height: 480px) and (min-width: 550px) {
-  .grand .setup {padding: 8px 0}
   .grand header, .grand .fronts, #doctrine {margin-bottom: 5px}
   .grand .factions {
     grid-template-columns: repeat(3, 1fr);
@@ -1058,10 +1060,12 @@ dialog a {
   .grand h1 {font-size: 26px}
   .grand #intro {font-size: 12px}
   #doctrine {display: flex; gap: 6px; padding-bottom: 6px; font-size: 11px}
+  #doctrine strong {margin-left: 0}
   .grand footer button {min-height: 34px; padding: 4px 12px}
 }
 @media (max-height: 350px) and (min-width: 550px) {
   .grand .setup {padding: 4px 0}
-  .grand .factions button img {height: 16vh}
+  .grand .factions {margin: 4px 0}
+  .grand .factions button img {height: 14vh}
   .grand .factions strong {font-size: 14px}
 }

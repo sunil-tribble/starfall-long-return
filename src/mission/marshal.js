@@ -70,13 +70,11 @@ function control(id, image = '') {
 function commandDeck(s, units, go, act) {
   const side = s.player;
   const radar = $('radar');
-  const roster = divisions.map((id) => {
-    const members = id === 'army' ? units : units.filter((u) => u.wing === id);
-    // The cards represent each wing's actual opening complement, even after casualties.
-    const kind = members.find((u) => u.kind === portraits[id])?.kind ?? members[0].kind;
-    return { id, kind, count: members.length, alive: members.length, picked: 0 };
-  });
+  const roster = divisions.map((id) => ({ id, count: 0, alive: 0, picked: 0 }));
   const byWing = Object.fromEntries(roster.map((card) => [card.id, card]));
+  // The health bars retain their opening denominators after casualties.
+  for (const u of units) byWing[u.wing].count++;
+  byWing.army.count = units.length;
   $('economy').innerHTML = icon('star') + '<div>Grand battle<small id="strength"></small></div>';
   const standings = s.armies.map((a) => {
     const button = document.createElement('button');
@@ -92,9 +90,9 @@ function commandDeck(s, units, go, act) {
   dock.innerHTML = `
     <div class="ranks">
       <div class="formation-status"><strong id="picked"></strong><span id="stance"></span></div>
-      <div class="wings">${roster.map(({ id, kind }) => control(id, id === 'army'
+      <div class="wings">${roster.map(({ id }) => control(id, id === 'army'
         ? icon('fleet-' + side)
-        : `<img alt="" draggable="false" src="${portrait(kind, side)}">`)).join('')}</div>
+        : `<img alt="" draggable="false" src="${portrait(portraits[id], side)}">`)).join('')}</div>
     </div>
     <div class="tactics">
       <div class="shapes">${formations.map((id) => control(id)).join('')}</div>
@@ -121,7 +119,11 @@ function commandDeck(s, units, go, act) {
     if (changed) {
       for (const card of roster) card.alive = card.picked = 0;
       for (const u of units) byWing[u.wing].alive++;
-      for (const u of chosen) byWing[u.wing].picked++;
+      if (chosen === units) {
+        for (const card of roster) card.picked = card.alive;
+      } else {
+        for (const u of chosen) byWing[u.wing].picked++;
+      }
       byWing.army.alive = units.length;
       byWing.army.picked = chosen.length;
       for (const { id, count, alive, picked } of roster) {
@@ -146,8 +148,7 @@ function commandDeck(s, units, go, act) {
 
 function tacticalMap(field, s, selected) {
   const radar = $('radar'), ctx = radar.getContext('2d');
-  // The 240-tile map already exceeds the dock's pixel width. Rasterize
-  // each tile once, then upload every soldier in a single image.
+  // The map already exceeds the dock's pixel width at one pixel per tile.
   radar.width = radar.height = SIZE;
   mapGround(radar, SIZE);
   ctx.fillStyle = '#03142692';
@@ -168,13 +169,20 @@ function tacticalMap(field, s, selected) {
     const rgb = Number.parseInt(hex.slice(1), 16);
     return new Uint32Array(Uint8Array.of(rgb >> 16, rgb >> 8, rgb, 255).buffer)[0];
   });
-  return () => {
-    pixels.set(terrain);
-    const all = selected.size === s.armies[s.player].count;
-    for (const u of s.units) {
-      const i = Math.floor(u.z) * SIZE + Math.floor(u.x);
-      const picked = u.side === s.player && (all || selected.has(u.id));
-      pixels[i] = tints[picked ? colors.length : u.side];
+  let tick, selection;
+  return (chosen) => {
+    // During tactical pause, panning moves the footprint only. A new
+    // partial selection gets its own array even when the count is unchanged.
+    if (s.tick !== tick || selection !== chosen) {
+      tick = s.tick;
+      selection = chosen;
+      pixels.set(terrain);
+      const all = selected.size === s.armies[s.player].count;
+      for (const u of s.units) {
+        const i = Math.floor(u.z) * SIZE + Math.floor(u.x);
+        const picked = u.side === s.player && (all || selected.has(u.id));
+        pixels[i] = tints[picked ? colors.length : u.side];
+      }
     }
     ctx.putImageData(map, 0, 0);
     const c = Math.cos(field.yaw), d = Math.sin(field.yaw);
@@ -227,11 +235,14 @@ export function marshalUI({ s, field, display, project, go, target, paused, star
   const side = s.player, army = s.armies[side], own = colors[side];
   const touch = matchMedia('(pointer: coarse)').matches;
   const units = s.units.filter((u) => u.side === side);
+  // At full-army overview, subpixel selection dashes merge. Use a stable
+  // quarter of the ids so casualties never reshuffle the visible marks.
+  const overviewMarks = units.filter((u) => (Math.imul(u.id, 0x9e3779b1) >>> 30) === 0);
   const refresh = commandDeck(s, units, go, action);
   const selected = new Set(), keys = new Set(), pointers = new Map();
   const minimap = tacticalMap(field, s, selected);
   const fallen = new Set(), banners = [];
-  const ray = new THREE.Raycaster(), point = new THREE.Vector3();
+  const ray = new THREE.Raycaster(), point = new THREE.Vector3(), projection = new THREE.Matrix4();
   let chosen = units, changed = true, lastTick = -1, lift = 0, plan, mode = '', formation = formations[0],
     clean = false, drag, pinch, mouse, tap, beacon, message, until = 0;
   const ppm = () => innerHeight / (field.distance * .69);
@@ -256,6 +267,7 @@ export function marshalUI({ s, field, display, project, go, target, paused, star
   }
   function select(group, add = false) {
     aim();
+    if (selected.size === units.length && (group === units || add)) return;
     if (!add) selected.clear();
     for (const u of group) selected.add(u.id);
     syncSelection();
@@ -534,13 +546,20 @@ export function marshalUI({ s, field, display, project, go, target, paused, star
       field.center.x, field.center.y, field.center.z, innerWidth, innerHeight];
     if (plan && key.every((v, i) => v === plan.key[i])) return plan.path;
     const path = new Path2D();
-    const radius = Math.min(3, Math.max(.66, ppm() * .12));
+    const radius = Math.min(3, Math.max(.48, ppm() * .12));
+    // Match the renderer's terrain samples and camera transform. Reuse
+    // one vector for the entire formation, including off-screen slots.
+    const ground = field.scene.userData.surfaceHeight;
+    projection.multiplyMatrices(field.camera.projectionMatrix, field.camera.matrixWorldInverse);
+    const w = innerWidth / 2, h = innerHeight / 2;
     // A paused march already has exact slots, even when a different wing
     // is selected for the next maneuver.
     for (const u of cmd ? legionSlots(s, selected, cmd, 'project') : units) {
       const slot = cmd ? u : u.order;
       if (slot.x == null) continue;
-      const [x, y] = project(slot, height(slot.x, slot.z) + grandAltitude(u.kind));
+      point.set(slot.x, ground(slot.x, slot.z) + grandAltitude(u.kind), slot.z).applyMatrix4(projection);
+      const x = (1 + point.x) * w, y = (1 - point.y) * h;
+      if (Math.abs(point.z) > 1 || x < -radius || y < -radius || x > 2 * w + radius || y > 2 * h + radius) continue;
       path.rect(x - radius, y - radius, 2 * radius, 2 * radius);
     }
     plan = { key, path };
@@ -558,8 +577,8 @@ export function marshalUI({ s, field, display, project, go, target, paused, star
       return;
     }
     const path = projectedSlots(cmd);
-    const detail = ppm() > 9;
-    ctx.fillStyle = detail ? '#fdde9a' : '#ffdb8fd9';
+    const scale = ppm(), detail = scale > 9;
+    ctx.fillStyle = detail ? '#fdde9a' : scale < 1.6 ? '#ffdb8f80' : '#ffdb8fd9';
     ctx.fill(path);
     // At overview scale the outlines of adjacent slots would merge and
     // obscure the troops underneath a full-army preview.
@@ -589,10 +608,14 @@ export function marshalUI({ s, field, display, project, go, target, paused, star
   }
   function marks(ctx) {
     const scale = ppm(), detail = selected.size < 45 || field.distance < 15;
-    ctx.lineWidth = detail ? 1.5 : Math.min(1.5, Math.max(.75, scale * .14));
+    // Keep a gap between selected ranks even below one pixel per tile.
+    const marker = Math.min(.72, scale * .25);
+    ctx.lineWidth = detail ? 1.5 : Math.min(1.5, Math.max(marker, scale * .14));
     ctx.strokeStyle = own;
     ctx.beginPath();
-    for (const u of chosen) {
+    const distant = chosen === units && scale < 2.8 && chosen.length > overviewMarks.length;
+    for (const u of distant ? overviewMarks : chosen) {
+      if (!u.hp) continue;
       const v = field.screen.get(u.id);
       if (!v) continue;
       const r = Math.max(4, scale * v.span * .57);
@@ -607,7 +630,7 @@ export function marshalUI({ s, field, display, project, go, target, paused, star
         ctx.fillStyle = own;
         ctx.fillRect(v.sx - r, bar, r * 2 * (u.hp / u.max), 2);
       } else {
-        const w = Math.max(.72, scale * v.span * .2);
+        const w = Math.max(marker, scale * v.span * .2);
         ctx.moveTo(v.sx - w, y + r * .35);
         ctx.lineTo(v.sx + w, y + r * .35);
       }
@@ -653,7 +676,7 @@ export function marshalUI({ s, field, display, project, go, target, paused, star
     }
     set($('notice'), instructions(now));
     if (now >= nextMap) {
-      minimap();
+      minimap(chosen);
       nextMap = now + 65;
     }
     ctx.save();

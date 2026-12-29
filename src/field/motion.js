@@ -33,9 +33,10 @@ export function motionIndex(frame) {
     const unit = ids ? live.get(ids[0]) ?? frame.fallen?.get(ids[0]) : byTile.get(tile(x, z));
     const target = ids ? live.get(ids[1]) ?? frame.fallen?.get(ids[1]) : byTile.get(tile(tx, tz));
     const vertical = x === tx && z === tz && !!unit && !!target && lift(unit[1]) !== lift(target[1]);
+    const fatal = !!target && !live.has(target[0]);
     shots.push({
       from: unit, to: target, x: x / 100, z: z / 100, tx: tx / 100, tz: tz / 100,
-      fatal: !!target && !live.has(target[0]), vertical,
+      fatal, vertical, guided: !!frame.grand && !fatal && unit?.[1] === 3 && airborne(target?.[1]),
     });
     if (tx === x && tz === z && !vertical) continue;
     // Grand Battle emits the primary shot before broadside and blast
@@ -81,11 +82,15 @@ export function kinetic(shot) {
   return kind === 3 || kind === 5 || kind === 7;
 }
 
+// Campaign kinetics fit one tick. Grand Battle uses a separate history
+// budget for the longer climb to a target on a higher flight deck.
 export const maxFlight = 1;
+export const missileFlight = 2.6;
 export function flight(shot, range) {
   // The simulation has already replaced a lethal target with a wreck.
   // End that streak at the breach. Other rounds take up to one tick.
   if (!shot.to || shot.fatal || !kinetic(shot)) return 0;
+  if (shot.guided) return missileFlight;
   return Math.min(maxFlight, 0.28 + 0.13 * (range ?? Math.hypot(shot.tx - shot.x, shot.tz - shot.z)));
 }
 
@@ -401,8 +406,12 @@ export function plateHeat({ rows, alpha }, id) {
 // Leave the per-hit suspension, recoil and turret work for the near pass.
 export function formationMotion(u, { rows, alpha: t }, out = {}) {
   const id = u[0];
-  const a = rows[9].steering.sample(id);
-  const b = rows[10]?.steering.sample(id) ?? a;
+  const current = rows[9].steering, next = rows[10]?.steering;
+  // A live draw can interpolate the dense buffers directly. Seeking across
+  // a retired frame still needs its history reconstructed from a keyframe.
+  if (current.data && (!next || next.data)) return current.interpolate(id, next, t, out);
+  const a = current.sample(id);
+  const b = next?.sample(id) ?? a;
   out.x = a.x + (b.x - a.x) * t;
   out.z = a.z + (b.z - a.z) * t;
   out.yaw = a.yaw + wrap(b.yaw - a.yaw) * t;

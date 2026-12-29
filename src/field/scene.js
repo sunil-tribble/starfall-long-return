@@ -3,7 +3,7 @@ import { bindUnitShadows, bindMobileShadow, shadowDetailDensity, formationContac
 import { contact } from './contact.js';
 import { mountTools } from './mounts.js';
 import { airborne, altitude, grandAltitude, fieldKinds, frameSlot, modelKind, modelSlot, slotKind, rigSpan } from '../armada/catalog.js';
-import { motionSample, strideEffort, stridePosition, strideSeed } from '../armada/locomotion.js';
+import { flightSample, idlePosition, motionSample, strideEffort, stridePosition, strideSeed } from '../armada/locomotion.js';
 import { bindPoseDepth } from '../armada/pose-palette.js';
 import { fieldRig, moveVertex } from '../armada/models.js';
 import { createWorld } from './verdant/world.js';
@@ -19,7 +19,6 @@ const up = new T.Vector3(0, 1, 0);
 const across = new T.Vector3(1, 0, 0);
 const temp = new T.Object3D();
 const delta = new T.Vector3();
-const projection = new T.Matrix4();
 const hull = new T.Matrix4(),
   turret = new T.Matrix4(),
   muzzle = new T.Matrix4(),
@@ -70,7 +69,7 @@ function formationPoses({ animation, emitters, hover, unit }) {
     const lane = speedLane(pose.drive, run);
     const phase = lane && idle.profile
       ? stridePosition(idle.profile, pose.travel / unit.span, pose.corner, strideSeed(id), true)
-      : tick * breathing + strideSeed(id);
+      : idlePosition(tick, breathing, strideSeed(id));
     return at(lane, phase);
   };
   return sample;
@@ -108,6 +107,10 @@ export async function loadRoster(progress, factions = [0, 1], deployed) {
 export class FormationScreen {
   constructor(capacity) {
     this.rows = new Array(capacity + 1);
+    this.cache = new Array(capacity + 1);
+    this.points = new Float64Array((capacity + 1) * 3);
+    this.tips = new Array(capacity + 1);
+    this.projection = new T.Matrix4();
     this.order = new Uint32Array(capacity);
     this.size = 0;
   }
@@ -122,18 +125,70 @@ export class FormationScreen {
     this.order[this.size++] = id;
   }
 
-  get(id) { return this.rows[id]; }
+  // The HUD and weapons query a fraction of the projected ranks.
+  // Keep continuous coordinates, resolving a full view only on demand.
+  get(id) {
+    const u = this.rows[id];
+    if (!Array.isArray(u)) return u;
+    const p = this.projection.elements, i = 3 * id;
+    const x = this.points[i], base = this.points[i + 1], z = this.points[i + 2];
+    const { high, unit } = this.roster[frameSlot(u)];
+    const y = base + high * .62, d = p[3] * x + p[7] * y + p[11] * z + p[15];
+    const view = this.cache[id] ??= { span: unit.span, high };
+    view.u = u;
+    view.x = x;
+    view.z = z;
+    view.base = base;
+    view.hp = u[5];
+    view.max = u[6];
+    view.sx = (1 + (p[0] * x + p[4] * y + p[8] * z + p[12]) / d) * this.halfWidth;
+    view.sy = (1 - (p[1] * x + p[5] * y + p[9] * z + p[13]) / d) * this.halfHeight;
+    view.tip = this.tips[id];
+    this.rows[id] = view;
+    return view;
+  }
   has(id) { return !!this.rows[id]; }
   keys() { return this.order.subarray(0, this.size).values(); }
   *values() {
-    for (let i = 0; i < this.size; i++) yield this.rows[this.order[i]];
+    for (let i = 0; i < this.size; i++) yield this.get(this.order[i]);
   }
   *[Symbol.iterator]() {
     for (let i = 0; i < this.size; i++) {
       const id = this.order[i];
-      yield [id, this.rows[id]];
+      yield [id, this.get(id)];
     }
   }
+}
+
+// Write the same YXZ basis to the instance and any weapon socket.
+// Pure yaw needs only two trig evaluations for a marching ground rank.
+export function rankMatrix(m, k, x, base, z, yaw, flight) {
+  if (flight) yaw += flight.yaw;
+  const sy = Math.sin(yaw), cy = Math.cos(yaw);
+  if (flight) {
+    const sx = Math.sin(flight.pitch), cx = Math.cos(flight.pitch);
+    const sz = Math.sin(flight.roll), cz = Math.cos(flight.roll);
+    m[k] = cy * cz + sy * sz * sx;
+    m[k + 1] = cx * sz;
+    m[k + 2] = cy * sz * sx - sy * cz;
+    m[k + 4] = sy * cz * sx - cy * sz;
+    m[k + 5] = cx * cz;
+    m[k + 6] = sy * sz + cy * cz * sx;
+    m[k + 8] = cx * sy;
+    m[k + 9] = -sx;
+    m[k + 10] = cx * cy;
+  } else {
+    m[k] = m[k + 10] = cy;
+    m[k + 2] = -sy;
+    m[k + 8] = sy;
+    m[k + 5] = 1;
+    m[k + 1] = m[k + 4] = m[k + 6] = m[k + 9] = 0;
+  }
+  m[k + 3] = m[k + 7] = m[k + 11] = 0;
+  m[k + 12] = x;
+  m[k + 13] = base;
+  m[k + 14] = z;
+  m[k + 15] = 1;
 }
 
 // Cull against the combined camera matrix first. Resolve individual
@@ -142,86 +197,117 @@ function drawRanks(field, units, samples, tick, selected, focal) {
   const { camera, screen, projected, roster, scene } = field;
   const { surfaceHeight: ground } = scene.userData;
   const { contacts, ranks, cruise, near } = field.formation;
-  const p = projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements;
-  const halfWidth = innerWidth / 2, halfHeight = innerHeight / 2;
+  const fx = field.fx;
+  const p = screen.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements;
+  screen.roster = roster;
+  screen.halfWidth = innerWidth / 2;
+  screen.halfHeight = innerHeight / 2;
+  const points = screen.points;
   const footprints = contacts.data;
+  // Test the field prism once. If every board corner and flight lane
+  // fits in the lens, defer projection to the HUD's actual queries.
+  const size = field.size;
+  const nearest = p[15] + size * (Math.min(0, p[3]) + Math.min(0, p[11])) + 8 * Math.min(0, p[7]);
+  const distant = !field.filming && nearest > 3 * focal / 55;
+  let entire = distant;
+  for (let i = 0; entire && i < 8; i++) {
+    const x = i & 1 ? size : 0, y = i & 2 ? 8 : 0, z = i & 4 ? size : 0;
+    const depth = p[3] * x + p[7] * y + p[11] * z + p[15];
+    entire = depth < camera.far && Math.abs(p[0] * x + p[4] * y + p[8] * z + p[12]) <= depth &&
+      Math.abs(p[1] * x + p[5] * y + p[9] * z + p[13]) <= depth;
+  }
   let count = 0;
   near.length = 0;
-  for (const u of units) {
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i];
     const id = u[0], slot = frameSlot(u), rig = roster[slot];
     const { high, lift, unit } = rig;
     const { span, air } = unit;
-    const x0 = u[3] * .01, z0 = u[4] * .01;
-    const d = p[3] * x0 + p[7] * lift + p[11] * z0 + p[15];
-    const blur = field.filming ? clamp((d / field.distance - 1.3) / .53, 0, 1) : 0;
-    const resolved = span * focal * (1 - 2 / 3 * blur);
+    let resolved = span * focal;
     if (id === field.unitView || id === selected || !rig.formation) {
       near.push(u);
       continue;
     }
-    // A loose margin includes the interpolated step, bob and relief.
-    if (d < -2 || Math.abs(p[0] * x0 + p[4] * lift + p[8] * z0 + p[12]) > 1.35 * d + 4 ||
-      Math.abs(p[1] * x0 + p[5] * lift + p[9] * z0 + p[13]) > 1.5 * d + 4) continue;
-    if (resolved > 55 * d) {
-      near.push(u);
-      continue;
+    if (!distant) {
+      // A loose margin includes the interpolated step, bob and relief.
+      const x0 = u[3] * .01, z0 = u[4] * .01;
+      const d = p[3] * x0 + p[7] * lift + p[11] * z0 + p[15];
+      if (d < -2 || Math.abs(p[0] * x0 + p[4] * lift + p[8] * z0 + p[12]) > 1.35 * d + 4 ||
+        Math.abs(p[1] * x0 + p[5] * lift + p[9] * z0 + p[13]) > 1.5 * d + 4) continue;
+      if (field.filming) resolved *= 1 - 2 / 3 * clamp((d / field.distance - 1.3) / .53, 0, 1);
+      if (resolved > 55 * d) {
+        near.push(u);
+        continue;
+      }
     }
-    const pose = formationMotion(u, samples, cruise.locomotion);
+    const pose = formationMotion(u, samples, cruise);
     const { x, z, yaw, speed } = pose;
     const floor = ground(x, z);
-    let base = floor + lift, shared;
-    if (air || rig.hover) {
-      cruise.speed = speed;
-      cruise.bank = pose.bank;
-      cruise.fireAge = pose.fireAge;
-      const action = motionSample(unit, id, tick, cruise, null, field.scratchAction);
+    let base = floor + lift, shared, action;
+    const floating = air || rig.hover;
+    if (floating) {
+      action = flightSample(unit, id, tick, pose, field.scratchAction);
       base += action.heave * span;
       shared = rig.formation(action);
-      hull.makeRotationFromEuler(lean.set(action.pitch, yaw + action.yaw, action.roll, 'YXZ'));
     } else {
       shared = rig.formation.ground(id, tick, pose);
-      hull.makeRotationY(yaw);
     }
     const y = base + high * .62;
     const depth = p[3] * x + p[7] * y + p[11] * z + p[15];
-    const dx = (p[0] * x + p[4] * y + p[8] * z + p[12]) / depth;
-    const dy = (p[1] * x + p[5] * y + p[9] * z + p[13]) / depth;
-    if (Math.abs(dx) > 1.35 || Math.abs(dy) > 1.5 || depth > camera.far) continue;
-    hull.setPosition(x, base, z);
-    const row = ranks[id] ??= { span, high };
-    row.u = u;
-    row.x = x;
-    row.z = z;
-    row.sx = (1 + dx) * halfWidth;
-    row.sy = (1 - dy) * halfHeight;
-    row.hp = u[5];
-    row.max = u[6];
-    row.base = base;
-    row.tip = undefined;
-    if (pose.fireAge < 4 && shared.tips) {
-      const tip = row.socket ??= new T.Vector3();
-      row.tip = tip.copy(shared.tips[(id + samples.rows[9].t) % shared.tips.length]).applyMatrix4(hull);
+    let inside = entire;
+    if (!inside) {
+      const dx = Math.abs(p[0] * x + p[4] * y + p[8] * z + p[12]);
+      const dy = Math.abs(p[1] * x + p[5] * y + p[9] * z + p[13]);
+      if (dx > 1.35 * depth || dy > 1.5 * depth || depth > camera.far) continue;
+      inside = dx <= depth && dy <= depth;
     }
-    screen.set(id, row);
     const pixels = resolved / depth;
     const small = pixels < 16;
-    const submit = small && Math.abs(dx) <= 1 && Math.abs(dy) <= 1 ? 1
+    const shot = pose.fireAge < 4 && shared.tips;
+    const trail = (air || u[5] < u[6]) && fx.trailCandidate(u);
+    const bodies = field.bodies[slot];
+    const direct = small && !shot && !trail && bodies.length === 1;
+    if (!direct) {
+      if (action) hull.makeRotationFromEuler(lean.set(action.pitch, yaw + action.yaw, action.roll, 'YXZ'));
+      else hull.makeRotationY(yaw);
+      hull.setPosition(x, base, z);
+    }
+    const j = 3 * id;
+    points[j] = x;
+    points[j + 1] = base;
+    points[j + 2] = z;
+    screen.tips[id] = undefined;
+    if (shot) {
+      const tip = ranks[id] ??= new T.Vector3();
+      screen.tips[id] = tip.copy(shared.tips[(id + samples.rows[9].t) % shared.tips.length]).applyMatrix4(hull);
+    }
+    screen.set(id, u);
+    const submit = small && inside ? 1
       : field.world.visibility.unit(x, base + high * .5, z, span * 1.02) & (small ? 1 : 3);
     if (!submit) continue;
-    const bodies = field.bodies[slot], n = bodies[0].count;
-    field.condition[slot].setXYZW(n, shared.row, 1 - u[5] / u[6], Math.max(0, 1 - pose.fireAge / 4), speed);
+    const n = bodies[0].count;
+    const condition = field.condition[slot].array, c = 4 * n;
+    condition[c] = shared.row;
+    condition[c + 1] = 1 - u[5] / u[6];
+    condition[c + 2] = Math.max(0, 1 - pose.fireAge / 4);
+    condition[c + 3] = speed;
     if (submit & 2) bodies[0].caster.write(hull);
     if (!(submit & 1)) continue;
     const detail = pixels * .43;
     field.columns[slot].spans[n] = detail;
     projected[slot] = Math.max(projected[slot], detail);
-    for (let i = 0; i < bodies.length; i++) bodies[i].setMatrixAt(bodies[i].count++, hull);
+    if (direct) {
+      rankMatrix(bodies[0].instanceMatrix.array, 16 * n, x, base, z, yaw, action);
+      bodies[0].count++;
+    } else {
+      for (let i = 0; i < bodies.length; i++) bodies[i].setMatrixAt(bodies[i].count++, hull);
+    }
     const k = 4 * count++;
     footprints[k] = x;
     footprints[k + 1] = floor + .018;
     footprints[k + 2] = z;
     footprints[k + 3] = span * (air ? -1.38 : 1.18);
-    if (air || u[5] < u[6]) field.fx.trail(u, hull, speed, tick, span, high, samples);
+    if (trail) fx.trail(u, hull, speed, tick, span, high, samples);
   }
   contacts.flush(count);
   return near;
@@ -330,7 +416,7 @@ export class Field {
       this.screen = new FormationScreen(trails.deployed.length);
       this.formation = {
         contacts: formationContacts(scene, trails.deployed.length),
-        ranks: [], near: [], cruise: { locomotion: {}, recoil: 0 },
+        ranks: [], near: [], cruise: {},
       };
     }
     const [key, roster] = await Promise.all([

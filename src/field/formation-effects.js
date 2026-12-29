@@ -1,7 +1,7 @@
 // The steppe can have more aircraft aloft than a campaign has troops.
 // Spend the existing instanced streams in order of projected importance.
 import { airborne, grandAltitude, fallTicks, frameSlot, slotKind } from '../armada/catalog.js';
-import { flight, shotActors } from './motion.js';
+import { flight, maxFlight, missileFlight, shotActors } from './motion.js';
 import { scorchTicks, wreckTicks } from './salvage.js';
 
 const T = globalThis.THREE;
@@ -12,9 +12,12 @@ const vapor = [0xafdaed, 0xf5b79e, 0xdabef4];
 const closest = (a, b) => b.score - a.score;
 const tip = new T.Vector3();
 const wakeSamples = [3, 7, 12, 18];
-const poseAt = (rows, id) => rows?.sample ? rows.sample(id) : rows?.get(id);
+const poseAt = (rows, id) => rows?.wake ? rows.wake(id) : rows?.get(id);
+const rank = id => Math.imul(id, 0x9e3779b1) >>> 0;
 const noBlockers = [];
 export const maxWrecks = 212;
+const missileFade = 2.4;
+const contactTicks = 5;
 
 // A min-heap keeps only the best candidates. Accepted rows are reused
 // across draws, including the pose matrices. Sort just the winning entries.
@@ -83,7 +86,7 @@ function portsAt(rig, forward, across, height) {
 // Resolve launch order once per feed sample. A battleship or bomber
 // reports its primary contact first, followed by the other real hits.
 function prepareShots(frame) {
-  const lanes = [];
+  const lanes = [], guided = [];
   let last, primary, barrel = 0;
   for (const shot of shotActors(frame)) {
     if (!shot.from || !shot.to || (!shot.vertical && shot.x === shot.tx && shot.z === shot.tz)) continue;
@@ -93,16 +96,22 @@ function prepareShots(frame) {
     if (!barrel) primary = shot;
     const starboard = (shot.tx - primary.tx) * (primary.tz - primary.z) >
       (shot.tz - primary.tz) * (primary.tx - primary.x);
-    const duration = beamTicks(kind);
+    const duration = shot.guided ? missileFade : beamTicks(kind);
     const delay = flight(shot);
-    lanes.push({
+    const lane = {
       shot, id, target: shot.to[0], delay, barrel, starboard,
       cellX: Math.floor(shot.tx / 2), cellZ: Math.floor(shot.tz / 2),
       until: delay + duration, fromY: grandAltitude(kind), toY: grandAltitude(shot.to[1]),
-      weight: isFleet(kind) ? 2.3 : kind === 7 || kind === 4 ? 1.74 : airborne(kind) ? 1.32 : 1,
-    });
+      weight: shot.guided ? 2.85 : isFleet(kind) ? 2.3 : kind === 7 || kind === 4 ? 1.74 : airborne(kind) ? 1.32 : 1,
+    };
+    lanes.push(lane);
+    if (shot.guided) guided.push(lane);
   }
-  return { frame, lanes };
+  // Keep whole salvos together at orbital scale. Never decimate a
+  // focal exchange or a close-up, regardless of the global firing rate.
+  const limit = 4294967296 * 320 / lanes.length;
+  const wide = lanes.length > 680 ? lanes.filter(lane => rank(lane.id) < limit * lane.weight) : lanes;
+  return { frame, lanes, wide, guided };
 }
 
 export class FormationEffects {
@@ -117,12 +126,13 @@ export class FormationEffects {
     this.losses = new Shortlist(maxWrecks);
     this.hits = [];
     this.touched = [];
-    this.shots = new Array(6);
+    this.shots = new Array(Math.ceil(missileFlight + contactTicks));
     this.epoch = 0;
   }
   reset(field) {
     this.moving.count = this.rounds.count = this.contacts.count = this.losses.count = 0;
     this.epoch++;
+    this.missiles = 0;
     this.touched.length = 0;
     this.field = field;
     if (field) this.view(field);
@@ -131,7 +141,14 @@ export class FormationEffects {
     const { camera } = field;
     this.field = field;
     this.focus = field.focalActor || field.unitView;
+    this.target = field.focalTarget;
+    // Sample progressively smaller subsets as aircraft shrink to pixels.
+    // Fixed per-actor ranks prevent shimmer during an orbital pullback.
+    this.exhaustLimit = 4294967296 * Math.max(0.025, 3200 / (field.distance * field.distance));
     if (camera) this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  }
+  exhaust(id) {
+    return id === this.focus || id === this.target || rank(id) < this.exhaustLimit;
   }
   priority(x, y, z, reach) {
     const field = this.field;
@@ -148,13 +165,11 @@ export class FormationEffects {
     return 1 / (0.22 + (dx * dx + dy * dy) / (depth * depth) + depth / field.distance);
   }
   aircraft(u, matrix, speed) {
-    // A stable subset of the formation carries the exhaust when the
-    // individual jets are subpixel. Avoid a new random set on every draw.
-    if (this.field?.distance > 94 && u[0] !== this.focus && (Math.imul(u[0], 2654435761) >>> 30)) return;
+    if (this.field && !this.exhaust(u[0])) return;
     const e = matrix.elements;
     const near = this.priority(e[12], e[13], e[14], 1);
     if (!near) return;
-    const item = this.moving.offer(near * (u[0] === this.focus ? 10 : 1 + 0.28 * speed));
+    const item = this.moving.offer(near * (u[0] === this.focus || u[0] === this.target ? 10 : 1 + 0.28 * speed));
     if (!item) return;
     (item.body ??= new T.Matrix4()).copy(matrix);
     item.u = u;
@@ -183,12 +198,16 @@ export class FormationEffects {
     }
     // A local separation nudge can reverse in the very next step. Air
     // traces the average path, leaving the nozzle and far end anchored.
-    let x = e[12], z = e[14];
+    let x = e[12], z = e[14], sin = e[8], cos = e[10];
     for (let i = 0; i + 1 < j; i++) {
       const p = this.path[i], q = this.path[i + 1];
       const px = p.x, pz = p.z;
       p.x = 0.5 * px + 0.25 * (x + q.x);
       p.z = 0.5 * pz + 0.25 * (z + q.z);
+      const sx = p.sin, cz = p.cos;
+      p.sin = 0.5 * sx + 0.25 * (sin + q.sin);
+      p.cos = 0.5 * cz + 0.25 * (cos + q.cos);
+      sin = sx; cos = cz;
       x = px; z = pz;
     }
     return j;
@@ -205,6 +224,7 @@ export class FormationEffects {
     // Leave space for direct hits and crashes, even looking up through
     // an infantry column where every footstep can kick up dust.
     const count = Math.min(wide ? 20 : 48, Math.floor((smoke.cap - smoke.count - 388) / 8));
+    const clarity = 1 - 0.54 * Math.min(1, this.rounds.count / 64);
     for (let i = 0; i < moving.length; i++) {
       const { body, u, speed } = moving[i];
       const [id, kind, side] = u;
@@ -222,7 +242,8 @@ export class FormationEffects {
         const end = this.path[samples - 1];
         const distance = Math.sqrt((end.x - e[12]) ** 2 + (end.z - e[14]) ** 2);
         const reach = wakeSamples[samples - 1] * (isFleet(kind) ? 0.066 : 0.11);
-        strength = power * 0.46 * Math.min(1, distance / reach, (count - i) / 12);
+        const opacity = id === this.focus || id === this.target ? 0.46 : 0.36 * clarity;
+        strength = power * opacity * Math.min(1, distance / reach, (count - i) / 12);
       }
       for (const port of this.mounts[slot]) {
         tip.copy(port).applyMatrix4(body);
@@ -251,6 +272,39 @@ export class FormationEffects {
       }
     }
   }
+  // Advancing the burn along a quadratic arc gives the missile a sharp
+  // climb and a level terminal approach. The train peels away after impact.
+  missile(fx, shot, age, delay, ax, ay, az, dx, dy, dz, flash, crowd) {
+    const { hot, smoke } = fx.stream;
+    const side = shot.from[2];
+    const burn = Math.min(1, age / delay);
+    const head = 0.055 + 0.945 * burn * (0.59 + 0.41 * burn);
+    const fade = Math.max(0, (age - delay) / missileFade);
+    const tail = fade * fade;
+    const power = (1 - fade * fade) * (1 - 0.46 * crowd);
+    const bend = shot.from[0] % 2 ? 0.11 : -0.11;
+    const rise = 0.41 + 0.14 * dy;
+    const dense = this.missiles++ < 18 && this.field?.distance < 85;
+    if (this.missiles > 38 && burn >= 1) return;
+    const segments = dense ? 5 : 2;
+    let x, y, z, prev;
+    for (let j = 0; j <= segments; j++) {
+      const u = tail + (head - tail) * j / segments;
+      const arc = 4 * u * (1 - u);
+      const a = ax + u * dx + bend * dz * arc;
+      const b = ay + u * dy + rise * arc;
+      const c = az + u * dz - bend * dx * arc;
+      const elapsed = Math.min(1, 0.93 * (head - u) + fade);
+      if (j && (dense || this.missiles <= 38))
+        smoke.line(x, y, z, a, b, c, 0.207, vapor[side], 0.66 * power, 25, prev, elapsed);
+      if (j === segments && burn < 1) {
+        hot.line(x, y, z, a, b, c, 0.183, 0xffce79, 1.72 * power, 9);
+        hot.write(a, b, c, 0.39, 0.39, exhaust[side], 1.36 * power);
+      }
+      x = a; y = b; z = c; prev = elapsed;
+    }
+    if (flash) hot.write(ax, ay, az, 0.66, 0.66, exhaust[side], 1.17 * flash);
+  }
   // Only the actual secondary batteries fire off axis. Keep the primary
   // on the animated forward socket even during a hard turn.
   broadside(lane, frame, source) {
@@ -270,12 +324,15 @@ export class FormationEffects {
     if (this.shots[index]?.frame !== frame) this.shots[index] = prepareShots(frame);
     // The replay owns stable unit ids. Tag only the touched targets this
     // draw and count all converging impacts without clearing the whole roster.
-    for (const lane of this.shots[index].lanes) {
+    const sample = this.shots[index];
+    const wide = !this.focus && !this.target && this.field.distance > 86;
+    for (const lane of age >= maxFlight + contactTicks ? sample.guided : wide ? sample.wide : sample.lanes) {
       const { id, target, shot, delay, until } = lane;
       const elapsed = age - delay;
-      if (elapsed >= 5) continue;
+      if (elapsed >= contactTicks) continue;
       const near = this.priority(shot.tx, lane.toY, shot.tz, 1.5);
-      const weight = id === this.focus || target === this.focus ? 12 : lane.weight;
+      const featured = id === this.focus || target === this.focus || id === this.target || target === this.target;
+      const weight = featured ? (id === this.focus && target === this.target ? 24 : 12) : lane.weight;
       const cell = lane.cellZ * this.stride + lane.cellX;
       if (age < until) {
         const source = this.priority(shot.x, lane.fromY, shot.z, 1.5);
@@ -306,7 +363,7 @@ export class FormationEffects {
   draw(fx, replay, tick, field) {
     if (field !== this.field) this.view(field);
     const { screen } = field;
-    const stride = Math.ceil((field.size ?? 240) / 2) + 1;
+    const stride = Math.ceil((field.size ?? 360) / 2) + 1;
     if (this.stride !== stride) {
       this.stride = stride;
       this.density = new Uint16Array(stride * stride);
@@ -317,7 +374,7 @@ export class FormationEffects {
       const frame = replay.get(t);
       if (!frame) continue;
       const age = tick - t;
-      if (age < 6 && frame.shots.length) this.fire(frame, t, age);
+      if (age < this.shots.length && frame.shots.length) this.fire(frame, t, age);
       for (const event of frame.events) {
         if (event[0] !== 1) continue;
         const [, id, x, z] = event;
@@ -325,7 +382,7 @@ export class FormationEffects {
         const near = this.priority(x, lift, z, 3 + lift);
         if (!near) continue;
         const since = lift ? Math.abs(age - fallTicks(lift)) : age;
-        const weight = id === this.focus ? 12 : 1 + 0.37 * lift;
+        const weight = id === this.focus || id === this.target ? 12 : 1 + 0.37 * lift;
         const loss = this.losses.offer(near * weight / (1 + Math.min(since, age) * 0.34));
         if (loss) {
           loss.event = event;
