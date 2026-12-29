@@ -21,15 +21,19 @@ const takes = [
   { end: 36.5, focus: 'field', fov: 46, d: [SIZE * .51, SIZE * .82], pitch: [.64, 1.19], arc: -.87 },
   { end: 41, focus: 'screen', fov: 35, d: [8.6, 16.7], pitch: [.78, .57], arc: -1.13 },
   { end: 45.5, focus: 'line', fov: 19, d: [11.5, 15], pitch: [.74, .51], arc: .84, slide: 4 },
-  { end: 51.5, focus: 'fleet', fov: 29, d: [16.8, 4.9], pitch: [.49, .55], arc: 1.33 },
-  { end: 58, focus: 'rise', fov: 45, d: [18, SIZE * 1.05], pitch: [.52, 1.21], arc: .96 },
+  { end: 51.5, focus: 'fleet', fov: 29, d: [19.5, 4.9], pitch: [.61, .55], arc: 1.33 },
+  { end: 58, focus: 'rise', fov: 45, d: [29, SIZE * 1.05], pitch: [.78, 1.21], arc: .96 },
 ];
 const cycle = takes.at(-1).end;
 // The launch pass skims an unobstructed deck. Once the fleets collide,
 // look down through the crossing fire, clear of nearby hulls and smoke.
-const returnPass = {
-  ...takes[0], focus: 'fleet', fov: 41, d: [18, 26], pitch: [.95, .52], arc: -.86, slide: 5.4,
-};
+const returnTakes = takes.map(take => {
+  if (take.focus === 'escort')
+    return { ...take, focus: 'fleet', d: [18, 26], pitch: [.95, .52], arc: -.86, slide: 5.4 };
+  if (take.focus === 'wing')
+    return { ...take, fov: 41, d: [26, 18], pitch: [.97, .7] };
+  return take;
+});
 
 function subject(focus, kind) {
   if (focus === 'fleet' || focus === 'escort') return kind === 9 || kind === 13;
@@ -196,7 +200,7 @@ export function legionCamera(s, clock, aspect = 16 / 9, feed) {
   const lap = Math.floor(clock / cycle);
   const time = clock - lap * cycle;
   const i = takes.findIndex((take) => time < take.end);
-  const take = lap && i === 0 ? returnPass : takes[i];
+  const take = (lap ? returnTakes : takes)[i];
   const start = takes[i - 1]?.end ?? 0;
   const cut = 1 + Math.round((lap * cycle + start) / DT);
   const frame = feed.get(cut);
