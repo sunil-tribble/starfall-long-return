@@ -142,9 +142,13 @@ function engagement(frame, feed, focus, side) {
   // retargeting during a strafing pass never spins the camera.
   const actor = frame.steering.get(hero.id);
   const wing = focus === 'wing' || focus === 'screen';
+  // At the cut, include both the firing ship and the midpoint of its
+  // volley. Stacked shields can obscure either end of a close broadside.
+  const sector = (1 + Math.floor(actor.x / cell)) * cells + 1 + Math.floor(actor.z / cell);
+  const crowded = focus === 'screen' && Math.max(best.cover, sky[sector]) >= 4 * grandAltitude(11);
   const offset = focus === 'impact' ? .79 : focus === 'wing' ? .71 : .5;
   return {
-    id: hero.id, target: best.target, x: actor.x, z: actor.z, lift: deck(hero.kind),
+    crowded, id: hero.id, target: best.target, x: actor.x, z: actor.z, lift: deck(hero.kind),
     yaw: (wing ? Math.atan2(dx, dz) : actor.bearing) + offset * Math.PI,
     leadX: wing ? x / (2 * weight) - actor.x : Math.sin(actor.bearing),
     leadZ: wing ? z / (2 * weight) - actor.z : Math.cos(actor.bearing),
@@ -156,7 +160,7 @@ function engagement(frame, feed, focus, side) {
 function broadside(live, at, take) {
   const pitch = (take.pitch[0] + take.pitch[1]) / 2;
   const slope = Math.tan(pitch);
-  const radius = (take.d[0] + take.d[1]) / 2 * Math.cos(pitch);
+  const radius = (at.startDistance + take.d[1]) / 2 * Math.cos(pitch);
   const options = [0, Math.PI, -.35, Math.PI + .35].map((angle) => {
     const yaw = at.yaw + angle, sx = Math.sin(yaw), sz = Math.cos(yaw);
     const edge = Math.max(Math.abs(at.x + sx * radius - mid), Math.abs(at.z + sz * radius - mid));
@@ -206,6 +210,7 @@ function plan(s, frame, feed, take, side) {
   if (!launch && !ranks && take.focus !== 'escort') {
     const at = engagement(frame, feed, take.focus, side);
     if (at) {
+      at.startDistance = at.crowded ? Math.max(10.25, take.d[0]) : take.d[0];
       if (take.focus === 'rise') at.field = overview(live, yaw);
       else if (take.focus !== 'sweep' && take.focus !== 'junction') at.yaw = broadside(live, at, take);
       at.slide = take.slide;
@@ -310,7 +315,7 @@ export function legionCamera(s, clock, aspect = 16 / 9, feed) {
   // Keep even a low telephoto above the highest passing carrier. Reserve
   // some horizontal reach if a ground unit inherits a fleet close-up.
   const floor = grandAltitude(13) + 2.3;
-  const d = Math.max(mix(...take.d, travel) * scale, floor + .55 - lift) * Math.max(1, Math.min(1.85, 1.36 / aspect));
+  const d = Math.max(mix(at.startDistance ?? take.d[0], take.d[1], travel) * scale, floor + .55 - lift) * Math.max(1, Math.min(1.85, 1.36 / aspect));
   const pitch = Math.max(mix(...take.pitch, travel), Math.asin((floor - lift) / d));
   return { x: clamp(x), z: clamp(z), d, pitch, yaw, lift, fov: take.fov, focalActor: at.id ?? 0, focalTarget: at.target ?? 0 };
 }
