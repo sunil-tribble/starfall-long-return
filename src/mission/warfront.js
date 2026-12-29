@@ -10,6 +10,7 @@ import { stepConfluence, citadels } from './confluence.js';
 
 import { $, names, colors, choose, pauseMenu, ending } from './skirmish-menu.js';
 import { captureLayout, stepSkirmish } from './skirmish.js';
+import { legionCamera } from './legion-camera.js';
 import { stepLegions } from './legions.js';
 import { marshalUI } from './marshal.js';
 import { createDeposits } from './deposits.js';
@@ -19,8 +20,22 @@ const display = $('display'),
 const ink = '#eff9ff',
   slate = '#b2c7d8';
 const tint = (side) => colors[side] ?? slate;
-const s = await choose(),
-  live = s.player != null,
+let sound = null;
+function setSound(enabled) {
+  if (enabled) sound ??= createSoundscape();
+  else {
+    sound?.dispose();
+    sound = null;
+  }
+  $('audio').setAttribute('aria-pressed', !!sound);
+  $('audio').textContent = sound ? 'Sound on' : 'Sound off';
+}
+let cinematicCharge = false;
+const s = await choose(() => {
+  cinematicCharge = true;
+  setSound(true);
+});
+const live = s.player != null,
   grand = s.mode === 'legions',
   step = grand ? stepLegions : live ? stepSkirmish : stepConfluence;
 const field = new Field($('world')),
@@ -29,7 +44,6 @@ let ui;
 let camera = 'auto',
   paused = false,
   speed = 1,
-  sound = null,
   drag,
   last,
   acc = 0;
@@ -49,17 +63,30 @@ function resize() {
   display.height = h * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   scale = clamp(Math.min(w / 1350, h / 790), 0.78, 1.6);
+  fitOverview();
+}
+function fitOverview() {
   wide.d = clamp((52 * h) / w, 46, 82);
   if (live) {
     const dock = Math.min(0.43, ($('dock').offsetHeight || 184) / h);
     wide.d = clamp(Math.max((55 * h) / w, 54 / (1 - dock)), 66, 115);
     wide.z = 30 + wide.d * Math.max(0, dock - 0.2) * 0.35;
     if (grand) {
-      // Fit all three deployment rectangles above the command deck.
+      // Frame the far fleet's flight deck and near infantry between the
+      // standings and order strip. Both depend on the viewport aspect.
       wide.yaw = 0;
       wide.pitch = 1.25;
-      wide.d = Math.min(196, Math.max(91 * h / w, 86 / (1 - dock)));
-      wide.z = 31 + 0.34 * wide.d * dock;
+      const sine = Math.sin(wide.pitch), cosine = Math.cos(wide.pitch);
+      const lens = Math.tan(commandFov * Math.PI / 360);
+      const top = lens * (1 - 2 * (Math.max(50, $('standings').getBoundingClientRect().bottom) + 8) / h);
+      const bottom = lens * (2 * (dock + (h > 630 ? 60 : 44) / h) - 1);
+      const north = top / (sine - top * cosine);
+      const south = bottom / (sine - bottom * cosine);
+      const high = 5.8 * (cosine + top * sine) / (sine - top * cosine);
+      const depth = 65 + high;
+      const fit = depth / Math.max(0.2, north - south);
+      wide.d = Math.min(212, Math.max(fit, 32.5 * h / (lens * w) + 16));
+      wide.z = (64 - high + (north + south) * fit) / 2;
     }
   }
 }
@@ -67,8 +94,28 @@ let recent = [],
   shotIndex = 0,
   lastCut = -Infinity;
 let take;
+const commandFov = field.camera.fov;
+let commandView;
+function setLens(fov) {
+  if (field.camera.fov === fov) return;
+  field.camera.fov = fov;
+  field.camera.updateProjectionMatrix();
+}
+
 const turn = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 function filmCamera(tick, dt) {
+  if (grand) {
+    // The feed leads simulation time by one frame. Cut all lens channels
+    // together so a hard cut never sweeps through the formations.
+    shot = legionCamera(s, (tick - 1) * DT, field.camera.aspect, feed);
+    x = shot.x;
+    z = shot.z;
+    field.yaw = shot.yaw;
+    field.pitch = shot.pitch;
+    field.distance = shot.d;
+    setLens(shot.fov);
+    return;
+  }
   const elapsed = take && (s.tick - take.start) * DT;
   // An active relay earns one extended take. Hold the firing lane across a
   // response volley, then release it when the actor falls or the front moves.
@@ -118,6 +165,23 @@ function directCamera() {
   shotIndex++;
 }
 function setCamera(mode, target = wide) {
+  if (grand && mode === 'cinema') {
+    commandView = { camera, shot, yaw: field.yaw };
+    ui.hide(false);
+    $('command').hidden = true;
+  } else if (grand && field.filming) {
+    $('command').hidden = false;
+    // The player may have rotated the screen while the deck was hidden.
+    fitOverview();
+    setLens(commandFov);
+    // Restore the player's orders view immediately, including manual orbit.
+    x = target.x;
+    z = target.z;
+    field.yaw = commandView.yaw;
+    field.pitch = target.pitch;
+    field.distance = target.d;
+    commandView = null;
+  }
   if (mode !== 'follow') ui?.detach();
   if (mode === 'wide') field.yaw = target.yaw ?? 0;
   field.filming = mode === 'cinema';
@@ -130,6 +194,10 @@ function setCamera(mode, target = wide) {
   }
   wakeControls();
   document.body.classList.toggle('filming', field.filming);
+  if (grand) {
+    $('cinema').textContent = field.filming ? 'Command' : 'Cinema';
+    $('cinema').title = field.filming ? 'Return to the battlefield (J)' : 'Follow the fighting without the HUD (J)';
+  }
   camera = mode;
   shot = target;
   nextShot = s.time + 3;
@@ -301,6 +369,7 @@ function frame(now) {
     }
     if (s.result) {
       $('pause').disabled = true;
+      if (grand && field.filming) setCamera('wide');
       if (live) ending(s);
       else if (field.filming) setCamera('wide');
     }
@@ -345,12 +414,15 @@ function wakeControls() {
   document.body.classList.remove('quiet');
   if (field.filming && !paused) sleepControls = setTimeout(() => document.body.classList.add('quiet'), 2300);
 }
-if (!live) {
+if (!live || grand) {
   addEventListener('pointermove', () => { if (field.filming) wakeControls(); });
   addEventListener('pointerdown', wakeControls);
   $('tools').addEventListener('focusin', wakeControls);
 }
-$('cinema').onclick = () => setCamera(field.filming ? 'auto' : 'cinema');
+$('cinema').onclick = () => {
+  if (grand && commandView) setCamera(commandView.camera, commandView.shot);
+  else setCamera(field.filming ? 'auto' : 'cinema');
+};
 $('wide').onclick = () => setCamera('wide');
 $('auto').onclick = () => setCamera('auto');
 $('pause').onclick = () => setPause(!paused);
@@ -364,16 +436,15 @@ $('rate').onclick = () => {
   speed = speed === 4 ? 0.5 : speed * 2;
   $('rate').textContent = speed + '×';
 };
-$('audio').onclick = () => {
-  if (sound) {
-    sound.dispose();
-    sound = null;
-  } else sound = createSoundscape();
-  $('audio').setAttribute('aria-pressed', !!sound);
-  $('audio').textContent = sound ? 'Sound on' : 'Sound off';
-};
+$('audio').onclick = () => setSound(!sound);
 $('restart').onclick = () => location.reload();
 addEventListener('keydown', (e) => {
+  if (grand && ui && !$('modal').open && !e.altKey && !e.ctrlKey && !e.metaKey &&
+      (e.code === 'KeyJ' || (field.filming && e.code === 'Escape'))) {
+    e.preventDefault();
+    if (!e.repeat) $('cinema').click();
+    return;
+  }
   if (live) return;
   if (e.code === 'Escape' && field.filming) setCamera('auto');
   if (e.code === 'KeyC' && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey) $('cinema').click();
@@ -386,6 +457,7 @@ display.addEventListener(
   'wheel',
   (e) => {
     e.preventDefault();
+    if (grand && field.filming) return;
     if (live) {
       if (camera === 'follow') shot.d = clamp(shot.d * Math.exp(e.deltaY * 0.0015), 3.4, 40);
       else go(shot.x, shot.z, shot.d * Math.exp(e.deltaY * 0.0015));
@@ -410,11 +482,12 @@ function follow(u) {
     lift: altitude(u.kind) + 0.29,
   });
 }
-function go(x, z, d = shot.d) {
+function go(x, z, d = shot.d, lift = grand ? shot.lift : undefined) {
   setCamera('manual', {
     x: clamp(x, 0, 64),
     z: clamp(z, 0, 64),
-    d: clamp(d, 5, grand ? 196 : 82),
+    d: clamp(d, 5, grand ? Math.max(196, wide.d) : 82),
+    lift,
     pitch: clamp(0.51 + d * 0.016, 0.58, 1.12),
   });
 }
@@ -476,6 +549,7 @@ async function start() {
   $('tools').hidden = false;
   if (live) {
     for (const id of ['auto', 'cinema', 'exitWatch', 'restart']) $(id).hidden = true;
+    $('cinema').hidden = !grand;
     $('tools').classList.add('live');
     $('menu').hidden = $('command').hidden = false;
     resize();
@@ -495,7 +569,14 @@ async function start() {
       target: () => shot,
       paused: () => paused,
     });
-    if (!grand) {
+    if (grand) {
+      fitOverview();
+      if (cinematicCharge) {
+        setCamera('wide');
+        ui.charge();
+        setCamera('cinema');
+      }
+    } else {
       const deposits = createDeposits(field, s);
       field.afterPose = (screen) => deposits(s, ui.preview, screen);
     }

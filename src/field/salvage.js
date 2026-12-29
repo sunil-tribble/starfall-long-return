@@ -121,14 +121,30 @@ export function wreckDetail(solids, details) {
         geometry.setAttribute('wound', native.attributes.wound);
         return { limit, geometry };
       });
-      return { batch, native, small: tactical, medium: tactical, distant };
+      // A close casualty must not promote every wreck in the army in
+      // both projections. Keep the nearest fragments of the line in a
+      // separate stream, with their own live wound and transform rows.
+      let close;
+      if (formation && batch.parent) {
+        const geo = shell(native);
+        geo.setAttribute('wound', native.attributes.wound.clone());
+        close = new T.InstancedMesh(geo, mat, batch.instanceMatrix.count);
+        close.instanceMatrix.setUsage(T.DynamicDrawUsage);
+        close.frustumCulled = false;
+        close.castShadow = close.receiveShadow = true;
+        close.visible = false;
+        close.count = 0;
+        batch.parent.add(close);
+        solids.push(close);
+      }
+      return { batch, native, small: tactical, medium: tactical, distant, close };
     }
     const select = detailLevels([{ geo: native, mat }], native.boundingSphere.radius * 2);
     const small = select(88)[0], medium = select(160)[0];
     return { batch, native, small, medium };
   });
   return (camera, visibility, focal, density) => {
-    for (const { batch, native, small, medium, distant } of batches) {
+    for (const { batch, native, small, medium, distant, close } of batches) {
       if (!batch.count) continue;
       const { wound } = native.attributes;
       let kept = 0, pixels = 0;
@@ -141,11 +157,17 @@ export function wreckDetail(solids, details) {
         // One batch serves both projections. A nearby shadow-only wreck
         // only needs the sun's texel density, even behind the camera.
         const diameter = 2 * sphere.radius;
-        if (mask & 2) pixels = Math.max(pixels, diameter * density);
         if (mask & 1) {
           const depth = -sphere.center.applyMatrix4(camera.matrixWorldInverse).z - sphere.radius;
-          pixels = Math.max(pixels, diameter * focal / Math.max(0.01, depth));
+          const span = diameter * focal / Math.max(0.01, depth);
+          if (close && span > 520) {
+            close.setMatrixAt(close.count, matrix);
+            close.geometry.attributes.wound.copyAt(close.count++, wound, i);
+            continue;
+          }
+          pixels = Math.max(pixels, close ? span * 0.24 : span);
         }
+        if (mask & 2) pixels = Math.max(pixels, diameter * density * (close ? 0.32 : 1));
         if (i !== kept) {
           batch.setMatrixAt(kept, matrix);
           wound?.copyAt(kept, wound, i);
@@ -154,7 +176,7 @@ export function wreckDetail(solids, details) {
       }
       batch.count = kept;
       batch.geometry = distant?.find((tier) => pixels <= tier.limit)?.geometry ??
-        (pixels <= 88 ? small : pixels <= 160 ? medium : native);
+        (pixels <= 88 ? small : close || pixels <= 160 ? medium : native);
     }
   };
 }
@@ -176,7 +198,7 @@ export function wrecks(scene, roster) {
     }
     const surface = rig.parts.findIndex(({ mat }) => !mat.transparent);
     const geo = shell(rig.parts[surface]?.geo);
-    const body = metal(scene, geo, 48);
+    const body = metal(scene, geo, rig.deployed ?? 48);
     body.userData.breach = true;
     body.userData.slot = slot;
     body.userData.surface = surface;

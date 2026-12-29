@@ -69,10 +69,18 @@ const vertexShader = `
       float veil=1.-smoothstep(1.1,6.8,-center.z);
       if(style.x==1. || style.x==20.) color.a*=1.-.54*veil;
     #endif
-    if(style.x==3. || style.x==8. || style.x==9. || style.x==19.) {
+    if(style.x==3. || style.x==8. || style.x==9. || style.x==19. || style.x>=21.) {
       vec3 along=mat3(modelViewMatrix)*axis.xyz;
-      vec2 normal=vec2(along.y,-along.x)/max(.00001,length(along.xy));
-      center.xyz+=along*position.y+vec3(normal*source.w*position.x,0.);
+      // Aim the ribbon perpendicular to the projected flight path. Near
+      // the frame edge a diving shot can run almost along the view ray.
+      vec2 projected=along.xy;
+      float width=source.w;
+      if(style.x>=21.) {
+        projected+=center.xy*along.z/max(.01,-center.z);
+        width=max(width,-center.z*(style.x==21.?.0028:.0015)/projectionMatrix[1][1]*2.8);
+      }
+      vec2 normal=vec2(projected.y,-projected.x)/max(.00001,length(projected));
+      center.xyz+=along*position.y+vec3(normal*width*position.x,0.);
       if(style.x==8.) {
         // Round off the exposed end of each joint in projected space.
         float halfSpan=length(along.xy)/source.w;
@@ -195,6 +203,45 @@ const fragmentShader = `
       rgb*=mix(vec3(.96,.29,.08),vec3(1.),axial);
       rgb+=vec3(.48,.51,.39)*core*heat;
       a*=(1.39*core+.86*streak+.43*exp(-4.12*tail)*(.32+.68*axial))*(1.-smoothstep(.67,1.,tail));
+    } else if(params.x==21.) {
+      // A single quad carries the copper-white arc, its moving pressure
+      // front and a colored sheath. Resolve even subpixel cores at overview.
+      float t=.5+.5*v.y;
+      float wake=t-params.y;
+      float x=abs(v.x);
+      float head=exp(-84.*wake*wake);
+      float pump=1.;
+      if(params.z==1.) {
+        float wave=.5+.5*cos(25.*wake);
+        pump=.63+.68*wave*wave;
+        x/=pump;
+      } else if(params.z==2.) {
+        float shard=smoothstep(-.98,-.22,cos(33.*wake));
+        pump=.28+.72*shard;
+        rgb=mix(rgb,vec3(1.,.66,.21),.48*(1.-shard));
+      }
+      float blur=clamp(.48*fwidth(v.x),.016,.46);
+      float core=(1.-smoothstep(.105-blur,.105+blur,x))*min(1.,.21/blur);
+      float glow=max(0.,1.-x);
+      float edge=1.-smoothstep(.92,1.,abs(v.y));
+      rgb=mix(rgb,vec3(.99,1.,.97),(.58+.41*head)*core);
+      a*=edge*pump*(.14+.86*smoothstep(-.04,.08,t))*
+        (1.31*core+glow*glow*(.32+.59*head));
+    } else if(params.x==22.) {
+      // Age is measured along the entire curved wake. The swirl and
+      // opacity are continuous as one recorded segment gives way to another.
+      float age=mix(params.y,params.z,.5+.5*v.y);
+      vec2 gas=texture2D(turbulence,vec2(v.x*.21,age*1.36+color.g)).rg;
+      float x=abs(v.x+(gas.g-.38)*age*.43);
+      float mist=1.-smoothstep(.01,.28+.62*age,x);
+      a*=mist*(1.-age*age)*(.64+.78*gas.r);
+    } else if(params.x==23.) {
+      float t=.5+.5*v.y;
+      float x=abs(v.x)/(.56+.44*t);
+      float core=(1.-smoothstep(.08,.34,x))*(1.-smoothstep(.04,.78,t));
+      float plume=(1.-smoothstep(.04,1.,x))*(1.-t);
+      rgb=mix(rgb,vec3(.95,.98,1.),.78*core);
+      a*=1.36*core+plume*plume*(1.+.15*cos(t*33.));
     } else if(params.x==19.) {
       // A hot, narrow tongue over two short lateral vents. The quad
       // follows the bore in view space, from the socket to the target.
@@ -390,7 +437,7 @@ class Quads {
     const dz = ground(x, z + 0.5) - ground(x, z - 0.5);
     this.write(x, ground(x, z) + 0.05, z, w, h, col, alpha, type, seed, age, angle, dx, dz);
   }
-  line(x, y, z, a, b, c, width, col, alpha, type = 3) {
+  line(x, y, z, a, b, c, width, col, alpha, type = 3, start = 0, end = 0) {
     this.write(
       (x + a) * 0.5,
       (y + b) * 0.5,
@@ -400,8 +447,8 @@ class Quads {
       col,
       alpha,
       type,
-      0,
-      0,
+      start,
+      end,
       0,
       a - x,
       b - y,

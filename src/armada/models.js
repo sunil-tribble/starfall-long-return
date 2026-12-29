@@ -275,6 +275,20 @@ function skin(unit, side, transparent, clock, animation) {
       uniform vec3 teamLight;
     ` +
       sh.fragmentShader
+        // A muzzle flash lights very few of the deployed ranks. Three has
+        // already computed range attenuation and visibility, so avoid a full
+        // GGX evaluation for every out-of-range light on every hull fragment.
+        .replace(
+          '#include <lights_physical_pars_fragment>',
+          `#include <lights_physical_pars_fragment>
+          void directHull(IncidentLight lamp, GeometricContext geo, PhysicalMaterial plate,
+                          inout ReflectedLight light) {
+            if(lamp.visible && dot(geo.normal,lamp.direction)>0.)
+              RE_Direct_Physical(lamp,geo,plate,light);
+          }
+          #undef RE_Direct
+          #define RE_Direct directHull`,
+        )
         .replace(
           '#include <color_fragment>',
           `diffuseColor.rgb*=vColor.rgb*vColor.rgb;

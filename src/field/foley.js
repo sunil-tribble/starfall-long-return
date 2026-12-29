@@ -104,6 +104,7 @@ export function effects(ctx, play) {
 export function movement({ field, fx }) {
   let nextFoot = 0,
     nextAir = 0,
+    lastAir,
     previous;
   return ({ frame, mission }, listen, now, tension, reset) => {
     const before = previous;
@@ -116,23 +117,21 @@ export function movement({ field, fx }) {
       const pose = previous.get(id),
         old = before.get(id);
       if (!old || !pose?.speed || pose.travel <= old.travel) continue;
-      const p = listen(x / 100, z / 100);
+      const p = flying ? listen(pose.x, pose.z) : listen(x / 100, z / 100);
       if (p.level < 0.36) continue;
       const faction = factionOf(mission, side);
       if (flying) {
-        // The sustained hum lives in the conductor. Accent entering the
-        // near field or accelerating, never a stationary hovering unit.
-        if (
-          pose.drive > 0.4 &&
-          (old.drive <= 0.4 || (p.level > 0.74 && listen(old.x, old.z).level <= 0.74)) &&
-          p.level > (air?.p.level ?? 0)
-        )
-          air = {
-            faction,
-            kind,
-            p,
-            end: listen(pose.x + 14 * (pose.x - old.x), pose.z + 14 * (pose.z - old.z)).x,
-          };
+        if (pose.drive <= 0.4) continue;
+        const prior = listen(old.x, old.z);
+        const crossing = (prior.x < 0) !== (p.x < 0);
+        const entering = p.level > 0.74 && prior.level <= 0.74;
+        if (!crossing && !entering && old.drive > 0.4) continue;
+        // Distance along the route keeps a pass the same width even
+        // when a slow draw crosses several replay ticks.
+        const sweep = Math.max(-0.62, Math.min(0.62, (11 * (p.x - prior.x)) / (pose.travel - old.travel)));
+        const wing = kind === 2 || kind === 7;
+        const score = p.level * (wing ? 1 : 0.62) * (1 + Math.abs(sweep)) * (lastAir === faction ? 0.65 : 1);
+        if (score > (air?.score ?? 0)) air = { faction, kind, p, score, sweep };
         continue;
       }
       const profile = gait[faction]?.[kind];
@@ -155,18 +154,24 @@ export function movement({ field, fx }) {
       nextFoot = now + 0.113 * mass + 0.04 * seed + 0.06 * tension;
     }
     if (air) {
-      const { p, faction, kind } = air;
-      const pan = fx(
+      const { p, faction, kind, sweep } = air;
+      const pitch = kind === 2 ? 1.24 : kind === 7 ? 1.03 : 0.86;
+      const side = (x) => Math.max(-0.92, Math.min(0.92, x));
+      const start = side(p.x - sweep * 0.67);
+      const { x, rate } = fx(
         field,
         palettes[faction].air,
         'drive',
         now,
-        0.22 * p.level * (1 - 0.52 * tension),
-        p.x,
-        kind === 2 ? 1.24 : 0.86,
+        0.28 * p.level * (1 - 0.22 * tension),
+        start,
+        pitch,
       );
-      pan.setValueAtTime(p.x, now);
-      pan.linearRampToValueAtTime(air.end, now + 0.74);
+      x.setValueAtTime(start, now);
+      x.linearRampToValueAtTime(side(p.x + sweep), now + 0.74);
+      rate.setValueAtTime(pitch, now);
+      rate.linearRampToValueAtTime(pitch * 0.77, now + 0.74);
+      lastAir = faction;
       nextAir = now + 2.7;
     }
   };

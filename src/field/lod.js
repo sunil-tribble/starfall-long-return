@@ -15,7 +15,24 @@ const unitFarTiers = [[72, 62], [156, 128]];
 // The mass deployment includes entire companies below 40 pixels. Use
 // midpoint packing there to preserve split normals, paint and every joint.
 // Maximum movement is half a cell diagonal: 0.5 * cutoff / resolution.
-const formationTiers = [[16, 13], [20, 16], [25, 20], [31, 24], [40, 31]];
+const formationTiers = [[8, 7], [11, 9], [16, 13], [20, 16], [25, 20], [31, 24], [40, 31]];
+
+// A flexible wing can have a different blend weight at every vertex,
+// preventing even neighboring subpixel edges from contracting. Quantize
+// only the distant copy. Preserve both joints and canonicalize rigid ends.
+function formationSurface({ geo, mat }) {
+  if (mat.transparent || !geo.attributes.joint) return { geo, mat };
+  const joint = geo.attributes.joint.clone();
+  for (let i = 0; i < joint.count; i++) {
+    const weight = Math.round(joint.getZ(i) * 8) / 8;
+    if (weight === 0 || weight === 1) joint.setXYZ(i, weight ? joint.getY(i) : joint.getX(i), 0, 0);
+    else joint.setZ(i, weight);
+  }
+  const copy = new globalThis.THREE.BufferGeometry();
+  copy.index = geo.index;
+  copy.attributes = { ...geo.attributes, joint };
+  return { geo: copy, mat };
+}
 
 // Overlap mesh preparation with district loading. Yield between rigs so
 // loading and input can advance. The first live camera cut must not trigger
@@ -63,7 +80,7 @@ export function unitDetailLevels(parts, span, select, grand = false) {
   const fullDetail = detailLevels(parts, span, unitTiers, true);
   const surfaces = far.map((geo, i) => ({ geo, mat: parts[i].mat }));
   const farDetail = detailLevels(surfaces, span, unitFarTiers, true);
-  const formation = grand && detailLevels(surfaces, span, formationTiers);
+  const formation = grand && detailLevels(surfaces.map(formationSurface), span, formationTiers);
   const detail = (pixels) => {
     if (formation && pixels <= formationTiers.at(-1)[0]) return formation(pixels);
     const native = select(pixels);
@@ -465,6 +482,8 @@ export function columnDetail(scene, bodies, condition, select) {
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
       mesh.frustumCulled = false;
       mesh.receiveShadow = bodies[i].receiveShadow;
+      if (mesh.material.transparent)
+        mesh.renderOrder = select.tiers.findIndex(([limit]) => select(limit) === level) - select.tiers.length;
       mesh.count = 0;
       scene.add(mesh);
       return mesh;
@@ -488,9 +507,9 @@ export function columnDetail(scene, bodies, condition, select) {
         }
     },
     split(near, count, camera) {
-      // Splitting transparent panes would reorder their blending. Small
-      // groups stay together to amortize the per-material draw calls.
-      if (count < columnSize || bodies.some((b) => b.material.transparent)) {
+      // Grand formations overlap in depth. Sort their glass back to
+      // front by tier instead of letting one canopy promote a whole wing.
+      if (select.formation ? count < 2 : count < columnSize || bodies.some((b) => b.material.transparent)) {
         for (let j = 0; j < bodies.length; j++) {
           const b = bodies[j];
           b.geometry = facingGeometry(b, near[j], camera?.position);

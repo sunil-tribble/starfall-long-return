@@ -449,8 +449,10 @@ const finish =
     // produce a second, sharp outline around railings and foliage.
     if(z<56. && blur<1.){
       vec3 up=vec3(0.,1.,0.)*mat3(toWorld);
-      color=mix(color,indirect(color,here,normal,up,z),continuous);
-      color=irradiance(color,here,normal);
+      // Fade both screen-space contributions before the tap cutoff. A
+      // high command camera can put the entire cutoff across open ground.
+      vec3 bounce=mix(color,indirect(color,here,normal,up,z),continuous);
+      color=mix(irradiance(bounce,here,normal),color,smoothstep(44.,56.,z));
       float level=dot(up,normal);
       float wet=max(1.-surface.a,.18*rain)*smoothstep(.80,.977,level);
       if(wet>.04 && z<21.){

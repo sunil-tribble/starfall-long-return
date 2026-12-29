@@ -234,7 +234,7 @@ function socket(geo, v) {
 
 export function animator(unit, near, far) {
   const { parts, legs, bones, pads } = skeleton(unit, near, far);
-  const atlas = palette(bones.length);
+  const atlas = palette(bones.length, unit.air);
   const attachments = new Map();
   const center = new T.Vector3(0, near.high * 0.44, 0);
   return {

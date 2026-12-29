@@ -155,6 +155,12 @@ const oruunScale = [1.52, 1.55, 1.49, 1.55, 1.45, 1.55, 1, 1.45, 1.5, 1.32, 1, 1
 export const rigSpan = (rig, kind) => rig.unit?.span ?? spans[kind];
 const lifts = [0, 0, 0.65, 0, 0, 0, 0, 0.76, 0, 0.94, 0, 0.83, 0.58, 0.99];
 export const altitude = (kind) => lifts[kind] ?? 0;
+// Three independent collision layers cross on the steppe. Reserve a
+// clear gap above the tallest walkers and another above the bombers.
+const grandLifts = { 2: 1.5, 7: 1.85, 11: 2.85, 9: 3.6, 13: 4.15 };
+export const grandAltitude = (kind) => grandLifts[kind] ?? altitude(kind);
+// Keep falling hull contact, debris and the delayed impact in sync.
+export const fallTicks = (lift) => 11 * Math.sqrt(lift / altitude(9));
 export const airborne = (kind) => altitude(kind) > 0;
 export const factionOf = (s, side = 0) => s?.factions?.[side] ?? side;
 const catalog = labels.map((roster, faction) => {

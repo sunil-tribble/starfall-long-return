@@ -3,60 +3,87 @@
 import { DT, SIZE, STATS, find, spawn, stats } from './state.js';
 
 export const formations = ['line', 'wedge', 'column'];
-export const wings = ['left', 'center', 'right', 'support'];
+export const wings = ['left', 'center', 'right', 'support', 'air', 'fleet'];
 const middle = SIZE / 2;
+// Small craft can fly under the capital ships. Their collision grids and
+// formation pitches are independent, even in a mixed selection.
+const layer = (u) => u.wing === 'fleet' ? 2 : u.wing === 'air' ? 1 : 0;
 const clamp = (n) => Math.max(0.5, Math.min(SIZE - 0.5, n));
 const distance2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
 const mean = (units, key) => units.reduce((sum, u) => sum + u[key], 0) / units.length;
 
+// AI columns push through the crossroads. Aircraft split to cover both
+// approaches while scouts wheel past them towards the rear batteries.
+const openingTurns = { left: 0.55, center: 0, right: 0.55, support: 0, air: 0.32, fleet: 0.22 };
+function openingCharge(u, across) {
+  const scout = u.kind === 1;
+  const heading = u.rotation - Math.sign(across) * (scout ? 0.88 : openingTurns[u.wing]);
+  const run = scout ? 13 : 10;
+  // Keep the escort screen close enough for the battleships to cover it.
+  const pace = u.kind === 11 ? stats({ kind: 9, faction: u.faction }).speed : stats(u).speed;
+  return {
+    type: 'charge',
+    x: clamp(u.x + run * Math.sin(heading)),
+    z: clamp(u.z + run * Math.cos(heading)),
+    until: Math.ceil(run / (pace * DT)),
+  };
+}
+
 function deploy(s, side) {
   const rotation = [2, -2, 0][side] * Math.PI / 3;
   const dx = Math.sin(rotation), dz = Math.cos(rotation);
-  const x = middle - dx * 19.75, z = middle - dz * 19.75;
   const troops = [];
-  function place(wing, kind, across, forward) {
-    const u = spawn(s, kind, side, x + dx * forward - dz * across, z + dz * forward + dx * across);
+  function place(wing, kind, across, depth, lane = across) {
+    const u = spawn(s, kind, side, middle - dx * depth - dz * across, middle - dz * depth + dx * across);
     u.wing = wing;
     u.rotation = rotation;
     u.focus = null;
-    u.order = { type: 'hold' };
+    u.pass = null;
+    u.order = side === s.player ? { type: 'hold' } : openingCharge(u, lane);
     troops.push(u);
   }
-  // Three battalions of six files. Gaps between blocks leave lanes for the
-  // reserve and separate the armored front from the two scout spearheads.
-  for (let row = 0; row < 14; row++) {
-    const wing = row < 10 ? 'center' : 'support';
-    const kind = row === 0 ? 8 : row < 3 || row === 10 ? 3 : row < 10 ? 5 : 4;
-    const forward = row < 3 ? 6.5 - 1.04 * row : row < 10 ? 3.44 - 0.86 * (row - 3) : -4.1 - 1.06 * (row - 10);
-    for (let col = 0; col < 18; col++) {
-      const across = (col - 8.5) * 1.02 + (Math.floor(col / 6) - 1) * 0.52;
-      place(wing, kind, across, forward);
+  // Depth runs back from the crossroads. Four blocks of armor screen the
+  // infantry, with a central lane continuing through the gun batteries.
+  for (let row = 0; row < 15; row++) {
+    const kind = row === 0 ? 8 : row < 3 ? 3 : 5;
+    const depth = row < 3 ? 10.5 + row * 1.07 : 13.7 + (row - 3) * 0.76 + (row >= 9 ? 0.55 : 0);
+    for (let col = 0; col < 20; col++) {
+      const across = (col - 9.5) * 1.02 + (Math.floor(col / 5) - 1.5) * 0.55;
+      place('center', kind, across, depth);
+    }
+  }
+  for (let row = 0; row < 6; row++) {
+    for (let col = 0; col < 22; col++) {
+      place('support', row === 0 ? 3 : 4, (col - 10.5) * 1.02 + (col < 11 ? -0.3 : 0.3), 23.9 + row * 1.04);
     }
   }
   for (const sign of [-1, 1]) {
     for (let row = 0; row < 12; row++) {
-      for (let col = -3; col <= 3; col++) {
-        const forward = 5.15 - row * 0.83 - Math.abs(col) * 0.34;
-        place(sign < 0 ? 'left' : 'right', row < 4 ? 1 : 5, sign * (13 + col * 0.84), forward);
+      for (let col = 0; col < 12; col++) {
+        const depth = 14 + row * 0.76 + Math.abs(col - 5.5) * 0.24 + (row >= 4 ? 0.5 : 0);
+        place(sign < 0 ? 'left' : 'right', row < 4 ? 1 : 5, sign * (11.9 + col * 0.76), depth);
       }
+    }
+  }
+  // Five squadrons fly ahead of the fleet. Escorts lead each battle group,
+  // with the capital ships bringing up the rear. All carrier wings start aloft.
+  for (let squad = -2; squad <= 2; squad++) {
+    for (let row = 0; row < 8; row++) {
+      for (let col = -2; col <= 2; col++) {
+        const depth = 10.1 + row * 0.95 + Math.abs(col) * 0.26;
+        place('air', row < 5 ? 2 : 7, squad * 5.85 + col, depth, squad);
+      }
+    }
+  }
+  for (let row = 0; row < 8; row++) {
+    const kind = row < 5 ? 11 : row < 7 ? 9 : 13;
+    const depth = row < 5 ? 18.6 + row * 1.24 : 25.25 + (row - 5) * 2.1;
+    for (let col = 0; col < 10; col++) {
+      place('fleet', kind, (col - 4.5) * 2.15 + (col < 5 ? -0.55 : 0.55), depth);
     }
   }
   const home = { x: mean(troops, 'x'), z: mean(troops, 'z') };
   s.armies.push({ side, rotation, home, ...home, count: troops.length, kills: 0, defeated: false });
-  if (side === s.player) return;
-  // Both flanks attack their opposing wing. Recon hooks round the outside
-  // to the gun line, while the center takes the crossroads under covering fire.
-  for (const u of troops) {
-    const sign = u.wing === 'left' ? -1 : u.wing === 'right' ? 1 : 0;
-    const heading = rotation - sign * (u.kind === 1 ? 1.05 : 0.55);
-    const run = u.kind === 1 ? 13 : 10;
-    u.order = {
-      type: 'charge',
-      x: u.x + run * Math.sin(heading),
-      z: u.z + run * Math.cos(heading),
-      until: Math.ceil(run / (stats(u).speed * DT)),
-    };
-  }
 }
 
 export function createLegions(player = 0) {
@@ -79,7 +106,6 @@ function selected(s, ids) {
 // The preview and the actual march use exactly the same slots. Rotate about
 // the selection's centroid and slide the entire block clear of map edges.
 function layout(army, units, cmd, previewOnly = false) {
-  const count = units.length;
   const { type, formation = 'line' } = cmd;
   const center = { x: mean(units, 'x'), z: mean(units, 'z') };
   const goal = type === 'formation' ? center : type === 'rally' ? army.home : cmd;
@@ -90,15 +116,28 @@ function layout(army, units, cmd, previewOnly = false) {
   const dx = Math.sin(rotation), dz = Math.cos(rotation);
   const ahead = (u) => u.x * dx + u.z * dz;
   const across = (u) => u.z * dx - u.x * dz;
-  units.sort((a, b) => ahead(b) - ahead(a));
-  const width = Math.ceil(Math.sqrt(count) * (formation === 'column' ? 0.58 : 1.55));
+  const groups = [[], [], []];
+  for (const u of units) groups[layer(u)].push(u);
   const slots = [];
-  for (let row = 0; slots.length < count; row++) {
-    const n = formation === 'wedge' ? 1 + 2 * row : width;
-    const members = units.slice(slots.length, slots.length + n).sort((a, b) => across(a) - across(b));
-    for (const [col, u] of members.entries()) {
-      const lateral = col - (members.length - 1) / 2;
-      slots.push({ unit: u, x: -1.06 * (row * dx + lateral * dz), z: 1.06 * (lateral * dx - row * dz) });
+  for (const [i, group] of groups.entries()) {
+    if (!group.length) continue;
+    const pitch = [1.04, 1.02, 2.1][i];
+    const width = Math.ceil(Math.sqrt(group.length) * (formation === 'column' ? 0.7 : 1.55));
+    const ranks = [];
+    group.sort((a, b) => ahead(b) - ahead(a));
+    for (let row = 0; ranks.length < group.length; row++) {
+      const n = formation === 'wedge' ? 1 + 2 * row : width;
+      const members = group.slice(ranks.length, ranks.length + n).sort((a, b) => across(a) - across(b));
+      for (const [col, unit] of members.entries()) {
+        ranks.push({ unit, row, lateral: col - (members.length - 1) / 2 });
+      }
+    }
+    // Keep the fighters in front of the fleet without stretching a mixed
+    // formation into a single column that no longer fits a rotated field.
+    const centerRow = mean(ranks, 'row') + [0, 1, -1][i] * Math.sqrt(group.length) * 0.55;
+    for (const { unit, row, lateral } of ranks) {
+      const depth = row - centerRow;
+      slots.push({ unit, x: -pitch * (depth * dx + lateral * dz), z: pitch * (lateral * dx - depth * dz) });
     }
   }
   for (const key of ['x', 'z']) {
@@ -107,25 +146,9 @@ function layout(army, units, cmd, previewOnly = false) {
       Math.min(SIZE - 0.5 - Math.max(...offsets), goal[key] - mean(slots, key)));
     for (const p of slots) p[key] += offset;
   }
-  if (previewOnly) return slots.map(({ x, z }) => ({ x, z }));
-  // Trading two destinations with a negative dot product shortens the sum
-  // of squared trips. Untangle crossing files before the first rank sets off.
-  for (let pass = 0; pass < 5; pass++) {
-    let changed = false;
-    for (let i = 0; i < slots.length; i++) {
-      const a = slots[i];
-      for (let j = i + 1; j < slots.length; j++) {
-        const b = slots[j];
-        if ((a.x - b.x) * (a.unit.x - b.unit.x) + (a.z - b.z) * (a.unit.z - b.unit.z) >= -1e-6) continue;
-        const swap = a.unit;
-        a.unit = b.unit;
-        b.unit = swap;
-        changed = true;
-      }
-    }
-    if (!changed) break;
-  }
-  return slots.map(({ unit, x, z }) => ({ id: unit.id, x, z, rotation }));
+  return slots.map(({ unit, x, z }) => previewOnly
+    ? { x, z, kind: unit.kind }
+    : { id: unit.id, kind: unit.kind, x, z, rotation });
 }
 
 export function legionSlots(s, ids, cmd, previewOnly = false) {
@@ -159,6 +182,7 @@ export function legionOrder(s, ids, cmd) {
   for (const u of units) {
     u.order = orders?.get(u.id) ?? (type === 'attack' ? { type, target: cmd.target } : { type });
     u.focus = undefined;
+    u.pass = null;
   }
   return null;
 }
@@ -174,10 +198,11 @@ function snapshot(s) {
   if (!f) {
     f = {
       heads: new Int16Array(area * s.factions.length),
-      contacts: new Int16Array(pitch * pitch),
+      contacts: new Int16Array(3 * pitch * pitch),
       next: new Int16Array(s.nextId),
       live: new Array(s.nextId),
       goals: new Array(s.nextId),
+      turns: new Array(s.nextId),
     };
     frames.set(s, f);
   }
@@ -194,10 +219,21 @@ function snapshot(s) {
   return f;
 }
 
-function acquire({ heads, next, live }, u, reach) {
+// Give specialists first pick of targets inside their weapon envelope.
+// Everyone can still finish the battle if the last enemy is on another layer.
+const priority = STATS.map((_, kind) => STATS.map((target, other) => {
+  if (kind === 2 || kind === 11) return target.air ? 0 : 1;
+  if (kind === 7 || kind === 4) return target.air ? 1 : 0;
+  if (kind === 9) return other === 9 || other === 13 ? 0 : 0.6;
+  if (kind === 3) return other === 8 ? 0 : 0.4;
+  return 0;
+}));
+
+function acquire({ heads, next, live }, u, reach, range2) {
   const x = Math.floor(u.x / cell), z = Math.floor(u.z / cell);
   const limit = Math.min(stride - 1, Math.ceil(reach / cell));
-  let best, nearest = reach * reach;
+  const penalty = priority[u.kind];
+  let best, score = Infinity, nearest = reach * reach;
   // A charging unit expands its search to the last survivor. Stop as soon
   // as the next ring cannot contain a closer opponent, even across a corner.
   for (let r = 0; r <= limit && (r === 0 || (r - 1) ** 2 * cell ** 2 <= nearest); r++) {
@@ -209,10 +245,12 @@ function acquire({ heads, next, live }, u, reach) {
           for (let id = heads[side * area + j * stride + i]; id; id = next[id]) {
             const v = live[id];
             const d = distance2(u, v);
-            if (d <= nearest) {
-              best = v;
-              nearest = d;
-            }
+            if (d > nearest) continue;
+            const cost = d + (penalty[v.kind] + (d > range2 ? 1 : 0)) * range2;
+            if (cost >= score) continue;
+            best = v;
+            score = cost;
+            nearest = Math.min(nearest, cost);
           }
         }
       }
@@ -221,12 +259,41 @@ function acquire({ heads, next, live }, u, reach) {
   return best;
 }
 
+// A bomb catches adjacent ground troops. A battleship's two secondary
+// batteries fan out to either side, each limited by its own gun range.
+function volley(s, { heads, next, live }, u, enemy, range2) {
+  s.shots.push([u.id, enemy.id]);
+  const bomb = u.kind === 7;
+  if (u.kind !== 9 && (!bomb || STATS[enemy.kind].air)) return;
+  const x = Math.floor(enemy.x / cell), z = Math.floor(enemy.z / cell);
+  const dx = enemy.x - u.x, dz = enemy.z - u.z;
+  let left, right, limitL = bomb ? 1.65 ** 2 : cell ** 2, limitR = limitL;
+  for (let j = Math.max(0, z - 1); j <= Math.min(stride - 1, z + 1); j++) {
+    for (let i = Math.max(0, x - 1); i <= Math.min(stride - 1, x + 1); i++) {
+      for (let id = heads[enemy.side * area + j * stride + i]; id; id = next[id]) {
+        const v = live[id];
+        if (v === enemy || (bomb ? STATS[v.kind].air : distance2(u, v) > range2)) continue;
+        const d = distance2(v, enemy);
+        if ((v.x - enemy.x) * dz > (v.z - enemy.z) * dx) {
+          if (d < limitL) { left = id; limitL = d; }
+        } else if (d < limitR) { right = id; limitR = d; }
+      }
+    }
+  }
+  if (left) s.shots.push([u.id, left]);
+  if (right) s.shots.push([u.id, right]);
+}
+
 function intent(s, f, u) {
   const { range, period } = stats(u);
+  const range2 = range * range;
   u.cooldown = Math.max(0, u.cooldown - DT);
   let order = u.order;
   if (order.type === 'charge' && s.tick > order.until) order = u.order = { type: 'charge' };
   if (order.type === 'move' || order.type === 'formation' || order.type === 'rally') return order;
+  // Finish a bombing run even if the first hit kills its target. Any new
+  // player order cancels the pass immediately.
+  if (u.pass && u.cooldown > 1e-8) return u.pass;
   let enemy;
   if (order.type === 'attack') {
     enemy = f.live[order.target];
@@ -237,17 +304,34 @@ function intent(s, f, u) {
     enemy = f.live[u.focus];
     // Retain firing locks, but periodically reconsider a distant pursuit.
     // Spread scans across the fixed steps so a long line reacts in waves.
-    if ((u.focus === undefined || (s.tick + u.id) % 5 === 0) && (!enemy || distance2(u, enemy) > range * range)) {
+    const scan = u.focus === undefined || (s.tick + u.id) % 5 === 0;
+    if (scan && (!enemy || distance2(u, enemy) > range2 || priority[u.kind][enemy.kind])) {
       const reach = held ? range : order.x == null ? Infinity : range + 1.5;
-      enemy = acquire(f, u, reach);
+      enemy = acquire(f, u, reach, range2);
     }
   }
   u.focus = enemy?.id ?? null;
   if (!enemy) return order.x == null ? null : order;
-  if (distance2(u, enemy) > range * range) return held ? null : enemy;
+  const d2 = distance2(u, enemy);
+  if (d2 > range2) return held ? null : enemy;
   if (u.cooldown < 1e-8) {
-    s.shots.push([u.id, enemy.id]);
+    volley(s, f, u, enemy, range2);
     u.cooldown = period;
+    if (!held && u.kind === 7 && !STATS[enemy.kind].air) {
+      u.pass = { x: 3 * enemy.x - 2 * u.x, z: 3 * enemy.z - 2 * u.z };
+      return u.pass;
+    }
+    u.pass = null;
+  }
+  if (!held && u.kind === 2) {
+    // Interceptors bank around their quarry instead of hovering in a pile.
+    const turn = f.turns[u.id] ??= {};
+    const dx = enemy.x - u.x, dz = enemy.z - u.z;
+    const radial = Math.sqrt(d2) - 0.65 * range;
+    const bank = u.id % 2 ? 1 : -1;
+    turn.x = u.x + radial * dx - bank * dz;
+    turn.z = u.z + radial * dz + bank * dx;
+    return turn;
   }
   return null;
 }
@@ -274,10 +358,13 @@ function march(u, goal, tick) {
 }
 
 function separate(s, { contacts, next, live }) {
+  let changed = false;
   contacts.fill(0);
   for (const u of s.units) {
     if (u.hp <= 0) continue;
-    const index = (Math.floor(u.z) + 1) * pitch + Math.floor(u.x) + 1;
+    const plane = layer(u);
+    const width = plane === 2 ? 2 : 1;
+    const index = plane * pitch * pitch + (Math.floor(u.z / width) + 1) * pitch + Math.floor(u.x / width) + 1;
     const stationary = pinned(u, s.tick);
     const radius = STATS[u.kind].radius;
     for (let row = index - pitch; row <= index + pitch; row += pitch) {
@@ -285,14 +372,18 @@ function separate(s, { contacts, next, live }) {
         for (let id = contacts[i]; id; id = next[id]) {
           const v = live[id];
           const dx = u.x - v.x, dz = u.z - v.z;
+          const d2 = dx * dx + dz * dz;
+          let gap = radius + STATS[v.kind].radius;
+          if (d2 >= gap * gap) continue;
           // Files in the same maneuver close ranks while passing, then
           // resume normal clearance as soon as they reach their slots.
-          const together = u.side === v.side && u.order.rotation != null && u.order.until === v.order.until;
-          const gap = together ? 0.54 : radius + STATS[v.kind].radius;
-          const d2 = dx * dx + dz * dz;
-          if (d2 >= gap * gap) continue;
+          if (u.side === v.side && u.order.rotation != null && u.order.until === v.order.until) {
+            gap = 0.54 * width;
+            if (d2 >= gap * gap) continue;
+          }
           const fixed = pinned(v, s.tick);
           if (fixed && stationary) continue;
+          changed = true;
           const d = Math.sqrt(d2);
           const push = (gap - d) * (stationary || fixed ? 1 : 0.5);
           const px = d ? push * dx / d : push, pz = d ? push * dz / d : 0;
@@ -314,6 +405,7 @@ function separate(s, { contacts, next, live }) {
     next[u.id] = contacts[index];
     contacts[index] = u.id;
   }
+  return changed;
 }
 
 export function stepLegions(s) {
@@ -329,7 +421,8 @@ export function stepLegions(s) {
     const u = f.live[from], v = f.live[to];
     if (!v.hp) continue;
     const armor = v.kind === 8 ? u.kind === 3 ? 1.25 : 0.85 : 1;
-    v.hp = Math.max(0, v.hp - Math.round(stats(u).damage * armor * 0.4));
+    const impact = to === u.focus ? 1 : 0.4;
+    v.hp = Math.max(0, v.hp - Math.round(stats(u).damage * armor * impact * 0.4));
     if (v.side === s.player) s.lastAlarm = s.time;
     if (!v.hp) s.armies[u.side].kills++;
   }
@@ -339,8 +432,8 @@ export function stepLegions(s) {
     if (goal && goal.hp !== 0) march(u, goal, s.tick);
     if (u.focus && !f.live[u.focus]?.hp) u.focus = null;
   }
-  separate(s, f);
-  separate(s, f);
+  // Only a nudge can introduce a second contact on this tick.
+  if (separate(s, f)) separate(s, f);
   for (const a of s.armies) a.x = a.z = a.count = 0;
   let n = 0;
   for (const u of s.units) {

@@ -12,6 +12,9 @@
   top: var(--edge-gap);
   right: var(--edge-gap);
 }
+.grand #tools.live #wide {
+  display: inline-flex;
+}
 .grand #tools.live button {
   background: #071421ed;
   border-color: var(--rim);
@@ -60,6 +63,7 @@
 }
 .grand #standings {
   top: var(--edge-gap);
+  left: min(50%, calc(80vw - 440px));
   gap: 5px;
 }
 .grand #standings button {
@@ -111,7 +115,7 @@
 .grand #dock {
   display: grid;
   height: var(--dock);
-  grid-template-columns: auto 1.14fr 1fr;
+  grid-template-columns: auto 1.25fr 1fr;
   grid-template-rows: minmax(0, 1fr);
   width: min(1140px, calc(100vw - 2 * var(--edge-gap)));
   gap: 15px;
@@ -183,7 +187,7 @@
   gap: 5px;
 }
 .grand .wings {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 .grand #dock .wings button {
   flex-direction: column;
@@ -309,7 +313,7 @@
 }
 @media (max-width: 1210px) {
   .grand #standings {
-    left: 43%;
+    left: 40%;
   }
   .grand #standings button {
     width: 130px;
@@ -323,7 +327,7 @@
     padding: 0 7px;
   }
 }
-@media (max-width: 965px), (max-height: 630px) {
+@media (max-width: 1010px), (max-height: 630px) {
   .grand {
     --dock: 119px;
     --pad: 7px;
@@ -362,6 +366,9 @@
     font-size: 11px;
     height: 33px;
   }
+  .grand #standings button em {
+    display: none;
+  }
   .grand #standings button b {
     font-size: 14px;
   }
@@ -376,19 +383,19 @@
   .grand #dock .wings button {
     padding: 2px 2px 4px;
   }
+  .grand .wings {
+    gap: 3px;
+  }
   .grand #notice {
     font-size: 11px;
     padding: 5px 9px;
     bottom: calc(var(--dock) + var(--edge-gap) + 6px);
   }
 }
-@media (max-width: 815px) {
+@media (max-width: 880px) {
   .grand #standings {
     left: 50%;
     top: 46px;
-  }
-  .grand #tools.live #wide {
-    display: inline-flex;
   }
 }
 @media (max-width: 705px) {
@@ -446,6 +453,33 @@
     padding: 0 4px;
   }
 }
+@media (max-width: 535px) {
+  .grand {
+    --dock: 222px;
+  }
+  .grand #dock {
+    grid-template-rows: 108px 1fr;
+  }
+  .grand #radar {
+    align-self: center;
+  }
+  .grand .ranks {
+    grid-template-rows: 19px 1fr;
+  }
+  .grand .wings {
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: 1fr 1fr;
+  }
+  .grand .wings [data-command=army] {
+    grid-row: span 2;
+  }
+  .grand #dock .wings button {
+    font-size: 10px;
+  }
+  .grand .wings img {
+    object-position: 50% 45%;
+  }
+}
 @media (max-width: 420px) {
   .grand #economy {
     font-size: 10px;
@@ -461,26 +495,39 @@
     padding: 0 3px;
     gap: 0;
   }
-  .grand #dock .commands button {
-    flex-direction: row;
-  }
-  .grand .commands button:not([data-command=charge]) svg {
-    display: none;
-  }
   .grand .wings,
   .grand .commands,
   .grand .shapes {
     gap: 3px;
   }
 }
-@media (max-height: 480px) and (min-width: 600px) {
+@media (max-width: 380px) {
+  .grand #economy {
+    font-size: 0;
+    width: 63px;
+    text-align: center;
+  }
+  .grand #economy small {
+    letter-spacing: .05em;
+    margin: 0;
+  }
+  .grand #standings button svg {
+    display: none;
+  }
+}
+@media (max-width: 345px) {
+  .grand #tools.live button {
+    font-size: 9px;
+  }
+}
+@media (max-height: 480px) and (min-width: 550px) {
   .grand {
     --dock: 94px;
     --pad: 4px;
     --edge-gap: 4px;
   }
   .grand #dock {
-    grid-template-columns: auto 1.09fr 1fr;
+    grid-template-columns: auto 1.24fr 1fr;
     grid-template-rows: minmax(0, 1fr);
     gap: 5px;
   }
@@ -506,10 +553,11 @@
   }
   .grand #standings {
     top: 4px;
-    left: 34%;
+    left: var(--edge-gap);
+    transform: none;
   }
   .grand #standings button {
-    width: 98px;
+    width: min(16vw, 112px);
     padding: 3px 5px;
     gap: 3px;
   }
@@ -519,5 +567,33 @@
   }
   .grand #economy {
     display: none;
+  }
+}
+@media (max-height: 480px) and (min-width: 550px) and (max-width: 705px) {
+  .grand #standings button svg {
+    display: none;
+  }
+  .grand #dock .wings button,
+  .grand #dock .commands button {
+    font-size: 9px;
+    letter-spacing: 0;
+  }
+  .grand #dock {
+    grid-template-columns: auto 1.36fr 1fr;
+  }
+  .grand .wings {
+    grid-template-columns: 1fr 1fr 1fr 1fr 1.16fr .92fr .92fr;
+    gap: 2px;
+  }
+  .grand .wings button b {
+    font-size: 9px;
+    padding: 0 2px;
+  }
+  .grand #standings button {
+    padding: 2px;
+    width: 14.5vw;
+  }
+  .grand #standings button b {
+    font-size: 12px;
   }
 }

@@ -1,4 +1,4 @@
-import { airborne, factionOf } from '../armada/catalog.js';
+import { airborne, factionOf, fallTicks, grandAltitude } from '../armada/catalog.js';
 import { effects, movement, palettes } from './foley.js';
 import { flight, shotActors } from './motion.js';
 import { seededNoise } from '../audio/combat-cues.js';
@@ -249,8 +249,7 @@ function mixer(ctx) {
     src.connect(level);
     src.loop = loop;
     src.start(when);
-    if (loop) return { level: level.gain, x: panner.pan, rate: src.playbackRate };
-    return panner.pan;
+    return { level: level.gain, x: panner.pan, rate: src.playbackRate };
   }
   const strings = ctx.createPeriodicWave(
     new Float32Array(13),
@@ -285,11 +284,14 @@ function mixer(ctx) {
 
 // The camera's local right axis rotates with the spectator. Position units
 // and shots in centitiles, spawn/death events in tiles, exactly as in replay.
-function listener({ center, distance, yaw = -0.55, dual, secondCenter }) {
+function listener({ center, distance, yaw = -0.55, dual, secondCenter, frame }) {
   const right = Math.cos(yaw),
     back = -Math.sin(yaw);
   const radius = Math.max(2.6, distance * 0.49);
-  const zoom = clamp(1.42 - distance * 0.025, 0.39, 1.25);
+  // The Grand overview can pull back well beyond the entire battlefield.
+  // Keep its flanks apart and the foreground audible at that scale.
+  const width = frame.grand ? Math.min(radius, 21) : radius;
+  const zoom = clamp(1.42 - distance * 0.025, frame.grand ? 0.59 : 0.39, 1.25);
   return (x, z) => {
     let dx = x - center[0],
       dz = z - center[1],
@@ -305,7 +307,7 @@ function listener({ center, distance, yaw = -0.55, dual, secondCenter }) {
       }
     }
     const r2 = (dx * dx + dz * dz) / (radius * radius);
-    const pan = clamp((dx * right + dz * back) / radius, -0.88, 0.88);
+    const pan = clamp((dx * right + dz * back) / width, -0.88, 0.88);
     return {
       level: (zoom * clamp(1 - r2 / 7)) / (1 + r2 * 0.8),
       x: dual ? side * 0.48 + pan * 0.44 : pan,
@@ -319,10 +321,15 @@ function activity(frame, listen) {
     x = 0,
     drive = 0;
   for (const [, kind, , px, pz, , , pose] of frame.units) {
+    const machinery = kind === 6 || kind === 0;
+    if (!machinery && !airborne(kind)) continue;
     const p = listen(px / 100, pz / 100);
     if (!p.level) continue;
-    if (kind === 6 || kind === 0) base += p.level * (kind === 6 ? 1 : 0.12);
-    const power = p.level * (kind === 9 || kind === 13 ? 1 : airborne(kind) ? (pose === 1 ? 0.43 : 0.15) : 0);
+    if (machinery) {
+      base += p.level * (kind === 6 ? 1 : 0.12);
+      continue;
+    }
+    const power = p.level * (kind === 9 || kind === 13 ? 1 : pose === 1 ? 0.43 : 0.15);
     engines += power;
     x += power * p.x;
     if (pose === 1) drive += power;
@@ -367,11 +374,21 @@ function battle({ field, distant, play, fx, report }) {
   const bus = (p) => (p.level < 0.46 ? distant : field);
   // Simultaneous volleys compete within each faction, never across armies.
   // One foreground weapon per faction can carry a moving stereo detail.
-  const groups = palettes.map(() => ({ shot: 0, siege: 0, detail: 0 }));
+  const groups = palettes.map(() => ({ shot: 0, siege: 0, detail: 0, broadside: 0 }));
   let nextBlast = 0,
-    nextSpawn = 0;
+    nextSpawn = 0,
+    falling;
   const random = seededNoise(0xf14e, 2048);
-  return ({ frame, replay, speed, mission, tick = frame.t }, first, listen, now) => {
+  return ({ frame, replay, speed, mission, tick = frame.t }, first, listen, now, reset) => {
+    // Follow one falling hull in simulation time. Its touchdown then survives
+    // speed changes and uses the camera at impact, even after a hard cut.
+    if (reset) falling = undefined;
+    if (falling && tick >= falling.at) {
+      const { x, z, major } = falling;
+      const p = listen(x, z);
+      if (p.level) play(bus(p), 'boom', now, p.level * (major ? 0.32 : 0.17), p.x, major ? 0.91 : 1.32);
+      falling = undefined;
+    }
     const identity = (actor) => factionOf(mission, actor?.[2]);
     let blast,
       spawn,
@@ -387,9 +404,9 @@ function battle({ field, distant, play, fx, report }) {
           const p = listen(event[2], event[3]);
           deaths += p.level;
           const actor = f.fallen?.get(event[1]);
-          const major = [4, 6, 8, 9, 13].includes(actor?.[1]);
+          const major = [4, 6, 8, 9, 11, 13].includes(actor?.[1]);
           const score = p.level * (major ? 1.42 : 1);
-          if (score > (blast?.score ?? 0)) blast = { p, actor, major, score };
+          if (score > (blast?.score ?? 0)) blast = { p, actor, major, score, event, t };
         } else if (event[0] === 2 && t !== 1) {
           const p = listen(event[4], event[5]);
           if (p.level > (spawn?.p.level ?? 0.3)) spawn = { p, faction: factionOf(mission, event[3]) };
@@ -404,13 +421,18 @@ function battle({ field, distant, play, fx, report }) {
         shots += level;
         const faction = identity(shot.from);
         const group = groups[faction];
-        if (now < group.shot) continue;
         const kind = shot.from?.[1];
-        const siege = (kind === 4 || kind === 9 || kind === 13) && now >= group.siege;
-        const heavy = siege || [3, 4, 7, 8, 9, 10, 13].includes(kind);
-        const score = level * (1 + 0.24 * rand((shot.from?.[0] ?? 0) + t)) * (siege ? 1.6 : heavy ? 1.17 : 1);
+        // Let a deck gun interrupt a rifle volley. A separate cooldown
+        // keeps successive battleships from drowning out the infantry.
+        const capital = kind === 9 || kind === 13;
+        const broadside = frame.grand && capital && p.level > 0.2 && now >= group.broadside;
+        if (now < group.shot && !broadside) continue;
+        const siege = broadside || ((kind === 4 || capital) && now >= group.siege);
+        const heavy = capital || [3, 4, 7, 8, 10, 11].includes(kind);
+        const weight = broadside ? 2.35 : siege ? 1.6 : kind === 11 ? 1.31 : heavy ? 1.17 : 1;
+        const score = level * (1 + 0.24 * rand((shot.from?.[0] ?? 0) + t)) * weight;
         if (score > (volleys[faction]?.score ?? 0)) {
-          volleys[faction] = { shot, p, target, kind, heavy, siege, score, t };
+          volleys[faction] = { shot, p, target, kind, heavy, siege, broadside, score, t };
         }
       }
     }
@@ -421,26 +443,32 @@ function battle({ field, distant, play, fx, report }) {
       nextSpawn = now + 1.64;
     }
     if (blast && now >= nextBlast) {
-      const { p, actor, major } = blast;
+      const { p, actor, major, event, t } = blast;
       const palette = palettes[identity(actor)];
       const pitch = (major ? 0.79 : 1.24) + rand(5) * 0.13;
       fx(bus(p), palette.death, 'boom', now, (major ? 0.435 : 0.19) * p.level, p.x, pitch);
-      // Let a fragment land just outside the central concussion.
-      fx(
-        bus(p),
-        palette.hit,
-        'strike',
-        now + 0.16 + 0.08 * rand(22),
-        (major ? 0.14 : 0.086) * p.level,
-        p.x * 0.6 + rand(6) * 0.37,
-        1.07 + rand(7) * 0.35,
-      );
+      if (frame.grand && airborne(actor?.[1])) {
+        if (!falling || (major && !falling.major)) {
+          falling = { at: t + fallTicks(grandAltitude(actor[1])), x: event[2], z: event[3], major };
+        }
+      } else {
+        // Let a fragment land just outside the central concussion.
+        fx(
+          bus(p),
+          palette.hit,
+          'strike',
+          now + 0.16 + 0.08 * rand(22),
+          (major ? 0.14 : 0.086) * p.level,
+          p.x * 0.6 + rand(6) * 0.37,
+          1.07 + rand(7) * 0.35,
+        );
+      }
       nextBlast = now + (major ? 0.55 : 0.325) + 0.06 * rand(8);
     }
     const overlap = volleys.filter(Boolean).length;
     for (const [faction, volley] of volleys.entries()) {
       if (!volley) continue;
-      const { shot, p, target, kind, heavy, siege, t } = volley;
+      const { shot, p, target, kind, heavy, siege, broadside, t } = volley;
       const group = groups[faction],
         palette = palettes[faction];
       const seed = 29 * (shot.from?.[0] ?? 0);
@@ -454,11 +482,11 @@ function battle({ field, distant, play, fx, report }) {
       // ticks have already traversed part of the path.
       const delay = Math.max(0, flight(shot) - (tick - t)) / (60 * speed);
       if (p.level) {
-        const detail = p.level > 0.24 && now >= group.detail && report(faction, kind);
+        const detail = (broadside || (p.level > 0.24 && now >= group.detail)) && report(faction, kind);
         const level = power * p.level * Math.min(1.12, 0.54 + 0.57 * p.level);
         fx(bus(p), voice, synth, now, level * (detail ? 0.61 : 0.91), p.x, rate);
         if (detail) {
-          const pan = play(
+          const { x: pan } = play(
             field,
             detail,
             now,
@@ -486,6 +514,7 @@ function battle({ field, distant, play, fx, report }) {
           0.94 + rand(seed + 4) * 0.25,
         );
       }
+      if (broadside) group.broadside = now + 1.85;
       if (siege) group.siege = now + 1.04;
       group.shot =
         now + (siege ? 0.41 : heavy ? 0.297 : 0.206) + rand(seed + 9) * 0.031 + 0.006 * Math.log2(speed);
@@ -587,10 +616,10 @@ export function createSoundscape() {
     if (running && (now >= nextMix || t !== lastTick)) {
       const listen = listener(state);
       if (!view && t !== lastTick) {
-        const first = jump || lastTick === undefined || !active || lastView !== null ? t : lastTick + 1;
-        const event = encounter(state, first, listen, now);
+        const reset = jump || !active || lastView !== null;
+        const event = encounter(state, reset ? t : lastTick + 1, listen, now, reset);
         tension = Math.max(tension, event);
-        move(state, listen, now, tension, jump || !active || lastView !== null);
+        move(state, listen, now, tension, reset);
       }
       if (now >= nextMix) {
         const zone = view ? { base: 0.68, engines: 0.87, x: 0, drive: 0.26 } : activity(frame, listen);

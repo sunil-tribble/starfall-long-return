@@ -1,4 +1,4 @@
-import { airborne, altitude } from '../armada/catalog.js';
+import { airborne, altitude, grandAltitude } from '../armada/catalog.js';
 
 // Index the immutable feed, never the order of frames presented. Pauses, seeks
 // and the two simultaneous cameras must resolve to the same pose and impacts.
@@ -14,15 +14,17 @@ export function motionIndex(frame) {
   if (!frame) return;
   let data = indexes.get(frame);
   if (data) return data;
-  const live = new Map(),
+  const lift = frame.grand ? grandAltitude : altitude;
+  const live = frame.live ?? new Map(),
     byTile = frame.shots?.length && !frame.shotIds ? new Map() : null,
     shots = [],
     aim = new Map(),
     impulses = new Map();
-  for (const u of frame.units) {
-    live.set(u[0], u);
-    byTile?.set(tile(u[3], u[4]), u);
-  }
+  if (!frame.live)
+    for (const u of frame.units) {
+      live.set(u[0], u);
+      byTile?.set(tile(u[3], u[4]), u);
+    }
   for (let i = 0; i < (frame.shots?.length ?? 0); i++) {
     const [x, z, tx, tz] = frame.shots[i];
     // Aircraft can occupy the same X/Z as a ground unit. Only the historic
@@ -30,16 +32,18 @@ export function motionIndex(frame) {
     const ids = frame.shotIds?.[i];
     const unit = ids ? live.get(ids[0]) ?? frame.fallen?.get(ids[0]) : byTile.get(tile(x, z));
     const target = ids ? live.get(ids[1]) ?? frame.fallen?.get(ids[1]) : byTile.get(tile(tx, tz));
-    const vertical = x === tx && z === tz && !!unit && !!target && altitude(unit[1]) !== altitude(target[1]);
+    const vertical = x === tx && z === tz && !!unit && !!target && lift(unit[1]) !== lift(target[1]);
     shots.push({
       from: unit, to: target, x: x / 100, z: z / 100, tx: tx / 100, tz: tz / 100,
       fatal: !!target && !live.has(target[0]), vertical,
     });
     if (tx === x && tz === z && !vertical) continue;
-    if (unit)
+    // Grand Battle emits the primary shot before broadside and blast
+    // contacts. The extra hits carry impulses without swinging the hull.
+    if (unit && (!frame.grand || !aim.has(unit[0])))
       aim.set(unit[0], {
         bearing: vertical ? undefined : angle(tx - x, tz - z),
-        elevation: 0.36 * (altitude(target?.[1]) - altitude(unit[1])) / altitude(9),
+        elevation: 0.36 * (lift(target?.[1]) - lift(unit[1])) / lift(9),
       });
     // Resolve both ends while the event still owns its world-space direction.
     // Opposing impacts can cancel the roll but still compress the suspension.
@@ -384,12 +388,12 @@ export function plateHeat({ rows, alpha }, id) {
   return 0;
 }
 
-export function unitMotion(u, window, articulated = false, armada = false) {
+// Draw loops can supply scratch storage. Seeks and other retained samples
+// receive their own pose by default, even when two cameras share a feed.
+export function unitMotion(u, window, articulated = false, armada = false, out = {}) {
   const { rows, alpha: t } = window;
   const [id, kind, side, x, z] = u;
-  const prev = rows[8]?.live.get(id) ?? u,
-    dest = rows[10]?.live.get(id) ?? u;
-  const next = rows[11]?.live.get(id) ?? dest;
+  const dest = rows[10]?.live.get(id) ?? u;
   const tracks = !armada && tracked(kind);
   const air = airborne(kind);
   const steering = rows[9].steering?.get(id);
@@ -398,8 +402,16 @@ export function unitMotion(u, window, articulated = false, armada = false) {
   const arc = !steering && t && rows[10] && passingOffsets(rows[9], rows[10]).get(id);
   // Continuous feeds already resolve collisions. They have no lookahead
   // beyond the destination, so a cubic endpoint would brake every step.
-  let px = (steering ? x + (dest[3] - x) * t : curve(prev[3], x, dest[3], next[3], t, tracks && !arc)) / 100;
-  let pz = (steering ? z + (dest[4] - z) * t : curve(prev[4], z, dest[4], next[4], t, tracks && !arc)) / 100;
+  let px, pz;
+  if (steering) {
+    px = (x + (dest[3] - x) * t) / 100;
+    pz = (z + (dest[4] - z) * t) / 100;
+  } else {
+    const prev = rows[8]?.live.get(id) ?? u;
+    const next = rows[11]?.live.get(id) ?? dest;
+    px = curve(prev[3], x, dest[3], next[3], t, tracks && !arc) / 100;
+    pz = curve(prev[4], z, dest[4], next[4], t, tracks && !arc) / 100;
+  }
   if (arc) {
     const amount = 4 * t * (1 - t);
     px += arc.x * amount;
@@ -462,15 +474,14 @@ export function unitMotion(u, window, articulated = false, armada = false) {
   // seek directly into a distant tile replay, so it must use its own clock.
   let locomotion;
   if (armada && steering) {
-    const mix = (key) => (a[key] ?? 0) * (1 - t) + (b[key] ?? 0) * t;
-    locomotion = {
-      travel: mix('travel'),
-      corner: mix('corner'),
-      drive: mix('drive'),
-      steer: mix('steer'),
-      load: mix('load'),
-      work: mix('work'),
-    };
+    locomotion = out.locomotion ?? {};
+    const r = 1 - t;
+    locomotion.travel = (a.travel ?? 0) * r + (b.travel ?? 0) * t;
+    locomotion.corner = (a.corner ?? 0) * r + (b.corner ?? 0) * t;
+    locomotion.drive = (a.drive ?? 0) * r + (b.drive ?? 0) * t;
+    locomotion.steer = (a.steer ?? 0) * r + (b.steer ?? 0) * t;
+    locomotion.load = (a.load ?? 0) * r + (b.load ?? 0) * t;
+    locomotion.work = (a.work ?? 0) * r + (b.work ?? 0) * t;
   }
   const fireAge = a.fireAge + t;
   let recoil = 0;
@@ -482,20 +493,19 @@ export function unitMotion(u, window, articulated = false, armada = false) {
       // joint to its rest pose on every integer tick.
       recoil += (1 - recoil) * Math.sin(Math.min(0.5, t0) * Math.PI) * (1 - t0 / 4) ** 2;
     }
-  return {
-    x: px,
-    z: pz,
-    yaw,
-    bank,
-    suspension,
-    compression,
-    shiftX,
-    shiftZ,
-    bearing,
-    elevation,
-    speed: limit(speed),
-    locomotion,
-    recoil,
-    fireAge,
-  };
+  out.x = px;
+  out.z = pz;
+  out.yaw = yaw;
+  out.bank = bank;
+  out.suspension = suspension;
+  out.compression = compression;
+  out.shiftX = shiftX;
+  out.shiftZ = shiftZ;
+  out.bearing = bearing;
+  out.elevation = elevation;
+  out.speed = limit(speed);
+  out.locomotion = locomotion;
+  out.recoil = recoil;
+  out.fireAge = fireAge;
+  return out;
 }

@@ -2,7 +2,7 @@ import { groundLight } from './verdant/irradiance.js';
 import { bindUnitShadows, bindMobileShadow, shadowDetailDensity } from './unit-shadows.js';
 import { contact } from './contact.js';
 import { mountTools } from './mounts.js';
-import { airborne, altitude, fieldKinds, frameSlot, modelKind, modelSlot, slotKind, rigSpan } from '../armada/catalog.js';
+import { airborne, altitude, grandAltitude, fieldKinds, frameSlot, modelKind, modelSlot, slotKind, rigSpan } from '../armada/catalog.js';
 import { motionSample } from '../armada/locomotion.js';
 import { bindPoseDepth } from '../armada/pose-palette.js';
 import { fieldRig, moveVertex } from '../armada/models.js';
@@ -33,18 +33,51 @@ function pivot(out, base, point, axis, angle, stroke = 0) {
 }
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
+// Sample the actual skeleton in model space for distant ranks. Hull
+// motion, turning, throttle and gait phase still follow each actor. Keep
+// sockets in the same space so firing never reads another unit's bones.
+function formationPoses({ animation, emitters, hover, unit }) {
+  const origin = new T.Matrix4();
+  const tau = 2 * Math.PI;
+  const poses = [];
+  const steps = 32;
+  for (const speed of [0, 0.25, 0.62, 1]) {
+    for (let i = 0; i < steps; i++) {
+      const phase = i / steps;
+      const action = motionSample(unit, 0, 0, { speed, recoil: 0 });
+      action.phase = phase;
+      action.beat = action.breath = tau * phase;
+      const row = animation.evaluate(action, origin, null, null, 0, 0, 0, 0, hover);
+      const tips = emitters?.map((socket) => animation.attach(new T.Vector3(), socket));
+      poses.push({ row, tips });
+    }
+  }
+  animation.atlas.reserve();
+  return (action) => {
+    const { profile, phase, beat, breath, drive, run } = action;
+    const lane = drive > 0.81 ? 3 : drive > 0.44 ? 2 : run > 0.22 ? 1 : 0;
+    const cycle = profile ? (lane ? phase : breath / tau) : beat / tau;
+    return poses[lane * steps + (Math.round(cycle * steps) & (steps - 1))];
+  };
+}
+
 export async function loadRoster(progress, factions = [0, 1], deployed) {
   // A fixed deployment has no reinforcements. Leave its unused slots empty
   // so frameSlot keeps the same indices for targeting, shadows and wrecks.
   const roster = new Array(fieldKinds.length * factions.length);
-  const active = deployed && new Set(deployed.map((u) => modelSlot(modelKind(u), u.side)));
-  const slots = [...roster.keys()].filter((slot) => !active || active.has(slot));
+  // Reserve one row per deployed actor in every pass. The campaign has
+  // reinforcements, while a Grand Battle can start with 432 of one chassis.
+  const counts = deployed && new Uint32Array(roster.length);
+  if (counts) for (const u of deployed) counts[modelSlot(modelKind(u), u.side)]++;
+  const slots = [...roster.keys()].filter((slot) => !counts || counts[slot]);
   const poses = [hull, turret, muzzle];
   let loaded = 0;
   await Promise.all(slots.map(async (slot) => {
     const side = slot >= 2 * fieldKinds.length ? 2 : slot % 2;
     const rig = await fieldRig(fieldKinds[slotKind(slot)], factions[side], side, poses);
     if (!rig.unit.site) mountTools(rig);
+    rig.deployed = counts?.[slot];
+    if (counts && rig.armada && !rig.tools) rig.formation = formationPoses(rig);
     roster[slot] = rig;
     progress?.(++loaded, slots.length);
   }));
@@ -127,6 +160,7 @@ export class Field {
     this.yaw = -0.55;
     this.distance = 18;
     this.screen = new Map();
+    this.scratchPose = { locomotion: {} };
     this.tools = [];
     this.tips = [];
     this.resize();
@@ -143,6 +177,7 @@ export class Field {
   async init(size, trails, progress) {
     const scene = this.scene;
     this.size = size;
+    this.grand = !!trails?.grand;
     const [key, roster] = await Promise.all([
       landscape(scene, this.renderer, size, trails),
       loadRoster(progress, trails?.factions, trails?.deployed),
@@ -171,8 +206,8 @@ export class Field {
     this.clocks = new Set();
     // A slot's parts are emitted in the same order. Share one condition
     // buffer across all its surfaces, including moving upper assemblies.
-    this.condition = roster.map(() =>
-      new T.InstancedBufferAttribute(new Float32Array(256 * 4), 4).setUsage(T.DynamicDrawUsage),
+    this.condition = roster.map(({ deployed = 256 }) =>
+      new T.InstancedBufferAttribute(new Float32Array(deployed * 4), 4).setUsage(T.DynamicDrawUsage),
     );
     this.bodies = roster.map(({ parts }, slot) =>
       parts.map(({ geo, mat }) => {
@@ -200,7 +235,7 @@ export class Field {
     this.columns = this.bodies.map((bodies, i) =>
       columnDetail(scene, bodies, this.condition[i], this.detail[i]),
     );
-    this.fx = new BattleEffects(scene, this.roster, key.shadow);
+    this.fx = new BattleEffects(scene, this.roster, key.shadow, this.grand);
     this.projectWrecks = wreckDetail(this.fx.solids, this.detail);
     this.selection = bearingRing();
     scene.add(this.selection);
@@ -241,12 +276,14 @@ export class Field {
     const frame = catalog || replay.get(Math.floor(tick));
     for (const clock of this.clocks) clock.value = tick;
     const { camera, screen, projected } = this;
+    const formation = this.grand && !catalog;
+    const flightHeight = formation ? grandAltitude : altitude;
     const { surfaceHeight: ground, fordHeight } = this.scene.userData;
     // Recompute per camera. Cinema and distant auto-director views use
     // screen-error tiers without promoting the whole formation. Catalog rigs stay native.
     const tactical =
       !catalog &&
-      (this.distance > 12 || this.unitView || this.filming || (this.director && this.distance > 9));
+      (this.grand || this.distance > 12 || this.unitView || this.filming || (this.director && this.distance > 9));
     const focal = this.renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
     projected.fill(tactical ? 0 : Infinity);
     for (const i of this.slots) {
@@ -280,7 +317,7 @@ export class Field {
             speed: catalog.blend ?? 0,
             recoil: 0,
           }
-        : unitMotion(u, samples, !!axis, rig.armada);
+        : unitMotion(u, samples, !!axis, rig.armada, this.scratchPose);
       const {
         x: pathX,
         z: pathZ,
@@ -308,7 +345,7 @@ export class Field {
       const clearance = floating || fixed ? 0.022 : 0.004;
       const phase = tick * 0.31 + id * 2.399;
       const bob = floating ? action.heave * span : 0;
-      const lift = air ? altitude(kind) : hover ? 0.113 * span : 0;
+      const lift = air ? flightHeight(kind) : hover ? 0.113 * span : 0;
       const base = ride + (catalog?.lift ?? clearance + lift) + bob - span * compression;
       delta.set(x, base, z).project(camera);
       // A portrait can fill the screen with a helmet while the feet are
@@ -323,13 +360,21 @@ export class Field {
       // Use the view-space depth already needed to project the health bar.
       delta.set(x, base + high * 0.62, z).applyMatrix4(camera.matrixWorldInverse);
       const pixels = (span * focal) / -delta.z;
+      // The far-field plate in lens.js is one third the size of the
+      // focused plate. Match that ramp before allocating per-rank detail.
+      const defocus = formation && this.filming ? clamp((-delta.z / this.distance - 1.3) / 0.53, 0, 1) : 0;
+      const resolved = pixels * (1 - 2 / 3 * defocus);
+      // Allow 1.5 pixels per contracted edge in massed ranks. Preserve native models
+      // for closeups and full-resolution projection for HUD and effects.
+      const detail = formation ? 0.43 * resolved : pixels;
       delta.applyMatrix4(camera.projectionMatrix);
       const sx = (delta.x + 1) * 0.5 * innerWidth,
         sy = (1 - delta.y) * 0.5 * innerHeight;
       const visible = { u, x, z, sx, sy, hp, max, span, high, base };
       screen.set(id, visible);
 
-      if (catalog || floating || fixed) slope.identity();
+      const shared = formation && resolved <= 55 && rig.formation?.(action);
+      if (catalog || floating || fixed || shared) slope.identity();
       else {
         const pitch = clamp(support(x, z - 0.5) - support(x, z + 0.5), -0.45, 0.45);
         const roll = clamp(support(x + 0.5, z) - support(x - 0.5, z), -0.45, 0.45);
@@ -344,7 +389,8 @@ export class Field {
       temp.scale.set(1, growth, 1);
       temp.updateMatrix();
       hull.copy(temp.matrix);
-      const actor = rig.animation?.evaluate(action, hull, catalog ? null : support, samples, id, yaw, x, z, hover);
+      const actor = shared ? shared.row
+        : rig.animation?.evaluate(action, hull, catalog ? null : support, samples, id, yaw, x, z, hover);
       if (axis && elevation) {
         const arc = 0.31;
         const sweep = catalog ? arc * Math.sin(tick * 0.013) : 0;
@@ -359,10 +405,13 @@ export class Field {
         } else pivot(turret, hull, axis, up, bearing - yaw + sweep);
         pivot(muzzle, turret, elevation, across, -0.035 * recoil - incline, 0.044 * span * recoil);
       }
-      if (emitters && samples && (samples.rows[9].aim.has(id) || samples.rows[8]?.aim.has(id))) {
-        const socket = emitters[(id + frame.t) % emitters.length];
+      if (emitters && samples && (this.grand ? pose.fireAge < 4
+        : samples.rows[9].aim.has(id) || samples.rows[8]?.aim.has(id))) {
+        const index = (id + frame.t) % emitters.length;
+        const socket = emitters[index];
         const tip = (this.tips[firing++] ??= new T.Vector3());
-        if (rig.animation) rig.animation.attach(tip, socket);
+        if (shared) tip.copy(shared.tips[index]);
+        else if (rig.animation) rig.animation.attach(tip, socket);
         else tip.copy(socket);
         visible.tip = tip.applyMatrix4(axis && elevation ? muzzle : hull);
       }
@@ -371,7 +420,7 @@ export class Field {
       const submit = catalog ? 1 : this.world.visibility.unit(x, base + high * 0.5, z, reach);
       // A nearby off-camera caster must not promote an entire formation
       // in the color pass. The sun has its own orthographic footprint.
-      if (submit & 1) projected[slot] = Math.max(projected[slot], pixels);
+      if (submit & 1) projected[slot] = Math.max(projected[slot], detail);
       const batches = this.bodies[slot];
       const n = batches[0].count;
       if (n >= this.condition[slot].count) continue;
@@ -398,11 +447,12 @@ export class Field {
           speed,
           pixels,
           rig,
+          !!shared,
         );
         const skirts = this.fx.trail(u, hull, speed, tick, span, high, samples);
         film = Math.max(soles, skirts);
       }
-      if (submit & 1) this.columns[slot].spans[n] = pixels;
+      if (submit & 1) this.columns[slot].spans[n] = detail;
       if (submit) {
         this.condition[slot].setXYZW(
           n,
@@ -440,7 +490,10 @@ export class Field {
       let count = this.bodies[i][0].count;
       if (!count && !this.bodies[i].some((b) => b.caster?.count > 0)) continue;
       const geometry = catalog?.facets ?? this.detail[i](projected[i]);
-      const depth = tactical ? this.detail[i](rigSpan(this.roster[i], slotKind(i)) * density) : geometry;
+      // The filtered sun sees the authored outline of even the largest
+      // battleships. Tiny hull fittings are invisible after PCF filtering.
+      const texels = rigSpan(this.roster[i], slotKind(i)) * density;
+      const depth = tactical ? this.detail[i](formation ? Math.min(72, texels * 0.32) : texels) : geometry;
       for (let j = 0; j < geometry.length; j++) {
         const body = this.bodies[i][j];
         body.geometry = geometry[j];
@@ -457,9 +510,11 @@ export class Field {
       b.instanceMatrix.updateRange.count = b.count * 16;
       b.instanceMatrix.needsUpdate = true;
     }
-    const moving = !catalog && this.motionPlate && this.filming;
-    if (moving) this.flyby ??= prepareFlyby(this, frame.units.map(frameSlot));
-    this.flyby?.(!!moving);
+    // All three armies are known at deployment. Stage close geometry while
+    // orders are being issued, before the first camera pass over the fleet.
+    const warm = !catalog && (this.grand || (this.motionPlate && this.filming));
+    if (warm) this.flyby ??= prepareFlyby(this, frame.units.map(frameSlot));
+    this.flyby?.(!!warm);
     if (!catalog) this.scene.userData.terrainTraffic?.(screen, this.center, camera.position, tick);
     if (!catalog) return this.world.render(tick);
     if (!reflect) return this.renderer.render(this.scene, camera);

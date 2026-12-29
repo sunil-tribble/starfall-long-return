@@ -116,7 +116,7 @@ function bowWave(stream, x, y, z, body, span, yaw, side, direction, speed, seed,
   }
 }
 
-export function contact(stream, sample, samples, unit, body, yaw, span, speed, pixels, rig) {
+export function contact(stream, sample, samples, unit, body, yaw, span, speed, pixels, rig, shared = false) {
   const [id, kind] = unit,
     e = body.elements;
   const x = e[12],
@@ -152,7 +152,8 @@ export function contact(stream, sample, samples, unit, body, yaw, span, speed, p
   if (rig?.armada) {
     // A flier's shadow still touches the terrain. Only a grounded unit can
     // churn the ford or kick dust into the air behind a stride.
-    if (air || rig.hover || pixels < 25 || speed < 0.1) return 0;
+    // Shared poses have no per-actor foot contacts in world space.
+    if (air || rig.hover || shared || pixels < 25 || speed < 0.1) return 0;
     const wet = shallows(x, z, y);
     // The same planted shoe drives skin, dust and water. Wheels and the
     // projector skirt leave a continuous trail behind their rear supports.
