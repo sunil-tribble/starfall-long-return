@@ -105,7 +105,7 @@ function shell(source) {
 
 // The mobile rigs already supply a tactical silhouette. Reuse it without
 // loading the live joint palette or duplicating the full hull buffers.
-export function wreckDetail(solids) {
+export function wreckDetail(solids, details) {
   const matrix = new T.Matrix4(), sphere = new T.Sphere();
   const batches = solids.filter((b) => b.userData.breach).map((batch) => {
     const { geometry: native, material: mat } = batch;
@@ -113,14 +113,22 @@ export function wreckDetail(solids) {
     const tactical = batch.userData.tactical;
     if (tactical) {
       tactical.setAttribute('wound', native.attributes.wound);
-      return { batch, native, small: tactical, medium: tactical };
+      // Fallen units keep the same distant hulls as their formation. The
+      // wound stream belongs to the wreck, never to a living actor's mesh.
+      const formation = details?.[batch.userData.slot]?.formation;
+      const distant = formation?.tiers.map(([limit]) => {
+        const geometry = shell(formation(limit)[batch.userData.surface]);
+        geometry.setAttribute('wound', native.attributes.wound);
+        return { limit, geometry };
+      });
+      return { batch, native, small: tactical, medium: tactical, distant };
     }
     const select = detailLevels([{ geo: native, mat }], native.boundingSphere.radius * 2);
     const small = select(88)[0], medium = select(160)[0];
     return { batch, native, small, medium };
   });
   return (camera, visibility, focal, density) => {
-    for (const { batch, native, small, medium } of batches) {
+    for (const { batch, native, small, medium, distant } of batches) {
       if (!batch.count) continue;
       const { wound } = native.attributes;
       let kept = 0, pixels = 0;
@@ -145,14 +153,15 @@ export function wreckDetail(solids) {
         kept++;
       }
       batch.count = kept;
-      batch.geometry = pixels <= 88 ? small : pixels <= 160 ? medium : native;
+      batch.geometry = distant?.find((tier) => pixels <= tier.limit)?.geometry ??
+        (pixels <= 88 ? small : pixels <= 160 ? medium : native);
     }
   };
 }
 
 export function wrecks(scene, roster) {
   const remains = {}, structures = {};
-  for (const [slot, rig] of roster.entries()) {
+  roster.forEach((rig, slot) => {
     const kind = slotKind(slot);
     if (rig.unit?.site || kind === 6 || kind === 10) {
       // Cold shells retain the silhouette and articulated sections, with no active drives.
@@ -163,18 +172,20 @@ export function wrecks(scene, roster) {
         mesh.userData.top = !!segment;
         return [mesh];
       });
-      continue;
+      return;
     }
     const surface = rig.parts.findIndex(({ mat }) => !mat.transparent);
     const geo = shell(rig.parts[surface]?.geo);
     const body = metal(scene, geo, 48);
     body.userData.breach = true;
+    body.userData.slot = slot;
+    body.userData.surface = surface;
     body.userData.pivot = rig.high / 2;
     if (rig.select) body.userData.tactical = shell(rig.select(0)[surface]);
     body.material.color.setRGB(0.45, 0.39, 0.34);
     body.material.roughness = 0.82;
     remains[slot] = body;
-  }
+  });
   // A torn plate has an irregular leading edge and a lighter sheared lip.
   const outline = new T.Shape();
   outline.moveTo(-0.51, -0.36);

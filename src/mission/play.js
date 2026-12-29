@@ -27,7 +27,7 @@ import { lines } from './script.js';
 import { dressField } from './biomes.js';
 import { createCinema } from './cinema.js';
 import { VOICE_SECONDS } from './voices/index.js';
-import { timeline, subtitle, speaker, createRadio, answeringCall } from './transmission.js';
+import { rescuePlan, subtitle, speaker, createRadio, answeringCall } from './transmission.js';
 import {
   archiveKey,
   fleetKey,
@@ -90,17 +90,9 @@ if (mission === 1) {
   };
   backdrop();
 }
-// The long rescue edit has its own picture-clock captions. Its short
-// live alternative still uses the four cues from the campaign timeline.
 const rescueFilm = mission === 9;
 const master = { 1: 'src/mission/last-light.mp4?v=0157da0bf8fa', 7: 'src/mission/derelict.mp4?v=efc08a45611d', 9: video.querySelector('source').src }[mission];
 prologue.setAttribute('aria-label', chapter.title);
-if (rescueFilm) {
-  const captions = video.querySelector('track').cloneNode();
-  prologue.append(captions);
-  captions.track.mode = 'hidden';
-  captions.onerror = () => prologue.onerror?.();
-}
 if (master) prologue.src = master;
 $('trailer').hidden = mission !== 1 && !!ledger.cleared[mission];
 $('trailer').onclick = () => {
@@ -917,10 +909,10 @@ async function boot() {
       ? 'Act ' + numerals[actIndex(mission)] + '   /   ' + codas[actIndex(mission)]
       : heading;
     backdrop();
-    filmPlan = rescueFilm ? timeline(s) : reelPlan(s, closing);
+    filmPlan = rescueFilm ? rescuePlan : reelPlan(s, closing);
     drawFilm?.dispose();
     drawFilm = null;
-    if (master && !closing && !prologue.error && prologue.querySelector('track')?.readyState !== HTMLTrackElement.ERROR) {
+    if (master && !closing && !prologue.error) {
       prologue.hidden = false;
       prologue.currentTime = 0;
       playPrologue();
@@ -938,7 +930,7 @@ async function boot() {
     if (prologue.hidden) return;
     prologue.hidden = true;
     prologue.pause();
-    elapsed = 0;
+    elapsed = rescueFilm ? prologue.currentTime : 0;
     currentLine = null;
     $('caption').hidden = true;
     liveFilm();
@@ -981,7 +973,7 @@ async function boot() {
         if (field.world.low) optics.apply(field.renderer);
       },
     });
-    filmClock = radio.film(filmPlan, s);
+    filmClock = radio.film(filmPlan, s, elapsed);
     last = performance.now();
   }
   $('skip').onclick = command;
@@ -1032,45 +1024,25 @@ async function boot() {
   function film() {
     // Drive captions from the picture clock, including during buffering.
     const recordedFilm = !prologue.hidden;
-    if (recordedFilm && rescueFilm) {
-      // A trailer ends on a title. In the campaign that cut hands control
-      // straight to the player, who must open the three prison vaults.
-      if (prologue.currentTime >= 1759 / 24) return command();
-      $('dissolve').style.opacity = 0;
-      const cue = prologue.textTracks[0].activeCues?.[0];
-      const caption = $('caption');
-      caption.hidden = !cue;
-      if (cue && currentLine !== cue) {
-        currentLine = cue;
-        const [name, ...words] = cue.text.split('\n');
-        caption.dataset.actor = name === 'Ivo Sen' ? 'sen' : name === 'Ana' ? 'ana' : 'vale';
-        caption.querySelector('b').textContent = name;
-        caption.querySelector('p').textContent = words.join(' ');
-      }
-      return;
-    }
-    if (recordedFilm) elapsed = prologue.currentTime;
-    else {
-      elapsed = filmClock?.() ?? elapsed;
-      if (elapsed >= filmPlan.length) return command();
-    }
+    elapsed = recordedFilm ? prologue.currentTime : filmClock?.() ?? elapsed;
+    if ((!recordedFilm || rescueFilm) && elapsed >= filmPlan.length) return command();
     const cue = filmPlan.shots.findLast((c) => elapsed >= c.start);
     const local = elapsed - cue.start;
     const remaining = filmPlan.length - elapsed;
-    const fade = recordedFilm ? remaining / 0.42 : Math.min(elapsed / 0.7, remaining / (closing ? 2 : 0.75));
+    const fade = recordedFilm ? (rescueFilm ? 1 : remaining / 0.42)
+      : Math.min(elapsed / 0.7, remaining / (closing ? 2 : 0.75));
     $('dissolve').style.opacity = 1 - Math.min(1, Math.max(0, fade));
-    const speaking = local >= cue.lead && (filmPlan.reel
-      ? cue.text && local < cue.length - 4 / rate
-      : local < cue.lead + VOICE_SECONDS[cue.key]);
-    $('caption').hidden = !speaking;
-    if (speaking && currentLine !== cue.shot) {
-      currentLine = cue.shot;
-      if (filmPlan.reel) {
-        const card = $('caption');
-        card.dataset.actor = cue.role;
-        card.querySelector('b').textContent = filmSpeaker(filmPlan.reel, cue.role);
-        card.querySelector('p').textContent = cue.text;
-      } else subtitle($('caption'), cue.key);
+    const line = filmPlan.captions
+      ? filmPlan.captions.find(({ start, end }) => start <= elapsed && elapsed < end)
+      : local >= cue.lead && local < cue.length - 4 / rate && cue.text ? cue : null;
+    const card = $('caption');
+    card.hidden = !line;
+    if (line && currentLine !== (line.shot ?? line)) {
+      currentLine = line.shot ?? line;
+      card.dataset.actor = line.role;
+      card.querySelector('b').textContent = rescueFilm && line.role === 'vale'
+        ? 'Commander Vale' : filmSpeaker(filmPlan.reel, line.role);
+      card.querySelector('p').textContent = line.text;
     }
     if (!recordedFilm) drawFilm(cue.shot, local, cue.length);
   }
@@ -1125,7 +1097,7 @@ async function boot() {
       requestAnimationFrame(frame);
       return;
     }
-    if (!document.hidden) elapsed += dt;
+    if (!document.hidden && (scene !== 'cut' || drawFilm)) elapsed += dt;
     view.tick += dt * 60;
     if (status.ready && scene === 'orbit' && mission > 1 && !trailer.open) orbit();
     if (scene === 'cut' && (!prologue.hidden || drawFilm)) film();

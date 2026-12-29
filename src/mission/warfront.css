@@ -963,3 +963,48 @@ dialog a {
 .filming.quiet #display {
   cursor: none;
 }
+
+.fronts, #doctrine {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 3vw, 42px);
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--edge);
+  margin-bottom: 18px;
+}
+.fronts a {
+  font-size: 14px;
+  padding: 0 0 10px;
+  border: none;
+  border-radius: 0;
+  color: var(--muted);
+  background: transparent;
+}
+.fronts a:hover, .fronts a[aria-current] {
+  color: var(--gold);
+  box-shadow: 0 2px var(--gold);
+}
+.fronts span {
+  font-size: 11px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  padding: 3px 7px;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+#doctrine {
+  font-size: 14px;
+  padding: 0 0 17px;
+  color: var(--muted);
+}
+#doctrine strong {
+  color: var(--ink);
+  margin-left: 6px;
+}
+#doctrine b {color: var(--gold)}
+@media(max-width:560px) {
+  .fronts span, #doctrine b {display:none}
+  .fronts {gap:22px}
+  #doctrine {font-size:12px}
+  #doctrine strong {margin:0}
+}

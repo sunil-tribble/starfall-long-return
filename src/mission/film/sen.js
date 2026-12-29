@@ -1,6 +1,7 @@
 import { loadModel } from '../../field/cargo.js';
 import { group, parts, ink, steel, iron, brass, hands, smooth } from './workshop.js';
 import { senMask } from './sen-mask.js';
+import { senPerformance } from './sen-performance.js';
 import { foundry } from './armor.js';
 import { acting, performance } from './motion.js';
 
@@ -202,7 +203,7 @@ export function commander(stage, source) {
   root.gripPoint = root.arms[0].hand;
   root.act = (t, turn = 0, nod = 0, reach = 0, lean = 0, cue = '') => {
     const motion = performance(t, 'sen', cue);
-    const action = acting(t, 'sen', cue);
+    const action = senPerformance(t, cue) ?? acting(t, 'sen', cue);
     head.position.y = 0.45 - 0.024 * action.brace;
     head.position.z = 0.002 + 0.037 * action.brace;
     aerial.rotation.set(-action.brace * 0.17, 0, -action.lag * 0.48);
@@ -223,7 +224,18 @@ export function commander(stage, source) {
       action.pitch - 0.48 * action.lean + 0.012 + nod * 0.85 * motion.head + 0.015 * cos(0.93 * t),
       action.gaze + action.shift * 0.48 + headTurn * 0.78 + 0.024 * yaw,
       action.cant - action.lag * 0.15 - action.shift * 0.61 - 0.023 * headTurn + 0.009 * pressure - motion.accent * 0.22,
+      cue === 'h24i' ? 'YXZ' : 'XYZ',
     );
+    if (cue === 'h24i') {
+      // Mina is below his shoulder and slightly behind him. Rotate the
+      // collar into the turn so the answering nod is in her plane.
+      const towardChild = smooth(0.52, 1.25, t);
+      trunk.rotation.y += 0.23 * towardChild;
+      trunk.rotation.z -= 0.14 * towardChild;
+      head.rotation.y += 0.085 * towardChild;
+      head.rotation.x -= 0.035 * towardChild;
+      head.rotation.z -= 0.12 * towardChild;
+    }
     mask.look(t, cue, action, turn, nod);
     const strike = cue === 'b-pods';
     const sleeve = root.arms[0].sleeve;

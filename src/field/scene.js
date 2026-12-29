@@ -2,7 +2,7 @@ import { groundLight } from './verdant/irradiance.js';
 import { bindUnitShadows, bindMobileShadow, shadowDetailDensity } from './unit-shadows.js';
 import { contact } from './contact.js';
 import { mountTools } from './mounts.js';
-import { airborne, altitude, fieldKinds, frameSlot, slotKind, rigSpan } from '../armada/catalog.js';
+import { airborne, altitude, fieldKinds, frameSlot, modelKind, modelSlot, slotKind, rigSpan } from '../armada/catalog.js';
 import { motionSample } from '../armada/locomotion.js';
 import { bindPoseDepth } from '../armada/pose-palette.js';
 import { fieldRig, moveVertex } from '../armada/models.js';
@@ -33,17 +33,22 @@ function pivot(out, base, point, axis, angle, stroke = 0) {
 }
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-export async function loadRoster(progress, factions = [0, 1]) {
-  const count = fieldKinds.length * factions.length;
+export async function loadRoster(progress, factions = [0, 1], deployed) {
+  // A fixed deployment has no reinforcements. Leave its unused slots empty
+  // so frameSlot keeps the same indices for targeting, shadows and wrecks.
+  const roster = new Array(fieldKinds.length * factions.length);
+  const active = deployed && new Set(deployed.map((u) => modelSlot(modelKind(u), u.side)));
+  const slots = [...roster.keys()].filter((slot) => !active || active.has(slot));
   const poses = [hull, turret, muzzle];
   let loaded = 0;
-  return Promise.all(Array.from({ length: count }, async (_, slot) => {
+  await Promise.all(slots.map(async (slot) => {
     const side = slot >= 2 * fieldKinds.length ? 2 : slot % 2;
     const rig = await fieldRig(fieldKinds[slotKind(slot)], factions[side], side, poses);
     if (!rig.unit.site) mountTools(rig);
-    progress?.(++loaded, count);
-    return rig;
+    roster[slot] = rig;
+    progress?.(++loaded, slots.length);
   }));
+  return roster;
 }
 
 function batch(scene, geometry, mat, cap, shadow = false) {
@@ -140,7 +145,7 @@ export class Field {
     this.size = size;
     const [key, roster] = await Promise.all([
       landscape(scene, this.renderer, size, trails),
-      loadRoster(progress, trails?.factions),
+      loadRoster(progress, trails?.factions, trails?.deployed),
     ]);
     this.key = key;
     // Only the enhanced world renderer samples this grid. Capture it while
@@ -153,9 +158,10 @@ export class Field {
       bed.material.addEventListener('dispose', () => grid.dispose());
     }
     this.roster = roster;
+    this.slots = Object.keys(roster).map(Number);
     const env = skyProbe(this.renderer);
-    for (const { parts } of this.roster)
-      for (const { mat } of parts) {
+    for (const i of this.slots)
+      for (const { mat } of roster[i].parts) {
         mat.envMap = env;
         if (mat.name === 'Glazing') {
           mat.depthWrite = false;
@@ -188,14 +194,14 @@ export class Field {
       const state = this.condition[slot];
       for (const pixels of [0, Infinity])
         for (const geo of rig.select(pixels)) geo.setAttribute('surfaceState', state);
-      return rig.armada ? unitDetailLevels(rig.parts, rig.unit.span, rig.select) : rig.select;
+      return rig.armada ? unitDetailLevels(rig.parts, rig.unit.span, rig.select, trails?.grand) : rig.select;
     });
     this.projected = new Float32Array(roster.length);
     this.columns = this.bodies.map((bodies, i) =>
       columnDetail(scene, bodies, this.condition[i], this.detail[i]),
     );
     this.fx = new BattleEffects(scene, this.roster, key.shadow);
-    this.projectWrecks = wreckDetail(this.fx.solids);
+    this.projectWrecks = wreckDetail(this.fx.solids, this.detail);
     this.selection = bearingRing();
     scene.add(this.selection);
     this.batches = this.bodies.flat();
@@ -243,8 +249,10 @@ export class Field {
       (this.distance > 12 || this.unitView || this.filming || (this.director && this.distance > 9));
     const focal = this.renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
     projected.fill(tactical ? 0 : Infinity);
-    for (const column of this.columns) column.reset();
-    for (const rig of this.roster) rig.animation?.atlas.reset();
+    for (const i of this.slots) {
+      this.columns[i].reset();
+      this.roster[i].animation?.atlas.reset();
+    }
     for (const b of this.batches) {
       b.count = 0;
       if (b.caster) b.caster.count = catalog ? -1 : 0;
@@ -428,7 +436,7 @@ export class Field {
       this.projectWrecks(camera, this.world.visibility, tactical ? focal : Infinity, density);
     }
     this.fx.finish(this.motionPlate ? frame.fallen : undefined);
-    for (let i = 0; i < this.condition.length; i++) {
+    for (const i of this.slots) {
       let count = this.bodies[i][0].count;
       if (!count && !this.bodies[i].some((b) => b.caster?.count > 0)) continue;
       const geometry = catalog?.facets ?? this.detail[i](projected[i]);

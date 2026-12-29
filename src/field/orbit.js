@@ -290,7 +290,7 @@ export function escort(field, side) {
 
   // Sample absolute time, including the short history behind each nozzle.
   // Seeking or skipping a frame cannot stretch a trail across the formation.
-  wing.fly = (seconds) => {
+  wing.fly = (seconds, maneuver) => {
     if (clock) clock.value = seconds * 20;
     for (let i = 0; i < stations.length; i++) {
       const [x, y, z] = stations[i];
@@ -310,6 +310,7 @@ export function escort(field, side) {
           hand * 0.15 + 0.126 * Math.sin(turn),
           'YXZ',
         );
+        maneuver?.(ship, i, t);
         ship.updateMatrix();
         if (!k) ship.matrix.toArray(poses.array, i * 16);
         if (!wake) continue;

@@ -373,13 +373,13 @@ function flight(field, dock, optics, preview) {
       jets.push(flare);
     }
     scene.add(outer);
-    function fly(t, x, y, z, size, yaw, pitch, roll) {
+    function fly(t, x, y, z, size, yaw, pitch, roll, maneuver) {
       outer.visible = true;
       outer.position.set(x, y, z);
       outer.rotation.set(pitch, yaw, roll, 'YXZ');
       outer.scale.setScalar(size);
       clock.value = t * 20;
-      wing?.fly(t);
+      wing?.fly(t, maneuver);
       for (const jet of jets) jet.material.opacity = 0.89 + 0.089 * sin(t * 15);
     }
     // The other flybys never fire and need no hull scan.

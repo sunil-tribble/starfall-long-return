@@ -1,6 +1,7 @@
 import { factions, portrait } from '../armada/catalog.js';
 import { createConfluence } from './confluence.js';
 import { createSkirmish, restoreSkirmish, objective, holdTime } from './skirmish.js';
+import { createLegions } from './legions.js';
 export const $ = (id) => document.getElementById(id);
 export const colors = ['#73e1ff', '#ff896c', '#d3a5ff'];
 export const names = factions.map((label) => label.split(' ')[0]);
@@ -14,7 +15,7 @@ function readSave() {
   }
 }
 export function save(s) {
-  if (s.player == null || s.result) return false;
+  if (s.player == null || s.result || s.mode === 'legions') return false;
   try {
     localStorage.setItem(slot, JSON.stringify(s));
     return true;
@@ -54,7 +55,21 @@ export function showRules(done) {
 }
 export async function choose() {
   const query = new URLSearchParams(location.search);
-  const prior = readSave();
+  const grand = query.get('mode') === 'legions';
+  const prior = !grand && readSave();
+  document.body.classList.toggle('grand', grand);
+  if (grand) {
+    document.title = 'Starfall · Grand Battle';
+    document.querySelector('.fronts a').removeAttribute('aria-current');
+    document.querySelector('.fronts a:last-child').setAttribute('aria-current', 'page');
+    document.querySelector('h1').textContent = 'GRAND BATTLE';
+    document.querySelector('#boot .eyebrow').textContent = 'STARFALL  /  GRAND BATTLE';
+    document.querySelector('#boot a').href = 'warfront.html?mode=legions';
+    $('intro').textContent = 'Three armies. One battlefield. Your troops are already in formation. Destroy both rivals to win.';
+    document.querySelector('.settings').hidden = $('watch').hidden = true;
+    $('doctrine').hidden = false;
+    $('playMatch').firstChild.textContent = 'Command army ';
+  }
   let selected = prior?.player ?? 0;
   const modes = ['conquest', 'race'],
     levels = ['standard', 'cadet', 'veteran'];
@@ -68,10 +83,11 @@ export async function choose() {
       ':' +
       String(Math.floor(prior.time % 60)).padStart(2, '0');
   }
+  const fronts = ['Southwest ridge', 'Southeast ridge', 'Northern approach'];
   $('choices').innerHTML = factions
     .map(
       (name, i) =>
-        `<button style="--accent:${colors[i]}"><img src="${portrait(3, i)}" alt=""><b></b><span><strong><svg><use href="#fleet-${i}"/></svg>${name}</strong><em>${tips[i]}</em></span></button>`,
+        `<button style="--accent:${colors[i]}"><img src="${portrait(3, i)}" alt=""><b></b><span><strong><svg><use href="#fleet-${i}"/></svg>${name}</strong><em>${grand ? fronts[i] : tips[i]}</em></span></button>`,
     )
     .join('');
   function select(i) {
@@ -91,10 +107,11 @@ export async function choose() {
       ($('mode').value === 'race' ? ' Reaching ' + objective + ' points also wins.' : ' No time limit.');
   };
   $('mode').onchange();
-  $('rules').onclick = () => showRules();
+  $('rules').onclick = () => grand ? battleGuide() : showRules();
   const s = await new Promise((resolve) => {
     $('watch').onclick = () => resolve(createConfluence());
     $('playMatch').onclick = () => {
+      if (grand) return resolve(createLegions(selected));
       const begin = () => resolve(createSkirmish(selected, $('mode').value, $('difficulty').value));
       if (prior)
         openMenu(
@@ -109,7 +126,7 @@ export async function choose() {
     else if (prior && query.has('resume')) resolve(prior);
     else if (['0', '1', '2'].includes(query.get('faction'))) {
       resolve(
-        createSkirmish(
+        grand ? createLegions(+query.get('faction')) : createSkirmish(
           +query.get('faction'),
           modes.find((m) => query.get('mode') === m),
           levels.find((l) => query.get('difficulty') === l),
@@ -129,6 +146,15 @@ export function pauseMenu(s, setPause, paused) {
   setPause(true);
   const back = () => setPause(paused);
   const menu = () => pauseMenu(s, setPause, paused);
+  if (s.mode === 'legions') {
+    openMenu('Grand Battle', '<p>Orders given during a pause take effect when you resume. Leaving this battle ends it.</p>', [
+      ['Continue', () => setPause(false)],
+      ['Controls', () => battleGuide(menu)],
+      ['Restart', () => rematch(s)],
+      ['Leave battle', () => location.assign('warfront.html?mode=legions')],
+    ], back);
+    return;
+  }
   const store = (leave) => {
     if (save(s)) {
       if (leave) location.assign('warfront.html');
@@ -178,10 +204,26 @@ export function pauseMenu(s, setPause, paused) {
     back,
   );
 }
+function battleGuide(done) {
+  openMenu('Grand Battle', `
+    <p>Your 420 troops start in formation. Press <strong>G</strong> to charge with the whole army. To hold the line and let the enemy come to you, press <strong>Start</strong>.</p>
+    <p><strong>Take command.</strong> F selects everyone. Use 1–4 for the left wing, center, right wing or support. Drag a box to split off your own force. Shift adds to the selection.</p>
+    <p><strong>Outflank.</strong> Right-click to advance or target a unit. Drag with the right button to face a formation. L, B and N switch between line, wedge and column. M moves without engaging. H holds ground.</p>
+    <p><strong>View.</strong> Scroll or pinch to zoom. Pan with WASD, middle drag or the minimap. Tab shows all three armies. Space pauses for orders. Eliminate both rivals. You get no reinforcements.</p>`,
+    [['Return', done]], done);
+}
+function rematch(s) {
+  const url = new URL('warfront.html', location.href);
+  url.searchParams.set('mode', s.mode);
+  url.searchParams.set('faction', s.player);
+  if (s.difficulty) url.searchParams.set('difficulty', s.difficulty);
+  location.assign(url);
+}
 export function ending(s) {
+  const grand = s.mode === 'legions';
   const victor = s.result > 0 ? factions[s.result - 1] : '';
   const headline =
-    s.result === s.player + 1 ? 'Victory' : s.reason === 'Mutual destruction' ? 'Draw' : 'Defeat';
+    s.result === s.player + 1 ? 'Victory' : (grand ? s.result < 0 : s.reason === 'Mutual destruction') ? 'Draw' : 'Defeat';
   const breakdown = s.armies
     .map(
       (a) =>
@@ -190,21 +232,14 @@ export function ending(s) {
         '">' +
         factions[a.side] +
         '</strong> &nbsp; ' +
-        a.score +
-        ' points · ' +
+        (grand ? a.count + ' standing' : a.score + ' points') + ' · ' +
         s.losses[a.side] +
         ' lost</p>',
     )
     .join('');
   openMenu(headline, '<p>' + s.reason + (victor ? ' · ' + victor : '') + '</p>' + breakdown, [
-    [
-      'Rematch',
-      () =>
-        location.assign(
-          'warfront.html?faction=' + s.player + '&difficulty=' + s.difficulty + '&mode=' + s.mode,
-        ),
-    ],
-    ['Choose faction', () => location.assign('warfront.html')],
+    ['Rematch', () => rematch(s)],
+    ['Choose faction', () => location.assign(grand ? 'warfront.html?mode=legions' : 'warfront.html')],
     ['View field'],
   ]);
 }

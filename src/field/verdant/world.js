@@ -28,7 +28,8 @@ function tint(target, colors, ratio) {
 
 export async function createWorld({ field, size, env, mission, nodes, height }) {
   const { scene, renderer, key, camera } = field;
-  const plan = layout(size, mission, nodes);
+  const steppe = scene.userData.region?.steppe;
+  const plan = steppe ? { night: false, orbital: false } : layout(size, mission, nodes);
   const low = !field.enhanced;
   const wet = [4, 8, 11, 21].includes(mission);
   const weather = { rain: wet ? 1 : 0, darkness: plan.night ? 1 : wet ? 0.71 : 0 };
@@ -53,6 +54,7 @@ export async function createWorld({ field, size, env, mission, nodes, height }) 
   };
   const layers = {};
   async function build(name, init) {
+    if (steppe && init !== sky && init !== wind) return;
     const group = new T.Group();
     group.name = 'Verdant / ' + name;
     scene.add(group);
@@ -69,8 +71,10 @@ export async function createWorld({ field, size, env, mission, nodes, height }) 
     build('life', life),
     build('wind', wind),
   ]);
-  layers.district.downtown(layers.city);
-  articulate(layers.city.hero);
+  if (layers.city) {
+    layers.district.downtown(layers.city);
+    articulate(layers.city.hero);
+  }
   const visibility = prepareVisibility(field, layers);
   const enhanced = low ? null : lens(field);
   const head = new T.Color();
@@ -87,7 +91,7 @@ export async function createWorld({ field, size, env, mission, nodes, height }) 
     plan,
     low,
     sound(enabled) {
-      if (enabled && !acoustic && globalThis.AudioContext) {
+      if (enabled && layers.express && !acoustic && globalThis.AudioContext) {
         try {
           acoustic = soundField(height, plan);
         } catch (err) {
@@ -153,7 +157,11 @@ export async function createWorld({ field, size, env, mission, nodes, height }) 
         }
       }
       rain.value = groundRain.value = weather.rain;
-      scene.fog.density = (cinematic ? 0.0101 : 0.008) + weather.rain * 0.005;
+      // The steppe overview pulls much farther back than the harbor camera.
+      // Cap the fog across the active ranks as the eye climbs.
+      scene.fog.density = steppe
+        ? Math.min(0.008, 0.21 / field.distance)
+        : (cinematic ? 0.0101 : 0.008) + weather.rain * 0.005;
       for (const layer of visibleLayers) layer.update?.(t, camera, mode, visibility.view);
       visibility.update();
       acoustic?.update(t, camera, weather, layers.express.focus(t));

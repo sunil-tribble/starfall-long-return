@@ -126,6 +126,18 @@ const marks = {
     [3.54, 0.14, -0.23, 0.04, -0.11, 0.065, 0.09, 0.18, 0.34],
     [3.75, 0.26, -0.03, -0.26, 0.04, -0.035, 0, 0.03, 0.14],
   ],
+  // The witness stays bowed through “begging”. The recoil travels
+  // through her shoulders while the neck compensates. Lift on “stop”.
+  't12-carthis': [
+    [0, 0, -.25, .1, -.06, .04, .07, 0, 0],
+    [.45, .35, .1, -.11, .02, -.02, -.03, .04, .13],
+    [1.41, .54, .24, .16, -.1, .11, -.07, 0, .22],
+    [2.58, .36, .08, .24, -.05, .14, 0, 0, .06],
+    [3.04, .19, .17, .45, -.14, -.165, -.085, -.12, .24],
+    [3.34, .41, .09, .32, -.085, .045, -.025, -.045, .1],
+    [3.84, .37, -.25, -.19, .07, -.065, .065, .035, .15],
+    [4.38, .46, -.18, -.12, .015, .015, .035, .015, .04],
+  ],
   guard: [
     [0, 0, 0, 0, 0, 0, 0, 0, 0],
     [2.36, 0.18, -0.18, -0.06, 0.08, -0.07, 0.09, 0, 0.18],
@@ -200,7 +212,7 @@ const ease = (p) => p <= 0 ? 0 : p >= 1 ? 1 : p * p * (3 - 2 * p);
 
 const dialogue = new Map(Object.values(boards).flat().map(([shot, length, speaker]) => [shot, { length, speaker }]));
 const quiet = new Set([
-  'f4-oren', 'd5-admit', 'u7-grave', 't12-carthis', 't13-name', 't14-voice', 'r15-memory', 'r17-lie',
+  'f4-oren', 'd5-admit', 'u7-grave', 't13-name', 't14-voice', 'r15-memory', 'r17-lie',
   'g19b', 'g21g', 'g22f', 'h24b', 'h24l',
 ]);
 const appeals = new Set(['f4-promise', 't13-standdown', 't14-pause', 'r16-warning', 'g20e', 'g22e', 'h23b', 'h24d']);
@@ -228,7 +240,7 @@ function dialoguePose(role, cue, speaker) {
 export function acting(t, role, cue) {
   let track = marks[role === 'dock' && cue === 'b-decide' ? 'guard' : cue];
   const line = dialogue.get(cue);
-  if (line && !cue.startsWith('b-')) {
+  if (!track && line && !cue.startsWith('b-')) {
     track = dialoguePose(role, cue, line.speaker);
     t *= 4 / line.length;
   }

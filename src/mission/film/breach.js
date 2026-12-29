@@ -1,5 +1,5 @@
 import { parts, hands, tau, smooth, ink, iron, steel, cream, brass, silver, gold, cyan } from './workshop.js';
-import { brokenCapital, debrisField, dreadnought, orbitalCrown } from './fleet-foundry.js';
+import { debrisField, dreadnought, orbitalCrown } from './fleet-foundry.js';
 import { moon } from './orrery.js';
 import { scanner } from './instruments.js';
 import { shieldShip } from './interception.js';
@@ -351,12 +351,21 @@ export function direct(stage, set, shot, s = {}) {
       face(stage, 'vale', q, true);
       stage.focus(0.85, 4.2);
       break;
-    case 'd5-family':
-      bridgeShot(stage, set, 'sen', q, 'watch');
-      set.reconstruction(true, 0.43, -0.23, -0.7, 0.49, -0.18, 0.45, 0.08);
-      put('d5-carthis', brokenCapital, -0.56, -0.07, -1.64, 0.57, 0.6, -0.13, 0.23).drift(t);
-      face(stage, 'sen', q);
+    case 'd5-family': {
+      // Keep Vale's copper armour in the near edge of the reverse. The
+      // helmet turns to her as the arm falls away from the evidence.
+      set.desk('storm');
+      set.crew('sen', -0.25, -0.9, -2.04, 0.22, 0.08 + 0.07 * q, 0.015, 0, 0.02);
+      set.crew('vale', 0.64, -0.9, -1.51, -2.12, -0.15 + 0.19 * smooth(1.5, 2.3, t),
+        0.11 + 0.25 * smooth(2.47, 3.48, t), 0.07, 0.03);
+      stage.light(0xffbf7c, 2.24, 1.31, -0.57, 0.52, -0.46);
+      stage.rim.color.setHex(0x5ccfff);
+      stage.fill.intensity = 0.09;
+      travel([-0.21, 0.76, 0.04, -0.04, 0.5, -1.88, 0.018, 31],
+        [0.28, 0.72, -0.35, 0.016, 0.601, -1.89, -0.007, 28]);
+      stage.focus(1.95 - 0.32 * q, 5);
       break;
+    }
     case 'd5-censors': {
       voidLight(stage, set, true);
       const array = put('d5-censors', censorArray, 0, -0.73, -5.2, 2.02);

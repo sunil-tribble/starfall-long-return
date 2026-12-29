@@ -156,44 +156,46 @@ export function senMask(crown, stage) {
   // Store the frame's resting pose. Dialogue can be resampled repeatedly
   // at this instant without integrating any previous phoneme or head turn.
   const head = crown.parent;
-  let closure = 0, ask = 0, breath = 0, soften = 0, pitch = 0;
-  function speak(open = 0, stress = 0, round = 0) {
-    head.rotation.x = pitch - 0.017 * stress;
-    jaw.rotation.x = 0.018 + breath + 0.262 * open + 0.031 * stress;
-    jaw.position.z = 0.06 + 0.005 * round;
-    voice.position.y = 0.019 - 0.007 * open;
-    voice.scale.x = 1 - 0.34 * round;
+  let closure = 0, ask = 0, breath = 0, pitch = 0, tension;
+  function speak(open = 0, stress = 0, round = 0, frication = 0) {
+    const directed = tension !== undefined;
+    // Tighten the vent on consonants while the reed spreads across it.
+    // Keep the actuator seated on closed stops, even after a held breath.
+    const teeth = directed ? frication : 0;
+    const drop = directed ? open * (1.15 - 0.42 * teeth - 0.13 * tension) : open;
+    head.rotation.x = pitch - 0.017 * stress - (directed ? 0.018 * stress * (1 - tension) : 0);
+    jaw.rotation.x = 0.018 + breath + 0.262 * drop + 0.031 * stress;
+    jaw.position.z = 0.06 + 0.005 * round - 0.003 * teeth;
+    voice.position.y = 0.019 - 0.007 * drop + 0.002 * teeth;
+    voice.scale.x = 1 - 0.34 * round + 0.15 * teeth;
     lids.forEach((lid, i) => {
-      const tilt = hands[i] * ask;
-      lid.position.y = -0.016 * closure + (0.003 * stress + 0.002 * tilt + 0.005 * soften) * (1 - closure);
-      lid.rotation.z = (-0.097 * ask - hands[i] * (0.042 * stress + 0.136 * soften)) * (1 - closure);
+      const side = hands[i], tilt = side * ask;
+      if (directed) {
+        // Pivot over each iris, not at the bridge of the nose. One
+        // shutter follows the other by a fraction of the close.
+        const slide = closure + side * 0.38 * closure * (1 - closure);
+        const angle = (side * (0.16 * tension - 0.075 * stress) - 0.095 * ask) * (1 - slide);
+        const raise = 0.0048 * tilt - 0.0028 * tension + 0.0026 * stress;
+        lid.rotation.z = angle;
+        lid.position.y = -0.016 * slide + raise * (1 - slide) - side * 0.034 * angle;
+      } else {
+        lid.position.y = -0.016 * closure + (0.003 * stress + 0.002 * tilt) * (1 - closure);
+        lid.rotation.z = (-0.097 * ask - side * 0.042 * stress) * (1 - closure);
+      }
     });
   }
   function look(t, cue, action, turn, nod) {
+    tension = action.tension;
     const beat = (a, b, c, d) => smooth(a, b, t) - smooth(c, d, t);
-    const warning = cue === 'b-pods';
-    const child = cue === 'r18-mina' || cue === 'r18-order';
-    const soft = child || cue === 'h24i' || cue === 'm9d' || cue === 'wait';
-    // Hold the shutter on the child's image, then look to Vale before
-    // raising the head. At the window the second look settles on the hand.
-    const scan = child ? (cue === 'r18-order' ? 1 : smooth(3.26, 3.51, t))
-      : cue === 'm9d' ? beat(0.2, 0.34, 1.61, 1.88) : 0;
-    const blink = child ? (cue === 'r18-mina' ? beat(2.86, 3, 3.09, 3.29) : 0)
-      : soft ? beat(1.26, 1.38, 1.42, 1.65) : 0;
-    const strain = warning ? beat(0.78, 1.13, 1.4, 1.68) + beat(2.41, 2.66, 3.01, 3.24) : 0;
-    const doubt = cue === 'm9b' ? beat(0.41, 0.74, 1.24, 1.93) : 0;
-    const listen = cue === 'h24i' ? beat(0.69, 1.54, 2.38, 3.25) : 0;
-    const watch = cue === 'wait' ? beat(0.34, 0.53, 1.81, 2.47) : 0;
-    soften = soft ? 0.61 + 0.36 * listen - 0.28 * scan : 0.66 * doubt;
-    pitch = head.rotation.x - 0.057 * watch + 0.05 * doubt + 0.026 * strain;
-    head.rotation.z += 0.076 * (soften + watch) - 0.09 * doubt;
-    closure = min(1, max(blink, action.shut + 0.21 * strain + 0.31 * doubt + (soft ? 0.11 : 0)));
-    ask = action.aim * 0.6 + (soft ? 0.55 - scan : 0) + 0.32 * strain;
-    breath = 0.009 * sin(1.89 * t) + (soft ? 0.054 * scan : 0);
-    gain.value = action.focus * (soft ? 0.93 : 1);
+    const strain = cue === 'b-pods' ? beat(0.78, 1.13, 1.4, 1.68) + beat(2.41, 2.66, 3.01, 3.24) : 0;
+    pitch = head.rotation.x + 0.026 * strain;
+    closure = min(1, action.shut + 0.21 * strain);
+    ask = action.bias ?? (action.aim * 0.6 + 0.32 * strain);
+    breath = 0.009 * sin(1.89 * t) + 0.049 * max(0, -(tension ?? 0));
+    gain.value = action.focus;
     gain.sight.value.set(
-      T.MathUtils.clamp(action.aim + 0.18 * turn + 0.61 * scan + 0.05 * sin(4.8 * t) - 0.52 * watch, -1, 1),
-      T.MathUtils.clamp(action.elevation + nod - 0.61 * scan + 0.68 * doubt, -1, 1), closure,
+      T.MathUtils.clamp(action.aim + 0.18 * turn + 0.05 * sin(4.8 * t), -1, 1),
+      T.MathUtils.clamp(action.elevation + nod, -1, 1), closure,
     );
     speak();
   }

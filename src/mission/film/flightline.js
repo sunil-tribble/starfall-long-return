@@ -408,6 +408,71 @@ function serein(stage, t, x, y, z, size, yaw, pitch = 0, roll = 0) {
   stage.ship(1, t, x, y, z, size, yaw, pitch, roll);
 }
 
+// The nearer, aft escort loses thrust first. Sample the same path for
+// each exhaust point so the trail bends into the roll with the hull.
+function fallBehind(ship, index, t) {
+  if (index !== 4) return;
+  const pitch = smooth(0.34, 1.17, t) - smooth(1.21, 2.18, t);
+  const lag = smooth(0.24, 3.85, t);
+  const hit = smooth(2.48, 2.75, t) - smooth(2.8, 3.59, t);
+  ship.position.x += 0.11 * lag;
+  ship.position.z -= 0.34 * lag;
+  ship.position.y -= 0.21 * smooth(0.49, 1.9, t) + 0.09 * smooth(2.61, 3.89, t);
+  ship.rotation.x += 0.38 * pitch + 0.28 * hit;
+  ship.rotation.z += 0.58 * pitch - 0.8 * hit - 0.16 * lag;
+}
+
+// A shearing edge of ionised cloud passes between the lens and the
+// straggler. The flash is local to the cloud and lights the banking hull.
+function squall(stage) {
+  const uniforms = { atlas: stage.mesh.material.uniforms.atlas, time: { value: 0 }, flash: { value: 0 } };
+  const cloud = new T.Mesh(new T.PlaneGeometry(14, 12), new T.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, toneMapped: false,
+    vertexShader: `
+      varying vec2 p;
+      void main() {
+        p = position.xy;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }`,
+    fragmentShader: `
+      varying vec2 p;
+      uniform sampler2D atlas;
+      uniform float time, flash;
+      float vapor(vec2 at) {
+        float n = 0., weight = .5;
+        for (int i = 0; i < 6; i++) {
+          n += weight * (texture2D(atlas, at/256.).r - .5);
+          at = mat2(1.58, 1.36, -1.36, 1.58)*at + 32.;
+          weight *= .54;
+        }
+        return n;
+      }
+      void main() {
+        vec2 q = p + vec2(.36*p.y, .61*time);
+        if (q.x < -1.6) discard;
+        float swell = vapor(q*2.9 + 15.);
+        float wisps = vapor(q*vec2(4.2, 9.1) + swell*2.1 + time*.29);
+        float d = q.x + swell*.89 + wisps*.3;
+        float density = smoothstep(-.39, .45, d) * (.57 + wisps*.96);
+        float rim = exp(-abs(d)*6.) * (.46 + swell + .57*wisps);
+        float arc = exp(-abs(d+.21*wisps-.08)*82.);
+        vec3 c = mix(vec3(.032,.07,.17),vec3(.26,.48,.69),density);
+        c += vec3(.27,.7,1.)*rim + vec3(.66,.83,1.)*flash*(rim*2.+arc);
+        gl_FragColor = vec4(c, min(.94,density+rim+arc*flash));
+      }`,
+  }));
+  const light = new T.PointLight(0x77caff, 0, 3.5, 2);
+  cloud.add(light);
+  cloud.renderOrder = 8;
+  cloud.roll = (t) => {
+    uniforms.time.value = t;
+    const flash = Math.exp(-14 * Math.abs(t - 2.63)) + .67 * Math.exp(-11 * Math.abs(t - 2.91));
+    uniforms.flash.value = flash;
+    light.intensity = 1.4 + flash * 13;
+  };
+  return cloud;
+}
+
 function turretRun(stage, q, z = -2.8, spread = 1) {
   for (let i = 0; i < 3; i++) {
     const offset = i - 1;
@@ -602,10 +667,11 @@ export function direct(stage, set, shot, s) {
     case 'f4-clock': {
       space(stage, set, [0.11, 0.28, 0.42], [0.11, 0.3, -1], [-0.29, -0.79, -0.41], 0xa0d7ed);
       particles(true);
-      stage.portal(t, 0.14 + 0.55 * q, 3.08, 0.04, 0.02, -4.34);
-      serein(stage, t, -0.57 + q * 0.64, 0.52, -1.91, 4.38, -1.18, 0.04, 0.05);
+      stage.portal(t, 0.76 - 0.64 * smooth(1.22, 3.94, t), 3.08, 0.15, 0.02, -4.34);
+      stage.ship(1, t, -0.42 - 1.88 * q, 0.62, -1.91, 4.38, -1.18, 0.04, 0.05, fallBehind);
+      put('f4-squall', squall, 4.76 - 3.31 * smooth(0.56, 3.23, t), -0.4, 0.91).roll(t);
       put('f4-clock-debris', debrisField, 0, -0.25, -5.2, 0.32).tumble(t);
-      travel([2.34, 1.32, 6.01, 0, 0.28, -1.0, 0.04, 39], [0.79, 1.03, 4.77, -0.04, 0.21, -1.25, -0.01, 43]);
+      travel([2.34, 1.43, 5.32, 0.15, 0.28, -1.0, 0.04, 38], [1.54, 0.76, 3.72, -0.19, 0.03, -0.95, -0.04, 41]);
       break;
     }
     case 'f4-warning': {

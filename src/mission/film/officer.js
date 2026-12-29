@@ -15,7 +15,7 @@ const profile = {
   dock: { body: 0x668fa4, edge: 0x38bcff, phase: 0.47, wear: 0.57 },
   vale: { eyes: 'combine', body: 0xc36540, edge: 0xff1702, phase: 1.71, wear: 0.69 },
   voss: { eyes: 'serein', body: 0x8b7da9, edge: 0xff9913, phase: 3.27, wear: 0.48 },
-  ana: { body: 0xd8edf1, edge: 0x05c9ff, phase: 2.24, wear: 0.76 },
+  ana: { eyes: 'witness', body: 0xd8edf1, edge: 0x05c9ff, phase: 2.24, wear: 0.76 },
 };
 
 // The command cast shares the R-325 anatomy, while the silhouette carries
@@ -308,9 +308,9 @@ export function officer(stage, role = 'dock') {
   // Only the dialogue cast needs private bindings. Bare rigs and crowd
   // performances keep sharing the source geometry, like the hand above.
   let perform, expression;
-  if (spec.eyes) root.speak = (open = 0, stress = 0, round = 0) => {
-    perform ??= face(stage, skin, crown, mantle, opticGain, privateIndices);
-    perform(expression, open, stress, round);
+  if (spec.eyes) root.speak = (open = 0, stress = 0, round = 0, frication = 0) => {
+    perform ??= face(stage, skin, crown, mantle, opticGain, privateIndices, role);
+    perform(expression, open, stress, round, frication);
   };
 
   root.tether = spine;
@@ -331,6 +331,13 @@ export function officer(stage, role = 'dock') {
     const orientation = rightHand.getWorldQuaternion(new T.Quaternion());
     orientation.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), twist));
     reachWrist(rightUpper, rightFore, rightHand, target.clone(), orientation, blend);
+  };
+  root.present = (wrist, lower, blend) => {
+    if (blend <= 0) return;
+    // Lead with the fingers along the top of the evidence. Keep the
+    // elbow below the wrist so the forearm never covers the display.
+    const palm = new T.Quaternion().setFromEuler(new T.Euler(0.4, 0.2, -1.65 - 0.3 * lower, 'ZYX'));
+    reachWrist(leftUpper, leftFore, leftHand, wrist, palm, blend, new T.Vector3(-0.45, -1, 0));
   };
   // The left arm comes around the outside of the child. A fixed world
   // orientation lets the helmet turn under the hand as the adult ducks.
@@ -404,7 +411,7 @@ export function officer(stage, role = 'dock') {
     if (finger) for (const joint of finger.joints) joint.rotation.z = 0;
     const action = acting(time, role, cue);
     expression = { time, cue, action };
-    if (perform) perform(expression, 0, 0, 0);
+    if (perform) root.speak();
     else {
       opticGain.value = action.focus;
       opticGain.sight.value.set(action.aim, action.elevation, action.shut);

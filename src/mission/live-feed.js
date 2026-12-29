@@ -48,7 +48,11 @@ function steer(u, previous, index) {
     : aim?.elevation ?? 0;
   const fireAge = aim ? 0 : (previous?.fireAge ?? Infinity) + 1;
   // Hull-mounted rigs turn with their target while stationary.
-  if (!moving && stride && stats(u).damage) yaw = bearing;
+  if (!moving && stride && stats(u).damage) {
+    // An idle rank faces its assigned front until a target takes priority.
+    if (!aim && !target) bearing = u.rotation ?? bearing;
+    yaw = bearing;
+  }
   const pose = { x, z, yaw, bank, bearing, elevation, fireAge, speed: moving ? speed : 0 };
   // Keep the odometer with the fixed-step pose. Counting rendered frames
   // would change a footfall after a camera cut, pause or off-screen march.

@@ -51,13 +51,18 @@ export function crest(stage, crown) {
   mesh.name = 'Voss / ribbed mantle';
   // The ivory crescents rotate out of the jaw's way. Their tips draw back
   // in under the mouthpiece on a pursed vowel, even at full projection.
-  return (open, round, flare, lift, bias) => {
+  return (open, round, flare, lift, bias, pinch, twist, frication, slope) => {
     brows.forEach((arch, i) => {
       const up = lift + hands[i]*bias - .34*flare;
-      arch.rotation.set(-.064*up, -.025*up*hands[i], -.08*up*hands[i]);
+      arch.rotation.set(-.064*up - .028*slope, -.025*up*hands[i], hands[i]*(.096*slope - .08*up));
     });
-    jaws.forEach((jaw, i) => jaw.rotation.set(
-      .09*open - .045*flare, hands[i]*(.17*open + .08*flare - .12*round), hands[i]*.09*flare,
-    ));
+    // The outer crescents can draw in before a reply. An uneven
+    // contraction reads in profile while the central jaw stays sealed.
+    jaws.forEach((jaw, i) => {
+      const side = hands[i], clench = pinch + side * twist;
+      jaw.rotation.set(.09*open - .045*flare + .065*clench,
+        side*(.17*open + .08*flare - .12*round - .078*clench + .055*frication),
+        side*(.09*flare - .061*clench));
+    });
   };
 }

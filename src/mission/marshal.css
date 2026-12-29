@@ -1,0 +1,523 @@
+/* Grand Battle shares the camera strip and modal with Confluence. */
+.grand {
+  --dock: clamp(128px, 17vh, 158px);
+  --rim: #87b2cb55;
+  --pad: 10px;
+  --edge-gap: 14px;
+}
+.grand #command {
+  background: linear-gradient(#000913d9, #020a1344 11%, transparent 20%, transparent 69%, #000713a3);
+}
+.grand #tools.live {
+  top: var(--edge-gap);
+  right: var(--edge-gap);
+}
+.grand #tools.live button {
+  background: #071421ed;
+  border-color: var(--rim);
+  border-radius: 2px;
+  height: 38px;
+  padding: 0 10px;
+}
+.grand #tools.live button:hover,
+.grand #tools.live button[aria-pressed=true] {
+  background: #143353;
+  border-color: var(--own);
+}
+.grand #tools.live #pause[aria-pressed=true] {
+  background: var(--gold);
+  border-color: var(--gold);
+}
+.grand #economy {
+  top: var(--edge-gap);
+  left: var(--edge-gap);
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: #fff;
+  text-transform: uppercase;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: .13em;
+  line-height: 1.2;
+  text-shadow: 0 1px 5px #000;
+  gap: 10px;
+  align-items: center;
+}
+.grand #economy svg {
+  color: var(--gold);
+  width: 32px;
+  height: 32px;
+  filter: drop-shadow(0 0 7px #ffcf7a40);
+}
+.grand #economy small {
+  display: block;
+  font-size: 10px;
+  letter-spacing: .14em;
+  color: #cddce7;
+  margin-top: 4px;
+  text-transform: uppercase;
+}
+.grand #standings {
+  top: var(--edge-gap);
+  gap: 5px;
+}
+.grand #standings button {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  position: relative;
+  width: clamp(138px, 12.8vw, 190px);
+  gap: 7px;
+  min-width: 0;
+  border-radius: 2px;
+  padding: 4px 10px;
+  height: 41px;
+  border: 1px solid #c1daef40;
+  background: linear-gradient(105deg, #0d1e2af7, #040b14eb);
+  color: var(--accent);
+}
+.grand #standings button:hover {
+  border-color: var(--accent);
+}
+.grand #standings svg {
+  width: 22px;
+  height: 22px;
+}
+.grand #standings button b {
+  margin-left: auto;
+  color: #fff;
+  font-size: 18px;
+}
+.grand #standings button em {
+  display: inline-block;
+  font-size: 9px;
+  font-style: normal;
+  letter-spacing: .05em;
+  color: #fff;
+  text-transform: uppercase;
+}
+.grand #standings i,
+.grand .wings i {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--accent, var(--own));
+  box-shadow: 0 0 10px var(--accent, var(--own));
+  transform-origin: left;
+}
+.grand #dock {
+  display: grid;
+  height: var(--dock);
+  grid-template-columns: auto 1.14fr 1fr;
+  grid-template-rows: minmax(0, 1fr);
+  width: min(1140px, calc(100vw - 2 * var(--edge-gap)));
+  gap: 15px;
+  bottom: var(--edge-gap);
+  padding: var(--pad);
+  border: 1px solid var(--rim);
+  border-radius: 5px;
+  background: linear-gradient(153deg, #102233fa, #060f19fa 48%, #0b1926fa);
+  box-shadow: 0 10px 34px #0008, inset 0 1px #b7dfff26;
+}
+.grand #radar {
+  width: calc(var(--dock) - 2 * var(--pad) - 2px);
+  height: auto;
+  border: 1px solid #66819a;
+  border-radius: 2px;
+}
+.grand #dock button {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  padding: 0 6px;
+  font-size: 13px;
+  border: 1px solid var(--rim);
+  border-radius: 2px;
+  color: #dce9f3;
+  background: linear-gradient(170deg, #173043, #102130);
+}
+.grand #dock button:hover:enabled,
+.grand #dock button[aria-pressed=true] {
+  color: var(--own);
+  border-color: var(--own);
+  background: linear-gradient(150deg, #17384c, #132333);
+}
+.grand #dock kbd {
+  font-family: ui-monospace, monospace;
+  font-size: 10px;
+  color: #aec7d9;
+}
+.grand .ranks,
+.grand .tactics {
+  display: grid;
+  grid-template-rows: 29% minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  gap: 7px;
+}
+.grand .formation-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+}
+.grand .formation-status strong {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--own);
+}
+.grand .formation-status span {
+  font-size: 10px;
+  color: #bfd2de;
+  font-weight: 650;
+}
+.grand .wings,
+.grand .commands,
+.grand .shapes {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  gap: 5px;
+}
+.grand .wings {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.grand #dock .wings button {
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+  isolation: isolate;
+  justify-content: flex-end;
+  padding: 3px 5px 6px;
+}
+.grand .wings img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -2;
+}
+.grand .wings button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#02142630, #06132111 36%, #030e1afb 95%);
+  z-index: -1;
+}
+.grand .wings button:not([aria-pressed=true]) img {
+  opacity: .79;
+}
+.grand .wings button:hover:enabled img,
+.grand .wings button[aria-pressed=true] img {
+  opacity: 1;
+}
+.grand .wings button.partial {
+  border-bottom-color: var(--own);
+}
+.grand .wings button b,
+.grand .wings button kbd {
+  position: absolute;
+  top: 3px;
+  line-height: 17px;
+  border-radius: 2px;
+  background: #051321e8;
+  text-align: center;
+}
+.grand .wings button kbd {
+  left: 3px;
+  width: 15px;
+}
+.grand .wings button b {
+  right: 3px;
+  padding: 0 4px;
+  color: #f6fcff;
+  font-size: 12px;
+}
+.grand .wings button svg {
+  height: 42%;
+  width: 40%;
+  aspect-ratio: 1;
+  margin-bottom: 2px;
+}
+.grand .wings span {
+  text-shadow: 0 1px 3px #000;
+}
+.grand .tactics {
+  border-left: 1px solid var(--rim);
+  padding-left: 15px;
+}
+.grand .commands {
+  grid-template-columns: 1.36fr repeat(4, minmax(0, 1fr));
+}
+.grand .shapes {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.grand #dock .shapes button {
+  font-size: 12px;
+}
+.grand .shapes svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 2.5;
+}
+.grand #dock .commands button {
+  flex-direction: column;
+  gap: 3px;
+}
+.grand .commands svg {
+  width: 24px;
+  height: 24px;
+}
+.grand .commands kbd {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+}
+.grand #dock [data-command=charge] {
+  color: #211606;
+  background: linear-gradient(122deg, #ffbc69, #ffe1ac 87%);
+  border-color: #ffe8c8;
+  box-shadow: inset 0 1px 0 #fff6d8, 0 1px 18px #ffb87d20;
+  text-transform: uppercase;
+  font-weight: 800;
+  letter-spacing: .07em;
+}
+.grand #dock [data-command=charge]:hover:enabled {
+  color: #20170b;
+  background: #ffdda0;
+}
+.grand #dock [data-command=charge] kbd {
+  color: #67421c;
+}
+.grand [data-command=charge] svg {
+  fill: currentColor;
+}
+.grand #notice {
+  bottom: calc(var(--dock) + var(--edge-gap) + 10px);
+  border-radius: 2px;
+  background: #06111de8;
+  border: 1px solid #f1cc8e4f;
+  color: #ffe0ac;
+  padding: 6px 15px;
+  font-size: 13px;
+  width: max-content;
+  max-width: 94vw;
+}
+@media (max-width: 1210px) {
+  .grand #standings {
+    left: 43%;
+  }
+  .grand #standings button {
+    width: 130px;
+    gap: 5px;
+    padding: 4px 7px;
+  }
+  .grand #standings button em {
+    display: none;
+  }
+  .grand #tools.live button {
+    padding: 0 7px;
+  }
+}
+@media (max-width: 965px), (max-height: 630px) {
+  .grand {
+    --dock: 119px;
+    --pad: 7px;
+    --edge-gap: 7px;
+  }
+  .grand #dock {
+    gap: 8px;
+    width: min(980px, calc(100vw - 2 * var(--edge-gap)));
+  }
+  .grand .tactics {
+    padding-left: 8px;
+  }
+  .grand #dock button,
+  .grand #dock .shapes button {
+    padding: 0 2px;
+    gap: 4px;
+    font-size: 11px;
+  }
+  .grand #dock kbd {
+    display: none;
+  }
+  .grand #tools.live button {
+    padding: 0 6px;
+    font-size: 11px;
+    height: 33px;
+  }
+  .grand #economy {
+    font-size: 12px;
+    height: 33px;
+  }
+  .grand #economy svg {
+    display: none;
+  }
+  .grand #standings button {
+    width: 107px;
+    font-size: 11px;
+    height: 33px;
+  }
+  .grand #standings button b {
+    font-size: 14px;
+  }
+  .grand #standings button svg {
+    width: 16px;
+    height: 16px;
+  }
+  .grand .commands svg {
+    width: 20px;
+    height: 20px;
+  }
+  .grand #dock .wings button {
+    padding: 2px 2px 4px;
+  }
+  .grand #notice {
+    font-size: 11px;
+    padding: 5px 9px;
+    bottom: calc(var(--dock) + var(--edge-gap) + 6px);
+  }
+}
+@media (max-width: 815px) {
+  .grand #standings {
+    left: 50%;
+    top: 46px;
+  }
+  .grand #tools.live #wide {
+    display: inline-flex;
+  }
+}
+@media (max-width: 705px) {
+  .grand {
+    --dock: 194px;
+    --pad: 6px;
+    --edge-gap: 5px;
+  }
+  .grand #dock {
+    grid-template-columns: auto 1fr;
+    grid-template-rows: 80px minmax(0, 1fr);
+    gap: 7px;
+  }
+  .grand #radar {
+    width: 80px;
+  }
+  .grand .tactics {
+    grid-column: 1 / -1;
+    border: none;
+    padding: 0;
+    grid-template-rows: 34px 1fr;
+  }
+  .grand .ranks,
+  .grand .tactics {
+    gap: 4px;
+  }
+  .grand .formation-status strong {
+    font-size: 11px;
+  }
+  .grand .formation-status span {
+    font-size: 9px;
+  }
+  .grand #dock .wings button {
+    font-size: clamp(9px, 2.75vw, 10px);
+  }
+  .grand .wings button b {
+    right: 2px;
+    line-height: 14px;
+    font-size: 10px;
+  }
+  .grand .wings button svg {
+    height: 38%;
+  }
+  .grand #standings button {
+    width: min(30vw, 112px);
+  }
+  .grand #economy {
+    font-size: 11px;
+  }
+  .grand #economy small {
+    font-size: 9px;
+  }
+  .grand #tools.live button {
+    font-size: 10px;
+    padding: 0 4px;
+  }
+}
+@media (max-width: 420px) {
+  .grand #economy {
+    font-size: 10px;
+    letter-spacing: .04em;
+  }
+  .grand #tools.live #audio {
+    font-size: 0;
+  }
+  .grand #tools.live #audio::after {
+    font-size: 13px;
+  }
+  .grand #tools.live button {
+    padding: 0 3px;
+    gap: 0;
+  }
+  .grand #dock .commands button {
+    flex-direction: row;
+  }
+  .grand .commands button:not([data-command=charge]) svg {
+    display: none;
+  }
+  .grand .wings,
+  .grand .commands,
+  .grand .shapes {
+    gap: 3px;
+  }
+}
+@media (max-height: 480px) and (min-width: 600px) {
+  .grand {
+    --dock: 94px;
+    --pad: 4px;
+    --edge-gap: 4px;
+  }
+  .grand #dock {
+    grid-template-columns: auto 1.09fr 1fr;
+    grid-template-rows: minmax(0, 1fr);
+    gap: 5px;
+  }
+  .grand #radar {
+    width: 84px;
+  }
+  .grand .tactics {
+    grid-column: auto;
+    grid-template-rows: 32px 1fr;
+    padding-left: 0;
+    border: none;
+  }
+  .grand .ranks,
+  .grand .tactics {
+    gap: 3px;
+  }
+  .grand .formation-status strong {
+    font-size: 11px;
+  }
+  .grand .shapes svg {
+    width: 13px;
+    height: 13px;
+  }
+  .grand #standings {
+    top: 4px;
+    left: 34%;
+  }
+  .grand #standings button {
+    width: 98px;
+    padding: 3px 5px;
+    gap: 3px;
+  }
+  .grand #tools.live button {
+    padding: 0 4px;
+    font-size: 10px;
+  }
+  .grand #economy {
+    display: none;
+  }
+}

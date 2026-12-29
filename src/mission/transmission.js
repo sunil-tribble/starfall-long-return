@@ -1,4 +1,5 @@
 import { cadence } from './film/beats.js';
+import { delivery } from './film/delivery.js';
 import { dialogueURL } from './film/dialogue.js';
 import { effectsURL, scheduleFilm } from './film/sound.js';
 import { design, factionOf } from '../armada/catalog.js';
@@ -7,8 +8,17 @@ import { VOICE_SECONDS } from './voices/index.js';
 import { filmFor } from './story.js';
 
 // The packaged client hashes the score independently from the timing index.
-const scoreVersions = {"1":"?v=5c2ce49ca877","2":"?v=46f1adf15e47","3":"?v=65f72bf2fadb","4":"?v=bde4c90a32b5","5":"?v=c32ef5388520","6":"?v=e88a9de753b0","7":"?v=b8dd3e4e784a","dawn":"?v=0802c42beb35","dusk":"?v=c3c12a823632","e12":"?v=62cd298a022f","e18":"?v=52f22714b43e","e24":"?v=9cd0ae1e103e","knocks":"?v=05a128c5ef7e","m10":"?v=0f4b2b9d9ab4","m11":"?v=98ff81c59c74","m12":"?v=e43074ae591f","m13":"?v=ca36690e14c0","m14":"?v=905ae092667e","m15":"?v=2f2bb133df8b","m16":"?v=948cebc3a11a","m17":"?v=524e07bc213f","m18":"?v=436a9e37ff38","m19":"?v=eb008a088677","m20":"?v=cf5ecf05e1dc","m21":"?v=5b642c4b4d58","m22":"?v=d72a487a290e","m23":"?v=ebc09b9e00d3","m24":"?v=e79be8e5b9ff","m7":"?v=85101f03f92f","m8":"?v=54e8d9567526","m9":"?v=39337b54463b","noon":"?v=b65b6ab4e7d5"};
+const scoreVersions = {"1":"?v=5c2ce49ca877","2":"?v=46f1adf15e47","3":"?v=65f72bf2fadb","4":"?v=bde4c90a32b5","5":"?v=c32ef5388520","6":"?v=e88a9de753b0","7":"?v=b8dd3e4e784a","dawn":"?v=0802c42beb35","dusk":"?v=c3c12a823632","e12":"?v=62cd298a022f","e18":"?v=52f22714b43e","e24":"?v=9cd0ae1e103e","knocks":"?v=05a128c5ef7e","long-return":"?v=ef55c131bd4c","m10":"?v=0f4b2b9d9ab4","m11":"?v=98ff81c59c74","m12":"?v=e43074ae591f","m13":"?v=ca36690e14c0","m14":"?v=905ae092667e","m15":"?v=2f2bb133df8b","m16":"?v=948cebc3a11a","m17":"?v=524e07bc213f","m18":"?v=436a9e37ff38","m19":"?v=eb008a088677","m20":"?v=cf5ecf05e1dc","m21":"?v=5b642c4b4d58","m22":"?v=d72a487a290e","m23":"?v=ebc09b9e00d3","m24":"?v=e79be8e5b9ff","m7":"?v=85101f03f92f","m8":"?v=54e8d9567526","m9":"?v=39337b54463b","noon":"?v=b65b6ab4e7d5"};
 const url = (key) => new URL('score/' + key + '.mp3' + (scoreVersions[key] ?? ''), import.meta.url);
+
+// The rescue is one continuous stage clock. Captions can cross camera
+// cuts, and the campaign ends before the trailer's title card.
+const handoff = 1759 / 24;
+export const rescuePlan = {
+  reel: 'm9', mix: 'long-return', length: handoff,
+  shots: [{ shot: 'rescue', start: 0, length: handoff }],
+  captions: delivery.m9.captions,
+};
 
 // The locked picture has 478 frames. Make room for the pier collapse and
 // the three gun reports between calls, also in the real-time fallback.
@@ -108,6 +118,15 @@ export function createRadio() {
   function clear(fade = 0, keepWhistle = false) {
     for (const bus of [...channels.keys()]) if (!keepWhistle || bus !== 'whistle') stop(bus, fade);
   }
+  function playClip(take, data, at = 0, offset = 0) {
+    const source = ctx.createBufferSource();
+    take.stop = (when) => source.stop(when);
+    source.buffer = data;
+    const gain = (take.gain = ctx.createGain());
+    source.connect(gain).connect(ctx.destination);
+    source.start(at, offset);
+    return source;
+  }
   async function play(id) {
     if (!enabled) return;
     const bus = id === 'knocks' ? 'knocks' : 'whistle';
@@ -117,15 +136,10 @@ export function createRadio() {
     const data = await load(id);
     if (channels.get(bus) !== take) return;
     if (!data) return channels.delete(bus);
-    const source = ctx.createBufferSource();
-    take.stop = (when) => source.stop(when);
-    source.buffer = data;
-    const gain = (take.gain = ctx.createGain());
-    source.connect(gain).connect(ctx.destination);
+    const source = playClip(take, data);
     source.onended = () => {
       if (channels.get(bus) === take) channels.delete(bus);
     };
-    source.start();
   }
   function set(on) {
     if (!on) clear(0.06);
@@ -145,30 +159,31 @@ export function createRadio() {
     get enabled() {
       return enabled;
     },
-    film(plan, state) {
+    film(plan, state, offset = 0) {
       if (!enabled) return null;
       clear(0.06);
       const take = {};
       channels.set('film', take);
-      const ids = [plan.music, effectsURL];
-      const dialogue = dialogueURL(plan);
-      if (dialogue) ids.push(dialogue);
-      let start,
-        shown = 0;
+      const ids = plan.mix ? [plan.mix] : [plan.music, effectsURL, dialogueURL(plan)].filter(Boolean);
+      let start, shown = offset;
       Promise.all(ids.map(load)).then((data) => {
         // A skipped scene must never restart after a late fetch.
         if (channels.get('film') !== take) return;
-        const buffers = new Map(ids.map((id, i) => [id, data[i]]));
         start = ctx.currentTime + 0.065;
+        if (plan.mix) {
+          if (data[0]) playClip(take, data[0], start, offset);
+          return;
+        }
+        const buffers = new Map(ids.map((id, i) => [id, data[i]]));
         Object.assign(take, scheduleFilm(ctx, plan, state, buffers, start));
       });
       return () => {
         if (!enabled || channels.get('film') !== take) return null;
-        if (start === undefined) return 0;
+        if (start === undefined) return shown;
         // The audio device plays a few buffers behind the rendering thread.
         const time = ctx.getOutputTimestamp?.().contextTime ?? ctx.currentTime;
         // A device switch can temporarily reset the output timestamp.
-        shown = Math.max(shown, time - start);
+        shown = Math.max(shown, offset + time - start);
         return shown;
       };
     },

@@ -10,6 +10,8 @@ import { stepConfluence, citadels } from './confluence.js';
 
 import { $, names, colors, choose, pauseMenu, ending } from './skirmish-menu.js';
 import { captureLayout, stepSkirmish } from './skirmish.js';
+import { stepLegions } from './legions.js';
+import { marshalUI } from './marshal.js';
 import { createDeposits } from './deposits.js';
 import { commandUI } from './skirmish-command.js';
 const display = $('display'),
@@ -18,7 +20,9 @@ const ink = '#eff9ff',
   slate = '#b2c7d8';
 const tint = (side) => colors[side] ?? slate;
 const s = await choose(),
-  live = s.player != null;
+  live = s.player != null,
+  grand = s.mode === 'legions',
+  step = grand ? stepLegions : live ? stepSkirmish : stepConfluence;
 const field = new Field($('world')),
   feed = new LiveFeed(s);
 let ui;
@@ -50,6 +54,13 @@ function resize() {
     const dock = Math.min(0.43, ($('dock').offsetHeight || 184) / h);
     wide.d = clamp(Math.max((55 * h) / w, 54 / (1 - dock)), 66, 115);
     wide.z = 30 + wide.d * Math.max(0, dock - 0.2) * 0.35;
+    if (grand) {
+      // Fit all three deployment rectangles above the command deck.
+      wide.yaw = 0;
+      wide.pitch = 1.25;
+      wide.d = Math.min(196, Math.max(91 * h / w, 86 / (1 - dock)));
+      wide.z = 31 + 0.34 * wide.d * dock;
+    }
   }
 }
 let recent = [],
@@ -209,6 +220,7 @@ function overlay() {
     compact = w < 820;
   ctx.clearRect(0, 0, w, h);
   if (field.filming || ui?.clean) return;
+  if (grand) return ui.draw(ctx);
   for (const relay of s.relays) route(relay);
   for (const relay of s.relays) marker(relay);
   if (live) {
@@ -283,8 +295,7 @@ function frame(now) {
   if (!paused && !s.result) {
     acc += dt * speed;
     while (acc >= DT && !s.result) {
-      if (live) stepSkirmish(s);
-      else stepConfluence(s);
+      step(s);
       feed.record(s);
       acc -= DT;
     }
@@ -307,7 +318,7 @@ function frame(now) {
     field.yaw += turn(field.yaw, shot.yaw ?? field.yaw) * ease;
   }
   field.pose(x, z, false, shot.lift ?? 0.23);
-  field.scene.userData.expand(s, captureLayout);
+  if (!grand) field.scene.userData.expand(s, captureLayout);
   // Lens owns this quality tier. Limit the native-resolution plate to moving
   // spectator shots, leaving a paused frame and player-controlled view intact.
   field.motionPlate = !paused && (camera === 'auto' || camera === 'cinema');
@@ -403,7 +414,7 @@ function go(x, z, d = shot.d) {
   setCamera('manual', {
     x: clamp(x, 0, 64),
     z: clamp(z, 0, 64),
-    d: clamp(d, 5, 82),
+    d: clamp(d, 5, grand ? 196 : 82),
     pitch: clamp(0.51 + d * 0.016, 0.58, 1.12),
   });
 }
@@ -444,6 +455,8 @@ async function start() {
     64,
     {
       mission: 1,
+      grand,
+      deployed: grand ? s.units : undefined,
       bases: citadels,
       factions: s.factions,
       nodes: [],
@@ -467,9 +480,10 @@ async function start() {
     $('menu').hidden = $('command').hidden = false;
     resize();
     $('menu').onclick = () => (s.result ? ending(s) : pauseMenu(s, setPause, paused));
-    const deposits = createDeposits(field, s);
+    const controls = grand ? marshalUI : commandUI;
     setPause(true);
-    ui = commandUI({
+    ui = controls({
+      start: () => setPause(false),
       s,
       field,
       display,
@@ -481,7 +495,10 @@ async function start() {
       target: () => shot,
       paused: () => paused,
     });
-    field.afterPose = (screen) => deposits(s, ui.preview, screen);
+    if (!grand) {
+      const deposits = createDeposits(field, s);
+      field.afterPose = (screen) => deposits(s, ui.preview, screen);
+    }
     x = shot.x;
     z = shot.z;
     field.pitch = shot.pitch;
@@ -492,13 +509,13 @@ async function start() {
   }
   $('boot').hidden = true;
   window.warfront = {
-    status: () => ({
-      ...ui?.status(),
+    status: (detail = true) => ({
+      ...(detail && ui?.status()),
       paused,
       tick: s.tick,
-      peak: s.peak,
+      peak: s.peak ?? s.units.length + s.losses.reduce((a, b) => a + b, 0),
       camera,
-      scores: s.armies.map((a) => Math.floor(a.score)),
+      scores: s.armies.map((a) => grand ? a.count : Math.floor(a.score)),
       history: s.history,
       losses: s.losses,
       result: s.result,

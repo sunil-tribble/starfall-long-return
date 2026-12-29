@@ -21,10 +21,11 @@ export function bindMobileShadow(batch, span, moveVertex) {
 // The depth shader only needs its position and the inputs to its animation.
 // Weld those rows exactly, keeping every triangle, in its original order.
 function weld(geometry) {
-  const { position, gaitBone, _track, _drive, _iris } = geometry.attributes;
+  const { position, joint, gaitBone, _track, _drive, _iris } = geometry.attributes;
   // Each rig has at most one local mechanism in addition to the common
   // joint palette. An Oracle blade, for example, uses both at once.
   const motion = _track ?? _drive ?? _iris;
+  const joints = joint?.array;
   const p = position.array;
   const bits = new Uint32Array(p.buffer, p.byteOffset, p.length);
   const indices = geometry.index.array;
@@ -33,7 +34,7 @@ function weld(geometry) {
   const mask = table.length - 1;
   const rows = new Uint32Array(count);
   const Index = count <= 65535 ? Uint16Array : Uint32Array;
-  const remap = new Index(indices.length);
+  const remap = joint ? new indices.constructor(indices.length) : new Index(indices.length);
   let size = 0;
   for (let i = 0; i < indices.length; i++) {
     const v = indices[i],
@@ -50,6 +51,11 @@ function weld(geometry) {
         (bits[a] === bits[b] &&
           bits[a + 1] === bits[b + 1] &&
           bits[a + 2] === bits[b + 2] &&
+          (!joints ||
+            (joints[4 * v] === joints[4 * w] &&
+              joints[4 * v + 1] === joints[4 * w + 1] &&
+              joints[4 * v + 2] === joints[4 * w + 2] &&
+              joints[4 * v + 3] === joints[4 * w + 3])) &&
           (!gaitBone || gaitBone.array[v] === gaitBone.array[w]) &&
           (!motion ||
             (motion.array[a] === motion.array[b] &&
@@ -63,7 +69,7 @@ function weld(geometry) {
       rows[size] = v;
       table[key] = ++size;
     }
-    remap[i] = table[key] - 1;
+    remap[i] = joint ? rows[table[key] - 1] : table[key] - 1;
   }
 
   return { remap, rows, size };
@@ -74,9 +80,12 @@ export function depthMesh(sources) {
   const depth = new T.BufferGeometry();
   const [source] = sources;
   if (source.attributes.joint) {
-    // Mobile rigs have one opaque draw. Retain all joint pivots, including
-    // coincident seams on independently animated limbs, at no copy cost.
-    depth.setIndex(source.index);
+    // Reuse palette reads along paint seams with identical joint inputs.
+    // Cap each extra index at 128 KiB. The rarely shadowed close-up meshes
+    // otherwise retain over 70 MB of duplicate buffers for the full roster.
+    depth.setIndex(source.index.array.byteLength <= 128 * 1024
+      ? new T.BufferAttribute(weld(source).remap, 1)
+      : source.index);
     const { position, joint, surfaceState } = source.attributes;
     depth.attributes = { position, joint, surfaceState };
     return depth;
@@ -199,6 +208,9 @@ function casts(batch) {
 
 export function bindUnitShadows({ renderer, scene, roster, bodies, fx }) {
   const fragments = fx?.fragments;
+  const shells = Object.values(fx?.remains ?? {});
+  const shellIndices = new Map();
+  const swapped = [];
   const shadow = renderer.shadowMap;
   const render = shadow.render;
   const groups = casterGroups(roster, bodies);
@@ -243,10 +255,25 @@ export function bindUnitShadows({ renderer, scene, roster, bodies, fx }) {
           : depth;
         for (let i = 1; i < parts.length; i++) parts[i].castShadow = false;
       }
+      // Wrecks retain the original hull's positions and index. Their depth
+      // shader is rigid, so every shared corner of the live rig is valid here.
+      for (const shell of shells) {
+        if (!shell.visible || !shell.count) continue;
+        const geo = shell.geometry;
+        const index = shellIndices.get(geo.index);
+        if (index) {
+          swapped.push(geo, geo.index);
+          geo.index = index;
+        }
+      }
       const result = render.apply(this, arguments);
       cold = false;
       return result;
     } finally {
+      while (swapped.length) {
+        const index = swapped.pop();
+        swapped.pop().index = index;
+      }
       if (warmDebris) fragments.visible = false;
       while (saved.length) {
         const count = saved.pop();
@@ -268,8 +295,11 @@ export function bindUnitShadows({ renderer, scene, roster, bodies, fx }) {
       if (group.slot !== slot) continue;
       // Rigid and transparent parts can share sources across tiers.
       const sources = group.indices.map((index) => tier[index]);
-      if (!group.levels.some((l) => sources.every((geo, i) => geo === l.sources[i])))
-        cacheDepth(group, sources);
+      if (!group.levels.some((l) => sources.every((geo, i) => geo === l.sources[i]))) {
+        const depth = cacheDepth(group, sources);
+        const source = sources[0];
+        if (source.attributes.joint && source.index !== depth.index) shellIndices.set(source.index, depth.index);
+      }
     }
   };
 }

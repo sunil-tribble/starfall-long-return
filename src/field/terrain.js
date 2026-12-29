@@ -698,7 +698,8 @@ function scatter(scene, size, maps, trails, visited, mark, water) {
   groves(area, register);
 }
 export async function landscape(scene, renderer, size, trails) {
-  gradedQuay = trails.mission === 1;
+  const grand = trails.grand === true;
+  gradedQuay = !grand && trails.mission === 1;
   const visited = new Set(trails.tiles);
   traffic = !trails.mission && visited.size ? reefTraffic(size, visited) : null;
   route = alignment(
@@ -707,10 +708,11 @@ export async function landscape(scene, renderer, size, trails) {
       [size, size],
     ],
   );
-  // Only the later campaign maps replace the tidal basin. Vehicle placement,
-  // picking, minimap and terrain patches all sample the same grading function.
-  region =
-    trails.mission > 1
+  // Grand Battle shares the first mission's roster but no harbor or bases.
+  // Picking, vehicle contact and the minimap all use the same region.
+  region = grand
+    ? (await import('./terrain-steppe.js')).steppe(size, field, ramp)
+    : trails.mission > 1
       ? (await import('./terrain-regions.js')).createRegion(trails.mission, size, route, field, ramp)
       : null;
   const [maps, marsh] = await Promise.all([
@@ -724,14 +726,16 @@ export async function landscape(scene, renderer, size, trails) {
   // Theater replays run at 60 Hz, campaign commands at 20 Hz. Match the
   // wind and weather clock in verdant/world across both time bases.
   const water = region ? null : tideMotion(route, trails.mission ? 20 : 60);
-  scene.userData.aprons = baseAprons(route, trails.factions);
-  if (trails.mission && trails.factions)
+  if (!grand) scene.userData.aprons = baseAprons(route, trails.factions);
+  if (!grand && trails.mission && trails.factions)
     scene.userData.territory = createTerritory(size, trails.factions, trails.nodes, trails.bases?.[2]);
   scene.userData.surfaceMaps = maps;
   scene.userData.markContact = contact.mark;
   basin(scene, size, maps, contact, water);
-  if (region) scene.userData.region = { ...region, maps, contact, patches, crag, fronds };
-  else scatter(scene, size, maps, trails, visited, contact.mark, water);
+  if (region) {
+    scene.userData.region = { ...region, maps, contact, patches, crag, fronds };
+    region.scatter?.(scene, scene.userData.region, noise);
+  } else scatter(scene, size, maps, trails, visited, contact.mark, water);
   scene.background = new T.Color(0xaabfd2);
   scene.fog = new T.FogExp2(0x89a1b2, 0.014);
   const key = new T.DirectionalLight(0xffebc7, 2.43);

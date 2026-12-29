@@ -306,14 +306,14 @@ export function prepareVisibility({ scene, camera, key, renderer }, layers) {
     // displaced grove bounds prepared by the canopy layer.
     if (o.isInstancedMesh && o.castShadow) add(o, instances(o, false));
   });
-  layers.city.vista.traverse((o) => {
+  layers.city?.vista.traverse((o) => {
     if (o.isInstancedMesh && o.material.isShaderMaterial) add(o, instances(o, false));
     if (o.isSkinnedMesh) add(o, building(o));
   });
-  layers.life.root.traverse((o) => {
+  layers.life?.root.traverse((o) => {
     if (o.isInstancedMesh) animate(o, instances(o, true));
   });
-  layers.street.group.traverse((o) => {
+  layers.street?.group.traverse((o) => {
     if (o.isMesh && o.castShadow && !o.isInstancedMesh && !o.geometry.index) add(o, surface(o));
   });
   // r147 projects the colour list first, then traverses the scene again

@@ -1,8 +1,10 @@
 # STARFALL · English voices
 
-Chapters 1, 2, 3 and 7 feature original synthetic performances produced with OpenAI Sound. Commander Vale gives the order to fire, Ivo Sen interrupts her from the docks and Captain Voss answers from the Serein ship. The same actors return to identify the wrecks in Chapter 7. The Choir's reports appear as text. The other films and campaign radio use subtitles for crew dialogue.
+The 24 campaign chapters and four act endings feature original synthetic performances produced with OpenAI Sound. The cast includes Commander Sera Vale, Ivo Sen, Captain Nera Voss, Ana and the Open Hand. The Choir’s three reports appear as text. Adjutant briefings use a separate cast.
 
-The film mixes include eleven lines at Bay Six, six at the relay, six at the refinery and five at the wrecks. The relay has a second version of line five for the salvage route. The performance stems and matching face controls are in `film/`. To print a new edit, run `uv run tools/foley/dialogue.py BAY_TAKES RELAY_TAKES REFINERY_TAKES WRECK_TAKES` from the client with the four private take folders. Number the WAVs in subtitle order, starting at `01.wav`. Leave out the Choir positions. Include `05-salvage.wav` alongside `05.wav` in the relay folder. The game and the offline mix use the same files and clock. The original takes are unnecessary for playback.
+The game and the offline film printer use the same recorded performances and shot clock. The performances have been edited and mixed for Starfall. Each recording drives four channels of mechanical facial movement. Choices can change the speaker and their words. The rescue film has its own continuous edit, so an actor can finish a line across a camera cut.
+
+To print the film stems, run `uv run tools/foley/dialogue.py TAKES` from the client. Name each private WAV after its shot in the board, with `-alt` for a changed line. For the rescue, use `rescue-N.wav` with the one-based caption number. Omit the two knock captions and the Choir reports. No private recordings or generation services are needed for playback.
 
 The personal briefing has a separate “Play with voice” control. The adjutants’ dialogue and memories are fictional.
 

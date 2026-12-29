@@ -900,6 +900,9 @@ export class BattleEffects {
           angle,
         );
     }
+    // A landed chip can still cut a groove after the fragment batch fills.
+    // Once marked, only a chip in flight needs a matrix for its glowing tip.
+    if (j === 1 && this.fragments.count >= this.fragments.instanceMatrix.count) return;
     const heat = limit(1 - age / (panel ? 18 : 9)) * (0.73 + 0.38 * seed);
     const yaw = Math.atan2(dx, dz) + j * (1.4 + spin * 4.3) + skip * 1.31;
     // Use the panel's local axes for the resting incline. A flat decal
@@ -1071,6 +1074,8 @@ export class BattleEffects {
     // the spray and lift a small puff of dust at their own landing time.
     const count = age >= 5 ? 1 : Math.round((heavy ? 34 : 21) * (0.56 + 0.44 * seed) * exposure * debrisClarity);
     for (let i = plate ? 1 : 0; i < count; i++) {
+      // Only the leading chips can kick dust or submit physical debris.
+      if (i >= (heavy ? 3 : 2) && hot.full) break;
       const n = hash(seed * 991 + i),
         chip = i < (heavy ? 3 : 2);
       const life = chip ? 2.11 + n * 1.26 : 1.09 + n * 2.65;
@@ -1404,7 +1409,7 @@ export class BattleEffects {
         1 - 0.81 * heat,
       );
     }
-    if (heat) {
+    if (heat && !hot.full) {
       const glow = (1.57 + 0.78 * fresh) * size * fire.width * this.spill;
       hot.write(
         hotX,
@@ -1468,7 +1473,7 @@ export class BattleEffects {
       }
     }
     // Heat stays inside the breach after the initial flames fall away.
-    if (cinder) {
+    if (cinder && !hot.full) {
       const ember = cinder * pulse * exposure;
       if (grounded && !wet)
         hot.write(
@@ -1619,7 +1624,7 @@ export class BattleEffects {
     }
     // A second pocket in the engine deck ignites after the pressure
     // front is gone. Reconstruct both showers from their launch times.
-    if (age < ignition + 14) {
+    if (age < ignition + 14 && !hot.full) {
       // The trailing wave launches over 2.1 ticks, flies for at most
       // 8.48 and skips for 3.4. Only visit waves that can still be seen.
       const sparks = Math.ceil(fire.sparks * exposure);

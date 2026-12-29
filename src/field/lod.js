@@ -12,12 +12,17 @@ const unitTiers = [[230, 192]];
 // In a wide Confluence view the rear formations project to a few dozen
 // pixels. Collapse their subpixel hardware independently of the lead rank.
 const unitFarTiers = [[72, 62], [156, 128]];
+// The mass deployment includes entire companies below 40 pixels. Use
+// midpoint packing there to preserve split normals, paint and every joint.
+// Maximum movement is half a cell diagonal: 0.5 * cutoff / resolution.
+const formationTiers = [[16, 13], [20, 16], [25, 20], [31, 24], [40, 31]];
 
 // Overlap mesh preparation with district loading. Yield between rigs so
 // loading and input can advance. The first live camera cut must not trigger
 // a fresh edge-contraction pass for each newly visible side.
 export async function prepareDetails(selectors, prepareDepth) {
   for (const [slot, select] of selectors.entries()) {
+    if (!select) continue;
     for (const [span] of select.tiers ?? tiers) prepareDepth(slot, select(span));
     prepareDepth(slot, select(Infinity));
     if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
@@ -52,19 +57,23 @@ export function detailLevels(parts, span, schedule = tiers, indexOnly = false) {
 // Armada rigs already provide a deliberately authored silhouette tier. Keep
 // that cutoff intact, but contract each source independently on either side
 // so repeated columns do not redraw subpixel near-surface detail.
-export function unitDetailLevels(parts, span, select) {
+export function unitDetailLevels(parts, span, select, grand = false) {
   const full = select(Infinity);
   const far = select(0);
   const fullDetail = detailLevels(parts, span, unitTiers, true);
-  const farDetail = detailLevels(far.map((geo, i) => ({ geo, mat: parts[i].mat })), span, unitFarTiers, true);
+  const surfaces = far.map((geo, i) => ({ geo, mat: parts[i].mat }));
+  const farDetail = detailLevels(surfaces, span, unitFarTiers, true);
+  const formation = grand && detailLevels(surfaces, span, formationTiers);
   const detail = (pixels) => {
+    if (formation && pixels <= formationTiers.at(-1)[0]) return formation(pixels);
     const native = select(pixels);
     if (native !== full) return farDetail(pixels);
     return pixels > unitTiers.at(-1)[0] ? full : fullDetail(pixels);
   };
   // `select(160)` is the authored full mesh. Prepare the exact 156px cut
   // instead so the far 128-resolution source is ready before its first use.
-  detail.tiers = [...unitFarTiers, ...unitTiers];
+  detail.tiers = [...(grand ? formationTiers : []), ...unitFarTiers, ...unitTiers];
+  if (formation) detail.formation = formation;
   return detail;
 }
 

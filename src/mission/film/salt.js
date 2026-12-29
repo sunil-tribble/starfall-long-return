@@ -78,6 +78,34 @@ function archive(stage) {
   return root;
 }
 
+// Both sides of the glass share the same reach and contact. Turning the
+// stage 180 degrees swaps the camera side without resetting either wrist.
+export function touchGlass(put, q, facingAna = false) {
+  const reach = smooth(0.39, 0.76, q);
+  const press = smooth(0.68, cadence.press, q);
+  const sign = facingAna ? -1 : 1, yaw = facingAna ? PI : 0;
+  // Slide along the glass on the crack. Hold through Ana's last word,
+  // then let Ivo draw back first while her fingertips trail his.
+  const slip = smooth(0.893, 0.939, q);
+  const release = smooth(0.91, 0.949, q);
+  const follow = smooth(0.922, 0.964, q);
+  put('hand', diveGlove, sign * (-0.098 - 0.058 * slip), -0.137 - 0.055 * slip,
+    sign * (0.07 + 0.081 * follow), 1.22, yaw + 0.04, -0.146, -0.063)
+    .grip(0.05 + 0.29 * follow, -0.125);
+  put(
+    'reply',
+    diveGlove,
+    sign * (0.025 - 0.117 * reach + 0.043 * slip),
+    -0.365 + 0.228 * reach - 0.127 * release,
+    sign * (-0.163 + 0.092 * press - 0.107 * release),
+    1.26,
+    yaw + PI - 0.04,
+    -0.146,
+    0.22 - 0.26 * reach - 0.12 * release,
+  ).grip(0.53 - 0.49 * reach + 0.34 * release, -0.128 * press);
+  return { reach, press };
+}
+
 export function salt(stage, set, shot) {
   const { t, q, put, travel, air, boat, particles, light } = stage;
   const { harbor, pier, desk, letter, crew, reconstruction, screen, orbit, engine, nacre } = set;
@@ -265,8 +293,7 @@ export function salt(stage, set, shot) {
       // He catches sight of the hand, recoils, then recognizes the signal.
       const catchBreath = smooth(0.04, 0.14, q) - smooth(0.23, 0.41, q);
       const lean = smooth(0.29, 0.74, q);
-      const reach = smooth(0.39, 0.76, q);
-      const press = smooth(0.68, cadence.press, q);
+      const { reach, press } = touchGlass(put, q);
       crew(
         'sen',
         0.116 - 0.084 * lean,
@@ -293,18 +320,6 @@ export function salt(stage, set, shot) {
         0.46,
         0.045,
       );
-      put('hand', diveGlove, -0.098, -0.137, 0.07, 1.22, 0.04, -0.146, -0.063).grip(0.05, -0.125);
-      put(
-        'reply',
-        diveGlove,
-        0.025 - 0.117 * reach,
-        -0.365 + 0.228 * reach,
-        -0.163 + 0.092 * press,
-        1.26,
-        PI - 0.04,
-        -0.146,
-        0.22 - 0.26 * reach,
-      ).grip(0.53 - 0.49 * reach, -0.128 * press);
       put('flood', flood).flow(t, 1, 0, alarm, hit);
       stage.fill.intensity = 0.078;
       stage.rim.color.setHex(0x6ecaf3);

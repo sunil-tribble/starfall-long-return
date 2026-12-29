@@ -429,7 +429,8 @@ function prison(stage) {
     const taps = knockTimes.map((at) => bell(time, at));
     const tap = max(...taps);
     const held = clamp((time - knockTimes.at(-1)) / 0.34);
-    ana.act(time, 0.06 * sin(time), 0.07 + 0.045 * sin(time * 0.8), 0.11 * held, 0.025);
+    ana.act(time, 0.06 * sin(time), 0.07 + 0.045 * sin(time * 0.8), 0.11 * held, 0.025, stage.shot);
+    ana.speak();
     ana.pulse(0.12 + 0.88 * (tap + 0.25 * held));
     ana.rotation.y = 0.04 * sin(time * 0.42);
     beacon.material.opacity = 0.42 + 0.58 * (tap + 0.24 * held);

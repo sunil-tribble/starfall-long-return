@@ -2,6 +2,7 @@ import {
   parts,
   hands,
   tau,
+  smooth,
   ink,
   iron,
   steel,
@@ -379,22 +380,36 @@ export function direct(stage, set, shot, s) {
       break;
     case 't12-witness': {
       court(stage, set, 0.26);
-      const voss = crew('voss', -0.66, -0.9, -1.46, 0.26, 0.44 - 0.26 * q, 0.15, 0.26 + 0.2 * q, 0.02);
-      crew('vale', 0.65, -0.9, -1.64, -0.46, -0.28 + 0.2 * q, 0.08, 0.12, -0.03);
-      voss.pulse?.(0.14 + 0.27 * Math.min(1, q * 1.55));
-      put('t12-core', flightCore, 0.01, -0.073, -0.69, 0.74, 0.22).play(t, 0.42);
-      travel([-1.27, 0.64, 1.29, -0.52, 0.39, -1.46, -0.035, 31], [-0.88, 0.48, 0.84, -0.58, 0.45, -1.4, 0.01, 29]);
-      stage.focus(1.82, 2.7);
+      // Voss glances at the evidence before opening her hand toward it.
+      // Keep both faces in shot for the beat where Vale looks away.
+      const point = smooth(1.61, 2.39, t) - smooth(3.18, 4.11, t);
+      const lower = smooth(2.35, 2.81, t);
+      const glance = smooth(1.62, 1.99, t) - smooth(2.32, 2.81, t);
+      const recoil = smooth(2.13, 2.45, t) - smooth(2.57, 3.19, t);
+      const drop = smooth(2.64, 3.35, t) - smooth(3.94, 4.49, t);
+      const voss = crew('voss', -0.66, -0.9, -1.46, 0.26, 0.44 - 0.26*q - 0.51*glance,
+        0.15 + 0.61*glance, 0.26 + 0.2*q, 0.02 + 0.09*point);
+      voss.present(new T.Vector3(-0.31 + 0.09*lower, 0.52 - 0.076*lower, -1.12), lower, point);
+      crew('vale', 0.65, -0.9, -1.64, -0.46, -0.28 + 0.2*q + 0.26*drop,
+        0.08 - 0.28*recoil + 0.34*drop, 0.12, -0.03 - 0.18*recoil + 0.07*drop);
+      voss.pulse(0.14 + 0.27 * Math.min(1, q * 1.55));
+      reconstruction(false, 0.04, 0.2, -1.01, 0.72, -0.16, 0.03);
+      travel([-0.54, 0.93, 1.32, -0.18, 0.49, -1.42, -0.021, 31],
+        [0.03, 0.82, 0.83, 0.09, 0.52, -1.46, 0.006, 30]);
+      stage.focus(undefined, 2.1);
       break;
     }
     case 't12-carthis': {
       court(stage, set, 0.39);
-      const vale = crew('vale', 0.04, -0.9, -1.42, -0.12, 0.18 - 0.45 * q, 0.11, 0.15, 0.03);
-      vale.pulse?.(0.22);
-      reconstruction(false, -0.04, 0.2, -0.78, 0.95, -0.2, 0.03);
-      put('t12-core', flightCore, -0.57, -0.08, -0.78, 0.42, 0.1).play(t, 0.52);
-      travel([1.12, 0.77, 0.88, 0.05, 0.41, -1.34, 0.028, 29], [0.68, 0.57, 0.74, 0.05, 0.46, -1.38, -0.014, 30]);
-      stage.focus(1.61, 2.5);
+      const admit = smooth(0.12, 0.34, t) - smooth(0.35, 0.68, t);
+      const vale = crew('vale', 0.04, -0.9, -1.42, -0.12, 0.18 - 0.45*q,
+        0.11 + 0.32*admit, 0.15, 0.03 + 0.07*admit);
+      vale.pulse(0.22);
+      reconstruction(false, -0.38, 0.2, -0.84, 0.76, -0.16, 0.03);
+      put('t12-core', flightCore, -0.73, -0.08, -0.78, 0.42, 0.1).play(t, 0.52);
+      travel([0.46, 0.81, 0.45, -0.11, 0.61, -1.36, 0.017, 29],
+        [-0.05, 0.7, -0.14, -0.03, 0.7, -1.38, -0.006, 27]);
+      stage.focus(undefined, 3.4);
       break;
     }
     case 't12-choice': {

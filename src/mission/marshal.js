@@ -1,0 +1,620 @@
+import { design, portrait } from '../armada/catalog.js';
+import { footprint } from '../field/telemetry.js';
+import { height, mapGround } from '../field/terrain.js';
+import { $, colors, names } from './skirmish-menu.js';
+import { SIZE, dist } from './state.js';
+import { formations, legionOrder, legionSlots, wings } from './legions.js';
+
+const labels = {
+  army: 'Army', left: 'Left', center: 'Center', right: 'Right', support: 'Support',
+  charge: 'Charge', assault: 'Attack', move: 'Move', hold: 'Hold', rally: 'Rally',
+  line: 'Line', wedge: 'Wedge', column: 'Column',
+};
+const hints = {
+  charge: 'Pursue the nearest enemies until the field is clear',
+  assault: 'Select an enemy to attack or ground to advance and fight',
+  move: 'Move to a point without stopping to fight',
+  hold: 'Stand your ground and fire at enemies in range',
+  rally: 'Regroup at your deployment point',
+  line: 'Reform in broad ranks for a wide front',
+  wedge: 'Reform with a spearhead to break through the center',
+  column: 'Reform into a narrow, deep column',
+};
+const hotkeys = {
+  army: 'F', left: '1', center: '2', right: '3', support: '4',
+  charge: 'G', assault: 'Q', move: 'M', hold: 'H', rally: 'R',
+  line: 'L', wedge: 'B', column: 'N',
+};
+const symbols = {
+  charge: 'M3 12 12 4l9 8-9-4zM3 21l9-8 9 8-9-4z',
+  assault: 'M12 2v6m0 8v6M2 12h6m8 0h6m-2 0a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
+  move: 'M3 10 21 3l-7 18-3-8z',
+  hold: 'M12 2 3 5v5q0 7 9 12 9-5 9-12V5zm0 4v11',
+  rally: 'M5 22V3m1 1q4-3 8-1t7 0v10q-3 2-7 0t-8 1',
+  line: 'M2 8h4m4 0h4m4 0h4M2 15h4m4 0h4m4 0h4',
+  wedge: 'M2 14l10-9 10 9M5 19l7-6 7 6',
+  column: 'M8 3v4m0 3v4m0 3v4M16 3v4m0 3v4m0 3v4',
+};
+const orders = ['charge', 'assault', 'move', 'hold', 'rally'];
+const divisions = ['army', ...wings];
+const portraits = { left: 1, center: 8, right: 5, support: 4 };
+const states = {
+  charge: 'Charging', hold: 'Holding', assault: 'Advancing', move: 'Moving',
+  rally: 'Rallying', formation: 'Reforming', attack: 'Attacking',
+};
+const press = (button, active) => {
+  if (button.getAttribute('aria-pressed') !== String(active)) button.setAttribute('aria-pressed', active);
+};
+const tau = Math.PI * 2;
+const clamp = (n) => Math.max(0, Math.min(SIZE, n));
+const cursor = (e) => ({ x: e.clientX, z: e.clientY });
+const set = (el, value) => {
+  if (el.textContent !== String(value)) el.textContent = value;
+};
+const icon = (id) => '<svg aria-hidden="true"><use href="#' + id + '"/></svg>';
+const clock = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+
+function control(id, image = '') {
+  const label = labels[id], key = hotkeys[id];
+  const symbol = symbols[id];
+  const title = hints[id] || (id === 'army' ? 'Select all troops' : 'Select ' + label.toLowerCase() + ' wing');
+  return `<button data-command="${id}" aria-keyshortcuts="${key}" title="${title} (${key})">
+    ${symbol ? `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${symbol}"/></svg>` : image}
+    <span>${label}</span><kbd>${key}</kbd>${symbol ? '' : '<b></b><i></i>'}
+  </button>`;
+}
+
+function commandDeck(s, go, act) {
+  const side = s.player;
+  const radar = $('radar');
+  const own = s.units.filter((u) => u.side === side);
+  const roster = divisions.map((id) => {
+    const members = id === 'army' ? own : own.filter((u) => u.wing === id);
+    // The cards represent each wing's actual opening complement, even after casualties.
+    const kind = members.find((u) => u.kind === portraits[id])?.kind ?? members[0].kind;
+    return { id, kind, count: members.length };
+  });
+  $('economy').innerHTML = icon('star') + '<div>Grand battle<small id="strength"></small></div>';
+  const standings = s.armies.map((a) => {
+    const button = document.createElement('button');
+    button.style.setProperty('--accent', colors[a.side]);
+    button.innerHTML = icon('fleet-' + a.side) + '<span>' + names[a.side] +
+      (side === a.side ? ' <em>You</em>' : '') + '</span><b></b><i></i>';
+    button.title = 'Center on ' + names[a.side];
+    button.onclick = () => go(a.x, a.z, 36);
+    $('standings').append(button);
+    return { button, count: a.count, army: a };
+  });
+  const dock = $('dock');
+  dock.innerHTML = `
+    <div class="ranks">
+      <div class="formation-status"><strong id="picked"></strong><span id="stance"></span></div>
+      <div class="wings">${roster.map(({ id, kind }) => control(id, id === 'army'
+        ? icon('fleet-' + side)
+        : `<img alt="" draggable="false" src="${portrait(kind, side)}">`)).join('')}</div>
+    </div>
+    <div class="tactics">
+      <div class="shapes">${formations.map((id) => control(id)).join('')}</div>
+      <div class="commands">${orders.map((id) => control(id)).join('')}</div>
+    </div>`;
+  radar.title = 'Pan the camera or target an order on the map';
+  dock.prepend(radar);
+  const buttons = new Map([...dock.querySelectorAll('button')].map((b) => [b.dataset.command, b]));
+  dock.onclick = (e) => {
+    const b = e.target.closest('button');
+    if (b) act(b.dataset.command, e.shiftKey);
+  };
+  function strength(button, value, full) {
+    if (button.dataset.value === String(value)) return;
+    button.dataset.value = value;
+    button.disabled = !value;
+    set(button.querySelector('b'), value);
+    button.querySelector('i').style.transform = 'scaleX(' + value / full + ')';
+  }
+  return (units, selected, formation, mode) => {
+    for (const { button, count, army: a } of standings) strength(button, a.count, count);
+    set($('strength'), clock(s.time) + '  ·  ' + s.units.length.toLocaleString('en-US') + ' units');
+    const counts = { army: units.length }, inGroup = { army: selected.size };
+    let first, mixed = false;
+    for (const u of units) {
+      counts[u.wing] = (counts[u.wing] || 0) + 1;
+      if (!selected.has(u.id)) continue;
+      inGroup[u.wing] = (inGroup[u.wing] || 0) + 1;
+      if (!first) first = u;
+      else if (u.order?.type !== first.order?.type) mixed = true;
+    }
+    for (const { id, count } of roster) {
+      const button = buttons.get(id);
+      const complete = inGroup[id] && inGroup[id] === counts[id];
+      const picked = !!complete && (id === 'army' || selected.size < units.length);
+      strength(button, counts[id] || 0, count);
+      press(button, picked);
+      button.classList.toggle('partial', !!inGroup[id] && !complete);
+    }
+    for (const id of [...orders, ...formations]) {
+      const button = buttons.get(id);
+      const disabled = !selected.size || !!s.result;
+      if (disabled !== button.disabled) button.disabled = disabled;
+      press(button, id === mode || id === formation);
+    }
+    set($('picked'), selected.size === 1 ? design(first.kind, side).name : selected.size + ' selected');
+    const type = first?.order?.type;
+    set($('stance'), !selected.size ? 'Choose a wing' : mixed ? 'Split orders' : states[type] ?? 'Ready');
+  };
+}
+
+function tacticalMap(field, s, selected) {
+  const radar = $('radar'), ctx = radar.getContext('2d');
+  const terrain = document.createElement('canvas');
+  terrain.width = terrain.height = 176;
+  mapGround(terrain, SIZE);
+  const scale = radar.width / SIZE;
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  return () => {
+    ctx.drawImage(terrain, 0, 0, SIZE, SIZE);
+    ctx.fillStyle = '#03142692';
+    ctx.fillRect(0, 0, SIZE, SIZE);
+    ctx.strokeStyle = '#add8ef45';
+    ctx.lineWidth = .22;
+    ctx.beginPath();
+    for (let i = 8; i < SIZE; i += 8) {
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i, SIZE);
+      ctx.moveTo(0, i);
+      ctx.lineTo(SIZE, i);
+    }
+    ctx.stroke();
+    for (const u of s.units) {
+      ctx.fillStyle = selected.has(u.id) ? '#f2fbff' : colors[u.side];
+      ctx.fillRect(u.x - .4, u.z - .4, .8, .8);
+    }
+    const c = Math.cos(field.yaw), d = Math.sin(field.yaw);
+    ctx.beginPath();
+    for (const [x, z] of footprint(field, false))
+      ctx.lineTo(field.center.x + c * x + d * z, field.center.z - d * x + c * z);
+    ctx.closePath();
+    ctx.fillStyle = '#9bd8ff19';
+    ctx.fill();
+    ctx.strokeStyle = '#061320bf';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+    ctx.strokeStyle = '#ffdfab';
+    ctx.lineWidth = .55;
+    ctx.stroke();
+  };
+}
+
+// Both the preview and release use the press point for the center of a drag.
+// Aiming across an enemy must not turn a deployment into a pursuit.
+export function marshalOrder({ mode, formation, from, to, ground, enemy }) {
+  const facing = dist(from, to) > 8;
+  if (!facing && mode !== 'move') {
+    const u = enemy(to);
+    if (u) return { type: 'attack', target: u.id };
+  }
+  const at = ground(facing ? from : to);
+  const cmd = { ...at, type: mode || 'assault', formation };
+  if (facing) {
+    const ahead = ground(to);
+    cmd.rotation = Math.atan2(ahead.x - at.x, ahead.z - at.z);
+  }
+  return cmd;
+}
+
+export function marshalUI({ s, field, display, project, go, target, paused, start, notify }) {
+  const side = s.player, army = s.armies[side], own = colors[side];
+  const touch = matchMedia('(pointer: coarse)').matches;
+  const refresh = commandDeck(s, go, action);
+  const selected = new Set(), keys = new Set(), pointers = new Map();
+  const minimap = tacticalMap(field, s, selected);
+  const fallen = new Set(), banners = [];
+  const ray = new THREE.Raycaster(), point = new THREE.Vector3();
+  let units = s.units.filter((u) => u.side === side), mode = '', formation = formations[0],
+    clean = false, drag, pinch, mouse, tap, beacon, message, until = 0;
+  const ppm = () => innerHeight / (field.distance * .69);
+  const ready = () => !s.tick && paused();
+  const inactive = () => $('modal').open || !!s.result;
+  function toast(str) {
+    message = str;
+    until = performance.now() + 1950;
+  }
+  function aim(value = '') {
+    mode = value;
+    display.style.cursor = mode ? 'crosshair' : '';
+    until = 0;
+  }
+  function select(group, add = false) {
+    aim();
+    if (!add) selected.clear();
+    for (const u of group) selected.add(u.id);
+  }
+  function center() {
+    if (!selected.size) return toast('Choose a wing or press F for the army');
+    let x = 0, z = 0;
+    for (const u of units) {
+      if (!selected.has(u.id)) continue;
+      x += u.x;
+      z += u.z;
+    }
+    go(x / selected.size, z / selected.size, Math.max(12, Math.sqrt(selected.size) * 2));
+  }
+  function submit(cmd) {
+    if (!selected.size) return toast('Choose a wing or press F for the army');
+    const error = legionOrder(s, selected, cmd);
+    if (error) return toast(error);
+    aim();
+    const target = cmd.type === 'attack' ? s.units.find((u) => u.id === cmd.target) :
+      cmd.type === 'rally' ? army.home : cmd;
+    if (target?.x != null) beacon = { ...target, at: performance.now() };
+    if (cmd.type === 'formation') formation = cmd.formation;
+    else if (ready()) start();
+    const caption = cmd.type === 'attack' ? 'Attack ' + names[target.side] :
+      cmd.type === 'formation' ? labels[formation] + ' formation' :
+      cmd.type === 'assault' ? 'Advance and fight' : labels[cmd.type];
+    toast(caption + '  ·  ' + selected.size + (selected.size === 1 ? ' unit' : ' units'));
+  }
+  function action(id, add) {
+    if (divisions.includes(id)) {
+      const group = id === 'army' ? units : units.filter((u) => u.wing === id);
+      if (!group.length) return toast(labels[id] + ' has fallen');
+      select(group, add);
+    } else if (!inactive()) {
+      if (id === 'assault' || id === 'move') {
+        if (!selected.size) return toast('Select troops first');
+        aim(id === mode ? '' : id);
+      } else if (formations.includes(id)) submit({ type: 'formation', formation: id });
+      else submit({ type: id, formation });
+    }
+  }
+  function pan(t, x, z, d = t.d) {
+    const c = Math.cos(field.yaw), sn = Math.sin(field.yaw);
+    go(t.x + c * x + sn * z, t.z - sn * x + c * z, d);
+  }
+  function ground(p) {
+    ray.setFromCamera({ x: (p.x / innerWidth) * 2 - 1, y: 1 - (p.z / innerHeight) * 2 }, field.camera);
+    const { origin, direction } = ray.ray;
+    let h = .2;
+    for (let i = 0; i < 6; i++) {
+      ray.ray.at((h - origin.y) / direction.y, point);
+      h = height(point.x, point.z);
+    }
+    return { x: clamp(point.x), z: clamp(point.z) };
+  }
+  function hit(p, hostile = false) {
+    let best, closest = Infinity;
+    const scale = .54 * ppm();
+    const banner = !clean && banners.find((b) => Math.abs(p.x - b.x) < 46 && Math.abs(p.z - b.y) < 13);
+    for (const u of s.units) {
+      if (hostile && u.side === side) continue;
+      if (banner) {
+        if (u.side !== banner.a.side) continue;
+        const d = (u.x - banner.a.x) ** 2 + (u.z - banner.a.z) ** 2;
+        if (d < closest) {
+          best = u;
+          closest = d;
+        }
+        continue;
+      }
+      const v = field.screen.get(u.id);
+      if (!v) continue;
+      const d = (v.sx - p.x) ** 2 + (v.sy - p.z) ** 2;
+      if (d < closest && d < Math.max(touch ? 16 : 9, v.span * scale) ** 2) {
+        best = u;
+        closest = d;
+      }
+    }
+    return best;
+  }
+  const enemy = (p) => hit(p, true);
+  function destination(p) {
+    return marshalOrder({ mode, formation, from: drag?.from ?? p, to: p, ground, enemy });
+  }
+  function release(p) {
+    const { button, from, shift } = drag;
+    if (button === 1 || inactive()) return;
+    if (mode || button === 2) return submit(destination(p));
+    if (dist(from, p) > 6) {
+      const enclosed = units.filter((u) => {
+        const v = field.screen.get(u.id);
+        return v && (v.sx - from.x) * (v.sx - p.x) <= 0 && (v.sy - from.z) * (v.sy - p.z) <= 0;
+      });
+      return select(enclosed, shift);
+    }
+    const u = hit(p);
+    if (!u) return select([], shift);
+    if (u.side !== side) return submit({ type: 'attack', target: u.id });
+    const now = performance.now();
+    if (u.id === tap?.id && now - tap.at < 380)
+      select(units.filter((v) => v.kind === u.kind), shift);
+    else if (shift && selected.has(u.id)) selected.delete(u.id);
+    else select([u], shift);
+    tap = { id: u.id, at: now };
+  }
+  const radar = $('radar');
+  display.oncontextmenu = radar.oncontextmenu = (e) => e.preventDefault();
+  display.onpointerdown = (e) => {
+    e.preventDefault();
+    display.setPointerCapture(e.pointerId);
+    mouse = cursor(e);
+    pointers.set(e.pointerId, mouse);
+    if (pointers.size > 1) {
+      const [a, b] = pointers.values();
+      pinch = { a, b, shot: target() };
+      drag = null;
+    } else drag = { from: mouse, button: e.button, shift: e.shiftKey, shot: target() };
+  };
+  display.onpointermove = (e) => {
+    mouse = cursor(e);
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, mouse);
+    if (pinch) {
+      const [a, b] = pointers.values();
+      if (!b) return;
+      const t = pinch.shot;
+      const scale = .69 * t.d / (2 * innerHeight);
+      pan(t, (pinch.a.x + pinch.b.x - a.x - b.x) * scale,
+        (pinch.a.z + pinch.b.z - a.z - b.z) * scale / Math.sin(field.pitch),
+        t.d * dist(pinch.a, pinch.b) / Math.max(1, dist(a, b)));
+    } else if (drag?.button === 1) {
+      pan(drag.shot, (drag.from.x - mouse.x) / ppm(),
+        (drag.from.z - mouse.z) / (ppm() * Math.sin(field.pitch)));
+    }
+  };
+  display.onpointerup = (e) => {
+    pointers.delete(e.pointerId);
+    if (!pointers.size) pinch = null;
+    if (drag) release(cursor(e));
+    drag = null;
+  };
+  display.onpointercancel = () => {
+    pointers.clear();
+    pinch = drag = null;
+  };
+  display.onpointerleave = () => { if (!drag) mouse = null; };
+  function navigate(e) {
+    const b = radar.getBoundingClientRect();
+    const p = { x: clamp((e.clientX - b.left) * SIZE / b.width), z: clamp((e.clientY - b.top) * SIZE / b.height) };
+    if ((mode || e.button === 2) && !inactive()) {
+      submit({ ...p, type: mode || 'assault', formation });
+    } else {
+      radar.setPointerCapture(e.pointerId);
+      go(p.x, p.z, Math.min(36, target().d));
+    }
+  }
+  radar.onpointerdown = navigate;
+  radar.onpointermove = (e) => {
+    if (radar.hasPointerCapture(e.pointerId)) navigate(e);
+  };
+
+  function hide(value) {
+    clean = value;
+    $('tools').hidden = $('command').hidden = value;
+  }
+  const shortcuts = new Map(Object.entries(hotkeys).map(([id, key]) => [
+    (Number(key) ? 'Digit' : 'Key') + key, id,
+  ]));
+  addEventListener('keydown', (e) => {
+    if ($('modal').open || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (/^(Key[WASDZX]|Arrow(Up|Left|Down|Right))$/.test(e.code)) {
+      keys.add(e.code);
+      return;
+    }
+    const cmd = shortcuts.get(e.code);
+    const button = { Space: 'pause', Tab: 'wide' }[e.code];
+    if (!cmd && !button && !['Escape', 'KeyV', 'KeyC'].includes(e.code)) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (cmd) action(cmd, e.shiftKey);
+    else if (button) $(button).click();
+    else if (e.code === 'KeyV') hide(!clean);
+    else if (e.code === 'KeyC') center();
+    else if (clean) hide(false);
+    else if (mode || drag) {
+      aim();
+      display.onpointercancel();
+    } else $('menu').click();
+  });
+  addEventListener('keyup', (e) => keys.delete(e.code));
+  addEventListener('blur', () => {
+    keys.clear();
+    display.onpointercancel();
+  });
+  function update(dt) {
+    if (!$('modal').open && keys.size) {
+      const x = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'));
+      const z = Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp'));
+      const orbit = Number(keys.has('KeyX')) - Number(keys.has('KeyZ'));
+      const t = target();
+      if (x || z || orbit) pan(t, x * dt * t.d * .74, z * dt * t.d * .74);
+      field.yaw += orbit * dt * 1.65;
+    }
+    if (units.length !== army.count) {
+      units = s.units.filter((u) => u.side === side);
+      const alive = new Set(units.map((u) => u.id));
+      for (const id of selected) if (!alive.has(id)) selected.delete(id);
+      if (!selected.size && mode) aim();
+    }
+    for (const a of s.armies) {
+      if (!a.defeated || fallen.has(a.side)) continue;
+      fallen.add(a.side);
+      notify(a.side === side ? 'loss' : 'capture');
+      toast(names[a.side] + ' defeated');
+    }
+    if (s.result && clean) hide(false);
+  }
+  function instructions(now) {
+    if (s.result) return 'Battle over  ·  Open Menu for results';
+    if (now < until) return message;
+    if (!selected.size) return touch ? 'Tap Army or choose a wing' : 'Choose a wing or press F for the army';
+    if (mode) {
+      const tip = mode === 'move' ? 'Choose a destination' : 'Target an enemy or advance on ground';
+      return tip + '  ·  Drag to set facing';
+    }
+    if (ready()) return touch ? 'Charge now, or tap Attack and choose a target' :
+      'Charge now  ·  Right-click to advance  ·  Right-drag to set facing';
+    if (paused()) return 'Tactical pause  ·  Give orders, then resume';
+    return '';
+  }
+
+  function preview(ctx, cmd) {
+    if (cmd?.type === 'attack') {
+      const v = field.screen.get(cmd.target);
+      if (!v) return;
+      ctx.strokeStyle = '#ffb588';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(v.sx, v.sy, Math.max(11, v.span * ppm() * .6), 0, tau);
+      ctx.stroke();
+      return;
+    }
+    const radius = Math.min(3, Math.max(1.25, ppm() * .12));
+    ctx.fillStyle = '#fdde9a';
+    ctx.strokeStyle = '#151310cc';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    // A paused march has already been assigned its slots. Show those exact
+    // orders even when a different wing is selected for the next maneuver.
+    const slots = cmd ? legionSlots(s, selected, cmd, true) : units.map((u) => u.order);
+    for (const slot of slots) {
+      if (slot.x == null) continue;
+      const [x, y] = project(slot);
+      ctx.rect(x - radius, y - radius, 2 * radius, 2 * radius);
+    }
+    ctx.fill();
+    ctx.stroke();
+    if (cmd?.rotation == null) return;
+    const [x, y] = project(cmd);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.atan2(mouse.z - y, mouse.x - x));
+    const length = Math.max(26, Math.hypot(mouse.z - y, mouse.x - x));
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(length, 0);
+    ctx.moveTo(length - 10, -6);
+    ctx.lineTo(length, 0);
+    ctx.lineTo(length - 10, 6);
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#ffe4ab';
+    ctx.stroke();
+    ctx.restore();
+  }
+  function marks(ctx) {
+    const scale = ppm(), detail = selected.size < 45 || field.distance < 15;
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = own;
+    ctx.beginPath();
+    for (const u of units) {
+      if (!selected.has(u.id)) continue;
+      const v = field.screen.get(u.id);
+      if (!v) continue;
+      const r = Math.max(4, scale * v.span * .57);
+      const y = v.sy + v.high * scale * .35;
+      // A full ring on every soldier obscures the formation at command zoom.
+      if (detail) {
+        ctx.moveTo(v.sx + r, y);
+        ctx.ellipse(v.sx, y, r, r * Math.sin(field.pitch), 0, 0, tau);
+        const bar = v.sy - v.high * scale * .46 - 6;
+        ctx.fillStyle = '#07121fce';
+        ctx.fillRect(v.sx - r - 1, bar - 1, r * 2 + 2, 4);
+        ctx.fillStyle = own;
+        ctx.fillRect(v.sx - r, bar, r * 2 * (u.hp / u.max), 2);
+      } else {
+        const w = Math.max(1.2, r * .36);
+        ctx.moveTo(v.sx - w, y + r * .35);
+        ctx.lineTo(v.sx + w, y + r * .35);
+      }
+    }
+    ctx.stroke();
+    banners.length = 0;
+    if (field.distance < 21) return;
+    for (const a of s.armies) {
+      if (a.side === side || a.defeated) continue;
+      const [px, py] = project(a);
+      if (px < 0 || px > innerWidth || py < 0 || py > innerHeight) continue;
+      const x = Math.max(49, Math.min(innerWidth - 49, px));
+      let y = py - 24;
+      if (banners.some((b) => Math.abs(b.x - x) < 95 && Math.abs(b.y - y) < 31)) y -= 32;
+      if (y < 15) continue;
+      banners.push({ x, y, a });
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = '#040f1de6';
+      ctx.beginPath();
+      ctx.roundRect(-46, -12, 92, 23, 3);
+      ctx.fill();
+      ctx.fillStyle = colors[a.side];
+      ctx.beginPath();
+      ctx.moveTo(-5, 11);
+      ctx.lineTo(0, 17);
+      ctx.lineTo(5, 11);
+      ctx.fill();
+      ctx.font = 'bold 12px "Avenir Next", Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText(names[a.side] + '  ' + a.count, 0, 4);
+      ctx.restore();
+    }
+  }
+  let nextMap = 0;
+  function draw(ctx) {
+    const now = performance.now();
+    refresh(units, selected, formation, mode);
+    set($('notice'), instructions(now));
+    if (now >= nextMap) {
+      minimap();
+      nextMap = now + 65;
+    }
+    ctx.save();
+    marks(ctx);
+    if (beacon && now < beacon.at + 1400) {
+      const t = (now - beacon.at) / 1400;
+      const [x, y] = project(beacon);
+      ctx.save();
+      ctx.globalAlpha = 1 - t * t;
+      ctx.strokeStyle = '#ffe4a6';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, y, 7, 0, tau);
+      ctx.moveTo(x + 10 + 24 * t, y);
+      ctx.arc(x, y, 10 + 24 * t, 0, tau);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (mouse && drag?.button === 0 && !mode && dist(drag.from, mouse) > 6) {
+      const { x, z } = drag.from;
+      ctx.fillStyle = own + '26';
+      ctx.strokeStyle = own;
+      ctx.fillRect(x, z, mouse.x - x, mouse.z - z);
+      ctx.strokeRect(x, z, mouse.x - x, mouse.z - z);
+    } else if (mouse && (mode || drag?.button === 2) && !pinch && selected.size && !inactive())
+      preview(ctx, destination(mouse));
+    else if (paused() && !s.result && units.some((u) => u.order.x != null)) preview(ctx);
+    ctx.restore();
+  }
+  function status() {
+    return {
+      player: side, selected: [...selected], mode, formation,
+      units: s.units.map(({ id, side, kind, wing, hp, x, z, order }) => {
+        const v = field.screen.get(id);
+        return { id, side, kind, wing, hp, x, z, order, screen: v ? { x: v.sx, z: v.sy } : null };
+      }),
+    };
+  }
+
+  select(units);
+  const home = army.home;
+  field.yaw = Math.atan2(home.x - SIZE / 2, home.z - SIZE / 2);
+  // Match the view to the ranks, leaving the rear guard above the dock.
+  const distance = Math.max(43, 54 * innerHeight / innerWidth);
+  const space = .5 - ($('dock').offsetHeight + 64) / innerHeight;
+  const offset = Math.max(-5, Math.min(5, space * distance * .66 - 7.9));
+  go(home.x - Math.sin(field.yaw) * offset, home.z - Math.cos(field.yaw) * offset, distance);
+  return {
+    get clean() { return clean; },
+    detach() {},
+    get preview() { return null; },
+    update, draw, status,
+  };
+}

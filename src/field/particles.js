@@ -368,8 +368,11 @@ class Quads {
       radiance.value[i].set(color.r, color.g, color.b).multiplyScalar(0.089 * intensity);
     }
   }
+  get full() {
+    return this.count >= this.cap;
+  }
   write(x, y, z, w, h, col, alpha, type = 0, seed = 0, age = 0, angle = 0, dx = 0, dy = 0, dz = 0) {
-    if (this.count >= this.cap || alpha < 0.002) return;
+    if (this.full || alpha < 0.002) return;
     const i = this.count++,
       a = this.attr;
     if (type < 3 || type === 20) dz = y - this.ground(x, z);
@@ -381,6 +384,7 @@ class Quads {
   // Align short-lived light and dust patches with the same local slope
   // as the unit. A flat quad would slide under the uphill side of a hit.
   project(x, z, w, h, col, alpha, type, seed = 0, age = 0, angle = 0) {
+    if (this.full || alpha < 0.002) return;
     const ground = this.ground;
     const dx = ground(x + 0.5, z) - ground(x - 0.5, z);
     const dz = ground(x, z + 0.5) - ground(x, z - 0.5);

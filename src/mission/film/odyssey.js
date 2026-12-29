@@ -94,6 +94,7 @@ export function odyssey(api) {
     if (shot === 'rescue') return rescue(stage, set, t);
     stage.begin(t, p);
     stage.shot = shot;
+    stage.campaign = s;
     if (isReelShot(shot)) return directions[shot[0]](stage, set, shot, s);
     if (s.mission <= 12) return salt(stage, set, shot);
     if (s.mission <= 18) return glass(stage, set, shot);
