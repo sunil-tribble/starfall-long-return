@@ -133,6 +133,10 @@ dialog a:hover,
   color: var(--gold);
   flex: 1.55;
 }
+#auto[aria-pressed="true"] {
+  color: #a7ead7;
+  background: #36827442;
+}
 #commands {
   display: flex;
   align-items: stretch;
@@ -321,7 +325,9 @@ dialog {
     padding: 7px 5px;
   }
   #cast {
-    top: 100px;
+    top: 124px;
+    width: max-content;
+    padding: 6px 10px;
     font-size: 12px;
   }
   #tray {
@@ -376,6 +382,15 @@ dialog {
   }
   dialog {
     padding: 18px;
+  }
+}
+@media (max-width: 359px) {
+  #quick {
+    gap: 0;
+    padding: 0;
+  }
+  #quick button {
+    padding-inline: 1px;
   }
 }
 @media (max-height: 500px) and (orientation: landscape) {

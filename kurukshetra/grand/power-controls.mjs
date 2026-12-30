@@ -1,6 +1,7 @@
 import { DT } from '../src/mission/state.mjs';
 import { byId } from './champions.mjs';
 import { duelControls } from './duel-controls.mjs';
+import { canAutoCast } from './power-orders.mjs';
 import { active, powerError, powerSpec, powerState, powerTarget } from './powers.mjs';
 import { $, impact } from './ui.mjs';
 import { colors } from './roster.mjs';
@@ -164,13 +165,13 @@ function mapRange(s) {
   };
 }
 
-export function powerControls({ s, aim, mode, toast, select, project, order, go, ready, start }) {
+export function powerControls({ s, aim, mode, toast, select, project, order, go, ready, start, control }) {
   const side = s.player, heroes = s.heroes[side], cards = heroes.map((u, i) => champion(u, i, action));
   const guide = $('guide'), insight = $('insight'), omen = $('omen');
   const markMap = mapRange(s);
   const pages = Math.ceil(cards.length / perPage);
   const duel = duelControls({ s, order, toast, start, ready, choose });
-  for (const name of ['pagePrev', 'pageNext', 'duel']) $(name).onclick = () => action(name);
+  for (const name of ['pagePrev', 'pageNext', 'duel', 'auto']) $(name).onclick = () => action(name);
   const spells = [true, false].map(regular => {
     const id = regular ? 'skill' : 'ultimate';
     const cast = $(id), cancel = $(regular ? 'cancelSkill' : 'cancelPower');
@@ -186,6 +187,20 @@ export function powerControls({ s, aim, mode, toast, select, project, order, go,
   // The active champion persists independently of wing orders. A single
   // hero selected on the field also becomes the caster for the two keys.
   let slot = 3, shown, previous, targeting, pinned = false;
+  const auto = $('auto'), all = (1 << heroes.length) - 1;
+  let enabled = true, reserved = 0, aiming, available = all;
+  function sync(selected) {
+    if (selected) {
+      reserved = 0;
+      if (selected.size < s.armies[side].count)
+        for (const u of heroes) if (selected.has(u.id)) reserved |= 1 << u.slot;
+    }
+    const before = aiming;
+    aiming = mode() === 'ultimate' ? slot : undefined;
+    available = enabled ? all & ~reserved : 0;
+    if (aiming != null) available &= ~(1 << aiming);
+    control(available, before !== aiming ? before : undefined);
+  }
   function focus(p) {
     const scale = Math.max(1, innerHeight / innerWidth);
     if (p.hero) {
@@ -219,6 +234,14 @@ export function powerControls({ s, aim, mode, toast, select, project, order, go,
   function action(id) {
     if (s.result) return;
     hideGuide();
+    if (id === 'auto') {
+      enabled = !enabled;
+      attr(auto, 'aria-pressed', enabled);
+      set(auto.querySelector('span'), enabled ? 'On' : 'Off');
+      sync();
+      toast(enabled ? 'Auto on · Select a champion for manual control' : 'Auto off · Cast with Y and R');
+      return;
+    }
     if (id === 'duel') {
       aim();
       return duel.action(slot);
@@ -240,7 +263,7 @@ export function powerControls({ s, aim, mode, toast, select, project, order, go,
       choose(index);
       const live = active(s, side, slot);
       focus(live?.kind === 'P17' ? live : u);
-      toast(name + ' · ' + Math.ceil(u.hp) + ' / ' + u.max + ' HP');
+      toast(name + ' · Manual · ' + Math.ceil(u.hp) + ' / ' + u.max + ' HP');
       return;
     }
     const regular = id === 'skill';
@@ -362,13 +385,16 @@ export function powerControls({ s, aim, mode, toast, select, project, order, go,
       const life = u.hp ? Math.ceil(u.hp) + ' / ' + u.max + ' HP' : 'Fallen';
       const use = spent ? 'Divine power used' : 'Divine power ready';
       attr(button, 'aria-pressed', i === slot);
-      attr(button, 'aria-label', name + ' · ' + life + (u.hp ? ' · ' + use : ''));
-      attr(button, 'title', name + ' (' + key + ') · ' + life + (u.hp ? ' · ' + use : ''));
+      const setting = canAutoCast(s, u, available) ? 'Auto' : 'Manual';
+      const detail = life + (u.hp ? ' · ' + use + ' · ' + setting : '');
+      attr(button, 'aria-label', name + ' · ' + detail);
+      attr(button, 'title', name + ' (' + key + ') · ' + detail);
       if (button.disabled !== !u.hp) button.disabled = !u.hp;
       bar.style.transform = 'scaleX(' + u.hp / u.max + ')';
+      button.classList.toggle('reserved', enabled && !!u.hp && setting === 'Manual');
       button.classList.toggle('spent', spent);
       button.classList.toggle('casting', !!(active(s, side, i) || active(s, side, i, true)));
-      if (i === slot) set(insight.querySelector('h3 span'), life);
+      if (i === slot) set(insight.querySelector('h3 span'), u.hp ? setting + ' · ' + life : life);
     }
     for (const spell of spells) updateSpell(spell, tick);
     const p = alertPower();
@@ -408,5 +434,5 @@ export function powerControls({ s, aim, mode, toast, select, project, order, go,
     }
     ctx.restore();
   }
-  return { action, invoke, update, draw, tip };
+  return { action, invoke, update, draw, tip, control: sync };
 }

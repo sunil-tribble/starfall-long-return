@@ -2,6 +2,7 @@ import {ease} from './armor-casts.mjs';
 import {plant} from './armor-motion.mjs';
 import {march} from './troop-motion.mjs';
 import {group,sides,pi,sin,cos,vec} from './armor-forge.mjs';
+import {legPlates} from './armor-livery.mjs';
 import {vambraceDetail} from './armor-etching.mjs';
 import {upperArm,fingers} from './armor-anatomy.mjs';
 const T=globalThis.THREE;
@@ -46,18 +47,20 @@ export function leg(root,s,F){
   shell(thigh,shade?iron:armor,[[-1.576,.326,.366,0,0,.069],[-1.378,.354,.411],
     [-.881,.433,.475,-.047],[-.497,.477,.508,-.048],[-.393,.452,.439]]);
   shell(thigh,accent,[[-.988,.448,.496,-.044,0,.116],[-.813,.464,.515,-.043],[-.441,.479,.524,-.019]]);
+  if(!F.hero)legPlates(thigh,greave,foot,s,F);
   if(mid){
+    const plate=F.hero?thigh:group(thigh,[0,0,.063]);
     shell(thigh,gold,[[-.967,.455,.502,-.046,0,.118],[-.925,.46,.516,-.053,0,.11]]);
-    panel(thigh,armor,[[-.119,-1.569,.356],[0,-1.689,.408],[.237,-1.426,.307],[.264,-.634,.431],
+    panel(plate,armor,[[-.119,-1.569,.356],[0,-1.689,.408],[.237,-1.426,.307],[.264,-.634,.431],
       [0,-.792,.539],[-.246,-.625,.412]],.088);
     for(const d of sides){
       rod(thigh,steel,[.317*d,-1.816,0],[.33*d,-1.003,.077],.064);
       if(high){
-        thread(thigh,brass,[[.057*d,-1.579,.414],[.176*d,-1.409,.394],[.209*d,-.755,.497]],.014);
-        for(const y of [-1.411,-1.007,-.877])stud(thigh,brass,[.18*d,y,.436],.031);
+        thread(plate,brass,[[.057*d,-1.579,.414],[.176*d,-1.409,.394],[.209*d,-.755,.497]],.014);
+        for(const y of [-1.411,-1.007,-.877])stud(plate,brass,[.18*d,y,.436],.031);
       }
     }
-    leaf(thigh,gold,[0,-1.418,.495],.451,.056,0,.046);
+    leaf(plate,gold,[0,-1.418,.495],.451,.056,0,.046);
   }
   orb(greave,iron,[0,0,0],.358,.302,.35);
   shell(greave,dark,[[-1.886,.226],[-1.488,.214],[-1.103,.254,.276,-.047],[-.594,.318,.361,-.063],[-.131,.269,.281]]);
@@ -125,18 +128,21 @@ function glove(g,s,open,F){
   const h=group(g);
   h.scale.x=s;
   const bare=heavy&&!K, knuckle=bare?skin:armor, base=bare?skin:dark;
-  const grip=high&&hero&&F.archer&&s>0;
-  let index,thumb;
+  const grip=high&&F.archer&&s>0&&F.id!=='K03';
+  const knuckles=grip?[]:null;
+  let thumb;
   if(!open){
     orb(h,base,[.075,-.018,-.063],.199,.266,.214);
     if(mid){
       for(let i=0;i<4;i++){
-        const y=.172-i*.121;
+        const y=grip?[.172,.047,-.072,-.18][i]:.172-i*.121;
         const line=[[.196,y,.026],[.142,y,.151],[-.03,y,.176],[-.153,y,.117],[-.142,y,-.013]];
         let finger=h;
-        if(grip&&i===0){
-          index=group(h,line[0],undefined,true);
-          finger=group(index,[-.196,-y,-.026]);
+        if(grip){
+          const pivot=group(h,line[0],undefined,true);
+          knuckles.push(pivot);
+          pivot.scale.setScalar([.984,1,.964,.892][i]);
+          finger=group(pivot,[-.196,-y,-.026]);
         }
         horn(finger,base,line,[.081,.077,.066,.059,.051],n(9,5,3),n(7,5,3));
         if(!bare){
@@ -147,7 +153,7 @@ function glove(g,s,open,F){
             rod(phalanx,brass,[-.087,-.028,.031],[-.087,.03,.031],.011);
             stud(phalanx,brass,[.077,.009,.036],.018);
             rod(finger,steel,[-.044,y,.171],[-.141,y,.12],.061,.057,6);
-            if(hero){
+            if(hero||F.archer){
               // The plate turns inward to protect the bend of the knuckle.
               const joint=group(finger,[-.175,y+.003,.112],[0,-1.108,0]);
               panel(joint,brass,[[-.1,-.03],[-.067,-.052],[.073,-.052],[.111,-.026],[.08,.053],[-.082,.053]],.063,.038);
@@ -198,9 +204,13 @@ function glove(g,s,open,F){
     horn(h,knuckle,[[-.117,0,-.132],[-.29,.049,.014],[-.327,.214,.106],[-.263,.299,.107]],[.096,.082,.061,.036],n(9,6,3),n(7,5,4));
     orb(h,energy,[0,.101,.041],.085,.019,.085);
   }
-  // The index knuckle yields to the bow's forward roll after release.
+  // Index and little finger open on the forward roll. The middle
+  // fingers and thumb keep just enough pressure to catch the riser.
   if(grip)return (easeGrip,pull)=>{
-    index.rotation.set(-.034*easeGrip,.233*easeGrip-.054*pull,0);
+    for(let i=0;i<knuckles.length;i++){
+      const relax=i===0?.239:i===3?.316:.087;
+      knuckles[i].rotation.set((i-1.5)*.046*easeGrip,relax*easeGrip-.048*pull,.012*(i-1));
+    }
     thumb.rotation.set(.137*easeGrip-.057*pull,.08*easeGrip,-.081*pull);
   };
 }
@@ -243,7 +253,7 @@ export function arm(body,s,open,F){
   }
   const vambrace=group(lower,[0,0,0],[0,-.609*s,0]);
   vambrace.scale.x=vambrace.scale.z=1+.534*(girth-1);
-  shell(vambrace,dark,[[-1.328,.171],[-1.01,.189],[-.704,.219,.248],[-.384,.268,.267],[.027,.195]]);
+  shell(vambrace,dark,[type===13&&high&&s<0?[-1.238,.146]:[-1.328,.171],[-1.01,.189],[-.704,.219,.248],[-.384,.268,.267],[.027,.195]]);
   shell(vambrace,plate,[[-1.106,.216,.223],[-.922,.236,.253],[-.336,.335,.343],[-.135,.305,.296],[.003,.237,.229]]);
   panel(vambrace,armor,[[0,-1.133,.271],[.182,-.871,.167],[.302,-.324,.175],[.241,-.049,.231],
     [0,.154,.306],[-.241,-.049,.231],[-.302,-.324,.175],[-.182,-.871,.167]],.169);

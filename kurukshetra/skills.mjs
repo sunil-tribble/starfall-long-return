@@ -491,11 +491,72 @@ function evade(s, u) {
   return false;
 }
 
+export function autoCast(s, { selected, placing } = {}) {
+  const controlled = (u) => selected?.has(u.id) || u.channel || u.ultimate ||
+    (u.order && u.order.type !== 'hold' && (!u.order.army || u.order.next));
+  // Construction and training already in the queue have been paid for.
+  // Leave enough for a Relay, the current blueprint or both road posts.
+  const posts = s.campaign?.day === 12 ? s.campaign.markers.filter(m => m.progress < 1).length : 1;
+  const { buildings } = rules.economy;
+  const reserve = Math.max(buildings.Relay.cost_ore * Math.max(1, posts), buildings[placing]?.cost_ore ?? 0);
+  const warning = s.skillFX.find(fx => fx.code === 'K17' && fx.phase === 'zone' && fx.side !== s.player);
+  chooseSkills(s, s.player, { controlled, reserve, warning });
+}
+
 export function aiSkills(s, side) {
-  const friends = s.units.filter((v) => v.side === side && v.hp > 0 && !v.structure);
+  chooseSkills(s, side);
+}
+
+// Divine Passage moves the nearest four allies, even through a mission
+// objective. Check the actual passengers before committing to a direction.
+function passengers(s, u, assist) {
+  const group = circle(s, u, skill(u.code).target);
+  if (!group.length || group.some(v => v.worker || v.id === s.campaign?.hero ||
+    v.order?.type === 'hold' || assist.controlled(v) || !canMove(s, v))) return;
+  return [u, ...group];
+}
+
+// On the last half second of a broadcast strike, look for a real reduction
+// in damage. Don't send a safer passenger deeper into the blast.
+function rescue(u, group, warning) {
+  const distance = effect(u.code, 'move_group').distance_tiles;
+  const bands = effect(warning.code, 'radial_damage').bands;
+  const loss = d => bands.find(b => d <= b.max_tiles)?.hp ?? 0;
+  const bearing = Math.atan2(u.z - warning.z, u.x - warning.x);
+  let best, saved = 0;
+  for (let i = 0; i < 16; i++) {
+    const angle = bearing + i * Math.PI / 8;
+    const dx = distance * Math.cos(angle), dz = distance * Math.sin(angle);
+    let gain = 0;
+    for (const v of group) {
+      const x = v.x + dx, z = v.z + dz;
+      const before = dist(v, warning), after = Math.hypot(x - warning.x, z - warning.z);
+      if (clamp(x) !== x || clamp(z) !== z || (after <= warning.radius && after < before)) {
+        gain = 0;
+        break;
+      }
+      gain += loss(before) - loss(after);
+    }
+    if (gain > saved) {
+      saved = gain;
+      best = { type: 'skill', x: u.x + dx, z: u.z + dz };
+    }
+  }
+  return best;
+}
+
+function chooseSkills(s, side, assist) {
+  const friends = s.units.filter((v) => v.side === side && v.hp > 0 && !v.structure &&
+    (!assist || (v.hero && !assist.controlled(v))));
+  if (!friends.length) return;
+  const use = (u, cmd) => {
+    if (!castSkill(s, u, cmd) && assist)
+      s.events.push({ type: 'autoCast', side, id: u.id, code: u.code, ability: u.ultimate || u.code });
+  };
   const enemies = s.units.filter((v) => v.side !== side && !v.structure && visible(s, v, side));
   for (const u of friends) {
-    if (u.hp <= 0 || evade(s, u)) continue;
+    // Skill assistance never gives a move order or breaks a channel.
+    if (u.hp <= 0 || (!assist && evade(s, u))) continue;
     const code = u.code;
     const a = skill(code);
     if (code === 'P05' || code === 'K05') {
@@ -512,6 +573,18 @@ export function aiSkills(s, side) {
       continue;
     }
     if (!a.ultimate_id && skillStatus(s, u).error) continue;
+    const warning = assist?.warning;
+    if (code === 'P16' && warning && within(u, warning, warning.radius + a.target.radius_tiles)) {
+      // The final invocation loses the mission even if nobody takes damage.
+      // Keep attackers in range to interrupt the marked caster.
+      if (warning.caster === s.campaign?.caster) continue;
+      if (warning.end - s.time <= .5 && !skillStatus(s, u).error && u.order?.type !== 'hold' && canMove(s, u)) {
+        const group = passengers(s, u, assist);
+        const cmd = group && rescue(u, group, warning);
+        if (cmd) use(u, cmd);
+      }
+      continue;
+    }
     const nearby = enemies.filter((v) => v.hp > 0 && within(u, v, 10)).sort(nearest(u));
     if (!nearby.length) continue;
     const close = nearby[0];
@@ -519,23 +592,31 @@ export function aiSkills(s, side) {
       u.order = within(u, close, 1.5) ? null : { type: 'move', x: close.x, z: close.z };
       continue;
     }
-    if (a.ultimate_id && !skillStatus(s, u, true).error) {
+    if (a.ultimate_id && !skillStatus(s, u, true).error &&
+        (!assist || s.armies[side].ore >= skill(a.ultimate_id).cost_ore + assist.reserve)) {
       const ultimate = skill(a.ultimate_id);
-      const p = code === 'P16' ? u : cluster(nearby, ultimate);
-      const victims = nearby.filter((v) => within(p, v, ultimate.target.radius_tiles));
+      const threats = assist ? nearby.filter((v) => !v.worker) : nearby;
+      const p = code === 'P16' ? u : cluster(threats, ultimate);
+      const victims = threats.filter((v) => within(p, v, ultimate.target.radius_tiles));
       if (victims.length >= 2 || victims.some((v) => v.hero)) {
-        castSkill(s, u, { type: 'ultimate', x: p.x, z: p.z });
+        use(u, { type: 'ultimate', x: p.x, z: p.z });
         continue;
       }
     }
     if (skillStatus(s, u).error) continue;
     const { target } = a;
+    if (assist && (code === 'P14' || code === 'P16')) {
+      if (u.order?.type === 'hold' || !canMove(s, u)) continue;
+      if (code === 'P16' && (!passengers(s, u, assist) || (warning &&
+          within(u, warning, warning.radius + target.radius_tiles + effect(code, 'move_group').distance_tiles)))) continue;
+    }
     const options = nearby.filter((v) => (!target.layers || target.layers.includes(v.air ? 'air' : 'ground')) &&
       (!target.cast_range_tiles || within(u, v, target.cast_range_tiles)));
     if (!options.length) continue;
     let point = options[0];
     const gap = dist(u, point);
     if (target.input === 'point') point = cluster(options, a);
+    if (code === 'P14' && warning && within(point, warning, warning.radius)) continue;
     switch (code) {
       case 'P01': case 'K01':
         if (u.hp === u.max || gap > 6) continue;
@@ -562,6 +643,6 @@ export function aiSkills(s, side) {
       default:
         if (target.input === 'self' && gap > 7) continue;
     }
-    castSkill(s, u, { type: 'skill', x: point.x, z: point.z, target: point.id });
+    use(u, { type: 'skill', x: point.x, z: point.z, target: point.id });
   }
 }

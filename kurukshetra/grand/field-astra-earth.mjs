@@ -69,7 +69,9 @@ export const fireVertex = `
     plume=params;
     paint=colorFade;
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
-    paint.a*=smoothstep(.36,2.,gl_Position.w/max(.001,origin.w));
+    vec2 eye=normalize(cameraPosition.xz-p.xz+vec2(.0001));
+    float limb=smoothstep(.012,.62,abs(dot(eye,rim)));
+    paint.a*=smoothstep(.36,2.,gl_Position.w/max(.001,origin.w))*(.23+.77*limb);
   }
 `;
 export const fireFragment = `
@@ -83,9 +85,10 @@ export const fireFragment = `
     float grainy=grain(p*6.3+roll*2.93);
     float q=roll*.72+.17*fold+.11*grainy;
     float end=h+.79*(.54-q);
-    float opacity=smoothstep(.0,.062,h)*(1.-smoothstep(.36,1.,end));
+    float opacity=smoothstep(.0,.044,h)*(1.-smoothstep(.27,.96,end));
+    opacity*=smoothstep(.13,.61,q+.19*(1.-h));
     float belly=1.-smoothstep(.11,.84,h);
-    float flame=clamp(q*1.3+belly*.56-.22,0.,1.);
+    float flame=clamp(q*1.57+belly*.67-.41,0.,1.);
     float vapor=pow(max(.0,flame),3.);
     vec3 coal=vec3(.058,.036,.029)*(.42+q+.64*h);
     vec3 heat=mix(coal,paint.rgb,smoothstep(.27,.86,flame));

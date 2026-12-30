@@ -1,13 +1,13 @@
 import {browMotion} from './faces-hair-brows.mjs';
-import {comb,growth} from './faces-hair-guides.mjs';
+import {comb,growth,edge} from './faces-hair-guides.mjs';
 import {sides,tau} from './faces-atelier.mjs';
 
 const T=globalThis.THREE;
 const {sin,cos,PI,abs,max,min}=Math;
 const limit=x=>max(0,min(1,x));
 
-// Thin tapered ribbons follow the convex side of a lock. A second normal
-// across the ribbon gives each fiber a narrow, moving specular highlight.
+// Keep a thin but nondegenerate strip for the rest normal. The material
+// gives each strand its true width after projecting the animated guide.
 export function strands(h) {
   const {hair,grid,rand}=h;
   hair.material.side=T.DoubleSide;
@@ -20,7 +20,10 @@ export function strands(h) {
     const path=comb(controls,.57),start=hair.position.length;
     const p=new T.Vector3(),tangent=new T.Vector3(),normal=new T.Vector3(),across=new T.Vector3();
     const shift=rand(),variation=.77+rand()*.37;
-    grid(hair,tone,1,steps,(u,v,j)=>{
+    // Strays along the crown silhouette need more samples than stubble.
+    const crown=controls[0][1]>.693 && steps>14;
+    const sections=steps>6?max(controls.length,Math.ceil((crown?.88:.71)*steps)):steps;
+    grid(hair,tone,1,sections,(u,v,j)=>{
       if(!j){
         path.getPoint(v,p);
         path.getTangent(v,tangent);
@@ -29,10 +32,10 @@ export function strands(h) {
         across.crossVectors(tangent,normal).normalize();
       }
       const taper=(.21+.93*sin(PI*v))*(1-v*v);
-      const w=(u*2-1)*radius*taper*.78;
+      const signed=(u*2-1)*radius*max(.016,taper)*.78,w=.018*signed;
       const wrinkle=.55*arc*sin(v*12+shift*tau)*sin(PI*v);
       return [p.x+w*across.x+normal.x*wrinkle,p.y+w*across.y+normal.y*wrinkle,
-        p.z+w*across.z+normal.z*wrinkle,variation*(.64+.47*sin(PI*v)),shift+.007*u,v];
+        p.z+w*across.z+normal.z*wrinkle,variation*(.64+.47*sin(PI*v)),edge(signed),v];
     },false);
     if(steps>8)h.streams.push([start,hair.position.length,shift*tau,1.31]);
   }

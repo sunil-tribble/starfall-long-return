@@ -156,6 +156,18 @@ export function legs(f,small=false) {
       }
     }
     foot(f,ankle,s,small,z);
+    if(hi&&!small) {
+      // Split rear guard over the exposed ram. Its vanes remain on the
+      // lower support as the knee folds and the heel comes up beneath it.
+      const guard=group(knee,[ddx*.469,-v*.505,-.141],[0,pi,Math.atan2(ddx,v)*-.9]);
+      block(guard,O,[.246,.463,.079],p.iron,.163);
+      for(let j=0;j<5;j++){
+        const h=.152-j*.076;
+        block(guard,[0,h,.044],[.24,.051,.037],j===2?p.bronze:p.steel,.147,[.259,0,0]);
+        block(guard,[0,h+.019,.062],[.231,.011,.016],p.bright,0);
+      }
+      for(const side of sides)block(guard,[side*.122,0,.029],[.023,.447,.051],p.bronze,0);
+    }
     const pose=(t,m,a,seed)=>{
       const cycle=t*(small?7.42:5.33)+seed+(s*z>0?pi:0);
       const drop=m*Math.cos(cycle*2)*(small?.028:.049)-.038*a;

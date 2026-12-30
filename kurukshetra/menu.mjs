@@ -33,8 +33,10 @@ $("full").onclick = () =>
     : document.documentElement.requestFullscreen?.();
 $("help").onclick = () => {
   $("page").innerHTML =
-    `<small>Field manual</small><h2>Command the host</h2><p>In Grand Battle, choose an army and deploy. Press <b>Charge</b> to send the entire host forward. Use the arrows or <b>[ ]</b> to switch pages of four heroes. Tap a portrait or press <b>7, 8, 9 or 0</b>. Tap <b>Duel</b> or press <b>U</b> to challenge a rival. Only armed heroes can duel. Press <b>Y</b> for their repeatable skill or <b>R</b> for their divine weapon. Mark a target when prompted. Each hero has one divine cast per battle. Press <b>J</b> to let both armies fight in Cinema.</p>
-  <p>In the campaign and skirmishes, drag over your troops or use <b>Army</b>. Right-click ground to move, an enemy to strike, or use <b>A</b> then click to fight along the way. Tap an action first on touchscreens.</p>
+    `<small>Field manual</small><h2>Command the host</h2>
+  <p><b>Auto</b> starts on. Heroes use skills and divine weapons on their own. Select a hero to take control, or press <b>P</b> to toggle Auto for everyone. Select <b>Army</b> to release the heroes once their orders finish.</p>
+  <p><b>Grand Battle</b> · Charge sends the selected troops forward. Press <b>F</b> for the whole army. Use <b>[ ]</b> to change hero pages. Choose a portrait or press <b>7, 8, 9 or 0</b>. Use <b>Y</b> for the repeatable skill and <b>R</b> for the hero’s one divine cast. Use <b>U</b> to challenge an armed rival. Auto waits during duels. <b>J</b> lets Cinema direct both armies.</p>
+  <p><b>Campaign and skirmish</b> · Drag to select or press <b>X</b> for the army. Right-click to move or strike. Press <b>A</b> then click to fight along the way. Tap an action first on touchscreens. Use <b>Q</b> for a skill. The divine weapon costs 300 ore. Auto keeps at least 100 ore for construction.</p>
   <p>Send builders to ore. Build a Forge for foot soldiers and a Relay for supplies. Research tiers in the Citadel. At the Sanctum choose your champion. Tier III unlocks Krishna or Ashwatthama and a single divine weapon.</p>
   <p><b>Arrows</b> pan · <b>Wheel</b> zoom · <b>Space</b> pause · <b>Esc</b> cancel an order. Audio is in Hindi with English captions.</p>`;
   document.querySelector("dialog").showModal();

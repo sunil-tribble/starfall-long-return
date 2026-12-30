@@ -163,7 +163,15 @@ export function model(id, detail = 1, side = 0) {
     o.castShadow = o.receiveShadow = true;
     // Preserve the skin shader on exposed surfaces. Keep tiny static
     // details such as fingertips inside the existing joint batches.
-    if (o.material.isSkinMaterial && o.geometry.attributes.position.count > 160) return;
+    if (o.material.isSkinMaterial && o.geometry.attributes.position.count > 160) {
+      // Skin pigment stays in rest space as the throat turns under the jaw.
+      // Static limbs and rider necks can share their position buffer.
+      if (o.material.region === 'body') {
+        const rest = o.geometry.attributes.position;
+        o.geometry.setAttribute('dermis', o.userData.joint ? rest.clone() : rest);
+      }
+      return;
+    }
     if (o.userData.joint || o.material.map || o.material.transparent || o.children.length) return;
     let joint = o.parent;
     while (joint !== root && !joint.userData.joint) joint = joint.parent;

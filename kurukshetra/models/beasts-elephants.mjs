@@ -1,19 +1,7 @@
 import {PI,tau,sin,cos,abs,max,sides,X,Y,sub,add,mul,unit,cross,mix,node,joint,frame,span,cat} from './beasts-forge.mjs'
 import {bell,barding} from './beasts-textiles.mjs'
-import {blade} from './beasts-inlay.mjs'
+import {blade,aperture,enamel,chasing} from './beasts-inlay.mjs'
 import {fort} from './beasts-fort.mjs'
-
-// Pigment darkens in the recesses of the chased plate. The volume bake
-// adds contact shadow after the articulated armor is assembled.
-function enamel(mesh,cols,attenuation){
-  const {geometry}=mesh,n=geometry.attributes.position.count,rows=n/cols-1
-  const rgb=new Float32Array(n*3)
-  for(let i=0;i<n;i++){
-    const shade=attenuation(i%cols/(cols-1),Math.floor(i/cols)/rows)
-    rgb[3*i]=shade;rgb[3*i+1]=shade*.978;rgb[3*i+2]=shade*.941
-  }
-  geometry.setAttribute('color',new globalThis.THREE.BufferAttribute(rgb,3))
-}
 
 // Cache a moving cross-section along each tusk or trunk. Shells, collars
 // and engraving then meet precisely, even through the return at the tip.
@@ -96,7 +84,7 @@ function trunk(k,head){
       const outer=mid?[layer(pos(.051),-.041),layer(pos(.122),.072),layer(pos(.762),.047),layer(pos(.89),.029),layer(pos(.92),-.065)]:
         [layer(pos(.04),.04),layer(pos(.83),.04)]
       const armor=skin(g,p?(i>segments*.71?m.plate:m.shell):i%3?m.plate:m.dark,outer)
-      if(full)enamel(armor,n,(u,v)=>.594+.321*sin(PI*v)+.083*cos(tau*6*u))
+      if(mid)enamel(armor,n,(u,v)=>.594+.321*sin(PI*v)+.083*cos(tau*6*u))
       skin(g,p?m.gold:m.old,[layer(pos(.754),.05),layer(pos(.883),.061)])
       if(mid){
         const q=at(pos(.981))
@@ -123,15 +111,30 @@ function trunk(k,head){
             wire(g,p?m.trim:m.old,span(6,v=>slot(0,v)),.004,4)
           }
         }
+        if(full)for(const s of sides){
+          // Twin ribbed tendons run along the sides of each sleeve.
+          const side=s<0?PI:0
+          const cable=span(5,t=>{
+            const q=at(pos(.093+t*.762))
+            return q.ring(side+.06*sin(t*PI),q.r*(.097-.033*t))
+          })
+          wire(g,m.black,cable,q.r*.087,6)
+          wire(g,p?m.gold:m.steel,cable.map(pt=>add(pt,[q.r*.057*s,0,0])),q.r*.049,5)
+          for(const t of [1,4]){
+            const f=at(pos(.093+t*.1524))
+            disk(g,m.old,cable[t],f.axis,q.r*.103,q.r*.083,7)
+          }
+        }
       }
     }
-    motion.push(({time,phase,breath,move,attack,style})=>{
+    motion.push(({time,phase,breath,move,attack,style,recoil,brace})=>{
       // The base supports the load while a loose tip curls back toward
       // the tusks. Let the charge straighten the trunk before impact.
       const curl=(style===1?-.16:style===2?.118:style===3?.071:0)*(1-attack)*(1-.44*move)
       hinge.rotation.y=(j-.6)*curl*.74+(.052+j*.019)*sin(.92*breath-.71*j)+move*.052*sin(tau*phase-.63*j)
-      hinge.rotation.x=(.34+j*.72)*curl+(.054+j*.018)*cos(.85*breath-.61*j)+move*.062*cos(tau*phase-.75*j)+(p?-.144:.229)*attack
-      hinge.rotation.z=.051*cos(time*1.26-j*.29)
+      const drive=attack-(.29+j*.086)*brace
+      hinge.rotation.x=(.34+j*.72)*curl+(.054+j*.018)*cos(.85*breath-.61*j)+move*.062*cos(tau*phase-.75*j)+(p?-.144:.229)*drive-.062*recoil
+      hinge.rotation.z=.051*cos(time*1.26-j*.29)+.049*move*sin(tau*phase-.764*j)-.056*recoil
     })
   }
   const tip=at(1)
@@ -162,9 +165,10 @@ function ear(k,head,s){
     const ridge=sin(v*PI)*(.205+.035*cos(2*PI*u*subdivisions))
     return [s*(x+ridge+d),y+(.183-.144*u)*sin(v*PI),z+ridge*.43+d]
   }
-  const seg=pick(28,12,6)
-  const shell=patch(g,m.shell,face,seg,pick(10,4,2),s===-1)
-  if(full)enamel(shell,seg+1,(u,v)=>.68+.24*sin(PI*v)-.091*cos(tau*subdivisions*u))
+  const seg=pick(48,12,6)
+  const shell=patch(g,m.shell,face,seg,pick(16,4,2),s===-1)
+  enamel(shell,seg+1,(u,v)=>.68+.24*sin(PI*v)-.091*cos(tau*subdivisions*u))
+  chasing(k,shell,seg+1)
   wire(g,m.gold,span(seg,u=>face(u,1,.004)),p?.034:.025)
   if(!mid){
     if(p)lotus(g,face(.596,.716,.069),.173,unit([s,.078,.308]))
@@ -217,10 +221,11 @@ function ear(k,head,s){
     if(full)wire(g,p?m.plate:m.under,span(seg,u=>face(u,.984,-.028)),.039)
   }
   hub(g,pivot,mul(X,s),.139,!p)
-  motion.push(({phase,breath,move,attack,style})=>{
+  motion.push(({phase,breath,move,attack,style,recoil,brace})=>{
     const fan=(style===1?.166:style===2?-.095:style===3?.057:0)*(1-attack)
-    hinge.rotation.y=s*fan+s*(.077*sin(breath+s*.37)+.072*move*cos(phase*tau)+.132*attack)
-    hinge.rotation.z=s*.041*sin(breath+.6)
+    const flick=(.5+.5*cos(1.149*breath+s*.263))**9
+    hinge.rotation.y=s*(fan+.077*sin(breath+s*.37)+.072*move*cos(phase*tau)+.132*attack-.113*brace-.152*flick+.142*recoil)
+    hinge.rotation.z=s*(.041*sin(breath+.6)+.055*flick-.061*attack+.036*move*cos(phase*tau*2-.42))
   })
 }
 function crown(k,g){
@@ -314,6 +319,7 @@ function face(k,head) {
     relief(eye,m.black,socket.map(([x,y])=>[s*x,y]),.066,.125,m.plate)
     relief(eye,m.glass,socket.map(([x,y])=>[.67*s*x,y*.657]),.079)
     oval(eye,m.light,[0,-.005,.089],[.062,.031,.014],pick(11,6,4),[0,0,s*.253])
+    if(full)aperture(k,eye,s,true)
     if(mid){
       sweep(eye,m.shell,[[-.191*s,.029,.065,.036],[-.047*s,.111,.071,.064],[.162*s,.136,.071,.072],[.272*s,.101,.014,.028]])
       wire(eye,m.gold,[[s*-.147,.05,.102],[s*-.033,.064,.121],[s*.166,.091,.102]],.011)
@@ -370,7 +376,9 @@ function barrel(k){
         pt[2]+=(u-.5)*(.149*v)
         return pt
       }
-      patch(body,a?m.shell:p?m.plate:m.shell,top,pick(18,8,4),pick(8,4,2),s===1)
+      const guard=patch(body,a?m.shell:p?m.plate:m.shell,top,pick(24,8,4),pick(12,4,2),s===1)
+      enamel(guard,pick(25,9,5),(u,v)=>.716+.263*sin(v*PI)+.091*cos(u*PI*4))
+      if(a||!p)chasing(k,guard,25)
       wire(body,m.gold,span(pick(18,8,4),u=>top(u,1)),.023)
       if(mid){
         hub(body,[s*.916,1.862,1.031*f],side,.216,p)
@@ -437,10 +445,11 @@ export function howdah(k){
   barrel(k)
   face(k,head)
   fort(k)
-  k.motion.push(({phase,breath,move,attack,style})=>{
+  k.motion.push(({phase,breath,move,attack,style,recoil,brace})=>{
     const bearing=(style===1?.117:style===2?-.125:style===3?.074:0)*(1-attack)
-    head.rotation.x=bearing*.69+.029*cos(breath)+.055*move*sin(phase*tau*2)+attack*(k.p?-.193:.142)
-    head.rotation.y=bearing+.049*sin(breath*.71)+move*.022*cos(phase*tau)
-    head.position.z=1.748+.189*attack
+    head.rotation.x=bearing*.69+.029*cos(breath)+.055*move*sin(phase*tau*2)+(attack-.47*brace)*(k.p?-.193:.142)-.064*recoil
+    head.rotation.y=bearing+.049*sin(breath*.71)+move*.029*cos(phase*tau)+.046*recoil
+    head.rotation.z=.017*sin(breath*.97)-.036*move*sin(phase*tau-.25)-.079*recoil
+    head.position.z=1.748+.189*attack-.074*brace-.083*recoil
   })
 }

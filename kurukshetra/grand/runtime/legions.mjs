@@ -49,12 +49,6 @@ function openingCharge(u, start = 0) {
     turn = [0.72, 0.98, 0.45, 0.67][section];
     bend = [0.48, 0.56, 0.26, -0.09][section];
   }
-  // Kaurava outriders wrap the flanks while the core advances with the
-  // artillery. Save their sprint for closing on exposed targets.
-  if (u.faction === 1 && (wing === 'left' || wing === 'right')) {
-    turn += 0.14;
-    bend += 0.22;
-  }
   const heading = u.rotation - u.lane * turn;
   const run = wing === 'fleet' || wing === 'support' ? 154 : u.kind === 1 ? 112 : 96;
   // Infantry pace the armored front, escorts stay within battleship cover.
@@ -252,6 +246,10 @@ export function legionOrder(s, ids, cmd, record) {
       const parked = u.order.type === 'hold' && (u.x - u.ox) ** 2 + (u.z - u.oz) ** 2 < 1;
       u.order = !s.tick || parked ? openingCharge(u, s.tick) : charge;
     } else u.order = type === 'hold' ? hold : { type, target: cmd.target };
+    // Broad maneuvers leave powers available. A specific hero order
+    // keeps its reservation in the same immutable record as its route.
+    if (u.hero && type !== 'charge' && units.length < s.armies[s.player].count)
+      u.order = { ...u.order, manual: true };
     u.focus = undefined;
     u.pass = null;
     record?.(u);
@@ -709,10 +707,11 @@ export function stepLegions(s) {
     const id = f.scans[i];
     f.goals[id] = s.stuns && stunned(s, f.live[id]) ? null : intent(s, f, f.live[id]);
   }
-  if (s.tick % 20 === 0) {
+  // A resting Kaurava pack recovers once every three seconds.
+  if (s.tick % Math.round(3 / DT) === 0) {
     for (const u of s.units) {
       if (u.faction === 1 && u.hp > 0 && u.hp < u.max && u.cooldown < 1e-8 && inPack(f, u)) {
-        u.hp = Math.min(u.max, u.hp + Math.max(1, Math.round(u.max * 0.01)));
+        u.hp = Math.min(u.max, u.hp + Math.max(1, Math.round(u.max * 0.0025)));
       }
     }
   }
@@ -723,9 +722,8 @@ export function stepLegions(s) {
     if (!v.hp) continue;
     const armor = v.kind === 8 ? u.kind === 3 ? 1.25 : 0.85 : 1;
     let impact = to === u.focus ? 1 : 0.4;
-    if (u.faction === 1 && f.pack[to] >= 2 && to === u.focus) impact *= 1.1;
-    // Heroes retain archive weapon damage. Rank-and-file volleys keep
-    // Starfall's mass-battle damage reduction and pack bonus.
+    if (u.faction === 1 && f.pack[to] >= 2 && to === u.focus) impact *= 1.04;
+    // Only rank-and-file volleys use mass damage scaling and the pack bonus.
     const hit = u.kind === 0 ? u.profile.damage : Math.round(stats(u).damage * armor * impact * 0.4);
     const raw = weaponBonus(s, u, hit);
     damage(s, v, v.kind === 0 ? Math.max(1, raw - v.profile.armor) : raw, u);

@@ -31,7 +31,7 @@ const hints = {
 };
 const hotkeys = {
   army: 'F', left: '1', center: '2', right: '3', support: '4', air: '5', fleet: '6',
-  charge: 'G', assault: 'Q', move: 'M', hold: 'H', rally: 'T', commander: 'E', ultimate: 'R', skill: 'Y', duel: 'U',
+  charge: 'G', assault: 'Q', move: 'M', hold: 'H', rally: 'T', commander: 'E', ultimate: 'R', skill: 'Y', duel: 'U', auto: 'P',
   hero0: '7', hero1: '8', hero2: '9', hero3: '0',
   line: 'L', wedge: 'B', column: 'N',
 };
@@ -256,7 +256,7 @@ export function formationLift(units, selected) {
   return selected.size ? total / selected.size : 0;
 }
 
-export function marshalUI({ s, field, feed, display, project, go, target, paused, ready, start, notify, order = legionOrder }) {
+export function marshalUI({ s, field, feed, display, project, go, target, paused, ready, start, notify, control, order = legionOrder }) {
   const height = field.scene.userData.surfaceHeight;
   const side = s.player, army = s.armies[side], own = colors[side];
   const touch = matchMedia('(pointer: coarse)').matches;
@@ -279,14 +279,17 @@ export function marshalUI({ s, field, feed, display, project, go, target, paused
     until = performance.now() + 1950;
   }
   function aim(value = '') {
+    const targeting = mode === 'ultimate';
     mode = value;
+    if (targeting || value === 'ultimate') powers.control();
     plan = null;
     lastTick = -1;
     display.style.cursor = mode ? 'crosshair' : '';
     until = 0;
   }
-  const powers = powerControls({ s, aim, mode: () => mode, toast, select, project, order, go, ready, start });
+  const powers = powerControls({ s, aim, mode: () => mode, toast, select, project, order, go, ready, start, control });
   function syncSelection(group) {
+    powers.control(selected);
     chosen = selected.size === units.length ? units : group ?? units.filter((u) => selected.has(u.id));
     lift = formationLift(chosen, selected);
     changed = true;
@@ -348,7 +351,7 @@ export function marshalUI({ s, field, feed, display, project, go, target, paused
     toast(caption + '  ·  ' + formatCount(selected.size) + (selected.size === 1 ? ' unit' : ' units'));
   }
   function action(id, add, pressed) {
-    if (['ultimate', 'commander', 'skill', 'duel', 'pagePrev', 'pageNext'].includes(id) || id.startsWith('hero')) return powers.action(id);
+    if (['ultimate', 'commander', 'skill', 'duel', 'auto', 'pagePrev', 'pageNext'].includes(id) || id.startsWith('hero')) return powers.action(id);
     if (divisions.includes(id)) {
       const group = id === 'army' ? units : units.filter((u) => u.wing === id);
       if (!group.length) return toast(labels[id] + ' has fallen');

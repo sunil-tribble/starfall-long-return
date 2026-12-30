@@ -75,11 +75,11 @@ const lighting=`
     vec3 H=normalize(light.direction+g.viewDir);
     float s=dot(strandTangent,H);
     float cosine=dot(g.normal,light.direction);
-    float nl=saturate(.24+.76*cosine);
+    float nl=vStroke.z>1.5 ? .64 : saturate(.32+.68*cosine);
     float shift=.314*(fibers.g-.5);
     float first=s-.074-shift, second=s+.17-shift;
-    float glint=exp2(-67.*first*first)*(.0017+.024*fibers.r*fibers.r);
-    float scatter=exp2(-19.*second*second)*(.004+.041*fibers.b);
+    float glint=exp2(-56.*first*first)*(.0026+.017*fibers.r*fibers.r);
+    float scatter=exp2(-17.*second*second)*(.005+.037*fibers.b);
     float along=dot(light.direction,strandTangent);
     float wrap=sqrt(max(0.,1.-along*along));
     float backlight=pow(max(0.,dot(-light.direction,g.viewDir)),3.);
@@ -97,6 +97,10 @@ const lighting=`
 // The latter track both wind morphs and the moving jaw.
 const sample=`
   vec4 shafts=texture2D(map,vUv);
+  // UV values at multisample edges can extrapolate beyond the atlas.
+  // Carry the type from the vertex, independent of that extrapolation.
+  bool single=vStroke.z>1.5;
+  if(single)shafts=vec4(.52,.47,.49,1.);
   // Density survives mip filtering even after very fine strands
   // become subpixel. Undo the black padding before shading each fiber.
   fibers=clamp(shafts.rgb/max(shafts.a,.24),0.,1.);
@@ -105,20 +109,57 @@ const sample=`
   vec3 tangent=u.y*dFdx(vViewPosition)-u.x*dFdy(vViewPosition);
   float handedness=u.x*dFdy(vUv.y)-u.y*dFdx(vUv.y);
   vec3 deformed=tangent*(handedness<0.?-1.:1.)*inversesqrt(max(dot(tangent,tangent),1.e-24));
-  strandTangent=mix(vShaft,deformed,.14);
+  strandTangent=mix(vShaft,deformed,single ? 0. : .14);
   strandTangent*=inversesqrt(max(dot(strandTangent,strandTangent),1.e-11));
   diffuseColor.rgb*=vec3(.21+1.81*fibers.r*fibers.r)*mix(vec3(.73,.94,1.21),vec3(.97,1.1,1.08),fibers.b);
-  diffuseColor.a*=smoothstep(.13,.6,shafts.a);
+  float covered=clamp(vStroke.y+.5-abs(vStroke.x),0.,1.);
+  covered=min(covered,2.*vStroke.y);
+  // End-on cards and tips can become narrower than a single pixel.
+  // Account for their projected width before sampling sharp highlights.
+  float cardWidth=.5*inversesqrt(max(dot(u,u),1.e-10));
+  float margin=.5-abs(vUv.x*2.-1.5);
+  float body=smoothstep(.136,.567,shafts.a);
+  if(vStroke.z>.5){
+    float span=smoothstep(0.,.67,margin*cardWidth);
+    float tip=1.-smoothstep(.763,.962,vUv.y);
+    body*=span*tip;
+  }
+  diffuseColor.a*=single?covered:body;
+`;
+// Prefilter the finest hair in screen space. The profile is the overlap
+// of a strand with a pixel footprint, not a cutoff at the pixel center.
+const widen=`
+  #include <project_vertex>
+  vStroke=vec3(0.,1.,step(.5,uv.x));
+  if(uv.x>1.){
+    float side=sign(uv.x-1.5);
+    float radius=(abs(uv.x-1.5)-.001)*.03125;
+    float scale=length(modelViewMatrix[1].xyz)*projectionMatrix[1][1]/gl_Position.w;
+    float projected=radius*scale*.5*hairViewport.w;
+    vec2 d=mvPosition.xy*vShaft.z-mvPosition.z*vShaft.xy;
+    vec2 crosswise=vec2(-d.y,d.x)*inversesqrt(max(dot(d,d),1.e-16));
+    float reach=side*(projected+.54);
+    gl_Position.xy+=crosswise*(reach*gl_Position.w*2.)/hairViewport.zw;
+    vStroke=vec3(reach,projected,2.);
+  }
 `;
 class HairMaterial extends T.MeshStandardMaterial {
+  viewport=new T.Vector4();
+  onBeforeRender(renderer) {
+    renderer.getCurrentViewport(this.viewport);
+  }
   onBeforeCompile(shader) {
-    shader.vertexShader='attribute vec3 shaft; varying vec3 vShaft;\n'+shader.vertexShader
+    shader.uniforms.hairViewport={value:this.viewport};
+    shader.vertexShader='uniform vec4 hairViewport; varying vec3 vStroke; attribute vec3 shaft; varying vec3 vShaft;\n'+shader.vertexShader
+      .replace('#include <project_vertex>',widen)
       .replace('#include <begin_vertex>', `
         #include <begin_vertex>
         vShaft=normalMatrix*shaft;
         vShaft*=inversesqrt(max(dot(vShaft,vShaft),1.e-11));
       `);
-    shader.fragmentShader='varying vec3 vShaft;\n'+shader.fragmentShader
+    shader.fragmentShader='varying vec3 vStroke; varying vec3 vShaft;\n'+shader.fragmentShader
+      .replace('#include <alphatest_fragment>', 'if(diffuseColor.a<.036)discard;')
+      .replace('#include <output_fragment>', 'gl_FragColor=vec4(outgoingLight,diffuseColor.a);')
       .replace('#include <lights_physical_pars_fragment>','#include <lights_physical_pars_fragment>\n'+lighting)
       .replace('#include <map_fragment>',sample)
       .replace('#include <transmission_fragment>',`
@@ -136,7 +177,14 @@ export function hairMaterial(batch){
   const m=new HairMaterial().copy(batch.material);
   m.map=strandMap();
   m.bumpMap=null;
+  // Shadow maps need only the body of the lock. Fractional coverage
+  // in the color pass preserves the existing opaque depth and alpha.
   m.alphaTest=.37;
+  m.blending=T.CustomBlending;
+  m.blendSrc=T.SrcAlphaFactor;
+  m.blendDst=T.OneMinusSrcAlphaFactor;
+  m.blendSrcAlpha=T.ZeroFactor;
+  m.blendDstAlpha=T.OneFactor;
   m.side=T.DoubleSide;
   batch.material=m;
 }

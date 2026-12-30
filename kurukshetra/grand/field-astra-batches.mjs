@@ -126,6 +126,17 @@ const lineFragment = `
 
 // A single billboard stream carries atmospheric dust. The additive stream
 // handles sparks and flares independently so smoke can darken a daylight sky.
+// Use the same transient source as the foreground armor. Evaluate it on
+// vertices, before rasterizing large overlapping clouds.
+const bounceLight = `
+  uniform vec4 emitter;
+  uniform vec3 radiance;
+  vec3 scattered(vec3 p){
+    vec3 ray=(p-emitter.xyz)*emitter.w;
+    float falloff=max(0.,1.-dot(ray,ray));
+    return radiance*falloff*falloff;
+  }
+`;
 const spriteVertex = `
   attribute vec4 origin, colorFade, shape;
   uniform float focal;
@@ -142,6 +153,10 @@ const spriteVertex = `
     paint=colorFade;
     paint.a*=smoothstep(.27,1.41,-p.z/max(.01,origin.w));
     detail=shape.zw;
+    #ifdef VAPOR
+      vec3 local=origin.xyz+rad*vec3(q,0.)*mat3(viewMatrix);
+      paint.rgb+=scattered(local)*.48;
+    #endif
   }
 `;
 
@@ -165,19 +180,20 @@ const dustFragment =
   varying vec2 q;
   varying vec4 paint;
   varying vec2 detail;
+  uniform float clock;
   void main() {
     float r=length(q);
     if(r>1.) discard;
     // Roll filaments inside the shell. Sunlight grazes the broken
     // edge, while dense pockets scatter less light toward the lens.
-    vec2 p=q*3.37+detail.y;
+    vec2 p=q*3.37+detail.y-clock*vec2(.087,.39);
     float fold=grain(p*1.36);
     float soot=wisp(p+fold);
     float vapor=grain(p*4.71+soot);
     float depth=r+(.51-soot)*.76+.11*(.53-vapor);
     float a=1.-smoothstep(.16,.99,depth);
     float fringe=exp(-17.*abs(depth-.74))*.21;
-    float shade=.43+.39*fold+.24*vapor+.28*q.y;
+    float shade=.31+.45*fold+.29*vapor+.37*q.y;
     gl_FragColor=vec4(paint.rgb*(shade+fringe),paint.a*faceClearance()*a*(.47+.74*soot));
   }
 `;
@@ -348,7 +364,9 @@ function castSteel(saber = false) {
   return g;
 }
 
-const solidVertex = `
+const solidVertex =
+  bounceLight +
+  `
   attribute vec4 origin, axis, colorFade;
   #ifdef VOLCANIC
   varying vec3 stone;
@@ -377,6 +395,12 @@ const solidVertex = `
     stone=position;
     #endif
     paint=colorFade;
+    #ifdef DEBRIS
+      // Loose chips may pass the lens. A fragment closer than its own
+      // diameter cannot occlude the cut to a whole line of soldiers.
+      vec3 offset=cameraPosition-origin.xyz;
+      paint.a*=smoothstep(5.,41.,dot(offset,offset)/(origin.w*origin.w));
+    #endif
     #ifdef FLETCHED
     rayView=cameraPosition-p;
     vec3 v=normalize(rayView);
@@ -384,6 +408,9 @@ const solidVertex = `
     float spec=pow(abs(dot(n,normalize(v+key))),29.);
     paint.rgb=mix(pigment.rgb,colorFade.rgb,pigment.w)+vec3(.98,.82,.53)*spec;
     #endif
+    vec3 delta=emitter.xyz-p;
+    float flash=abs(dot(n,delta))*inversesqrt(max(.0001,dot(delta,delta)));
+    paint.rgb+=scattered(p)*(.11+.49*flash);
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
   }
 `;
@@ -575,12 +602,15 @@ const domeVertex = `
     local=position;
     vec3 p=origin.xyz+position*vec3(origin.w,params.x,origin.w);
     if(params.w<-.5) {
-      float angle=(uv.x-.25)*6.2831853, h=position.y;
-      float crest=.81+.13*sin(15.*angle+params.z*4.3)+.17*sin(23.*angle+params.z*8.);
-      angle+=.27*h*sin(params.z+3.*angle)+.11*h;
+      // The shock lifts a rolling bank of dust behind its fastest edge.
+      // Vary its depth and crest by sector, keeping the foot on the soil.
+      float angle=uv.x*6.2831853, h=position.y;
+      float high=sin(9.*angle+params.y)+.49*cos(21.*angle-params.y);
+      float curl=sin(4.61*h+params.z+high*.18);
       vec2 rim=vec2(sin(angle),cos(angle));
-      p.xz=origin.xz+rim*origin.w*(1.-h*.24+.043*sin(8.*h)+h*.071*sin(angle*13.+params.z*3.25));
-      p.y=origin.y+params.x*h*crest;
+      float r=.939+.047*high+params.x/origin.w*(.28*curl-.66*h);
+      p.xz=origin.xz+rim*origin.w*r;
+      p.y=surfaceHeight(p.xz)-.026+params.x*h*(.93+.39*high);
       local.xz=rim;
     }
     if(params.w>.5){
@@ -598,7 +628,8 @@ const domeVertex = `
     paint=colorFade;
     dial=params;
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
-    paint.a*=smoothstep(.014,.207,gl_Position.w/max(.02,origin.w));
+    float clearance=params.w<-.5?params.x:origin.w;
+    paint.a*=smoothstep(.014,.207,gl_Position.w/max(.02,clearance));
   }
 `;
 const domeFragment =
@@ -624,14 +655,20 @@ const domeFragment =
     float highlight=0.;
     float opacity=0.;
     if(dial.w<-.5) {
-      vec2 flow=local.xz*7.+vec2(.32*t,y*2.8-3.61*t);
-      float smoke=wisp(flow+wisp(flow*1.87+t));
-      float ridge=y-(smoke*.82+.13);
-      float veil=1.-smoothstep(-.24,.13,ridge);
-      float fire=pow(max(0.,1.-abs(ridge)),9.)+.51*smoothstep(.37,.71,smoke);
-      vec3 heat=mix(vec3(.38,.008,.012),paint.rgb,smoke);
-      vec3 surge=heat+vec3(1.,.38,.089)*(fire+.95*exp(-9.*y));
-      gl_FragColor=vec4(surge,paint.a*veil*(.18+.46*smoke+fire));
+      vec2 flow=local.xz*13.+vec2(.69*t,y*1.84-1.61*t)+dial.y;
+      float roll=wisp(flow);
+      float grit=grain(flow*8.21+roll*2.);
+      float wisps=wisp(flow*2.14+1.39*roll);
+      float density=.48*roll+.37*wisps+.15*grit;
+      float lift=y-.33+.89*(.49-density);
+      float veil=(1.-smoothstep(.014,.65,lift))*smoothstep(.18,.66,density);
+      float flash=(1.-smoothstep(.05,.69,t))*exp(-4.*y);
+      float heat=flash*(.51+1.78*wisps);
+      float sun=max(0.,dot(local.xz,vec2(.28,-.87)));
+      vec3 earth=mix(vec3(.061,.034,.024),vec3(.47,.34,.229),wisps);
+      earth*=.43+.67*sun+.67*grit+.84*y;
+      vec3 light=paint.rgb*heat+vec3(1.,.69,.37)*flash*flash*.67;
+      gl_FragColor=vec4(earth+light,paint.a*veil*faceClearance());
       return;
     }
     if(dial.w>.5) {
@@ -767,6 +804,8 @@ export class AstraBatches {
     this.floor = scene.userData.surfaceHeight;
     this.uniforms = {
       turbulence: noiseMap,
+      emitter: { value: new T.Vector4() },
+      radiance: { value: new T.Vector3() },
       clock: { value: 0 },
       portrait: { value: new T.Vector3() },
       focal: { value: 0 },
@@ -810,7 +849,15 @@ export class AstraBatches {
       5,
       false
     );
-    this.shards = layer(fracturedStone(), 3072, body, solidVertex, solidFragment, 6, false);
+    this.shards = layer(
+      fracturedStone(),
+      3072,
+      body,
+      '#define DEBRIS\n' + solidVertex,
+      solidFragment,
+      6,
+      false
+    );
     this.crags = layer(
       fracturedStone(5),
       20,
@@ -840,7 +887,7 @@ export class AstraBatches {
       new T.SphereGeometry(1, 64, 24, 0, Math.PI * 2, 0, Math.PI / 2),
       64,
       source,
-      domeVertex,
+      scene.userData.surfaceShader + domeVertex,
       domeFragment,
       8,
       false
@@ -859,7 +906,15 @@ export class AstraBatches {
     chain.scale(0.81, 0.74, 1.52);
     this.links = layer(chain, 320, body, solidVertex, solidFragment, 7, false);
     this.links.mesh.material.depthWrite = true;
-    this.dust = layer(new T.PlaneGeometry(2, 2), 2048, sprites, spriteVertex, dustFragment, 9, false);
+    this.dust = layer(
+      new T.PlaneGeometry(2, 2),
+      2048,
+      sprites,
+      '#define VAPOR\n' + bounceLight + spriteVertex,
+      dustFragment,
+      9,
+      false
+    );
     this.flow = layer(
       new T.PlaneGeometry(1, 1, 12, 1),
       3200,
@@ -926,23 +981,41 @@ export class AstraBatches {
   time(t, focal) {
     this.uniforms.clock.value = t;
     this.uniforms.portrait.value.z = 0;
-    this.strongest = 0;
+    this.totalLight = 0;
+    this.lightPriority = 1;
     this.bounce.intensity = 0;
     this.uniforms.focal.value = focal;
   }
   finish() {
+    const { position, color, distance, intensity } = this.bounce;
+    this.uniforms.emitter.value.set(position.x, position.y, position.z, 1 / distance);
+    this.uniforms.radiance.value.set(color.r, color.g, color.b).multiplyScalar(intensity * 0.148);
     for (const layer of this.layers) layer.submit();
   }
   illuminate(p, color, power, radius) {
     if (power < 0.005 || radius < 0.01) return;
-    const distance = this.field.camera.position.distanceTo(p);
-    const score = power * Math.min(1, radius / Math.max(0.1, distance));
-    if (score <= this.strongest) return;
-    this.strongest = score;
-    this.bounce.color.fromArray(color);
-    this.bounce.distance = radius;
-    this.bounce.position.copy(p);
-    this.bounce.intensity = power;
+    // Blend simultaneous flashes on the visible subject into one light.
+    // No frame history: paused shots and replay scrubs produce the same pose.
+    const lens = this.field.center ?? this.field.camera.position;
+    const r2 = radius * radius;
+    const score = (power * this.lightPriority * r2) / (r2 + lens.distanceToSquared(p));
+    const weight = score * score * score * score;
+    this.totalLight += weight;
+    const k = weight / this.totalLight;
+    const light = this.bounce;
+    if (k === 1) {
+      light.color.fromArray(color);
+      light.position.copy(p);
+      light.distance = radius;
+      light.intensity = power;
+      return;
+    }
+    light.position.lerp(p, k);
+    light.distance += (radius - light.distance) * k;
+    light.intensity += (power - light.intensity) * k;
+    light.color.r += (color[0] - light.color.r) * k;
+    light.color.g += (color[1] - light.color.g) * k;
+    light.color.b += (color[2] - light.color.b) * k;
   }
   // At normal distances, all loose sparks for one localized blast or
   // ricochet share a single row. Time is elapsed fraction of its life.
@@ -1042,7 +1115,7 @@ export class AstraBatches {
     this.put(this.marks, p, length, c, a, angle, 8, 0, 3);
   }
   crest(p, r, h, c, a, t) {
-    this.put(this.domes, p, r, c, a, h, 0, t, -1);
+    this.put(this.domes, p, r, c, a, h, 0.31 * p.x + 0.46 * p.z, t, -1);
   }
   dome(p, r, h, c, a, spin, t, royal = false) {
     this.put(this.domes, p, r, c, a, Math.max(0.001, h), spin, t, royal ? 1 : 0);

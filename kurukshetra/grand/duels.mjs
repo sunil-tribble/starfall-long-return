@@ -83,17 +83,16 @@ export function duelGoal(s, u) {
 function draw(d, u, v, now) {
   const side = u.side;
   const tick = now + 20;
-  const strike = Math.max(1, u.profile.damage - v.profile.armor);
   d.events.push({
     start: now, tick, impact: tick + (melee(u) ? 3 : 11), side, from: u.id, to: v.id,
-    // Freeze the last exchange at wind-up so the camera, arrows and
-    // sound share one cue even if a different attack lands mid-draw.
-    charged: v.hp <= 2 * strike, decisive: v.hp <= strike,
+    charged: false, decisive: false,
     melee: melee(u),
     kind: 'pending', defense: null, damage: 0, sequence: d.attacks[side]++,
   });
-  // The weapon's regular cadence plus a recovery step after each release.
-  const interval = Math.max(21, Math.round(u.profile.period / DT) + 8);
+  // A wounded challenger regains stance one tick sooner. Both armies can
+  // take the initiative, and arrows already in flight keep their timing.
+  const recovery = side === d.side && u.hp < u.max * .4 ? 7 : 8;
+  const interval = Math.max(21, Math.round(u.profile.period / DT) + recovery);
   d.ready[side] = now + interval;
   u.cooldown = interval * DT;
 }
@@ -160,6 +159,13 @@ export function resolveDuel(s) {
     for (const e of d.events) {
       if (e.kind !== 'pending') continue;
       const u = actors[e.side], v = actors[1 - e.side];
+      // A previous shot can land during the next draw. Keep the cue live
+      // until release, then freeze it for the flight, lens and sound mix.
+      if (now <= e.tick) {
+        const strike = Math.max(1, u.profile.damage - v.profile.armor);
+        e.charged = v.hp <= 2 * strike;
+        e.decisive = v.hp <= strike;
+      }
       if (e.tick === now) {
         if (stunned(s, u)) e.kind = 'cancelled';
         else release(d, e, u, v);

@@ -92,8 +92,8 @@ function jaw(h,form,length,reach,rise,drift) {
   const width=min(1,reach*1.3);
   const rootLine=u=>{
     const d=abs(u);
-    const patch=.036*exp(-((d*5)**2));
-    return .087+patch+rise*d*d+.009*sin(31*u)+.004*cos(61*u);
+    const patch=.039*exp(-((d*5)**2));
+    return .089+patch+rise*d**1.84+.007*sin(22*u)+.003*cos(57*u);
   };
   function guide(u,t,relief=0,phase=0) {
     const a=reach*u,d=abs(u),base=.042+.086*d*d;
@@ -128,7 +128,7 @@ function jaw(h,form,length,reach,rise,drift) {
   for(let i=0;i<locks;i++){
     const u=i*2/(locks-1)-1;
     const phase=.63*sin(12*u)+.52*rand();
-    const r=n(id==='P15'?.012:.017,long?.043:.031,long?.072:.055)*width*(.81+.33*rand());
+    const r=n(id==='P15'?.011:.015,long?.043:.031,long?.072:.055)*width*(.81+.31*rand());
     const extent=.848+.202*rand();
     const path=Array.from({length:10},(_,j)=>{
       const t=j/9;
@@ -158,21 +158,21 @@ function jaw(h,form,length,reach,rise,drift) {
     for(let i=0;i<count;i++){
       const u=2*(i+rand())/count-1;
       const a=reach*u;
-      const patch=.42+.58*abs(u);
-      const v=rootLine(u)+(.013+.074*rand()**2)*patch;
-      const dx=(rand()-.5)*.064;
+      const patch=.51+.43*abs(u);
+      const v=rootLine(u)+(-.016+.086*rand()**1.52)*patch;
+      const dx=(rand()-.5)*.149-.098*u;
       const depth=.012+.011*rand();
-      const span=(.034+.06*rand())*(1+abs(u)*.43);
+      const span=(.019+.054*rand())*(1+abs(u)*.19);
       const path=Array.from({length:5},(_,k)=>{
-        const f=k/4,angle=a+dx*f;
+        const f=k/4,angle=a+dx*f+.019*sin(5*f+u*21);
         const p=surface(angle,max(.024,v-span*f));
-        const d=depth*sin(2.4*f)-.003;
+        const d=depth*sin(2.4*f)-.0017;
         p[0]+=sin(angle)*d;
         p[1]-=.021*f*f;
         p[2]+=cos(angle)*d;
         return p;
       });
-      h.fiber(path,.001+.00137*rand(),6,i%4?hairTone:undefined,.0028);
+      h.fiber(path,.00081+.00128*rand(),5,i%4?hairTone:undefined,.0038);
     }
   }
   // A few long, pale locks lift away from the body of the beard.

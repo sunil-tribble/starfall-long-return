@@ -4,8 +4,8 @@ import { release } from '../models/armor-casts.mjs';
 import { model } from '../models/index.mjs';
 import { departure, heroBearing } from './field-heroes.mjs';
 import { duelPose, celebration } from './field-duel-rig.mjs';
-import { powerSpec, powerState } from './power-rules.mjs';
-import { footprint } from './power-techniques.mjs';
+import { powerState } from './power-rules.mjs';
+import { impact, pressureTicks, recoil } from './field-astra-recoil.mjs';
 
 const T = globalThis.THREE;
 const recovery = 0.7 / DT;
@@ -37,33 +37,6 @@ export function sequence(cast, tick) {
     last = next;
   }
   return Math.min(1, release + ((1 - release) * (tick - last)) / recovery);
-}
-
-function impact(cast, tick) {
-  if (
-    cast.kind === 'P15' ||
-    cast.kind === 'P16' ||
-    cast.kind === 'K16' ||
-    (cast.regular && cast.kind === 'K14')
-  )
-    return;
-  for (const [i, t] of cast.pulses.entries()) {
-    if (tick < t || tick >= t + 10) continue;
-    if (cast.slot >= 4 && !powerSpec(cast.side, cast.slot, cast.regular).damage[i]) continue;
-    const age = (tick - t) * 0.1;
-    const shape = cast.shape ?? (cast.angle ? 'cone' : cast.width ? 'line' : 'circle');
-    const inside = footprint({ ...cast, shape });
-    const hit = cast.targets
-      ? (pose, id) => cast.targets.some((v) => v.id === id)
-      : cast.kind === 'K13' && cast.width
-        ? (pose) => inside(pose) || (pose.x - cast.x) ** 2 + (pose.z - cast.z) ** 2 <= cast.radius ** 2
-        : inside;
-    return {
-      side: cast.side,
-      hit,
-      force: Math.sin(Math.PI * age) * (1 - age) * (cast.regular ? 0.56 : 1),
-    };
-  }
 }
 
 export class HeroRigs {
@@ -116,7 +89,7 @@ export class HeroRigs {
       rig.cast = null;
       for (const regular of [false, true]) {
         const cast = powerState(a, side, unit.slot, regular);
-        if (!cast || cast.cancelled || tick < cast.start || tick >= cast.end + recovery) continue;
+        if (!cast || cast.cancelled || tick < cast.start || tick >= cast.end + pressureTicks) continue;
         const hit = impact(cast, tick);
         if (hit) this.waves.push(hit);
         if (tick < cast.pulses.at(-1) + recovery && (!rig.cast || cast.start > rig.cast.start))
@@ -182,13 +155,6 @@ export class HeroRigs {
   }
 
   recoil(pose, rig, id) {
-    if (rig.lift) return;
-    for (const wave of this.waves) {
-      if (wave.side === rig.side || !wave.hit(pose, id)) continue;
-      const f = wave.force * (rig.hero ? 0.37 : 1);
-      pose.pitch -= f * 0.62;
-      pose.roll += f * 0.42 * (id & 1 ? 1 : -1);
-      pose.base += f * 0.13;
-    }
+    recoil(this.waves, pose, rig, id);
   }
 }

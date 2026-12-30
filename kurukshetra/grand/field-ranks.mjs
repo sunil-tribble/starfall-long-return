@@ -1,5 +1,6 @@
 // Full rigs animate in close portraits. Contracted armor keeps the moving
 // ranks 3D and the map paints one point per individual at orbital scale.
+import { STATS, DT } from '../src/mission/state.mjs';
 import { portraitTexture } from '../models/faces.mjs';
 import { material, surfaces, batch, contacts } from './field-armor.mjs';
 import { troopPace, footfall, scuffLimit } from './field-footfalls.mjs';
@@ -7,6 +8,29 @@ import { clipGeometry, clipRows, rankStyles, poseRow, strideTime } from './field
 const T = globalThis.THREE;
 const portraitCount = 3;
 const cutoffs = [10, 20, 44, 96, 188, 286];
+const ease = (x) => x * x * (3 - 2 * x);
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+
+// A quick turn, a pause to look and a slower return. Different timings
+// and destinations avoid an alternating parade-ground sweep.
+function glance(t, seed, speed) {
+  const clock = t * (0.32 + 0.1 * seed) + seed * 11.26;
+  const beat = Math.floor(clock),
+    phase = clock - beat;
+  if (phase > 0.36) return 0;
+  const turn = seed * 21.3 + beat * 0.637;
+  const side = turn - Math.floor(turn);
+  const focus = ease(Math.min(1, phase * 13, (0.36 - phase) * 6.4));
+  return (side < 0.5 ? -1 : 1) * (0.21 + Math.abs(side - 0.5) * 0.67) * focus * (1 - 0.63 * speed);
+}
+
+function bearing(live, target, x, z, yaw) {
+  const k = 2 * (live.order[target] - 1);
+  if (k < 0) return 0;
+  const a = Math.atan2(live.coords[k] - x, live.coords[k + 1] - z) - yaw;
+  return a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
+}
+
 function tier(pixels) {
   for (let i = 0; i < cutoffs.length; i++) if (pixels < cutoffs[i]) return i;
   return cutoffs.length;
@@ -118,7 +142,7 @@ export class Ranks {
       if (faces && high.palette.userData.landmarks) {
         // Vary the foot soldiers within their own army, including both
         // reserve portraits even when the opening formation omits a role.
-        faces = ['02', '03', '05', '08'].map(role => portraitTexture(id[0] + role));
+        faces = ['02', '03', '05', '08'].map((role) => portraitTexture(id[0] + role));
       } else if (faces) {
         faces = faces.slice();
         while (faces.length < 4) faces.push(faces[0]);
@@ -132,13 +156,18 @@ export class Ranks {
       // Prologue actors have no simulation chassis or combat dust.
       if (high.steps && rig.unit.kind) rig.pace = troopPace(rig);
       rig.muzzle = high.muzzle;
+      rig.grip = high.grip;
+      rig.combat = low.combat;
+      if (rig.infantry && rig.unit.kind) rig.interval = STATS[rig.unit.kind].period / DT;
       rig.drives = low.drives;
       rig.full = high;
       this.batches.push(...rig.ranks);
     }
   }
 
-  begin(focal, distance, light, next, tick = 0) {
+  begin(focal, distance, light, next, tick = 0, live) {
+    this.live = live;
+    this.tick = tick;
     this.next = next;
     this.seconds = (tick - 1) / 20;
     this.substep = tick - Math.floor(tick);
@@ -184,9 +213,7 @@ export class Ranks {
     // The following worker snapshot is already available for interpolation.
     // Start the strike before release instead of snapping to its apex.
     const incoming = rig.infantry && this.next?.[12 * id + 8] === 0 && fireAge > 1;
-    const attack = incoming
-      ? this.substep * this.substep * (3 - 2 * this.substep)
-      : Math.max(0, 1 - fireAge * (rig.infantry ? 0.159 : 0.24));
+    const attack = incoming ? ease(this.substep) : Math.max(0, 1 - fireAge * (rig.infantry ? 0.159 : 0.24));
     // Haze removes the contrast of fine details before they reach the
     // horizon. Leave foreground meshes at their native pixel thresholds.
     const fogDepth = (rig.unit.span * this.haze) / pixels;
@@ -236,25 +263,67 @@ export class Ranks {
       (pixels > 148 || this.scuffs < scuffLimit - 56)
     )
       this.scuffs += footfall(this.dust, rig, pose, pixels, seed, style);
-    if (rig.infantry) {
-      if (pixels > 20 && this.effects?.hits) {
-        const contact = this.effects.hits[id];
-        const age = (this.seconds * 20 + 1 - contact) / 5;
-        if (contact && age > 0 && age < 1) {
-          const f = Math.sin(Math.PI * age) * (1 - age) * (0.15 - 0.06 * speed);
-          a[i + 4] -= f;
-          a[i + 5] += (seed - 0.5) * f;
-        }
+    if (!rig.infantry) return;
+    if (attack && speed > 0.12 && !portrait) a[i + 9] = -1 - style * clipRows - poseRow(phase, speed, 0);
+    a[i + 3] += (seed - 0.5) * 0.216 * (1 - 0.71 * speed) * (1 - attack);
+    a[i + 10] = pixels > 20 ? glance(this.seconds, seed, speed) * (1 - attack) : 0;
+    a[i + 11] = this.seconds * 7.7 + seed * 3.7 + x * 0.66 + z * 0.41;
+    if (pixels > 32 && this.effects)
+      this.engage(rig, pose, id, a, i, level >= 5 ? rig.full.combat : rig.combat, incoming, style);
+  }
+
+  engage(rig, pose, id, a, i, combat, incoming, style) {
+    const { x, z, yaw, speed, fireAge, phase } = pose;
+    const { live, effects } = this;
+    // The packed roster stores one-based rows, with focus at offset two.
+    const focus = live?.details[4 * live.order[id] - 2];
+    const attack = a[i + 7];
+    const contact = effects.hits?.[id];
+    const age = contact ? this.tick - contact : Infinity;
+    const reacting = age > -2.5 && age < 6;
+    const source = reacting && effects.source?.[id];
+    const target = source || focus;
+    const angle = target && live ? bearing(live, target, x, z, yaw) : 0;
+    if (target && live) {
+      a[i + 10] = clamp(angle, -0.61, 0.61) * (1 - attack);
+      a[i + 3] = yaw + clamp(angle, -0.17, 0.17) * (1 - attack);
+    }
+    if (reacting && age > 0) {
+      // Short impulse toward the rear of the struck plate, then a
+      // smaller counter-movement as the soldier regains balance.
+      const u = age / 6;
+      const kick = Math.sin(1.5 * Math.PI * u) * (1 - u) * (0.215 - 0.083 * speed);
+      a[i + 4] -= Math.cos(angle) * kick;
+      a[i + 5] += (Math.sin(angle) + (a[i + 8] - 0.5) * 0.48) * kick;
+    }
+    // The last sub-tick belongs to the committed stroke. Once a lock
+    // exists, use the unit's reload interval to wind up before it.
+    const loading = focus && fireAge > rig.interval - 7 && fireAge < rig.interval + 3;
+    if ((incoming && loading) || attack === 1) {
+      a[i + 6] = combat + 1 + attack;
+      // Once loaded, hold both arms on the stroke row and give the legs
+      // their own stride. These final rows have no adjacent speed lane.
+      a[i + 7] = 0.45 + 0.55 * attack;
+      a[i + 9] = speed > 0.12 ? -1 - style * clipRows - poseRow(phase, speed, 0) : 0;
+      return;
+    }
+    if (attack) return;
+    if (reacting || loading) {
+      const strength = reacting
+        ? clamp(age < 0 ? 1 + age / 1.68 : 1 - age / 6, 0, 1)
+        : clamp((fireAge - rig.interval + 7) / 6, 0, 1);
+      if (strength <= 0) return;
+      // The standard upper body mix retains the underlying leg row
+      // during a flinch, including the individually solved portrait.
+      const rest = a[i + 9] > 0 ? style * clipRows + poseRow(phase, speed, 0) : a[i + 6];
+      a[i + 6] = combat + (reacting ? 0 : 1);
+      a[i + 7] = strength * 0.45;
+      a[i + 9] = -1 - rest;
+      if (reacting && pose.id && rig.full.stop) {
+        pose.guardYaw = a[i + 3];
+        pose.guardWeight = ease(strength);
+        effects.blocks.set(id, pose);
       }
-      a[i + 3] += (seed - 0.5) * 0.216 * (1 - 0.71 * speed) * (1 - attack);
-      if (attack && speed > 0.12 && !portrait) a[i + 9] = -1 - style * clipRows - poseRow(phase, speed, 0);
-      // Short independent looks punctuate forward focus. Drive flutter by
-      // world wind and time, so an idle cloak never stops in mid-fold.
-      const t = this.seconds,
-        glance = Math.sin(t * (1.02 + seed * 0.47) + seed * 29);
-      const scan = Math.max(0, Math.abs(glance) * 4 - 3);
-      a[i + 10] = glance * scan * scan * (3 - 2 * scan) * (0.37 - 0.17 * speed) * (1 - attack);
-      a[i + 11] = t * 7.7 + seed * 3.7 + x * 0.66 + z * 0.41;
     }
   }
 

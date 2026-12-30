@@ -4,7 +4,7 @@ import { rules } from './data.mjs';
 import { aiTick } from './sim-ai.mjs';
 import { economyOrder, economyTick, emit, initEconomy, profiles } from './sim-economy.mjs';
 import {
-  canFire, canMove, cancelHealing, cancelSkill, castSkill, reach, speed, tickSkills, visible, volley,
+  autoCast, canFire, canMove, cancelHealing, cancelSkill, castSkill, reach, speed, tickSkills, visible, volley,
 } from './skills.mjs';
 
 export { DT, SIZE, dist, find, visible };
@@ -45,7 +45,7 @@ export function create(player = 0, options = {}) {
   const s = {
     player, tick: 0, time: 0, nextId: 1, ticket: 0, winner: null,
     units: [], shots: [], events: [], skillFX: [], drops: [],
-    ai: options.ai ?? true, difficulty: options.difficulty ?? 'normal',
+    ai: options.ai ?? true, autoSkills: options.autoSkills ?? true, difficulty: options.difficulty ?? 'normal',
     campaign: options.campaign ?? null, large: !!options.large,
   };
   initEconomy(s, options);
@@ -80,6 +80,9 @@ function issue(s, ids, cmd, side) {
   const error = tacticsOrder(s, mobile.map((u) => u.id), cmd, battle);
   if (error) return error;
   for (const u of mobile) {
+    // An army advance permits supporting casts. An explicit destination,
+    // focus target or waypoint chain remains under the player's control.
+    if (cmd.army && cmd.type === 'assault' && !cmd.append) u.order.army = true;
     if (cmd.type === 'stop') cancelSkill(s, u);
     else if (cmd.type !== 'hold' && cmd.type !== 'attack') cancelHealing(u);
   }
@@ -126,7 +129,7 @@ function resolve(s) {
   emit(s, 'win', alive[s.winner] ?? { side: -1 });
 }
 
-export function step(s) {
+export function step(s, control) {
   if (s.winner != null || s.paused) return;
   s.tick++;
   s.time = s.tick * DT;
@@ -137,6 +140,9 @@ export function step(s) {
     aiTick(s, 1 - s.player, issue);
     if (s.ai === 'both') aiTick(s, s.player, issue);
   }
+  // A story mission directs its enemy separately. Theater and the
+  // prologue already run the entire AI for both armies.
+  if (s.ai !== 'both' && s.autoSkills && s.tick % 10 === 0) autoCast(s, control);
   economyTick(s);
   tacticsTick(s, battle);
   resolve(s);

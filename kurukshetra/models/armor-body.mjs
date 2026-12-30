@@ -1,4 +1,5 @@
 import {group,sides,pi,tau,sin,cos,mix} from './armor-forge.mjs';
+import {badge,lames} from './armor-livery.mjs';
 import {coatDetail} from './armor-etching.mjs';
 import {heraldry,shoulderGuard} from './armor-heraldry.mjs';
 import {stole} from './armor-cloth.mjs';
@@ -14,7 +15,8 @@ export function cuirass(t,F){
     shell,rod,orb,thread,panel,stud,leaf,lotus,seal}=F;
   shell(t,iron,[[-.175,.622,.424],[.179,.68,.459],[.689,.634,.443],[1.41,.802,.488],
     [1.866,.994,.561],[2.312,1.046,.527],[2.50,.84,.46],[2.69,.332,.31]]);
-  neckline(t,F);
+  const neck=neckline(t,F);
+  const wrapped=high&&!hero&&(type===3||shade||id==='K05');
   coatDetail(t,F);
   shell(t,iron,[[2.382,.705,.464],[2.503,.623,.5],[2.648,.462,.364,0,0,.144],[2.701,.432,.338,0,0,.162]]);
   shell(t,gold,[[2.664,.464,.392,0,0,.161],[2.697,.46,.397,0,0,.155],[2.716,.451,.391,0,0,.154]]);
@@ -31,6 +33,20 @@ export function cuirass(t,F){
     rod(f,steel,[.562,.179,.244],[.847,1.548,.311],.083);
     rod(f,gold,[.663,.667,.288],[.807,1.411,.314],.094);
     rod(f,steel,[.587,.279,-.212],[.818,1.491,-.315],.071);
+    if(high&&!hero){
+      // Grip and rivet the rear conduit at both ends. Thin brass rings
+      // break up the flat pull rod along the back of an archer's ribs.
+      const low=[.587,.279,-.212],top=[.818,1.491,-.315];
+      for(const u of [.039,.111,.184,.733,.861]){
+        rod(f,u>.7?iron:brass,mix(low,top,u),mix(low,top,u+.053),.094,.098,7);
+        rod(f,gold,mix(low,top,u),mix(low,top,u+.016),.099,.099,7);
+      }
+      for(const p of [low,top]){
+        orb(f,brass,p,.104,.113,.118,8);
+        const [x,y,z]=p;
+        rod(f,iron,[x,y,z],[x-.031,y,.072],.086,.079,8);
+      }
+    }
     if(high){
       // Rolled piston sleeves and braided conduits terminate under the ribs.
       const low=[.562,.179,.244],top=[.847,1.548,.311];
@@ -79,22 +95,22 @@ export function cuirass(t,F){
     // Mirrored broken chevrons keep an inset for the owner's heraldry.
     const upper=[[.011,2.156,.638],[.39,2.209,.587],[.98,2.429,.328],[.78,2.569,.265],[.47,2.484,.433],[.003,2.358,.567]];
     const lower=[[.089,1.164,.625],[.353,1.316,.592],[.609,1.619,.561],[.931,1.698,.421],[1.07,2.079,.286],[.788,1.989,.531],[.37,1.791,.673]];
-    panel(p,armor,upper,.068,.111);
+    if(!wrapped)panel(p,hero||type===2||id==='P05'?armor:F.cloak,upper,.068,.111);
     panel(p,armor,lower,.112,.092);
     panel(p,armor,[[.069,1.229,.603],[.591,1.762,.593],[.751,2.344,.486],[.323,2.351,.567],[0,2.26,.605]],.043);
     if(mid){
-      thread(p,gold,[[.014,2.395,.6],[.463,2.503,.489],[.832,2.568,.273]],.024);
+      if(!wrapped)thread(p,gold,[[.014,2.395,.6],[.463,2.503,.489],[.832,2.568,.273]],.024);
       thread(p,brass,[[.092,1.199,.653],[.399,1.417,.622],[.598,1.638,.632],[.884,1.739,.471]],.022);
       thread(p,energy,[[.508,1.392,.536],[.714,1.569,.45],[.826,1.576,.399]],.024);
       thread(p,light,[[.071,1.237,.672],[.387,1.774,.718],[.821,2.002,.557]],.017);
       if(high){
         for(const [x,y,z] of [[.389,1.522,.688],[.739,1.777,.619],[.728,2.371,.501],[.142,2.301,.719]]) stud(p,brass,[x,y,z],.035);
-        leaf(p,gold,[.478,2.252,.621],.449,.062,-1.108,-.21,true);
+        if(!wrapped)leaf(p,gold,[.478,2.252,.621],.449,.062,-1.108,-.21,true);
         thread(p,steel,[[.882,1.608,.376],[1.011,1.862,.422],[1.044,2.181,.317]],.046);
         panel(p,brass,[[.673,1.891,.608],[.491,1.647,.695],[.332,1.541,.747],[.466,1.742,.728],[.728,1.981,.602]],.019);
         thread(p,light,[[.694,1.913,.634],[.516,1.754,.671],[.387,1.581,.747]],.013);
-        panel(p,steel,[[.283,2.331,.706],[.412,2.344,.672],[.587,2.45,.571],[.373,2.433,.629]],.034);
-        for(let j=0;j<7;j++){
+        if(!wrapped)panel(p,steel,[[.283,2.331,.706],[.412,2.344,.672],[.587,2.45,.571],[.373,2.433,.629]],.034);
+        if(!wrapped)for(let j=0;j<7;j++){
           const u=j/7;
           stud(p,gold,[.561+.307*u,2.304+.158*u,.592-.149*u],.018);
         }
@@ -116,8 +132,9 @@ export function cuirass(t,F){
   panel(t,solar?brass:(id==='P02'||elder||id==='P03')?armor:accent,
     [[0,1.191,.679],[.473,1.674,.688],[.612,2.269,.589],[.386,2.328,.621],[0,2.259,.674],
       [-.386,2.328,.621],[-.612,2.269,.589],[-.473,1.674,.688]],.107);
-  if(mid)thread(t,gold,[[-.538,2.263,.649],[-.23,2.296,.717],[0,2.21,.758],[.23,2.296,.717],[.538,2.263,.649]],.026);
-  if(solar||elder)seal(t,[0,1.894,.808],solar?.352:.23,'sun');
+  if(mid&&!wrapped)thread(t,gold,[[-.538,2.263,.649],[-.23,2.296,.717],[0,2.21,.758],[.23,2.296,.717],[.538,2.263,.649]],.026);
+  if(!hero&&(high||type===2))badge(t,F);
+  else if(solar||elder)seal(t,[0,1.894,.808],solar?.352:.23,'sun');
   else if(F.device)heraldry(t,F);
   else if(heavy&&!K){
     if(mid){
@@ -130,7 +147,7 @@ export function cuirass(t,F){
   else if(id==='P15')medallion(t,F);
   else if(shade){
     for(const s of sides)leaf(t,gold,[0,1.416,.747],.649,.039,s*.652,-.052);
-  }else lotus(t,[0,1.626,.79],id==='P02'?.427:.526);
+  }else lotus(t,[0,1.626,.79],.526);
   if(mid&&(solar||id==='K16'||id==='P16'))medallion(t,F);
   const spine=group(t,[0,0,0],[0,pi,0]);
   for(let i=0;i<n(7,4,2);i++){
@@ -156,6 +173,7 @@ export function cuirass(t,F){
       seal(sash,[0,.015,.197],.145,elder?'sun':'gem');
     }
   }
+  return neck;
 }
 
 function lion(h,F){
@@ -278,6 +296,12 @@ export function pauldron(g,s,F){
   }else if(id==='P08'){
     for(let i=-2;i<=2;i++){
       const p=group(face,[0,.102,.559],[.111,-i*.175,0]);
+      if(high){
+        const r=group(p,[.113*s,-.08,.008],[.121,-.081,-.392*s]);
+        leaf(r,ivory,[0,0,0],1.248-.101*Math.abs(i),.249,i*.551-.39*s,.014,true);
+        const pin=leaf(r,gold,[0,0,.086],.886,.092,i*.551-.39*s,.016,true);
+        leaf(pin,ivory,[0,.057,.044],.697,.057);
+      }
       leaf(p,ivory,[i*.158,0,.056],1.174-.078*Math.abs(i),.255,i*.518-.472*s,-.012,true);
     }
   }else if(id==='K16'&&mid){
@@ -287,7 +311,13 @@ export function pauldron(g,s,F){
     panel(p,armor,[[-.27,.043,.596],[.38,-.182,.58],[.819,.014,.33],[.611,.407,.383],[.221,.529,.334],[-.135,.412,.413]],.117);
     thread(p,gold,[[-.231,.044,.596],[.346,-.154,.614],[.811,.014,.356]],.029);
     horn(p,iron,[[.27,.222,.163],[.597,.491,.138],[1.048,.78,.065]],[.242,.194,.002],n(9,6,4));
-    if(mid)lotus(p,[.29,-.049,.649],.397);
+    if(high&&!F.hero){
+      for(let j=0;j<3;j++){
+        const a=group(p,[.306+j*.077,.077+j*.046,.624-.051*j],[0,.467,-.919]);
+        leaf(a,j===0?gold:brass,[0,0,0],.354-j*.062,.071,.139*j,.034,true);
+      }
+      thread(p,gold,[[.071,.227,.633],[.227,.432,.489],[.407,.548,.364]],.014);
+    }else if(mid)lotus(p,[.29,-.049,.649],.397);
   }else{
     const p=group(h,[0,.005,0]);p.scale.x=s;
     panel(p,accent,[[-.171,.318,.611],[.169,.006,.745],[.494,.027,.541],[.531,.361,.437],[.191,.491,.504]],.099);
@@ -299,11 +329,12 @@ export function pauldron(g,s,F){
   }
   if(mid)orb(h,armor,[0,.512,0],.261,.068,.261,n(17,8,6));
   if(high&&!F.hero){
+    if(type===2||type===3||id==='K05'||id==='K08')lames(h,F,s);
     orb(h,brass,[0,.568,0],.134,.035,.137);
     orb(h,gold,[0,.588,0],.11,.027,.112);
     for(let i=0;i<8;i++)stud(h,brass,[.164*sin(i*pi/4),.566,.163*cos(i*pi/4)],.019);
   }
-  if(high)for(const u of sides)thread(h,gold,[[u*.52,.24,.3],[u*.368,.443,.286],[0,.561,.046],[u*.31,.451,-.269],[u*.518,.244,-.311]],.019);
+  if(high)for(const u of sides)if(F.hero||u===s||type===2)thread(h,gold,[[u*.52,.24,.3],[u*.368,.443,.286],[0,.561,.046],[u*.31,.451,-.269],[u*.518,.244,-.311]],.019);
 }
 
 export function backRig(t,F){

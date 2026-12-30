@@ -1,4 +1,4 @@
-import {forge,sin,cos,tau} from './beasts-forge.mjs'
+import {forge,sin,cos,tau,PI,max} from './beasts-forge.mjs'
 import {legs} from './beasts-stride.mjs'
 import {cavalry} from './beasts-cavalry.mjs'
 import {howdah} from './beasts-elephants.mjs'
@@ -16,17 +16,28 @@ export function build(id,detail=2){
     const phase=time*(elephant?.852:1.648)+seed
     const beat=tau*phase, breath=time*(elephant?1.52:2.03)+tau*seed
     const pivot=elephant?1.963:1.37
+    const recoil=max(pose?.hit??0,pose?.shock??0),brace=max(pose?.prepare??0,sin(PI*attack)*(1-attack))
+    const load=move*(elephant?.024*cos(beat*2-.37):.044*cos(beat-2.46)-.031*cos(beat*2-1.433))
+    // Roll around the chest. The hips travel across the planted feet in
+    // an elephant's walk and the rider settles before driving the lance.
+    const sway=move*(elephant?.062*sin(beat-.439):.019*sin(beat+.737))
     body.rotation.x=move*(elephant?.035*sin(beat*2):.098*sin(beat-.78))+(elephant?-.073:.043)*attack
-    body.rotation.z=move*(elephant?.039:.015)*sin(beat)
-    body.position.y=.012*sin(breath)+move*(elephant?.028*cos(beat*2):.036*cos(beat-2.46)-.033*cos(beat*2-1.433))
-    body.position.z=attack*(elephant?.157:.079)-pivot*sin(body.rotation.x)
+      +brace*(elephant?.056:-.061)-.049*recoil
+    body.rotation.z=move*(elephant?.036:.025)*sin(beat)+.018*recoil
+    body.position.x=pivot*sin(body.rotation.z)+sway
+    body.position.y=.012*sin(breath)+load-.051*brace-.039*recoil
+    body.position.z=attack*(elephant?.157:.079)-pivot*sin(body.rotation.x)-.076*brace-.094*recoil
     sample.phase=phase
     sample.style=pose?.rankStyle??0
     sample.breath=breath+1.54*sample.style*(1-attack)
     sample.time=time
     sample.move=move
     sample.attack=attack
-    for(const pose of motion)pose(sample)
+    sample.cast=cast
+    sample.recoil=recoil
+    sample.brace=brace
+    sample.input=pose
+    for(const animate of motion)animate(sample)
   }
   root.userData.animate(0)
   return root

@@ -12,6 +12,16 @@ export function legionStream(s, feed, worker, fail, onReady, cinema = false) {
   }
   let revision = 0, requested = s.tick, failure;
   const waiters = [], pending = [];
+  // Selection and aim change between worker requests. A cancelled aim
+  // keeps its charge available for one second of simulation, even paused.
+  const grace = new Int32Array(s.heroes[s.player].length);
+  let automatic = (1 << grace.length) - 1;
+  function eligible(tick) {
+    if (!automatic || !tick || tick % 10) return 0;
+    let mask = automatic;
+    for (let i = 0; i < grace.length; i++) if (grace[i] > tick) mask &= ~(1 << i);
+    return mask;
+  }
   function request(command, reset = false) {
     if (command || reset) {
       pending.length = 0;
@@ -23,7 +33,7 @@ export function legionStream(s, feed, worker, fail, onReady, cinema = false) {
     const transfer = ranks ? [ranks] : [];
     if (buffer) transfer.push(buffer);
     if (endpoints) transfer.push(endpoints);
-    worker.postMessage({ player: s.player, factions: s.factions, tick: requested++, revision, cinema, ranks, command, buffer, endpoints }, transfer);
+    worker.postMessage({ player: s.player, factions: s.factions, auto: eligible(requested), tick: requested++, revision, cinema, ranks, command, buffer, endpoints }, transfer);
   }
   worker.onmessage = ({ data }) => {
     if (failure || data.revision !== revision) return;
@@ -44,6 +54,16 @@ export function legionStream(s, feed, worker, fail, onReady, cinema = false) {
   };
   request();
   return {
+    control(mask, released) {
+      if (failure || s.result) return;
+      // Only rewind if the two-step preview contains a casting decision
+      // affected by this change. Ordinary selection needs no new message.
+      const next = Math.max(1, Math.ceil(s.tick / 10)) * 10;
+      const before = eligible(next);
+      if (released != null) grace[released] = s.tick + 20;
+      automatic = mask;
+      if (!cinema && next < requested && eligible(next) !== before) request(undefined, true);
+    },
     direct(active) {
       if (active === cinema || failure || s.result) return;
       cinema = active;
@@ -56,7 +76,10 @@ export function legionStream(s, feed, worker, fail, onReady, cinema = false) {
     order(state, ids, cmd) {
       if (failure) return failure.message;
       const error = legionOrder(state, ids, cmd);
-      if (!error) request({ ids: Uint32Array.from(ids), cmd });
+      if (!error) {
+        if (['skill', 'ultimate', 'cancelPower'].includes(cmd.type)) grace[cmd.slot ?? 3] = s.tick + 20;
+        request({ ids: Uint32Array.from(ids), cmd });
+      }
       return error;
     },
     commit() {

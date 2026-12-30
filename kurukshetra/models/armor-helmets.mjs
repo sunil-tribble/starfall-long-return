@@ -1,9 +1,10 @@
+import {hood as lineHood} from './armor-livery.mjs';
 import {group,sides,pi,cos,sin} from './armor-forge.mjs';
 
 export function helmet(g,F){
   const {type,id,K,n,shade,high,mid,armor,blue,accent,gold,brass,light,iron,dark,ivory,
     cloak,hem,shell,orb,rod,thread,horn,ring,seal,panel,leaf,cloth,range}=F;
-  const hood=id==='K03'||id==='K05',cobra=id==='K08',sage=id==='P05',guard=id==='P02';
+  const hood=id==='K03'||id==='K05'||id==='P08',cobra=id==='K08',sage=id==='P05',guard=id==='P02';
   const base=sage?ivory:hood?(type===5?brass:iron):shade?armor:K?iron:ivory;
   const crown=group(g,[0,0,.035]);
   crown.userData.rankHelm=true;
@@ -44,10 +45,31 @@ export function helmet(g,F){
     }
     if(id==='P03'||id==='P08'){
       const w=group(h,[.378,.686,.008],[-.62,1.06,-.05]);
-      for(let i=0;i<(shade?1:3);i++)
-        leaf(w,shade?gold:ivory,[0,.03,-.034*i],(shade?.91:1.04)-.09*i,shade?.091:.132,.63*i-.18,-.09,true);
+      for(let i=0;i<(shade?1:3);i++){
+        const len=(shade?.91:1.04)-.09*i,angle=.63*i-.18;
+        const pin=leaf(w,shade?gold:ivory,[0,.03,-.034*i],len,shade?.091:.132,angle,-.09,true);
+        if(!high)continue;
+        for(const d of sides){
+          for(let k=0;k<5;k++){
+            const y=.221+k*.096;
+            thread(pin,k%3?brass:gold,[[0,len*y,.058-y*.06],[d*.071,len*(y+.099),.018-y*.05],
+              [d*.093,len*(y+.133),.009-y*.057]],.005,5);
+          }
+        }
+      }
     }
     if(sage){
+      if(high){
+        const plume=group(h,[.037,.943,.361],[-1.154,.212,.209]);
+        for(let i=0;i<3;i++){
+          const edge=leaf(plume,i===1?gold:ivory,[.076*i,0,-.027*i],1.201-.129*i,.112,-.106*i,.011,true);
+          leaf(edge,i===1?ivory:gold,[0,.064,.063],.791-.082*i,.047,.041,.029);
+        }
+        for(let j=0;j<5;j++){
+          const a=.273*j;
+          orb(h,brass,[.327,.707-.224*a,-.803+.089*a],.031,.056,.033,8);
+        }
+      }
       thread(h,gold,[[.203,.879,.406],[.28,1.128,-.06],[.396,1.019,-.64],[.328,.738,-.81]],.026);
       orb(h,brass,[.328,.737,-.81],.037,.119,.037);
       if(mid)for(let i=0;i<3;i++)horn(h,i===1?iron:dark,[[.195,.79,-.277],[.179+.064*i,.495,-.523],[.258-.062*i,-.04,-.573],[.156+.12*i,-.787,-.83]],[.105,.096,.082,.018],10,6);
@@ -78,26 +100,42 @@ export function helmet(g,F){
   if(hood){
     // Cloth hem runs around the mouth of the hood, then gathers at the collar.
     const hoodPoint=(u,v)=>{
-      const a=(v-.5)*4.26,c=cos(a),s=sin(a), r=(.716+.041*cos(9*a+u*3))*(1-.46*u**4);
-      return [r*s,.404+r*c+.167*u-.203*u**3+.142*(1-u)**4*Math.exp(-Math.abs(a)*3.7),
-        .706-1.498*u-.39*Math.abs(s)**2*(1-u)+.063*c];
+      const a=(v-.5)*(high?4.72:4.26),c=cos(a),s=sin(a);
+      const wave=high?.018*sin(12*a+5*u)+.013*cos(17*a-3*u):.041*cos(9*a+u*3);
+      const r=(.716+wave)*(1-(high?.996*u**5:.46*u**4));
+      const peak=high?(id==='K05'?.218:.139):.142;
+      const tucked=.404+r*c+.167*u-.203*u**3+peak*(1-u)**4*Math.exp(-Math.abs(a)*3.7);
+      const turn=high?Math.max(0,-c/.71)*(1-u):0;
+      const z=.706-1.498*u-.39*s*s*(1-u)+.063*c;
+      return [r*s*(1-.198*turn),tucked-.117*turn,
+        z-.307*turn+(high?.053*sin(8*u+3*a)*(1-u)-.123*u:0)];
     };
-    cloth(crown,cloak,hoodPoint,n(18,9,4),n(32,16,7));
-    if(mid)for(const u of [0,.085]) thread(crown,hem,range(28,(_,v)=>hoodPoint(u,v)),u?.012:.026,28);
-    if(high)thread(crown,gold,range(90,(_,v)=>hoodPoint(.049+.024*sin(127*v),v)),.011,93);
+    if(high){
+      lineHood(crown,F,hoodPoint);
+      if(id==='K05')for(const s of sides){
+        const earring=group(crown,[s*.409,.459,.296],[-.08,.416*s,.174*s]);
+        rod(earring,gold,[0,0,0],[0,-.271,0],.013);
+        for(let j=0;j<3;j++){
+          const r=.029+.008*j;
+          orb(earring,j%2?light:brass,[0,-.062-.081*j,0],r,.052,r,8);
+        }
+        leaf(earring,gold,[0,-.254,0],.168,.061,pi);
+        leaf(earring,F.lens,[0,-.274,.021],.128,.039,pi);
+      }
+    }
+    else{
+      cloth(crown,cloak,hoodPoint,mid?9:4,mid?16:7);
+      if(mid)for(const u of [0,.085])thread(crown,hem,range(28,(_,v)=>hoodPoint(u,v)),u?.012:.026,28);
+    }
     shell(crown,cloak,[[-.18,.612,.413,-.113],[-.06,.601,.351,-.118],[.064,.545,.29,-.17]],n(24,12,7));
-    orb(crown,cloak,[0,.517,-.463],.578,.635,.395);
-    if(mid){
+    if(!high)orb(crown,cloak,[0,.517,-.463],.578,.635,.395);
+    if(mid&&!high){
       const fold=(u,v)=>{
         const a=u*2-1;
         return [.577*a,.252*a*a-.057-v*.205+.026*cos(13*a)*v,.395-.481*a*a+.051*sin(pi*v)+.016*cos(22*a)*v];
       };
-      cloth(crown,cloak,fold,n(37,11),n(6,3),null);
+      cloth(crown,cloak,fold,11,3,null);
       thread(crown,brass,range(29,(_,u)=>fold(u,0)),.016,28);
-      if(high){
-        thread(crown,light,range(72,(_,u)=>fold(u,.146+.068*sin(102*u))),.006,73);
-        seal(crown,[0,-.161,.454],.058);
-      }
     }
   }
   if(sage||shade||id==='K05'){
@@ -123,18 +161,13 @@ export function helmet(g,F){
     };
     cloth(crown,blue,cobraPoint,n(20,10,5),n(26,14,7),gold);
     for(const s of sides){
+      if(high){
+        scales(crown,F,s,cobraPoint);
+        continue;
+      }
       const spot=group(crown,[1.011*s,.822,-.013],[.13,-.764*s,.31*s]);
       leaf(spot,gold,[0,-.29,0],.584,.194);
       leaf(spot,dark,[0,-.177,.083],.37,.105);
-      if(high)for(let i=0;i<9;i++){
-        const u=(i+.45)/10;
-        for(let k=0;k<6;k++){
-          const v=.5+s*(.188+.047*k+.022*(i%2));
-          const p=cobraPoint(u,v);
-          p[2]+=.033;
-          leaf(crown,(i+k)%2?accent:armor,p,.215,.076,pi).rotation.y=-s*.88;
-        }
-      }
     }
     thread(crown,gold,range(20,(_,v)=>cobraPoint(0,v)),.035,20);
   }
@@ -173,7 +206,7 @@ function openHelm(crown,F,base){
     const a=1.561*(2*u-1);
     return [.477*sin(a),.661-.03*sin(a)**2,.53*cos(a)];
   });
-  const hood=F.id==='K03'||F.id==='K05';
+  const hood=F.id==='K03'||F.id==='K05'||F.id==='P08';
   thread(crown,dark,brim.map(([x,y,z])=>[x*.979,y,z*.952]),.029,brim.length);
   const rounded=hood||shade||F.type===5;
   const edge=rounded?brim.map(([x,y,z])=>[x*1.02,y-.01,z*1.057]):[
@@ -260,4 +293,37 @@ function horsehair(crest,F){
   geo.setIndex(indices);
   geo.computeVertexNormals();
   F.mesh(crest,pigment,geo);
+}
+
+// Fit each scale to the double curvature of the raised cobra hood. The
+// spot is laid into the scales so it stays readable at grazing angles.
+function scales(g,F,s,hood){
+  const {gold,brass,accent,armor,dark,light,thread,strip,range}=F;
+  const at=(u,v,raise)=>{
+    const [x,y,z]=hood(u,.5+s*v);
+    return [x-s*raise*sin(2.88*v),y,z+raise*cos(2.88*v)];
+  };
+  for(let row=0;row<11;row++){
+    const u=(row+.782)/12;
+    for(let col=0;col<8;col++){
+      const v=.166+.0415*(col+.5*(row%2));
+      const plate=(a,b)=>{
+        const x=2*b-1,round=Math.sqrt(1-x*x);
+        const lift=.014+.028*round*(1-.47*a*a);
+        return at(u+(a-.5)*.096*round,v+x*.023,lift);
+      };
+      strip(g,(col+row)%2?accent:armor,range(5,(_,a)=>range(8,(_,b)=>plate(a,b))));
+    }
+  }
+  const eye=(u,v,h)=>at(.266+.139*u,.365+.051*v+.016*u,h);
+  const rim=range(41,(_,u)=>eye(cos(2*pi*u),sin(2*pi*u),.063));
+  thread(g,gold,rim,.02,41);
+  for(let j=0;j<16;j++){
+    const a=j*pi/8;
+    thread(g,j%2?gold:brass,[eye(cos(a),sin(a),.065),eye(.683*cos(a+.18),.72*sin(a+.18),.074),
+      eye(.371*cos(a+.21),.441*sin(a+.21),.063)],.012,6);
+  }
+  strip(g,dark,range(9,(_,a)=>range(17,(_,b)=>eye(.632*a*cos(b*pi*2),.652*a*sin(b*pi*2),.079))));
+  thread(g,light,[eye(-.427,0,.091),eye(0,.046,.093),eye(.41,0,.091)],.012,9);
+  thread(g,brass,range(27,(_,u)=>at(.016+.941*u,.489,.023)),.021,26);
 }

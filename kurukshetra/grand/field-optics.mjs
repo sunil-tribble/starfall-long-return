@@ -68,12 +68,12 @@ export class CinemaLens {
 
     this.uniforms.pitch.value.set(height / (720 * width), 1 / 720);
   }
-  render({ renderer, scene, camera, distance, title }) {
+  render({ renderer, scene, camera, distance, focus, title }) {
     if (!this.target) return renderer.render(scene, camera);
     this.resize(renderer);
     const { width, height } = renderer.domElement;
     this.uniforms.cone.value = 2 / (720 * camera.projectionMatrix.elements[5]);
-    this.uniforms.lens.value.set(camera.near, camera.far, distance, Math.min(1, 6 / distance));
+    this.uniforms.lens.value.set(camera.near, camera.far, focus, Math.min(1, 7.2 / distance));
     const scale = Math.min(height / 1080, width / 790);
     this.credits.update(title);
     this.uniforms.label.value.set(
@@ -144,22 +144,27 @@ void main() {
   vec3 rgb = texture2D(frame, v).rgb;
   // The depth discontinuity at an archer's profile must stay sharp. Reject
   // taps from in front of the focal plane when diffusing the distant army.
-  float focus = lens.z * .95;
+  float focus = lens.z;
   float distanceToLens = viewRange(v);
-  float coc = smoothstep(.23, .92, 1. - focus / distanceToLens) * lens.w;
+  float macro = 1. - smoothstep(.58, 1.63, focus);
+  float coc = smoothstep(.19 - .123 * macro, .86 - .54 * macro, 1. - focus / distanceToLens) * lens.w;
   // Defocus the bow passing the near side of the lens on tight shots.
-  float nearBlur = smoothstep(.30, .62, 1. - distanceToLens / focus) * (1. - smoothstep(1.3, 2.5, lens.z));
+  float nearBlur = smoothstep(.22 - .126 * macro, .61 - .28 * macro, 1. - distanceToLens / focus) * (1. - smoothstep(1.3, 2.5, lens.z));
   coc = max(nearBlur, coc);
   if (coc > .025) {
-    vec3 light = rgb;
-    float weight = 1.;
+    float weight = 1. - .42 * coc;
+    vec3 light = weight * rgb;
     vec2 d = vec2(1., 0.);
     for (int i = 0; i < 15; ++i) {
       d = mat2(-.73737, .67549, -.67549, -.73737) * d;
-      vec2 tap = v + d * sqrt(float(i) + 1.) * pitch * coc * 1.52;
+      vec2 tap = v + d * sqrt(float(i) + 1.) * pitch * coc * (1.65 + .48 * macro);
       float ratio = viewRange(tap) / focus;
-      float alpha = nearBlur > .025 ? 1. - smoothstep(.70, .96, ratio) : smoothstep(1.05, 1.55, ratio);
-      light += texture2D(frame, tap).rgb * alpha;
+      float alpha = nearBlur > .025 ? 1. - smoothstep(.74, .96, ratio) : smoothstep(1.04, 1.42, ratio);
+      vec3 tapColor = texture2D(frame, tap).rgb;
+      // The bright rim of a blurred lamp carries more light than the rim
+      // of a dark silhouette, which keeps distant metal glints alive.
+      alpha *= 1. + .68 * dot(tapColor, vec3(.26,.65,.09));
+      light += tapColor * alpha;
       weight += alpha;
     }
     rgb = light / weight;
@@ -172,11 +177,12 @@ void main() {
   vec3 fringe = texture2D(halo, v, 1.).rgb * .115 + texture2D(halo, v, 2.7).rgb * .14;
   rgb += fringe * vec3(1.,.83,.62) * (1. - .81 * rgb);
   float luma = dot(rgb, vec3(.2126,.7152,.0722));
-  vec3 grade = mix(vec3(.81,.959,1.15), vec3(1.08,1.025,.954), smoothstep(.015,.47,luma));
-  rgb = mix(vec3(luma), rgb, .863) * grade;
+  vec3 grade = mix(vec3(.77,.957,1.13), vec3(1.084,1.025,.948), smoothstep(.006,.42,luma));
+  rgb = mix(vec3(luma), rgb, .84) * grade;
   // Compress the shoulder above diffuse white and keep detail in steel and hair.
-  rgb *= .862 + .234*smoothstep(.044, .46, luma);
-  rgb /= 1. + .24 * max(vec3(0.), rgb - .56);
+  rgb *= .74 + .39*smoothstep(.012, .39, luma);
+  rgb /= 1. + .31 * max(vec3(0.), rgb - .59);
+  rgb = mix(rgb, vec3(dot(rgb,vec3(.26,.65,.09))), .16 * smoothstep(.5,.99,luma));
   rgb *= 1. - .31 * smoothstep(.28, 1.94, dot(p,p));
   rgb += vec3(.002,.003,.005) * (1. - luma);
   gl_FragColor = vec4(rgb, 1.);

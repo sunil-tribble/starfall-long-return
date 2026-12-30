@@ -71,7 +71,7 @@ const choices = { grand: byId[selected]?.slot ?? 0, skirmish: catalog[selected] 
 const roster = () => grand ? champions[side] : skirmish[side];
 const mode = () => grand ? "grand" : "skirmish";
 
-let current, unit, pose = 0, ang, el, dist, air, auto = true, closeup = false;
+let current, unit, pose = 0, ang, el, dist, air, auto = true, closeup = query.get("portrait") === "1";
 let prev = 0, started = 0;
 function pressed(button, active) {
   button.classList.toggle("selected", active);
@@ -142,6 +142,8 @@ function frame() {
   auto = !closeup;
   pressed($("portrait"), closeup);
   $("portrait").textContent = closeup ? "Full view" : "Portrait";
+  const search = "?unit=" + unit.id + (grand ? "&roster=grand" : "") + (closeup ? "&portrait=1" : "");
+  if (location.search !== search) history.replaceState(null, "", search);
 }
 function inspect(index) {
   choices[mode()] = index;
@@ -172,7 +174,6 @@ function inspect(index) {
   frame();
   for (const node of portraits.children) pressed(node, node.dataset.id === unit.id);
   portraits.children[index].scrollIntoView({ block: "nearest", inline: "nearest" });
-  history.replaceState(null, "", "?unit=" + unit.id + (grand ? "&roster=grand" : ""));
 }
 function list() {
   armies.forEach((node, i) => pressed(node, i === side));

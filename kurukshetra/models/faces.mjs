@@ -1,7 +1,7 @@
 import {expressions,performance,beardMotion,smooth,bell} from './faces-expression.mjs';
-import {details} from './faces-expression-detail.mjs';
+import {details,articulate} from './faces-expression-detail.mjs';
 import {SkinMaterial,complexionMaterial} from './faces-skin.mjs';
-import {cranium,pigmentSource,sitter,planes,nares,headdresses,expression} from './faces-likeness.mjs';
+import {cranium,pigmentSource,sitter,planes,nares,outerCanthus,lipLine,headdresses,expression} from './faces-likeness.mjs';
 import {atelier,sides,tau} from './faces-atelier.mjs';
 import {eyes,eyeAnimation} from './faces-eyes.mjs';
 import {regalia} from './faces-regalia.mjs';
@@ -58,7 +58,7 @@ function parallels(soldier){
     for(let i=1;i<=slices;i++)rows.push(from+(y-from)*i/slices);
   }
   add(.123,soldier?8:11);
-  const side=soldier?11:14;
+  const side=soldier?12:16;
   for(let i=-side;i<=side;i++){
     const t=i/side;
     rows.push(.181+.013*t+.039*t*abs(t));
@@ -100,8 +100,8 @@ function headSurface(id,high) {
       const tip=bell(y,.31,.047);
       const noseWidth=.043+.224*width*tip+.011*bell(y,.458,.061);
       const flared=bell(y,.289,.036)*bell(u,width+.024,.013);
-      const crease=.076+.42*(.285-y)+.007*sin((y-.168)*31);
-      const fold=bell(y,.229,.064)*bell(u,crease,.012);
+      const crease=width+.022+.48*(.285-y)+.008*sin((y-.168)*31);
+      const fold=bell(y,.226,.077)*bell(u,crease,.012);
       const eyeSocket=bell(u,.143,.078);
       const lipEdge=bell(u,span,.016)*bell(y,.179,.019);
       z+=.902*bone*cheek-.817*recess*bell(u,.219,.073)*bell(y,.254,.087)
@@ -118,36 +118,52 @@ function headSurface(id,high) {
         -.012*bell(u,width*.706,.014)*bell(y,.281+.13*(u-width*.71),.008)
         +.014*bell(y,.271,.018)*bell(u,0,.016)
         -.006*bell(y,.327,.032)*bell(u,width+.023,.016)
-        -(.004+.006*age)*fold+.004*bell(y,.269,.018)*bell(u,.052,.024)
-        +.004*bell(u,.019,.008)*bell(y,.231,.028)
-        -.003*bell(x,0,.011)*bell(y,.229,.022)
+        -(.0044+.006*age)*fold+.004*bell(y,.269,.018)*bell(u,.052,.024)
+        +(.004+.006*age)*bell(y,.249,.086)*bell(u,crease+.028,.035)
+        +.0048*bell(u,.019+.14*(.236-y),.009)*bell(y,.229,.029)
+        -.0038*bell(x,0,.012)*bell(y,.229,.024)
         +.011*bell(u,.056,.057)*bell(y,.204,.059)
         -.007*bell(u,.116,.019)*bell(y,.211,.042);
       dy-=(drop+.002)*tip*bell(u,.005,.041)+.001*ala;
       const q=u/span;
-      const cupid=.192+.005*bell(u,.032,.021)-.001*bell(x,0,.024);
-      const cupidBody=bell(y,cupid,.012);
-      const lipDepth=smooth((1-q)/.388);
-      const lower=bell(y,.166+.005*q*q,.016);
-      // Bring the inner rows of the two lips into contact in repose.
-      if(high)dy-=(y-.181)*.986*(1-smooth((abs(y-.181)-.0031)/.0051))*lipDepth;
-      const opening=high?bell(y,.181,.00251):0;
-      const cavity=high?.046*opening*lipDepth:0;
-      const tubercle=bell(y,.186,.006)*bell(x,0,.028);
-      z+=bell(x,0,span*.821)*(lip*.776*cupidBody+.014*lower
-        +.0034*tubercle-.003*bell(y,.181,.005)-.006*bell(y,.131,.018))-.006*lipEdge-cavity;
-      dy+=bell(y,.179,.045)*(.0026*bell(u,.034,.019)-.0015*bell(u,0,.019)
-        +turn*bell(u,span*.881,.052)+skew*Math.sin(17*x));
+      if(y<.305&&q<1.8){
+        // The upper lip rolls into a central tubercle and two wings.
+        // The lower lip has two pads separated by a shallow furrow.
+        const seal=y-.181;
+        const cupid=.193+.006*bell(q,.263,.178)-.004*q*q;
+        const thickness=.0114+.124*lip;
+        const vermilion=bell(q,0,.775)*(1-smooth((q-.61)/.476));
+        const upper=lip*(.71*bell(y,cupid,thickness)+.236*bell(y,.186,.0069)*bell(q,0,.273));
+        const lower=(.009+.33*lip+.0029*bell(q,.261,.203))*bell(y,.166+.006*q*q,.0151);
+        const rim=bell(y,cupid+.014,.0045);
+        const depth=smooth((1-q)/.41);
+        if(high){
+          // The innermost rows lie behind the enamel. A narrow contact
+          // line separates two curved wet surfaces when the mouth closes.
+          const inner=1-smooth((abs(seal)-.0023)/.0052);
+          dy-=seal*.973*inner*depth;
+          z-=.096*bell(y,.181,.00252)*depth;
+        }
+        z+=vermilion*(upper+lower+.0017*rim-.0053*bell(y,.181,.0049))
+          -.0084*lipEdge-.009*bell(y,.132+.009*q*q,.015)*bell(q,0,.71)
+          +.0038*bell(q,.89,.141)*bell(y,.155,.021);
+        dy+=bell(y,.181,.042)*(.0021*bell(q,.291,.197)-.0019*bell(q,0,.172)
+          +turn*bell(q,.876,.438)+skew*sin(17*x));
+      }
       if(smile&&!high)z-=.036*bell(y,.168,.049)*bell(x,0,.104);
       // Chin pad and oblique fold below the lower eyelid.
-      z+=(.011+chin)*bell(y,.066,.048)*bell(x,0,.126)
-        -.003*bell(y,.056,.029)*bell(x,0,.011)
+      z+=(.013+chin)*bell(y,.069,.048)*bell(x,0,.126)
+        +.0037*bell(u,.047,.036)*bell(y,.077,.037)
+        -.0027*bell(y,.056,.029)*bell(x,0,.014)
+        -(.003+.004*age)*bell(y,.121,.051)*bell(u,span+.044*(.176-y),.032)
         -(.003+.005*age)*eyeSocket*bell(y,.421-.016*bell(u,.14,.066),.009);
       z+=age*bell(x,0,.199)*(.003*sin(169*y+1.62*cos(12*x))*bell(y,.612,.054)
         -.006*bell(y,.615-.009*cos(11*x),.007));
     }
-    const jawRise=bell(y,.067,.083)*pow(abs(s),3);
-    return [x,y+.037*jawRise+dy,z];
+    // Blend across the underside of the chin. Raising the sides of the
+    // first ring as far as the jaw angle leaves a notch at the pole.
+    const jawRise=bell(y,.094,.091)*pow(abs(s),3)*smooth(y/.063);
+    return [x,y+.032*jawRise+dy,z];
   };
 }
 
@@ -192,6 +208,17 @@ function portrait(h) {
   const {id,n,grid,surface,finish}=h;
   const source=pigmentSource(id),painting=sitter(id);
   const [naris,height,scale=.824]=nares[source];
+  const canthus=h.high&&outerCanthus[painting];
+  const [center,wing,corner]=lipLine[painting];
+  // Fit the painted eye under the animated lid. Both surfaces meet at
+  // the lower fold, where they must sample the same portrait coordinates.
+  h.eyeAngle=(a,v)=>{
+    if(!canthus||v<=.398||v>=.541)return a;
+    const side=abs(a);
+    const orbit=smooth((side-.261)/.294)*(1-smooth((side-.555)/.959))
+      *smooth((v-.398)/.056)*(1-smooth((v-.49)/.051));
+    return a+Math.sign(a)*(canthus-.546)*orbit;
+  };
   const [span]=expression(id);
   const opening=planes[painting][2]*.708/(.283*h.brow);
   const texture=portraitTexture(painting);
@@ -203,6 +230,7 @@ function portrait(h) {
     h.stress=complexionMaterial(skin.material,id);
   }
   const shape=expressions(h,skin);
+  const mouth=h.mid?articulate(h,skin):null;
   const samples=h.high?null:atob(swatches[painting]),tint=new T.Color();
   if(samples)skin.batchColor=[];
   const columns=[0,2,4,6,8,10,12,14,16,17,18];
@@ -229,6 +257,7 @@ function portrait(h) {
     const root=max(0,hairlineY(id,a)-v);
     level*=1-.71*bell(root,0,.026);
     if(shape)level*=shape(p,v,abs(a)<PI*.5);
+    if(mouth&&v<.356)level*=mouth(p,v,abs(a)<PI*.5);
     if(samples) {
       const k=((2*angles.length-1)*y+angles.length-1+x)*3;
       tint.setRGB(samples.charCodeAt(k)/255,samples.charCodeAt(k+1)/255,samples.charCodeAt(k+2)/255);
@@ -237,28 +266,32 @@ function portrait(h) {
     }
     const border=.027-.012*min(1,(p[0]/span)**2);
     const lip=abs(a)<.74?smooth((span-abs(p[0]))/.033)*bell(v,.179,border):0;
-    if(h.high&&source==='P13'){
-      // Arjuna's painted gaze extends above the articulated eye. Carry
-      // the outer fold over the white wedge when he squeezes his eyes shut.
-      const crease=bell(abs(a),.633,.168)*bell(v,.478,.026);
-      v+=.022*crease;
-      level*=1-.29*crease;
-    }
     const nose=smooth((v-.232)/.039)*(1-smooth((v-.29)/.123))*bell(abs(a),.121,.264);
     const basal=(v-.281)*bell(v,.281,.022);
-    const corrected=a+Math.sign(a)*(naris-opening)*smooth(abs(a)/opening)*nose;
+    let corrected=h.eyeAngle(a,v)+Math.sign(a)*(naris-opening)*smooth(abs(a)/opening)*nose;
+    if(canthus)level*=1-.159*bell(abs(a),.637,.22)*bell(v,.469,.034);
+    if(h.high&&painting==='P13'){
+      const crease=bell(abs(a),.469,.159)*bell(v,.484,.023);
+      v+=.014*crease;
+      level*=1-.19*crease;
+    }
     // Keep the center of the septum clear of the painted nostril edge.
     const bridge=bell(a,0,.076)*bell(v,.281,.023);
     const septum=scale>.8?.013*bridge:0;
     v+=nose*(height-.281+scale*basal+septum);
-    if(painting==='K02'){
-      // Its painted inner shadows meet. Pull the tip pigment below
-      // the septum so that the nostrils remain visibly separated.
-      const core=1-smooth((abs(a)-.024)/.076);
-      v+=core*max(0,.319-v)*smooth((v-.253)/.022);
+    // These portraits have very little space between the painted
+    // nostrils. Widen the septum while preserving the lower rim.
+    if(painting==='K02'||painting==='K13')
+      corrected*=1-(painting==='K02'?.85:.28)*bell(a,0,.103)*bell(v,.298,.042);
+    const shadow=1+lip*(.21*bell(v,.194,.013)-.186*bell(v,.169,.011));
+    if(h.high&&v<.277&&abs(a)<.728){
+      // Bury the painted line inside the physical seal. Otherwise it
+      // stays visible as a second mouth just above the mobile lip.
+      const t=abs(a);
+      const line=center+(wing-center)*smooth(t/.16)+(corner-wing)*smooth((t-.207)/.177);
+      v+=(line-.181)*(1-smooth((t-.281)/.34))*bell(v,.181,.045);
     }
-    const shadow=1+lip*(.286*bell(v,.194,.013)-.211*bell(v,.169,.011));
-    return [...p,level*shadow,max(0,min(1,.5+corrected/PI)),v,1+.102*lip,1-.268*lip,1-.163*lip];
+    return [...p,level*shadow,max(0,min(1,.5+corrected/PI)),v,1+.024*lip,1-.142*lip,1-.087*lip];
   },false);
   h.face=skin;
 }
@@ -299,6 +332,8 @@ function head(id,detail,soldier) {
   }
   beardMotion(h);
   const group=h.bake();
+  // Fractional strand edges must blend over the sky drawn at order 100.
+  if(h.high)h.hair.mesh.renderOrder=101;
   if(h.mid)group.userData.animate=performance(h,h.high?eyeAnimation(h):null);
   return group;
 }

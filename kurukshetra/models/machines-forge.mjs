@@ -1,4 +1,6 @@
 // Formed plate, turned metal, flexible lines and die-struck ornament shared by the six machines.
+import { finishes, patinate } from './armor-patina.mjs';
+
 const T = globalThis.THREE;
 export const X = [1,0,0], Y = [0,1,0], Z = [0,0,1], O = [0,0,0], sides = [-1,1], pi = Math.PI;
 export const add = (a,b) => a.map((v,i) => v+b[i]);
@@ -15,6 +17,20 @@ export function joint(parent,o,rot) {
   g.userData.joint=true;
   return g;
 }
+
+// Keep deforming geometry outside the rigid joint weld. The volume bake
+// clones materials, so retain the common alloy program on the prototype.
+class MovingSurface extends T.MeshStandardMaterial {
+  onBeforeCompile(shader) { patinate(shader); }
+}
+export function movingSurface(parent,geometry,name) {
+  const material=new MovingSurface({vertexColors:true,envMapIntensity:1.2,side:T.DoubleSide});
+  const piece=mesh(parent,geometry,material);
+  piece.userData.joint=true;
+  piece.name=name;
+  for(const key of ['position','normal'])geometry.attributes[key].setUsage(T.DynamicDrawUsage);
+  return piece;
+}
 function mesh(g,geo,m,o=O,rot=O) {
   const obj=new T.Mesh(geo,m);
   obj.position.set(...o); obj.rotation.set(...rot); g.add(obj);
@@ -23,30 +39,63 @@ function mesh(g,geo,m,o=O,rot=O) {
 function surface(color,metalness=.64,roughness=.32,emissive=0,emissiveIntensity=0) {
   return new T.MeshStandardMaterial({color,metalness,roughness,emissive,emissiveIntensity});
 }
-function palette(k) {
+function palette(k,hi) {
   const p={
-    armor:surface(k?0x8e2131:0xebe0cc,k?.57:.35,.34),
-    edge:surface(k?0xbd3845:0xfff4df,k?.48:.3,.28),
-    trim:surface(k?0xc98c48:0xe8a53d,.78,.29),
-    glint:surface(k?0xffc572:0xffd67b,.66,.22),
-    bronze:surface(k?0x8f542b:0xa86b2d,.79,.33),
-    accent:surface(k?0x551d29:0x1b3784,.52,.29),
+    armor:surface(k?0x861b2b:0xe0d4bc,k?.5:.35,k?.362:.393),
+    edge:surface(k?0xbd3845:0xfff4df,k?.48:.34,.316),
+    trim:surface(k?0xc28b47:0xe1a94e,.786,.332),
+    glint:surface(k?0xffc572:0xffdf96,.727,.247),
+    bronze:surface(k?0x864926:0x985f2c,.77,.369),
+    accent:surface(k?0x511722:0x122e75,.535,.317),
     saffron:surface(0xfa780a,.13,.61),
     cloth:surface(k?0xae1121:0x1b3387,.08,.75),
-    dark:surface(k?0x251e23:0x212c3d,.66,.37),
-    steel:surface(k?0x615659:0x6c7983,.84,.25),
+    dark:surface(k?0x21191e:0x192334,.61,.402),
+    steel:surface(k?0x635457:0x687784,.824,.319),
     bright:surface(0xcac0b0,.86,.2),
     iron:surface(k?0x393138:0x3a4551,.7,.34),
     black:surface(0x0c0f15,.32,.53),
-    lens:surface(k?0x632012:0x096686,.61,.17),
-    light:surface(k?0xfe5403:0x029dce,.08,.22,k?0xff4304:0x04baff,1.61),
-    hot:surface(k?0xffbc4f:0x6bffff,.08,.15,k?0xff9810:0x56edff,2.18),
-    ore:surface(0x09519f,.49,.15,0x005dbb,.33),
-    gem:surface(0x0d99ec,.41,.17,0x007ce6,.65),
-    ice:surface(0x77dfff,.34,.12,0x52bfff,.8),
+    lens:surface(k?0x841b0c:0x046486,.59,.176),
+    light:surface(k?0xf64103:0x008fba,.135,.197,k?0xff4304:0x04baff,1.17),
+    hot:surface(k?0xffbc4f:0x88faff,.123,.141,k?0xff9810:0x56edff,2.32),
+    ore:surface(0x062d78,.49,.178,0x0030aa,.37),
+    gem:surface(0x0789df,.41,.164,0x007ce6,.63),
+    ice:surface(0x8af1ff,.34,.125,0x52bfff,.94),
   };
   for(const [key,m] of Object.entries(p)) m.name=(k?'Kaurava ':'Pandava ')+key;
+  if(hi) finishes({
+    gold:[p.trim,p.glint,p.bronze], plate:[p.dark,p.steel,p.bright,p.iron],
+    enamel:[p.armor,p.edge,p.accent], hide:[p.black],
+    stone:[p.lens,p.ore,p.gem,p.ice], silk:[p.saffron,p.cloth],
+  });
   return p;
+}
+
+// Paint the road-facing parts in the parked pose. These colors move with
+// the individual links and feet and are multiplied by the shared volume
+// bake when the model is welded. No texture or per-frame traversal.
+export function weather(root) {
+  root.updateMatrixWorld(true);
+  let serial=41;
+  root.traverse(part=>{
+    if(!part.isMesh||!part.material.userData.craft)return;
+    const mark=part.userData.temper=(serial+=79)&255;
+    const {geometry,material}=part, {position,normal}=geometry.attributes;
+    if(material.emissiveIntensity||geometry.attributes.color)return;
+    const e=part.matrixWorld.elements;
+    if(e[13]>1.59)return;
+    const c=material.color, rust=.81+.28*mark/255;
+    let tint;
+    for(let i=0;i<position.count;i++){
+      const y=e[1]*position.getX(i)+e[5]*position.getY(i)+e[9]*position.getZ(i)+e[13];
+      if(y>1.02)continue;
+      const dust=(1.-Math.max(0,y)/1.02)**2*rust*(1-.24*normal.getY(i));
+      tint??=new Float32Array(position.count*3).fill(1);
+      tint[i*3]=1+dust*(.026/(.014+c.r)-.16);
+      tint[i*3+1]=1+dust*(.013/(.014+c.g)-.26);
+      tint[i*3+2]=1+dust*(.007/(.014+c.b)-.36);
+    }
+    if(tint)geometry.setAttribute('color',new T.BufferAttribute(tint,3));
+  });
 }
 
 function rect(w,h,c) {
@@ -76,11 +125,18 @@ function skin(g,rings,m,o,rot) {
   const far=rings.at(-1);
   const ix=T.ShapeUtils.triangulateShape(cap.map(([x,y])=>new T.Vector2(x,y)),[]);
   for(const [a,b,c] of ix) pts.push(...cap[c],...cap[b],...cap[a],...far[a],...far[b],...far[c]);
-  return poly(g,pts,m,o,rot);
+  const part=poly(g,pts,m,o,rot);
+  if(m.userData.craft) {
+    // The first and last chamfers take wear. Flat caps form the final
+    // band, after the strip of six corners per side of each cross section.
+    part.userData.band=n*6;
+    part.userData.rims=rings.map((_,i)=>i===rings.length-1?108:i===0?171:i===rings.length-2?212:103);
+  }
+  return part;
 }
 
 export function forge(id,detail) {
-  const k=id[0]==='K',hi=detail===2,mid=detail>0,p=palette(k);
+  const k=id[0]==='K',hi=detail===2,mid=detail>0,p=palette(k,hi);
   const root=new T.Group(), motions=[];
   const tick=fn=>motions.push(fn);
   root.userData.animate=(time,move=0,attack=0,seed=0)=>{
@@ -140,7 +196,8 @@ export function forge(id,detail) {
   function block(g,o,size,m,c=.17,rot=O) {
     const [w,h,d]=size,b=Math.min(w,h,d)*.078,l=d*.5;
     if(!mid || !c) return mesh(g,new T.BoxGeometry(...size),m,o,rot);
-    return loft(g,hi?[[-l,0,w-2*b,h-2*b],[-l+b,0,w,h],[l-b,0,w,h],[l,0,w-2*b,h-2*b]]
+    // Mill an extra rolled lip only where its width can catch a highlight.
+    return loft(g,hi&&b>.00196?[[-l,0,w-2*b,h-2*b],[-l+b,0,w,h],[l-b,0,w,h],[l,0,w-2*b,h-2*b]]
       :[[-l,0,w,h],[l,0,w,h]],m,c,o,rot);
   }
   function plate(g,o,path,depth,m,rot=O,bevel=.055) {
@@ -173,13 +230,20 @@ export function forge(id,detail) {
     return node;
   }
   function ring(g,o,axis,r,t,m,n=24) {
-    const node=mesh(g,new T.TorusGeometry(r,t,hi?6:4,segments(n)),m,o);
+    const node=mesh(g,new T.TorusGeometry(r,t,hi&&t>=.014?6:4,segments(n)),m,o);
     node.quaternion.setFromUnitVectors(vec(Z),vec(axis));
     return node;
   }
   function lathe(g,o,axis,profile,m,n=32) {
     const node=mesh(g,new T.LatheGeometry(profile.map(([r,z])=>new T.Vector2(r,z)),segments(n)),m,o);
     node.quaternion.setFromUnitVectors(vec(Y),vec(axis));
+    if(hi) {
+      node.userData.course=profile.length;
+      node.userData.rims=profile.map(([r],i)=>{
+        const left=profile[i-1]?.[0]??r,right=profile[i+1]?.[0]??r;
+        return r>left||r>right?185:r<left||r<right?71:114;
+      });
+    }
     return node;
   }
   function beam(g,a,b,w,h,m,c=.15) {
@@ -189,7 +253,7 @@ export function forge(id,detail) {
   }
   function cable(g,points,r,m=p.black,coils=0) {
     const path=new T.CatmullRomCurve3(points.map(vec));
-    const line=mesh(g,new T.TubeGeometry(path,points.length*(hi?4:2),r,hi?8:5,false),m);
+    const line=mesh(g,new T.TubeGeometry(path,points.length*(hi?3:2),r,hi?7:5,false),m);
     if(hi) for(let i=0;i<coils;i++){
       shaft(g,path.getPointAt((i+.16)/coils).toArray(),path.getPointAt((i+.66)/coils).toArray(),
         r*1.066,p.iron,10,r*1.066,true);
@@ -215,7 +279,7 @@ export function forge(id,detail) {
       cyl(g,at(.72),axis,r*.53,depth*.19,p.black,20);
       cyl(g,at(.81),axis,r*.36,depth*.29,p.bright,8);
       if(hi) {
-        ring(g,at(.64),axis,r*.63,r*.046,p.trim);
+        ring(g,at(.64),axis,r*.63,r*.046,p.trim,r<.13?14:24);
         cyl(g,at(.975),axis,r*.18,depth*.05,p.dark,6);
         const circle=group(g,at(.64));
         circle.quaternion.setFromUnitVectors(vec(Z),vec(axis));
@@ -232,6 +296,38 @@ export function forge(id,detail) {
       for(const s of sides) block(b,[s*w*.52,0,h*.31],[w*.056,h*1.22,h*.38],p.bronze,.05);
     }
     return b;
+  }
+  // Flush enamel medallion with a separate chasing at each cardinal
+  // point. The boss and rim share the parent plate's single draw call.
+  function medallion(g,o,r,rot=O) {
+    const seal=group(g,o,rot);
+    seal.scale.setScalar(r);
+    cyl(seal,O,Z,1,.112,p.bronze,32,.969);
+    cyl(seal,[0,0,.059],Z,.887,.049,p.accent,32,.859);
+    ring(seal,[0,0,.069],Z,.937,.043,p.trim,36);
+    for(let i=0;i<12;i++) {
+      const die=group(seal,O,[0,0,i*pi/6]);
+      plate(die,[0,.829,.095],[[0,-.091],[-.054,0],[0,.082],[.054,0]],.019,i%3?p.trim:p.glint,O,0);
+    }
+    if(k)sun(seal,[0,0,.094],.728);
+    else {
+      lotus(seal,[0,.021,.079],.884);
+      cyl(seal,[0,-.269,.224],Z,.126,.087,p.bronze,12,.103);
+      ball(seal,[0,-.269,.269],[.081,.081,.064],p.lens,10);
+    }
+  }
+  // A ground glass element seated in a threaded brass retaining ring.
+  function optic(g,o,r,rot=O) {
+    const bezel=group(g,o,rot);
+    bezel.scale.setScalar(r);
+    lathe(bezel,O,Z,[[.98,-.23],[1,.019],[.874,.208],[.689,.208],[.638,.08]],p.bronze,18);
+    ring(bezel,[0,0,.207],Z,.724,.057,p.glint,22);
+    cyl(bezel,[0,0,.076],Z,.666,.123,p.black,18);
+    ball(bezel,[0,0,.131],[.591,.591,.223],p.lens,16);
+    ball(bezel,[0,0,.321],[.276,.276,.061],p.light,12);
+    cyl(bezel,[0,0,.373],Z,.129,.032,p.hot,12);
+    for(const sign of sides)for(const s of sides)
+      cyl(bezel,[.57*sign,.57*s,.215],Z,.055,.052,p.steel,6);
   }
   // A lotus consists of seven overlapping leaves with a raised midrib.
   function lotus(g,o,r,rot=O,m=p.trim) {
@@ -260,5 +356,5 @@ export function forge(id,detail) {
     }
     cyl(glyph,[0,0,.031],Z,r*.135,.02,p.glint,12);
   }
-  return {root,k,hi,mid,p,tick,emboss,loft,shell,block,plate,escutcheon,shaft,cyl,ball,ring,lathe,beam,cable,ram,hub,lamp,lotus,sun};
+  return {root,k,hi,mid,p,tick,emboss,loft,shell,block,plate,escutcheon,shaft,cyl,ball,ring,lathe,beam,cable,ram,hub,lamp,lotus,sun,medallion,optic};
 }

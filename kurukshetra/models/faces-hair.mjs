@@ -114,17 +114,17 @@ function tail(h,tied) {
       const t=(j+.39*rand())/(count-.61);
       const a=angle+(tau-2*angle)*t+.041*sin(j*4);
       const phase=t*13+layer*1.72+rand()*1.68;
-      const r=layer?.011+.015*rand():n(.052+.028*rand(),.116,.149);
+      const r=layer?.009+.016*rand():n(.047+.024*rand(),.116,.149);
       const length=bottom+.146*sin(phase*3.11)-.112*layer+.134*rand();
       const spread=(tied?.31:.384)*brow;
       const radius=(flowing?.097:.069)*(.79+.42*rand());
       const path=Array.from({length:13},(_,i)=>{
         const v=i/12,q=sin(v*PI),f=clamp(v*2.8);
         const arc=a+.186*q*sin(v*6+phase)-.103*v;
-        const lobe=sin(11*v+phase)+.34*sin(17*v+phase*.68);
+        const lobe=sin((9.86+1.72*cos(a*4.14))*v+phase)+.24*sin(18*v+phase*.68);
         const curl=radius*lobe*(.18+.88*v);
         const x=sin(arc)*(spread*(.6+.4*f)+.061*layer+.024*q+.045*v*flowing)+wind*v*v+curl;
-        const y=.832+v*(length-.832)+.078*v*sin(phase+v*8);
+        const y=.832+v*(length-.832)+.062*v*sin(phase+v*8.48);
         const z=cos(arc)*(.169+.125*f+.063*layer)-.251-trail*v**1.73+
           radius*(.33+v)*cos(v*10.4+phase*.71);
         return [x,y,z];
@@ -142,10 +142,10 @@ function tail(h,tied) {
         const d=rand()*.043+.027;
         const curl=path.map(([x,y,z],i)=>{
           const u=i/12,p=phase+.97*k;
-          return [x+sin(a)*d+.039*sin(.91*i+p)*u,
-            y+.053*u*cos(i+phase+k)-u*.057,z+cos(a)*d+.074*u*sin(1.19*i+p)];
+          return [x+sin(a)*d+.043*sin(.91*i+p)*u,
+            y+.059*u*cos(i+phase+k)-u*.048,z+cos(a)*d+.061*u*sin(1.19*i+p)];
         });
-        h.fiber(curl,.0014+rand()*.0014,24,undefined,.014);
+        h.fiber(curl,.0013+rand()*.00115,26,undefined,.011);
       }
     }
   }

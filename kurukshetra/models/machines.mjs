@@ -1,4 +1,4 @@
-import { forge } from './machines-forge.mjs';
+import { forge, weather } from './machines-forge.mjs';
 import { worker } from './machines-workers.mjs';
 import { watch } from './machines-watch.mjs';
 import { ratha } from './machines-ratha.mjs';
@@ -12,5 +12,6 @@ export function build(id,detail=2) {
     default: throw new RangeError('Unknown machine '+id);
   }
   f.root.userData.animate(0);
+  if(f.hi) weather(f.root);
   return f.root;
 }

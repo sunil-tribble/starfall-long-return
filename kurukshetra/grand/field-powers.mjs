@@ -76,7 +76,7 @@ class Manifestation {
     avatar.scale.setScalar(Math.max(0.001, size));
     avatar.position.y = base;
     avatar.rotation.y = red ? 0.38 * age : 0.096 * Math.sin(age * 0.67);
-    avatar.userData.animate(age, 0, power, 0);
+    avatar.userData.animate(age, red ? charge : 0, power, 0);
     const center = base + (red ? 0.47 : 0.69) * size;
     // Keep the backlight behind the sculpt at both camera elevations.
     glory.quaternion.copy(field.camera.quaternion);

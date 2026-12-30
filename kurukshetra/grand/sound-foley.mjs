@@ -184,4 +184,79 @@ export function foley(render, scatter, random, hz) {
   scatter('embers', 1.54, 59, [['split', 1.57, .14], ['grit', 1.73, .21], ['glass', 1.14, .12]]);
   scatter('frostChips', .83, 15, [['glass', .67, .47], ['nock', 1.64, .32], ['split', 1.48, .18]]);
   scatter('arrowheads', .742, 26, [['split', 1.16, .37], ['pierce', 1.4, .27], ['cuirass', 1.65, .21]]);
+
+  // A short catch in the throat on impact and a separate hiss through
+  // the teeth at release. Keep a full exhale for the end of the duel.
+  breath('gasp', .413, 1.23, .081, 11, .36);
+  breath('hiss', .282, .76, .047, 14, .04);
+  breath('pant', .548, .92, .261, 13, .19);
+  render('scuff', .379, (t, sub, body, mid, air) => {
+    const skid = swell(t, .079, 39, 17);
+    const grain = .67 + .49 * sin(137 * t + 3.47 * sin(t * 41) + 5.4 * sub);
+    return (4.9 * sub + 1.51 * body) * exp(-22 * t)
+      + (body * 1.49 + mid + .47 * air) * grain * skid;
+  });
+
+  // Air displaced at the limb, then the pressure behind the shaft.
+  // The two quick pulses of a passing arrow come from point and vanes.
+  const edge = cavity(1645, 358);
+  render('compression', .293, (t, sub, body, mid, air) => {
+    const wave = tau * (67 * t + 2.8 * (1 - exp(-97 * t)));
+    return (.52 * sin(wave) + .24 * sin(2.72 * wave) + 3.7 * sub) * exp(-18 * t)
+      + (1.8 * body + .63 * mid + .24 * air) * swell(t, .036, 78, 19);
+  });
+  render('graze', .321, (t, sub, body, mid, air) => {
+    const pass = swell(t, .011, 103, 71) + .78 * swell(t, .052, 146, 21);
+    const drop = tau * (392 * t + 35 * (1 - exp(-32 * t)));
+    return (edge(mid + air) + .24 * sin(drop + .79 * mid) + 2.16 * mid + .74 * air) * pass
+      + (2.41 * body + 4.7 * sub) * swell(t, .033, 46, 18);
+  });
+
+  // A narrow bronze shell rings above the lower, padded thump. The
+  // dents and the pressure front carry different weight on small speakers.
+  const shellRim = cavity(689, 14), fastener = cavity(2226, 31);
+  render('dent', .501, (t, sub, body, mid, air) => {
+    const strike = (body + 2 * mid + air) * exp(-177 * t);
+    const recoil = tau * (86 * t + 1.26 * (1 - exp(-58 * t)));
+    return .83 * shellRim(strike) + .74 * fastener(strike)
+      + (.68 * sin(recoil) + .33 * sin(2.37 * recoil) + 3.64 * sub) * exp(-15 * t)
+      + (1.92 * body + .67 * mid) * swell(t, .045, 56, 19);
+  });
+  render('collision', 1.145, (t, sub, body, mid, air) => {
+    const phase = tau * (47 * t + 2.63 * (1 - exp(-72 * t)));
+    const wave = sin(phase) + .58 * sin(2.07 * phase) + .22 * sin(4.82 * phase);
+    const fronts = exp(-127 * t) + .49 * swell(t, .052, 185, 92);
+    const roll = swell(t, .073, 32, 8.3) + .39 * swell(t, .246, 28, 6.9);
+    return (4.1 * body + 3.34 * mid + 1.69 * air) * fronts
+      + .96 * wave * exp(-6.81 * t) + (6.78 * sub + 1.18 * body + .21 * mid) * roll;
+  });
+  const discharge = cavity(3171, 89);
+  let flash = 0, fork = 0;
+  render('lightning', .597, (t, sub, body, mid, air) => {
+    if (t >= fork) {
+      fork += (.024 + .018 * random()) * (1 + 5 * t);
+      flash = 1;
+    }
+    flash *= .993;
+    return (discharge((mid + air) * flash) + (1.7 * mid + 2.1 * air + body) * flash
+      + (4.3 * sub + 1.56 * body) * swell(t, .037, 49, 10)) * exp(-4.33 * t);
+  });
+
+  // Diffuse, wordless response from many throats. Stagger the nearer
+  // ranks, then let more distant groups answer across the field.
+  function shout(key, pitch, lift, length) {
+    const chest = cavity(417, 106), mouth = cavity(763, 136), palate = cavity(1271, 179);
+    let phase = 0;
+    render(key, length, (t, sub, body, mid) => {
+      const pressure = (.87 + .19 * sin(39 * t + 6 * sub)) * swell(t, .24, 14, 3.1 / length);
+      phase += tau / hz * (pitch + lift * sin(t * 3.8) + 87 * sub + 5 * sin(t * 51));
+      const jet = 1.7 * (Math.max(0, sin(phase)) ** 5 - .169) + body + .58 * mid;
+      return (.34 * chest(jet) + .46 * mouth(jet) + .27 * palate(jet) + .249 * mid) * pressure;
+    });
+  }
+  shout('shout', 191, 43, .98);
+  shout('roar', 204, -39, 1.273);
+  scatter('crowd', 2.48, 86, [['shout', .83, .14], ['roar', 1.08, .123],
+    ['roar', .731, .119], ['shout', 1.17, .117], ['mail', .83, .113]]);
+  scatter('gravel', .871, 32, [['grit', .82, .36], ['plant', 1.35, .39], ['nock', .7, .16]]);
 }

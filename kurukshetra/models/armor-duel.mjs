@@ -149,6 +149,59 @@ export function ready(F,R,L,rest,sway,attack){
   L.rotation.set(-.127,.462,-.329);
 }
 
+// The duel clock runs in simulation ticks. Each arc starts and ends at
+// the neutral stance so a new exchange may begin without a pose reset.
+function duelArchery(F,time,u,m,body,hip,chest,head,R,L){
+  const sun=F.solar,sign=sun?1:-1;
+  const fatigue=m.fatigue??0,charged=m.charged?1:0;
+  const high=ease(.066,.204,u)*ease(.398,.239,u);
+  const draw=ease(.168,.39,u)*ease(.566,.402,u);
+  const anchor=ease(.301,.537,u)*ease(.79,.651,u);
+  const release=ease(.619,.667,u)*ease(.792,.686,u);
+  const settle=ease(.649,.731,u)*ease(.981,.842,u);
+  const slip=m.hitSide??1;
+  const hit=m.hit??0,shock=m.shock??0,recover=m.recover??0;
+  const unhurt=1-.84*hit;
+  const watch=m.watch??0;
+  const pulse=time*(sun?2.23:2.01);
+  const breath=(.67*sin(pulse)+.33*sin(1.83*pulse+.7))*(1-.87*anchor);
+  const variation=sin((m.exchange??0)*2.32+.37*sign);
+  const strain=anchor*(.57+fatigue*.43);
+  const lift=high*(sun?1:-1)*(.74+.231*variation+.184*charged);
+  const lean=(.039+.049*fatigue)*breath;
+  // Arjuna raises the bow through a low oval and opens the chest.
+  // Karna leads with the high elbow, drives forward, and settles lower.
+  body.position.x+=.109*lift-.046*sign*settle;
+  body.position.y+=.36*lean+.079*lift-(.135+.131*charged)*fatigue*(1-.76*anchor);
+  body.position.z+=.092*sign*draw+.067*release-.076*settle;
+  hip.rotation.y+=.119*lift-.061*sign*settle;
+  chest.rotation.x+=lean-.056*draw+.039*release+.047*fatigue;
+  chest.rotation.z+=(.104*lift-.043*settle)*unhurt;
+  chest.rotation.y+=unhurt*(.176*lift-.066*draw-.049*charged*anchor-.042*release);
+  R.position.y+=.204*lift+.058*settle;
+  L.position.y+=.272*lift-.106*draw;
+  L.position.x+=.213*lift;
+  // Eyes set first. The chin follows the riser, then inclines toward the
+  // string and stays planted through the release as the shoulders recoil.
+  const seek=ease(.039,.241,u)*ease(.423,.236,u);
+  const late=ease(.632,.715,u)*ease(.91,.776,u);
+  const nod=ease(.726,.824,u)*ease(.983,.867,u);
+  head.rotation.x+=unhurt*(.43*lean+.064*seek-.051*draw+.024*strain+
+    .012*watch-.042*late+.078*nod-.058*charged*anchor+.061*fatigue*(1-anchor));
+  head.rotation.y+=unhurt*(.119*lift+.046*variation*seek+.061*late-.056*nod);
+  head.rotation.z+=unhurt*(.092*sign*seek+.069*anchor-.081*late+.039*nod);
+  // At impact the face first lags the armor, snaps back to the side,
+  // then tracks through a smaller counter-rotation on the recovery.
+  const age=m.impactAge??1;
+  const lag=(hit+shock)*.5;
+  const whip=lag*ease(.027,.113,age);
+  head.rotation.x+=.113*shock-.151*whip+.058*recover;
+  head.rotation.y+=slip*(-.154*shock+.167*whip-.116*recover);
+  head.rotation.z+=slip*(.096*whip-.108*recover);
+  chest.rotation.x+=.078*recover-.051*slip*shock;
+  chest.rotation.z+=.064*slip*recover;
+}
+
 export function reaction(F,body,chest,hip,head,R,L,motion,cast,time,tip,offset){
   const {dodge=0,hit=0,block=0,aim=0,shock=hit,stagger=hit,watch=0,recoil=0}=motion;
   const slip=Math.abs(dodge),guard=block*(1-hit*.48),sign=motion.hitSide??(F.K?1:-1);
@@ -222,8 +275,8 @@ export function reaction(F,body,chest,hip,head,R,L,motion,cast,time,tip,offset){
     brace(R,-1.411,2.226,1.896,.029,.104,F.heavy?-.99:-.871);
     brace(L,.634,2.019,1.657,-.127,.126,-.178);
   }
-  // The camera sees the eyes follow the opponent's head rather than
-  // looking down the ballistic arc. Undo the head turn, then its bank.
+  if(F.type===13&&motion.duel)duelArchery(F,time,cast,motion,body,hip,chest,head,R,L);
+  // Follow the opponent's face, compensating for the head turn and bank.
   offset.set(0,2.781,.154).applyQuaternion(chest.quaternion).add(body.position);
   const range=Math.max(1,(motion.separation>0?motion.separation/F.meters:20)-offset.z);
   const high=motion.targetHeight>0?.84*motion.targetHeight/F.meters:offset.y+.415;
@@ -287,7 +340,10 @@ export function fallPose(F,u,body,hip,chest,head,R,L,motion){
 // bow descends. Return to guard just as the camera leaves the close-up.
 export function recover(F,u,body,hip,chest,head,R,L,motion){
   const blend=ease(.054,.298,u)*ease(1,.867,u);
-  const breath=ease(.297,.625,u)*ease(.943,.686,u);
+  // One long breath after exertion. The chest drops first, then
+  // the head turns back toward the line where the opponent fell.
+  const sigh=F.type===13?ease(.532,.688,u)*ease(.876,.711,u):0;
+  const breath=ease(.297,.625,u)*ease(.943,.686,u)-.188*sigh;
   const chin=ease(.349,.638,u)*ease(.97,.793,u);
   const nod=ease(.139,.327,u)*ease(.523,.375,u);
   const salute=ease(.264,.516,u)*ease(.898,.711,u);
@@ -297,22 +353,22 @@ export function recover(F,u,body,hip,chest,head,R,L,motion){
   if(motion){
     motion.gazeX*=1-blend;
     motion.gazeY=motion.gazeY*(1-blend)+blend*(.103*chin-.152*nod);
-    motion.exhale=Math.max(motion.exhale??0,nod);
+    motion.exhale=Math.max(motion.exhale??0,nod,.812*sigh);
   }
   const set=(p,x,y,z)=>p.set(p.x+blend*(x-p.x),p.y+blend*(y-p.y),p.z+blend*(z-p.z),p.order);
   set(body.position,direction*(.071-.174*salute),3.416+.109*breath+.142*chin-.178*nod,.093-.12*salute);
   set(chest.rotation,.091-.248*breath+.161*nod,direction*(.241+.141*breath),.034*direction);
   set(hip.rotation,.01,direction*(.213-.084*salute),.016);
-  set(head.rotation,.166-(humble?.216:.517)*chin+.184*nod,direction*(.083+.179*breath),direction*(.111-.161*chin));
+  set(head.rotation,.166-(humble?.216:.517)*chin+.184*nod-.058*sigh,direction*(.083+.179*breath+.097*sigh),direction*(.111-.161*chin+.049*sigh));
   if(solar){
     // Karna turns to the sun, fist above his brow and bow held wide.
-    set(R.position,-.727-.826*salute,1.318+3.11*salute,1.236-.817*salute);
+    set(R.position,-.727-.826*salute,1.318+3.11*salute-.199*sigh,1.236-.817*salute+.121*sigh);
     set(R.rotation,-.127-.328*salute,.728-.41*salute,-.716+.967*salute);
     set(L.position,1.998+.516*salute,1.329+.755*salute,1.384-.761*salute);
     set(L.rotation,.09,-.621,-.289-.27*salute);
   }else if(archer||F.type===16){
     // A quiet hand-to-heart salute. The bow arm yields before the nod.
-    set(R.position,-.374+.467*salute,1.421+.516*salute,1.179-.175*salute);
+    set(R.position,-.374+.467*salute,1.421+.516*salute-.075*sigh,1.179-.175*salute+.061*sigh);
     set(R.rotation,-.059,.782,-.769-.317*breath);
     set(L.position,2.163+.302*chin,.964+.226*breath-.183*nod,1.043);
     set(L.rotation,.129,-.847,-.614-.143*chin);

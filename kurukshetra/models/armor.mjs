@@ -7,7 +7,7 @@ import {helmet} from './armor-helmets.mjs';
 import {cuirass,pauldron,backRig} from './armor-body.mjs';
 import {regalia} from './armor-drapery.mjs';
 import {arm,leg} from './armor-limbs.mjs';
-import {carry,clavicle} from './armor-motion.mjs';
+import {carry,clavicle,alignHead} from './armor-motion.mjs';
 import {troopMotion} from './troop-motion.mjs';
 import {blade as talwar,buckler,sceptre} from './armor-arsenal.mjs';
 import {crossbow,gada,mystic,shield,spear,sword} from './armor-weapons.mjs';
@@ -26,7 +26,7 @@ export function build(id,detail=2){
   const head=joint(body,[0,2.806,.112]);
   const trunk=group(chest);
   trunk.scale.set(bulk,1,bulk);
-  cuirass(trunk,F);
+  const neck=cuirass(trunk,F);
   if(type===5||id==='K16')backRig(trunk,F);
   const face=hero?heroHead(id,detail):soldierHead(id,detail);
   head.add(face);
@@ -166,7 +166,10 @@ export function build(id,detail=2){
       const w=wheels[i];
       if(id==='P05'&&i>0){
         const a=t*.746+i*1.258;
-        w.position.set(2.11*sin(a),2.91+.599*sin(a*1.382),1.724*cos(a));
+        // Dip in front of the breastplate, away from the face. Rise
+        // over the pauldrons at either side of the orbit.
+        const side=sin(a);
+        w.position.set(2.267*side,2.162+.859*side*side+.166*sin(a*1.382),1.862*cos(a));
         w.rotation.set(.282*sin(a),a,.373*cos(a));
       }else w.rotation.set(t*.463+i,t*1.71+i,.465*sin(t)+t*.616);
     }
@@ -175,13 +178,14 @@ export function build(id,detail=2){
     if(hero&&motion)reaction(F,body,chest,hip,head,R,L,motion,cast,t,sockets.tip,delta);
     if(hero)for(const {s,socket} of arms)clavicle(F,s,socket,cast,motion);
     if(drawn){
-      head.position.set(0,2.781,.154).applyQuaternion(chest.quaternion);
+      alignHead(F,head,chest,cast,motion);
       left.shoulder.position.copy(left.socket).applyQuaternion(chest.quaternion);
       bowPose.aim(head,t,move,attack,cast,motion);
     }
     const victor=motion?.victory?recover(F,motion.victory,body,hip,chest,head,R,L,motion):0;
     if(fall)fallPose(F,fall,body,hip,chest,head,R,L,motion);
-    head.position.set(0,2.781,.154).applyQuaternion(chest.quaternion);
+    if(!drawn||victor||fall)alignHead(F,head,chest,cast,motion);
+    neck?.(head,chest,t,cast,motion);
     crest?.(t,move,attack);
     face.userData.animate?.(time,move,attack,seed,cast,motion);
     silks(t,move,attack,cast,fall,motion);
@@ -209,7 +213,7 @@ export function build(id,detail=2){
       sockets.tip.rotation.set(.461+t*.618,t*1.27+cast*6.28,.733-.148*sin(t*2.2));
       left.flex?.(ease(.294,.64,cast)*ease(.976,.738,cast));
     }else if(id==='P23')left.flex?.(.7-.4*attack-.418*weight);
-    for(const {s,shoulder,guide,hand,pose,lower} of arms){
+    for(const {s,shoulder,guide,hand,pose,lower,biceps} of arms){
       if(!heavy) {
         const reach=2.654;
         guide.copy(hand.position).sub(shoulder.position).clampLength(0,reach);
@@ -244,12 +248,17 @@ export function build(id,detail=2){
         const guard=motion?.block??0;
         const twist=s>0?-.137*set-.171*loose+.228*guard:.248*set-.361*loose-.176*guard;
         lower.rotateY(twist*(1-fall));
+        if(type===13){
+          const swell=(1-fall)*(s<0?.072*set-.049*loose:.026*set);
+          biceps.scale.x=bulk*(1+swell);
+          biceps.scale.z=bulk*(1+.79*swell);
+        }
       }
       shoulder.quaternion.copy(chest.quaternion);
       shoulder.rotateZ(s*(drawn?.224:heavy?.149:.083)+s*.088*attack);
     }
     if(drawn){
-      bowPose.loose(attack,cast,fall||victor,motion?.duel);
+      bowPose.loose(attack,cast,fall||victor,motion?.duel,motion?.victory??0);
     }else if(hero&&type===16){
       const opening=K?ease(.512,.629,cast)*ease(.902,.73,cast):ease(.215,.493,cast)*ease(.933,.802,cast);
       right.flex?.(opening);

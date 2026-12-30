@@ -128,6 +128,19 @@ export function clavicle(F,s,socket,u,motion){
     out=left?.128*high+.052*loose:-.156*pull+.129*loose;
     lift=left?-.035*pull-.069*loose:.059*high-.242*pull+.082*loose;
     swing=left?-.083*high:-.122*pull-.031*loose;
+    if(motion?.duel&&F.type===13){
+      // The drawing scapula retracts and depresses as the elbow comes in
+      // line, then follows the arm back up after the string falls away.
+      const tension=ease(.307,.529,u)*ease(.69,.625,u)*rest;
+      if(!left){
+        swing-=(F.solar?.293:.222)*tension;
+        lift-=.103*tension;
+      }else{
+        const yieldGrip=.122*loose+.18*hit;
+        lift-=yieldGrip;
+        out-=yieldGrip*.51;
+      }
+    }
   }else{
     const strike=ease(.429,.6,u)*ease(.839,.698,u)*rest;
     const push=left&&!F.heavy?.6*high-.33*strike:strike;
@@ -237,4 +250,18 @@ export function plant(F,s,foot,knee,hip,cast,step,fall,motion){
   const limit=Math.sqrt(max(.16,3.661**2-x*x-z*z));
   const over=hip.y-p.y-limit;
   if(over>0&&!fall)roll(foot,min(.39,over*1.31));
+}
+
+// The base of the throat remains seated in the collar. The chin translates
+// a few centimetres with the upper vertebrae rather than turning in place.
+export function alignHead(F,head,chest,u,m){
+  const p=head.position.set(0,2.781,.154).applyQuaternion(chest.quaternion);
+  if(!m?.duel||F.type!==13)return;
+  const hit=m.hit??0,shock=m.shock??0,recover=m.recover??0;
+  const watch=m.watch??0,hold=ease(.303,.536,u)*ease(.79,.653,u);
+  const recoil=ease(.627,.711,u)*ease(.958,.749,u);
+  const free=(1-(m.fall??0))*(1-(m.victory??0));
+  p.x+=free*(-.041*hold+.037*(m.hitSide??1)*(shock-recover));
+  p.y+=free*(-.021*hold+.022*recoil+.027*hit-.033*recover);
+  p.z+=free*(.049*hold-.033*recoil+.023*watch+.043*shock-.064*hit+.017*recover);
 }

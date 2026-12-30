@@ -33,21 +33,25 @@ export function footfall(dust, rig, pose, pixels, seed, style) {
   const lane = speed > 0.5 ? 1 : 0,
     mix = 2 * Math.min(speed, 1) - lane;
   const i = style * 12 + lane * 4 + 2 * left;
-  const lateral = scale * (steps[i] + (steps[i + 4] - steps[i]) * mix);
-  const distance = scale * (steps[i + 1] + (steps[i + 5] - steps[i + 1]) * mix) - age * rig.pace;
+  // The boot pivots from heel to toe as it rolls forward. Dust spreads
+  // outward from the loaded edge before the wind carries it sideways.
+  const slip = side * age * (infantry ? 0.044 : 0.062);
+  const lateral = scale * (steps[i] + (steps[i + 4] - steps[i]) * mix + slip);
+  const roll = infantry ? 0.072 * rise - 0.036 : 0;
+  const distance = scale * (steps[i + 1] + (steps[i + 5] - steps[i + 1]) * mix + roll) - age * rig.pace;
   const c = Math.cos(yaw),
     s = Math.sin(yaw);
   const w = scale * (infantry ? 0.102 : horse ? 0.148 : 0.194);
   point.set(
     x + c * lateral + s * distance + w * age * 0.48,
-    base + w * (0.19 + 0.68 * age),
+    base + w * (0.085 + 0.63 * age),
     z + c * distance - s * lateral
   );
   dust.smoke(
     point,
     w * (0.57 + 2.21 * age),
     seed < 0.24 ? ash : soil,
-    strength * (infantry ? 0.64 : 0.81),
+    strength * (infantry ? 0.74 : 0.81),
     seed * 53 + side + age * 0.31
   );
   return 1;

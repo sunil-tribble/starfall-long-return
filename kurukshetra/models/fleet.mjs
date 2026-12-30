@@ -1,5 +1,6 @@
 // Kurukshetra air wing. Sections run aft to bow. Each shell also serves
 // as a coordinate system for its own armour, ribs and enamel work.
+import { finishes } from './armor-patina.mjs'
 const { sin, cos, PI, abs, pow } = Math
 const tau = 2*PI, zero = [0,0,0]
 const mix = (a,b,t) => a + (b-a)*t
@@ -51,7 +52,7 @@ export function build(id,detail=2) {
   const copper=alloy(light?0x905923:0x7d4130,.72,.41), iron=alloy(0x262732,.73,.37)
   const deep=alloy(0x080b16,.54,.37), steel=alloy(light?0x657288:0x554654,.77,.36)
   const silk=alloy(light?0xff9717:0xb00d20,.07,.58), glass=alloy(light?0x153778:0x650719,.47,.115)
-  const white=alloy(0xd7ccbe,.43,.41), pearl=alloy(0xe7dece,.38,.37), blue=alloy(0x14337b,.56,.33)
+  const white=alloy(0xc6beb0,.44,.389), pearl=alloy(0xe6dccb,.38,.339), blue=alloy(0x14337b,.56,.33)
   const navy=alloy(0x0c1f51,.52,.36), black=alloy(0x302731,.67,.45), red=alloy(0x901926,.56,.41)
   const garnet=alloy(0x6a101c,.49,.39), trim=light?gold:copper, main=light?white:red
   const armor=light?blue:black
@@ -60,7 +61,16 @@ export function build(id,detail=2) {
   const violet=alloy(0xc873ff,.16,.3,0xbb12ff,2.5)
   const energy=id==='K11'?violet:glow
   const tip=alloy(0xdb57a6,.17,.23,0xff50ba,.29)
+  const nacre=alloy(0xa1b2ba,.58,.31), jade=alloy(light?0x156380:0x542133,.52,.19)
   const leaf=alloy(0x425438,.056,.856), sun=alloy(0x8f9c42,.047,.788)
+
+  if(high){
+    const stock=(...colors)=>colors.map(c=>materials.get(c))
+    finishes({
+      gold:stock(gold,gilt,copper), plate:stock(white,pearl,iron,deep,steel,nacre),
+      enamel:stock(red,garnet,navy,blue,black), silk:stock(silk), stone:stock(glass,jade), hide:[]
+    })
+  }
 
   function place(p,r,s,draw) {
     const parent=matrix
@@ -93,10 +103,18 @@ export function build(id,detail=2) {
   function grid(color,n,m,fn,flip=false) {
     if (!batches.has(group)) batches.set(group,new Map())
     const batch=batches.get(group)
-    if(!batch.has(color)) batch.set(color,{positions:[],indices:[],tint:high && materials.get(color).emissive.getHex()===0?[]:null})
-    const {positions,indices,tint}=batch.get(color)
+    if(!batch.has(color)) {
+      const m=materials.get(color)
+      const tint=m.emissive.getHex()===0&&(high||m.metalness>.2)
+      batch.set(color,{positions:[],indices:[],tint:tint?[]:null,rims:m.userData.craft?[]:null})
+    }
+    const {positions,indices,tint,rims}=batch.get(color)
     const start=positions.length/3, reverse=(matrix.determinant()<0)!==flip
     const pt=new T.Vector3()
+    // The low-detail ranks retain one baked shade per panel. Only the
+    // close model carries the wear mask sampled by the armor shader.
+    const sheet=n>=4 && m>=3, edge=!sheet && (n>=4 || m>=4)
+    const panel=.948+.075*cos(start*1.937+n*2.44+color*.31)
     for(let j=0;j<=m;j++) for(let i=0;i<=n;i++){
       pt.fromArray(fn(i/n,j/m)).applyMatrix4(matrix)
       positions.push(pt.x,pt.y,pt.z)
@@ -104,10 +122,11 @@ export function build(id,detail=2) {
         // Dull the enamel in the rolled joints. Recesses retain a warmer
         // oxide tint than the rubbed high points of the same metal.
         const margin=Math.min(i,n-i,j,m-j)
-        const stain=n>=4&&m>=3 ? margin===0?.29:margin===1?.114:.024 : .041
-        const wear=sin(16*pt.x+6*pt.z)*sin(7*pt.z-15*pt.y)*.069
-        const tone=1-stain+wear
-        tint.push(tone,tone-stain*.1,tone-stain*.22)
+        const stain=sheet ? margin===0?.238:margin===1?.089:.016 : .023
+        const wear=high?sin(16*pt.x+6*pt.z)*sin(7*pt.z-15*pt.y)*.058:0
+        const tone=panel-stain+wear
+        tint.push(tone,tone-stain*.18,tone-stain*.32)
+        if(rims)rims.push(sheet?(margin===0?38:margin===1?163:107):edge?(j===0?102:213):121)
       }
       if(i===n || j===m) continue
       const a=start+j*(n+1)+i,b=a+n+1
@@ -116,7 +135,8 @@ export function build(id,detail=2) {
     }
   }
   function finish(){
-    for (const [owner,batch] of batches) for (const [color,{positions,indices,tint}] of batch) {
+    let temper=0
+    for (const [owner,batch] of batches) for (const [color,{positions,indices,tint,rims}] of batch) {
       const g=new T.BufferGeometry()
       g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
       if(tint){
@@ -125,7 +145,13 @@ export function build(id,detail=2) {
       }
       g.setIndex(indices)
       g.computeVertexNormals()
-      owner.add(new T.Mesh(g,materials.get(color)))
+      const part=new T.Mesh(g,materials.get(color))
+      if(rims){
+        part.userData.rims=rims
+        part.userData.band=1
+        part.userData.temper=(temper+=71)&255
+      }
+      owner.add(part)
     }
     batches.clear()
     root.userData.animate=(t,m=0,a=0,s=0)=>{for(const fn of motions)fn(t,m,a,s)}
@@ -243,6 +269,7 @@ export function build(id,detail=2) {
     }
     if(feather && mid){
       stripe(shell,0,.99,.481,.516,copper,.012,n)
+      if(!high)stripe((a,b,h)=>shell(a,1-b,h,-1),.16,.88,.448,.562,gold,.016,2)
       plate(shell,[[.72,.045,.052],[.87,.068,.255],[.995,.37,.53]],gold,.012,false,.03,3,2)
       plate(shell,[[.72,.948,.955],[.87,.745,.932],[.995,.47,.63]],gold,.012,false,.03,3,2)
       if(high){
@@ -254,6 +281,19 @@ export function build(id,detail=2) {
             plate(underside,[[u,.49,.51],[u+.117,v-.012,v+.012]],copper,.009,false,.05,4,1)
           }
         }
+      }
+      if(high){
+        // Successive vanes lap over the next barb, tipping from warm
+        // ivory to cool silver across the rachis. End at the gilt cuff.
+        for(const side of [-1,1])for(let j=0;j<15;j++){
+          const base=.162+j*.041, spread=.393-.043*sin(j*1.937)
+          grid(j%4===1?nacre:j%3?white:pearl,6,2,(u,v)=>{
+            const b=v-.5
+            return shell(base+.111*u+.033*b*(1-u**3),.5+side*(.025+u*spread),
+              .008+.019*(1-abs(2*b))*sin(PI*u))
+          },side>0)
+        }
+        for(const v of [.461,.521])stripe(shell,.145,.892,v,v+.014,gilt,.017,n)
       }
       if(high)for(const t of [.34,.56,.775]) for(const side of [0,1]){
         const end=side?.94:.06
@@ -392,16 +432,17 @@ export function build(id,detail=2) {
       radii.push(r*.624)
       exhaust(p,r,power)
     }
-    const n=lod(8,14,28)
+    const n=lod(8,12,28)
     place(p,rot,r,()=>{
-      turn([[-1.7,.84],[-.51,1],[-.36,1.026,steel],[.08,.898],[.115,.766,trim],[-.16,.624,deep],[-.14,0,power]],iron,n)
+      const lift=rot[0]===PI
+      turn([[-1.7,.84],[-.51,1],[-.36,1.026,steel],[.08,.898],[.115,.766,lift?power:trim],[-.16,.624,deep],[-.14,0,power]],iron,n)
       if(mid) {
         turn([[-1.41,.9],[-1.18,1.017,steel],[-.84,.982],[-.811,.927,trim]],iron,n)
         turn([[-.41,1.02],[-.33,1.056,copper],[-.267,1.031,gold],[-.224,.985]],steel,n)
         turn([[-.13,.547],[-.05,.47,steel],[.035,.31,deep],[.042,0,power]],iron,n)
       }
       if(high) {
-        if(rot[0]===PI) liftCollar(power)
+        if(lift) liftCollar(power)
         radial(16,i=>{
           box(0,-.751,.966,.22,.42,.104,i%2?iron:steel)
           box(0,-.728,1.021,.072,.28,.024,i%4?copper:power)
@@ -448,8 +489,12 @@ export function build(id,detail=2) {
   }
 
   function flightMechanism(wing,ark=false) {
-    if(!high)return
     const back=(u,v,h)=>wing(u,1-v,h,-1)
+    if(mid)for(let i=0;i<7;i++){
+      const u=.266+i*.079
+      stripe(back,u,u+.047,.787,.828,i===6?fire:energy,high?.094:.031,high?6:1)
+    }
+    if(!high)return
     const shell=plate(back,[[.034,.109,.541],[.212,.089,.817],[.435,.133,.912],[.681,.264,.826],[.947,.397,.666]],light?navy:iron,.063,trim,.061,6,9)
     for(const u of [.079,.167,.283,.429,.566,.694,.816,.891]){
       panelLine(shell,u,.041,.954,.017)
@@ -473,6 +518,41 @@ export function build(id,detail=2) {
       turbine(back(.353,.707,.072),.213)
       turbine(back(.189,.79,.063),.268)
     }
+  }
+  // The pursuit craft breathes through a pair of forward inlets. A
+  // canted aperture and overlapping guide vanes mask the hot chamber.
+  function intakes() {
+    place([1.511,-.303,2.039],[.093,.293,-.097],1,()=>{
+      const profile=curve([[-.982,.023,.087,.053],[-.617,.113,.341,.13],[-.289,.089,.497,.231],[0,.014,.473,.256]])
+      const port=(u,v,h=0)=>{
+        const [z,y,w,r]=profile(u), x=signpow(sin(v*tau),.74), k=signpow(cos(v*tau),.78)
+        return [x*(w+h),y+k*(r+h)+x*.066,z+.21*k-.111*x]
+      }
+      if(!high){
+        grid(iron,1,8,(u,v)=>port(u,v))
+        grid(copper,1,8,(u,v)=>port(1,v,.029-u*.096))
+        grid(deep,1,8,(u,v)=>lerp([0,0,-.139],port(1,v,-.067),u))
+        for(let i=-2;i<3;i++){
+          const x=i*.112
+          grid(glow,1,1,(u,v)=>[x+.052*(v-.5)+.038*u,.274*(u-.5),.318*(u-.5)-.111*x-.048])
+        }
+        return
+      }
+      grid(steel,10,26,(u,v)=>port(u,v))
+      stripe(port,.376,.829,.23,.837,black,.023,9,14)
+      for(const [a,b,c] of [[.638,.683,copper],[.831,.978,iron],[.98,1,gold]]){
+        stripe(port,a,b,0,1,c,.032,4,24)
+      }
+      grid(gold,1,28,(u,v)=>port(1,v,.039-u*.084))
+      grid(iron,1,28,(u,v)=>port(1-u*.137,v,-.046))
+      grid(deep,1,28,(u,v)=>lerp([0,0,-.163],port(.863,v,-.042),u))
+      for(let i=-3;i<=3;i++){
+        const x=i*.111,d=.192-.007*i*i
+        const a=[x-.053,-d+.147*x,-.316-.207*x],b=[x+.053,d+.147*x,d*.624-.207*x]
+        rod(a,b,.027,steel,.039,5)
+        rod([a[0],a[1],a[2]+.036],[b[0],b[1],b[2]+.036],.018,glow,.009,5)
+      }
+    })
   }
   function pursuitWing() {
     const wing=blade([
@@ -509,11 +589,25 @@ export function build(id,detail=2) {
         g.rotation.x=.046*sin(t*2.17+s-j*.81)+.36*lift-.136*m
       },vane)
       else vane()
-      if(mid)stripe(wing,u,u+.006,.035,.929,deep,.107,1,9)
+      if(mid)stripe(wing,u,u+.006,.035,.929,deep,.107,1,high?9:5)
     }
+    if(mid)intakes()
     if(high) {
       machineWing(wing,.113)
       machineWing(talon,.064)
+      // Overlapping rolled plates reinforce the hooked leading edge.
+      for(let j=0;j<8;j++){
+        const u=.174+.084*j
+        const edge=plate(wing,[[u,.024,.057],[u+.049,.018,.141],[u+.103,.038,.093]],
+          j%2?black:iron,.112,copper,.108,4,5)
+        stripe(edge,.239,.847,.136,.219,gilt,.011,6)
+        for(const v of [.373,.561,.749])fastener(edge,.502,v,.019,.013)
+      }
+      for(let j=0;j<5;j++){
+        const u=.271+.071*j
+        plate(fluke,[[u,.154,.181],[u+.044,.151,.282],[u+.113,.289,.655]],garnet,.056,gold,.093,4,5)
+      }
+      for(const v of [.079,.634])stripe(a,.18,.842,v,v+.013,gold,.056,23)
       for(const u of [.134,.254,.493,.623,.742]){
         for(const v of [.128,.816])stripe(wing,u,u+.016,v,v+.028,gilt,.114)
         stripe(wing,u+.008,u+.011,.072,.895,gold,.113,1,8)
@@ -540,6 +634,14 @@ export function build(id,detail=2) {
         plate(beak,[[.275,.128,.132],[.315,.116,.154],[.38,.139,.148]],iron,.048,false,.04,3,2)
         stripe(beak,.056,.936,.012,.026,gilt,.046,12)
         stripe(beak,.205,.216,.016,.34,copper,.039,1,8)
+        if(high){
+          const slit=plate(beak,[[.158,.116,.119],[.243,.083,.165],[.341,.059,.142],[.418,.072,.076]],deep,.054,gilt,.107,5,6)
+          for(let j=0;j<6;j++){
+            const u=.143+j*.113
+            stripe(slit,u,u+.037,.08,.909,steel,.006,1,4)
+          }
+          for(const v of [.223,.251])stripe(beak,.087,.749,v,v+.009,gilt,.042,17)
+        }
       }
     })
   }
@@ -653,11 +755,23 @@ export function build(id,detail=2) {
       }
     })
   }
+  // A pointed arch with a recessed reveal. The two spring points sit
+  // squarely atop the column capitals even on the narrowing upper storeys.
+  const lamp=alloy(0xffb039,.19,.42,0xff820a,.78)
+  function arch(x,y,z,w,h,d,stone){
+    const archPoint=(t,k,a)=>{
+      const u=2*t-1, q=1-abs(u)
+      return [x+u*(w+k),y+h*Math.sqrt(q)*(.88+.12*cos(4*PI*q))+.76*k,z+a]
+    }
+    grid(stone,16,1,(u,v)=>archPoint(u,v*d,v*.017))
+    grid(copper,16,1,(u,v)=>archPoint(u,0,-v*.081))
+    grid(gilt,16,1,(u,v)=>archPoint(u,d*(.71+.17*v),.019))
+  }
   function pavilion(x,y,z,r,levels=1) {
     place([x,y,z],zero,r,()=>{
       for(let i=0;i<levels;i++){
         place([0,i*.911,0],zero,[1-i*.117,1,1-i*.117],()=>{
-          plinth(.882,.882,.817,0,navy)
+          plinth(high?.639:.882,high?.639:.882,.817,0,navy)
           plinth(1.125,1.125,.183,.744,gold,.779)
           if(!mid)return
           plinth(1.083,1.083,.142,.906,white,1.02)
@@ -668,11 +782,16 @@ export function build(id,detail=2) {
                 turn([[.108,.131],[.26,.086,gold],[.637,.08,pearl],[.772,.157,gold]],white,high?7:4)
                 if(high) {
                   turn([[.512,.083],[.573,.091,gold],[.597,.089,white],[.622,.1,trim]],white,6)
-                  const arc=(u,v)=>{
-                    const a=PI*u,rad=.284+.056*v
-                    return [.36+rad*cos(a),.518+.172*sin(a)+.061*v,.021]
+                  if(dx<.72){
+                    arch(.37,.487,.049,.305,.222,.083,white)
+                    box(.37,.194,.057,.613,.089,.047,gilt)
+                    for(let k=-2;k<3;k++)box(.37+.102*k,.154,.059,.027,.152,.032,copper)
+                    turn([[.166,.097],[.19,.128,gold],[.213,.112]],white,6)
+                    // Pierced bronze oil lamp beneath the vaulted ceiling.
+                    place([.37,.442,-.075],zero,1,()=>{
+                      turn([[0,0],[.042,.071],[.157,.057,lamp],[.201,.017],[.345,.009]],gold,6)
+                    })
                   }
-                  if(dx<.72)grid(gold,9,1,arc,true)
                 }
               })
             }
@@ -681,14 +800,18 @@ export function build(id,detail=2) {
       }
       const top=levels*.911, s=1-(levels-1)*.117
       place([0,top,0],zero,s,()=>{
-        turn([[0,.938],[.164,.955,gilt],[.216,.865],[.474,.744],[.724,.453],[.848,.163]],pearl,lod(7,12,24))
+        const profile=high?
+          [[0,.938],[.164,.955,gilt],[.216,.865],[.349,.853],[.481,.795],[.638,.651],[.747,.459],[.813,.238],[.891,.084,gold]]:
+          [[0,.938],[.164,.955,gilt],[.216,.865],[.474,.744],[.724,.453],[.848,.163]]
+        turn(profile,pearl,lod(7,12,24))
         spire([0,.782,0],.211,.628)
         if(!mid)return
         turn([[.164,.948],[.206,.948],[.277,.858,gilt]],gold,high?24:12)
         radial(high?12:6,()=>{
-          rod([0,.245,.841],[0,.492,.751],.024,gold)
-          rod([0,.492,.751],[0,.735,.46],.024,gold)
-          rod([0,.735,.46],[0,.851,.145],.023,gold)
+          for(let j=3;j<profile.length;j++){
+            const [a,r]=profile[j-1],[b,s]=profile[j]
+            rod([0,a,r],[0,b,s],.023,gold,.022,high?5:4)
+          }
         })
         if(high)radial(4,()=>spire([.817,.091,.817],.1,.474))
       })
@@ -916,6 +1039,17 @@ export function build(id,detail=2) {
           if(high){
             stripe(tile,.046,.084,.053,.928,gold,.006,1,5)
             stripe(tile,.934,.979,.03,.978,black,.007,1,5)
+            if(v<.1 || v>.3){
+              // Keel-shaped scales laid on the flaring face of the hood.
+              for(let n=0;n<3;n++){
+                const t=.191+.314*n
+                grid(n===1?garnet:black,3,2,(x,y)=>{
+                  const w=sin(PI*x)
+                  return tile(.109+.741*x,t+.239*w*(y-.5),.009+w*.026*(1-abs(2*y-1)))
+                })
+                stripe(tile,.241,.762,t-.013,t+.013,n===1?gilt:copper,.031,3)
+              }
+            }
           }
         }
       })
@@ -943,6 +1077,9 @@ export function build(id,detail=2) {
           rod([x,2.789,z],[x*.957,2.584-.039*(j%2),z-.024],.038,gold,.002,5)
         }
         if(high) {
+          // A recessed sensor sits under the swept upper orbital plate.
+          const visor=plate(skull,[[.145,.051,.066],[.273,.087,.189],[.481,.121,.201],[.663,.124,.142]],black,.105,steel,.093,3,5)
+          stripe(visor,.231,.821,.791,.849,gilt,.007,8)
           rod([.139,2.973,1.46],[.119,2.951,1.502],.036,deep,.012,6)
           for(let j=0;j<5;j++){
             const u=.09+j*.083
@@ -1047,17 +1184,17 @@ export function build(id,detail=2) {
         citadel(1.001,.912,-.583,.369,1.953)
         mast([1.542,.798,-1.309],1.575,.761)
       } else coil([2.143,.53,-2.579],.424)
-      place([1.399,-1.284,-1.765],[PI,0,0],1,()=>spire(zero,.243,.979))
+      if(mid)place([1.399,-1.284,-1.765],[PI,0,0],1,()=>spire(zero,.243,.979))
       streamer([2.753,-.199,-1.388],2.961,.507,.844)
     })
     drive([0,-.408,-4.333],1.098)
     citadel(0,.447,.648,.839,1.684)
     citadel(0,.535,-1.621,.686,1.839)
     mast([0,.569,-2.571],2.229,1)
-    if(mid) {
-      coil([0,.592,-2.974],.511)
-      place([0,-1.452,-.433],[PI,0,0],1,()=>spire(zero,.446,1.111,true))
-    }
+    if(mid)coil([0,.592,-2.974],.511)
+    // Preserve the keel datum across LOD changes. The field draws every
+    // wake from the normalized drive sockets on the far mesh.
+    place([0,-1.452,-.433],[PI,0,0],1,()=>spire(zero,.446,1.111,true))
   }
 
   function bombBay(x,y,z,w,d) {
@@ -1132,7 +1269,9 @@ export function build(id,detail=2) {
           for(let i=0;i<count;i++){
             const len=1+.28*sin(i*4.27),r=w*(light?.167:.096)
             const z=station(i)
-            rod([0,bore,z],[0,bore-len*.77,z],r,fire,.001,lod(4,7,12))
+            // The simplified plume reaches the same endpoint as the
+            // four outer filaments used by the nearer models.
+            rod([0,bore,z],[0,bore-len*(mid?.77:1),z],r,fire,.001,lod(4,7,12))
             if(mid)for(let j=0;j<4;j++){
               const a=j*PI/2
               const vent=[r*sin(a),bore,z+r*cos(a)]
@@ -1164,19 +1303,33 @@ export function build(id,detail=2) {
     for(let j=0;j<n;j++) {
       const radius=1-j*(.572/n), h=1.876/n
       place([0,.169+j*h,0],zero,[radius,h,radius],()=>{
-        plinth(.964,.879,.901,.025,copper,1.073)
+        plinth(.964,.879,.901,.025,mid?navy:copper,1.073)
         plinth(1.06,.961,.216,.8,gilt,.843)
         if(!mid)return
         radial(4,()=>{
+          if(high){
+            box(0,.141,1.018,1.739,.085,.089,gold)
+            box(0,.836,1.021,1.756,.047,.042,blue)
+          }
           const count=high?7:5
           for(let i=0;i<count;i++){
             const t=(i-(count-1)/2)/count, x=t*1.728
-            box(x,.419,.936,1.523/count,.71,.157,abs(t)<.014?navy:gold)
-            if(high) {
-              box(x,.416,1.026,.688/count,.543,.056,copper)
-              box(x,.339,1.054,.51/count,.451,.028,i%2?gilt:black)
-              rod([x,.613,1.069],[x,.926,1.041],.08,gilt,.01,5)
-              box(x-.093,.472,1.034,.028,.624,.061,gilt)
+            if(high){
+              const broad=i===3
+              box(x,.427,.946,.247,.756,.157,broad?jade:navy)
+              arch(x,.506,1.047,.084,.236,.038,broad?pearl:gold)
+              box(x-.119,.396,1.045,.056,.569,.059,gilt)
+              box(x-.119,.537,1.046,.081,.084,.083,gold)
+              box(x,.323,1.029,.031,broad?.31:.17,.008,broad?lamp:copper)
+            }else{
+              // Flat arcade relief in the army batch. Keep the same navy
+              // openings, highlighted cornices and warm central doorway.
+              grid(gold,1,1,(u,v)=>[x-.17+.061*u,.097+.657*v,1.044])
+              grid(copper,1,1,(u,v)=>[x-.17+.151*u,.533+.139*u+.061*v,1.047])
+              grid(gilt,1,1,(u,v)=>[x-.019+.182*u,.674-.141*u+.059*v,1.048])
+              grid(i===2?jade:navy,1,1,(u,v)=>[x-.172+.347*u,.092+.665*v,1.036])
+              grid(i===2?lamp:gold,1,1,(u,v)=>[x-.047+.069*u,.118+.252*v,1.063])
+              grid(gold,1,1,(u,v)=>[x-.172+.347*u,.071+.081*v,1.051])
             }
           }
         })
@@ -1200,10 +1353,15 @@ export function build(id,detail=2) {
       for(let k=0;k<7;k++){
         const a=2.243*k
         place([k===6?0:cos(a)*.375,k===6?1.355:.994+.15*sin(a+z),k===6?0:sin(a)*.375],[a,sin(a),0],.385+.061*cos(x+z+a),()=>{
-          grid(k>=5?sun:leaf,8,5,(u,v)=>{
-            const t=v*PI,phase=u*tau,w=.968+.171*cos(phase*4+3*t)+.098*sin(phase*9+12*t)
-            return [sin(phase)*sin(t)*w,-cos(t)*.816,cos(phase)*sin(t)*w]
-          })
+          // Star-shaped whorls of leaves around each branch. The lower
+          // clusters stay cool under the lighter, sun-facing crown.
+          for(let i=0;i<7;i++){
+            const p=i*2.39, tilt=.264+.51*sin(p+z+k)
+            grid(i%3===1||k===6?sun:leaf,2,2,(u,v)=>{
+              const b=(v-.5)*(.04+.792*sin(PI*u)), r=u*(1.07+.236*cos(p+k))
+              return [r*sin(p)+b*cos(p),tilt*u+.491*sin(u*2.49)-.38*abs(b),r*cos(p)-b*sin(p)]
+            })
+          }
         })
       }
     })
@@ -1284,7 +1442,7 @@ export function build(id,detail=2) {
     pair(()=>{
       pavilion(1.779,.231,-2.804,.628,mid?2:1)
       pavilion(1.649,.221,.846,.547)
-      mast([1.387,.742,-1.997],1.763,.896)
+      if(mid)mast([1.387,.742,-1.997],1.763,.896)
       if(mid){
         pavilion(.864,.679,1.003,.423)
         pavilion(1.626,.641,-.926,.399)
@@ -1297,10 +1455,36 @@ export function build(id,detail=2) {
       }
     })
     if(high)processionalGate()
-    if(mid) {
-      pavilion(0,.224,-3.265,.468)
-      mast([0,.421,-3.48],1.63,.661)
+    if(mid)pavilion(0,.224,-3.265,.468)
+    // The aft pennant defines the stern bound used to center the hull.
+    mast([0,.421,-3.48],1.63,.661)
+  }
+
+  // A segmented sickle face and a heat-sunk lower race. The ring and
+  // its rooted teeth stay on the blade when it folds into the wing.
+  function sickleEdge(claw){
+    const underside=(u,v,h)=>claw(u,1-v,h,-1)
+    for(const s of [claw,underside]){
+      for(let i=0;i<13;i++){
+        const u=.108+.061*i, heat=i%4===0
+        const scale=plate(s,[[u,.091,.113],[u+.031,.073,.273],[u+.074,.086,.362],[u+.092,.241,.314]],i%2?iron:black,.061,steel,.084,4,4)
+        stripe(scale,.163,.806,.487,.546,heat?glow:copper,.012,6)
+        for(const v of [.211,.712])fastener(scale,.589,v,.02,.018)
+      }
+      stripe(s,.121,.932,.048,.072,gilt,.017,32)
+      stripe(s,.126,.916,.078,.134,copper,.022,31)
+      plate(s,[[.283,.708,.724],[.445,.626,.907],[.589,.526,.837],[.794,.363,.452]],black,.062,gold,.078,7,6)
+      for(const u of [.347,.426,.617,.679]) {
+        stripe(s,u,u+.031,.611,.767,deep,.079,2,5)
+        stripe(s,u+.006,u+.017,.621,.751,glow,.084,1,5)
+      }
     }
+    const center=claw(.475,.698,.043)
+    place(center,[0,.214,0],1,()=>{
+      turn([[-.114,.227],[.083,.286,iron],[.127,.265,gold],[.13,.214,steel],[.062,.179,copper],[.059,0,deep]],black,24)
+      radial(18,i=>box(0,.09,.196,.042,.11,.061,i%3===0?steel:copper))
+      turn([[.05,.157],[.113,.124,glow],[.171,.111,iron],[.193,.085,gold],[.195,0,black]],steel,18)
+    })
   }
 
   function crescent(side) {
@@ -1314,6 +1498,15 @@ export function build(id,detail=2) {
     crest(redWing,.451,.514,.403,.836)
     if(high){
       machineWing(mantle,.078)
+      const cowl=plate(bow,[[.343,.151,.229],[.434,.096,.286],[.509,.134,.215],[.626,.136,.157]],black,.161,copper,.073,5,7)
+      radiator(cowl,.079,.204,.485,.473,.027,7)
+      for(const v of [.082,.831])stripe(cowl,.127,.846,v,v+.021,gold,.031,9)
+      // Split suspension rods bridge the wing root to the lance housing.
+      for(const v of [.383,.441]){
+        const a=mantle(.338,v,.092),b=mantle(.476,v-.107,.124)
+        rod(a,b,.041,steel,.037)
+        for(const q of [.194,.263,.698,.834])rod(lerp(a,b,q),lerp(a,b,q+.041),.056,gilt)
+      }
       const under=(u,v,h)=>bow(u,1-v,h,-1)
       plate(under,[[.204,.102,.663],[.316,.072,.739],[.67,.158,.881],[.947,.258,.73]],black,.072,copper,.053,7,7)
       for(let j=0;j<8;j++)panelLine(under,.198+j*.099,.156,.827,.084)
@@ -1338,7 +1531,7 @@ export function build(id,detail=2) {
       }
       for(let i=0;i<22;i++) {
         const u=.219+i*.029, [x,y,z]=bow(u,.01)
-        box(x,y-.159,z-.016,.041,.101,.053,i%5?glow:gilt)
+        box(x,y-.159,z-.016,.059,.119,.068,i%5?glow:gilt)
         if(high)box(x,y-.246,z-.036,.029,.027,.045,i%3?steel:fire)
       }
     }
@@ -1350,6 +1543,11 @@ export function build(id,detail=2) {
         [5.497,-.592,1.664,.007,.006,.943],[6.513,-.147,.184,.351,.142,1.13],[6.963,.105,-1.343,.638,.257,1.524],
         [6.894,.429,-2.373,.561,.193,1.909],[6.593,.627,-3.381,.312,.111,2.187],[5.688,.925,-4.392,.009,.009,2.45]
       ],black,steel)
+      if(high)sickleEdge(claw)
+      if(mid)for(let i=0;i<7;i++){
+        const u=.273+i*.062
+        stripe((a,b,h)=>claw(a,1-b,h,-1),u,u+.031,.347,.423,i%3?glow:fire,.047,2)
+      }
       plate(claw,[[.167,.52,.627],[.386,.439,.861],[.534,.368,.961],[.729,.203,.956],[.934,.391,.894]],red,.04,gold,.041,high?5:2,4)
       if(mid) {
         for(const u of [.208,.316,.512,.681,.811]){
@@ -1483,6 +1681,16 @@ export function build(id,detail=2) {
     })
   }
   function interceptorTrim(fighter,canopy,dorsal) {
+    // Reflective panels between the dark canopy ribs.
+    for(const [a,b] of [[.062,.296],[.359,.704],[.763,.921]]){
+      const pane=plate(canopy,[[a,.031,.143],[a+.018,.028,.154],[b-.024,.03,.159],[b,.051,.139]],jade,.017,steel,.047,4,9)
+      for(let j=0;j<9;j++){
+        const u=.112+j*.088
+        stripe(pane,u,u+.031,.848,.921,j%4===1?glow:iron,.005,1)
+      }
+      stripe(pane,.027,.912,.089,.12,glass,.004,11)
+      for(const u of [.08,.857])fastener(pane,u,.782,.009,.012)
+    }
     stripe(canopy,.012,.973,.171,.186,steel,.024,17)
     stripe(canopy,.036,.969,.159,.168,gold,.031,17)
     stripe(canopy,.082,.904,.132,.141,deep,.022,17)
@@ -1648,9 +1856,23 @@ export function build(id,detail=2) {
       for(let j=0;j<9;j++){
         const y=.233+.058*j,z=2.533-.145*j
         box(.61,y-.061,z,.053,.173,.15,gold)
-        box(.297,y-.086,z,.588,.172,.151,white)
+        box(.297,y-.086,z,.594,.172,.151,white)
+        // Each tread carries the runner over its nose to the next riser.
+        box(.148,y+.002,z,.296,.012,.151,navy)
+        box(.148,y-.021,z+.078,.296,.061,.009,blue)
+        for(const x of [.194,.263]){
+          box(x,y+.011,z,.018,.006,.151,gilt)
+          box(x,y-.021,z+.085,.018,.061,.005,gold)
+        }
+        box(.431,y+.002,z+.075,.263,.011,.012,gold)
         rod([.61,y,z],[.61,y+.137,z],.023,gilt,.016)
         if(j<8)rod([.61,y+.137,z],[.61,y+.195,z-.145],.015,gold)
+      }
+      for(const x of [.746,1.334,1.879]){
+        place([x,.218,1.791-.098*x],zero,1,()=>{
+          turn([[0,.053],[.042,.063],[.073,.031],[.174,.027],[.239,.067],[.243,.056],[.227,.021]],gold,9)
+          turn([[.231,.012],[.289,.043],[.374,.017],[.41,0]],lamp,6)
+        })
       }
       const walk=(u,v,h)=>[v,.674+h,u]
       for(const v of [.033,.523,1.346])stripe(walk,-2.9,1.219,v,v+.016,gold,.001,1)

@@ -1,16 +1,18 @@
 import {PI,tau,sin,cos,sqrt,abs,min,max,X,O,sides,joint,node,mul,mix,span} from './beasts-forge.mjs'
+import {enamel} from './beasts-inlay.mjs'
 
 // Interleaved bell-shaped greaves. The apex at the front clears the
 // hinge on flexion, while the rear edge slots behind the return piston.
 function greave(k,g,y,r,h,mat,flared=false,insignia=false){
   const {pick,full,mid,m,p,loft,patch,wire,rivet,lotus}=k
-  const n=pick(18,8,6)
+  const n=pick(24,8,6)
   const surface=(u,v,delta=0)=>{
     const a=(u-.5)*tau, point=max(0,1-abs(a)*1.9), lobe=cos(4*a)
     const radius=r*(1+.022*lobe+(flared?.23:.08)*(1-v)+.056*sin(v*PI))+delta
     return [radius*sin(a),y+h*(v-.5+point*(v*.31-.13)+(cos(a)-1)*.095),radius*1.06*cos(a)]
   }
-  patch(g,mat,surface,n,mid?3:1)
+  const outer=patch(g,mat,surface,n,pick(6,3,1))
+  if(mid)enamel(outer,n+1,(u,v)=>.63+.311*sin(v*PI)+.075*cos(tau*4*u))
   if(mid) {
     for(const e of [0,1]){
       const edge=(u,v)=>surface(u,e+(.075*(1-2*e))*v,r*(.016+.014*sin(PI*v)))
@@ -25,6 +27,15 @@ function greave(k,g,y,r,h,mat,flared=false,insignia=false){
         for(const t of [.16,.84])rivet(g,surface(u+.018*s,t,r*.007),[sin(a*s*tau),0,cos(a*tau)],r*.033)
       }
       if(!p)wire(g,m.old,span(4,v=>surface(.5+s*(.095+.08*v),v,r*.008)),r*.018)
+      if(flared){
+        // A rolled return catches the light along each fluted cuff.
+        const cut=(u,v,d=0)=>surface(.5+s*(.078+.121*u),.23+.493*v+.162*sin(PI*u),r*(.011+.047*sin(PI*u)*sin(v*PI)+d))
+        const plate=patch(g,p?m.plate:m.dark,cut,6,2,s<0)
+        enamel(plate,7,(u,v)=>.658+.367*sin(PI*u)+.13*v)
+        wire(g,m.old,span(7,u=>cut(u,0,.003)),r*.024,4)
+        wire(g,m.gold,span(7,u=>cut(u,1,.003)),r*.023,4)
+        k.rivet(g,cut(.5,.5,.005),[s*.767,0,.644],r*.046,m.trim)
+      }
     }
   }else if(insignia)loft(g,m.gold,[[y-h*.48,r*1.16,r*1.2],[y-h*.32,r*1.14,r*1.19]],n,1,false,false)
 }
@@ -81,6 +92,18 @@ function strut(k,g,r,h,part,f,s,elephant){
         rod(g,m.black,[side*r*.74,-h*.14,-r*.1],[side*r*.55,-h*.84,-r*.16],r*.152,undefined,8,true)
       }
       loft(g,m.gold,[at(.85,.73),at(.81,.74)],n,.8,false,false)
+      const keel=(u,v,d=0)=>{
+        const t=2*u-1,w=(.58-.28*v)*(.85+.18*sin(PI*v))
+        return [t*r*w,-h*(.178+.679*v+.068*(1-abs(t))),(1.287-.326*v-.193*abs(t)+.095*sin(PI*v)+d)*r]
+      }
+      const plate=k.patch(g,p?m.plate:m.dark,keel,6,8,true)
+      enamel(plate,7,(u,v)=>.551+.377*sin(PI*u)+.144*sin(PI*v))
+      for(const side of sides) {
+        wire(g,p?m.gold:m.old,span(8,t=>keel(side<0?0:1,t,.01)),r*.043)
+        const bar=span(8,t=>keel(.5+side*(.054+.19*sin(PI*t)),.134+t*.736,.046))
+        wire(g,p?m.gold:m.light,bar,r*.036,4)
+      }
+      for(const t of [.088,.89])k.rivet(g,keel(.5,t,.006),[0,-.219,1],r*.059,m.trim)
     }
     if(!p&&!knee)for(const side of sides){
       wire(g,m.arc,[[r*.07*side,-h*.916,r*.933],[r*.569*side,-h*.687,r*.928],[r*.77*side,-h*.591,r*.59],[r*.798*side,-h*.276,r*.63]],r*.089)
@@ -90,7 +113,7 @@ function strut(k,g,r,h,part,f,s,elephant){
 }
 function sole(k,g,r,h,s,elephant){
   const {p,m,full,mid,loft,hub,oval,wire,pick}=k
-  const n=pick(16,8,5), dz=elephant?.06:.42
+  const n=pick(20,8,5), dz=elephant?.06:.42
   const at=(y,w,z=dz)=>[h*y,r*w,r*w*1.16,r*z]
   loft(g,m.black,[at(-1,1),at(-.84,1.03),at(-.43,.85,dz*.47),at(.01,.57,0)],n,.77)
   loft(g,elephant?m.plate:m.dark,[at(-.87,1.045),at(-.76,1.056),at(-.28,.77,dz*.36),at(-.16,.68,0)],n,.74)
@@ -119,6 +142,13 @@ function sole(k,g,r,h,s,elephant){
   }else{
     if(mid)greave(k,g,-h*.13,r*.77,h*.41,p?m.shell:m.plate,true)
     if(!p||full)wire(g,p?m.gold:m.arc,[[-r*.96,-h*.72,r*.79],[0,-h*.42,r*1.27],[r*.96,-h*.72,r*.79]],r*.049)
+    if(full)for(let i=-2;i<=2;i++){
+      const a=i*.489
+      const cap=node(g,[r*sin(a),0,r*(1.17*cos(a)+dz)],[0,a,0])
+      const row=(y,w,z)=>[-h*y,r*w,r*.087,r*z]
+      loft(cap,p?m.plate:m.steel,[row(.853,.195,.074),row(.761,.204,.055),row(.577,.173,-.182),row(.474,.038,-.288)],7,.71)
+      k.rivet(cap,[0,-h*.749,r*.14],[0,.33,1],r*.046,m.old)
+    }
   }
 }
 export function legs(k,elephant){
@@ -137,28 +167,30 @@ export function legs(k,elephant){
     })
     const foot=joint(root,O,tag+' sole')
     sole(k,foot,elephant?.299:.115,h,s,elephant)
-    function pose(i,y0,z0,y1,z1) {
-      const o=links[i], dy=y0-y1, dz=z1-z0
-      o.position.set(x,y0,z0)
+    function pose(i,x0,y0,z0,x1,y1,z1) {
+      const o=links[i], dx=x1-x0, dy=y0-y1, dz=z1-z0
+      o.position.set(x0,y0,z0)
       o.rotation.x=-Math.atan2(dz,dy)
-      o.scale.y=Math.hypot(dy,dz)/lengths[i]
+      o.rotation.z=Math.atan2(dx,Math.hypot(dy,dz))
+      o.scale.y=Math.hypot(dx,dy,dz)/lengths[i]
     }
     // Plant the feet independently of the body. Solve the stifle angle
     // first, then intersect two links in the plane of the hock. Opposite
     // poles keep a foreleg folding under and a hind leg sweeping back.
-    motion.push(({phase:beat,move,attack})=>{
+    motion.push(({phase:beat,move,attack,brace})=>{
       const t=beat+phase-Math.floor(beat+phase), swing=max(0,(t-duty)/(1-duty))
       const release=swing**3*(10+swing*(6*swing-15))
       const lift=sin(PI*(swing+.24*swing*(1-swing)))**2*move
       const rest=(f===1?.037:-.19)+.085*s
-      const stomp=attack*(1-move)*max(0,f)*(.65+.35*s)
+      const stomp=(attack+.23*brace)*(1-move)*max(0,f)*(.65+.35*s)
       const fy=h+(elephant?.238:.507)*lift+stomp*(elephant?.19:.22)
       const fz=z+rest*(1-move*.67)+(duty*.5-t+release)*stride*move+.262*stomp
       foot.position.set(x,fy,fz)
       foot.rotation.x=lift*(elephant?.22:.89)*(cos(swing*PI)+.44)+stomp*.14
-      const tilt=body.rotation.x
-      const hy=body.position.y+y*cos(tilt)-z*sin(tilt)+x*body.rotation.z
-      const hz=body.position.z+z*cos(tilt)+y*sin(tilt)
+      const tilt=body.rotation.x, roll=body.rotation.z
+      const hx=body.position.x+x*cos(roll)-y*sin(roll), height=x*sin(roll)+y*cos(roll)
+      const hy=body.position.y+height*cos(tilt)-z*sin(tilt)
+      const hz=body.position.z+z*cos(tilt)+height*sin(tilt)
       const dy=hy-fy, dz=fz-hz, d=sqrt(dy*dy+dz*dz)
       const [a,b,c]=lengths, extension=max(1,d/(a+b+c)*1.001)
       const reach=a*extension, limit=(d*d+reach*reach-((b+c)*extension)**2)/(2*d*reach)
@@ -168,9 +200,12 @@ export function legs(k,elephant){
       const r=sqrt(vy*vy+vz*vz), along=(r*r+(b*b-c*c)*extension*extension)/(2*r)
       const pole=f*sqrt(max(0,(b*extension)**2-along*along))
       const ky=ey-(along*vy-pole*vz)/r, kz=ez+(along*vz+pole*vy)/r
-      pose(0,hy,hz,ey,ez)
-      pose(1,ey,ez,ky,kz)
-      pose(2,ky,kz,fy,fz)
+      // Carry the roll through the hip, then open the knee outwards
+      // during the recovery without sliding the sole across the ground.
+      const ex=x+(hx-x)*.68+s*.016*lift, kx=x+(hx-x)*.31+s*.026*lift
+      pose(0,hx,hy,hz,ex,ey,ez)
+      pose(1,ex,ey,ez,kx,ky,kz)
+      pose(2,kx,ky,kz,x,fy,fz)
     })
   }
 }

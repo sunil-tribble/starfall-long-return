@@ -14,10 +14,15 @@ function offset(x, z, yaw, along, across = 0) {
 // the edge of the impact, avoiding a passing aircraft or a siege platform.
 // Keep only the coordinates so shots do not jump as the ranks thin out.
 const marks = new WeakMap();
+export function rankFocus(p, field) {
+  const anchor = marks.get(field);
+  if (anchor?.caster === p.caster && anchor.start === p.start) return anchor;
+}
 function front(p, mark, live, field) {
   if (!field || !live?.coords) return mark;
-  const last = marks.get(field);
-  if (last?.caster === p.caster && last.start === p.start) return last;
+  const last = rankFocus(p, field);
+  if (last) return last;
+  const ally = p.kind === 'P15' || p.kind === 'P20' || p.kind === 'K23';
   const { coords, details } = live;
   let best = 46 ** 2;
   let x = mark.x,
@@ -30,7 +35,8 @@ function front(p, mark, live, field) {
     const rig = field.actors[details[4 * i]];
     const kind = rig.unit?.kind;
     const people = kind === 1 || kind === 3 || kind === 5 || kind === 8;
-    const score = d + (rig.lift ? 38 ** 2 : people ? 0 : 13 ** 2);
+    const subject = (p.side === rig.side) === ally;
+    const score = d + (rig.lift ? 38 ** 2 : people ? 0 : 13 ** 2) + (subject ? 0 : 11 ** 2);
     if (score >= best) continue;
     best = score;
     x = coords[2 * i];
@@ -41,14 +47,14 @@ function front(p, mark, live, field) {
   return center;
 }
 
-function low(mark, yaw, elapsed, lift = 0.71, pull = 1) {
+function low(mark, yaw, elapsed, lift = 0.58, pull = 1) {
   const t = smooth(-0.24, 2.16, elapsed);
   return {
-    ...offset(mark.x, mark.z, yaw, 0.84 * t, (2.47 * t - 0.64) * pull),
+    ...offset(mark.x, mark.z, yaw, 0.84 * t, (1.92 * t - 0.19) * pull),
     lift: lift + 0.063 * sin(t * PI),
-    pitch: 0.114 - 0.149 * t,
+    pitch: 0.074 - 0.125 * t,
     yaw: yaw - 0.28 * t * pull,
-    d: 6.81 - 2.94 * t,
+    d: 5.37 - 2.33 * t,
     fov: 44 + 4 * t,
   };
 }
@@ -88,11 +94,11 @@ export function impact(p, bearing, t, after, live, field) {
   if (kind === 'P13' || kind === 'K13') {
     const fan = kind === 'P13';
     if (after < -0.23) return fly(p, bearing, u, range, fan ? 19 : 6, hand);
-    if (fan && after > 0.51) {
+    if (fan && after > 0.46) {
       const yaw = bearing - p.angle * 0.81;
-      return ranks(offset(p.fromX, p.fromZ, yaw, range * 0.76), yaw + 0.19, after - 0.51);
+      return ranks(offset(p.fromX, p.fromZ, yaw, range * 0.76), yaw + 0.19, after - 0.46);
     }
-    if (!fan && after > 0.84) return ranks(along(0.95, r * 0.79), bearing + 1.14, after - 0.84);
+    if (!fan && after > 0.74) return ranks(along(0.95, r * 0.79), bearing + 1.14, after - 0.74);
     const reveal = smooth(-0.32, 0.86, after);
     return {
       ...along(fan ? 0.69 : 0.87),
@@ -113,7 +119,7 @@ export function impact(p, bearing, t, after, live, field) {
         yaw: bearing + 1.76,
         fov: 42,
       };
-    if (after > 0.62) return ranks(along(0.69, p.width * 0.91), forward, after - 0.62);
+    if (after > 0.49) return ranks(along(0.69, p.width * 0.91), forward, after - 0.49);
     return {
       ...along(0.42 + 0.27 * u),
       lift: 3.14,
@@ -133,7 +139,7 @@ export function impact(p, bearing, t, after, live, field) {
         yaw: bearing + 0.89 - 0.93 * (t - 1.5),
         fov: 43,
       };
-    if (after > 0.69) return ranks(rim(forward, 1.04), forward + 0.47, after - 0.69);
+    if (after > 0.61) return ranks(rim(forward, 0.89), forward + 0.19, after - 0.61);
     const blast = smooth(-0.21, 0.91, after);
     return {
       lift: 3,
@@ -200,7 +206,7 @@ export function impact(p, bearing, t, after, live, field) {
         fov: 51,
       };
     }
-    if (after > 1.54) return ranks(rim(-0.7, 0.96), -0.46, after - 1.54, 0.97);
+    if (after > 1.06) return ranks(rim(-0.7, 0.96), -0.46, after - 1.06, 0.97);
     return { d: 128 + 113 * rise, lift: 11, pitch: 0.29 + 0.4 * rise, yaw: -0.67 - 0.28 * after, fov: 45 };
   }
   if (kind === 'K20') {
@@ -308,7 +314,7 @@ export function impact(p, bearing, t, after, live, field) {
     return { lift: 9, d: 114 + 34 * g, pitch: 0.3 + 0.34 * g, yaw: cross, fov: 46 };
   }
   if (kind === 'K18' || kind === 'P21') {
-    if (after > 0.52) return ranks(rim(axis, 0.79), cross, after - 0.52, 0.93);
+    if (after > 0.42) return ranks(rim(axis, 0.79), cross, after - 0.42, 0.78);
     return { d: 95 + 49 * g, pitch: 0.21 + 0.38 * g, yaw: cross + 0.15 * t, lift: 21 - 15 * g, fov: 46 };
   }
   if (kind === 'P20' || kind === 'K23') {

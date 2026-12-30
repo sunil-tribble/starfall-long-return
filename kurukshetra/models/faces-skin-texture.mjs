@@ -42,8 +42,8 @@ export function skinGrain() {
     // from the wider capillary branches just beneath the surface.
     const furrow = sat(1-abs(grit+.31*cell)*9);
     const capillary = sat(1-abs(flush+.067*grit)*21)*sat(.72+1.83*tint);
-    data[p] = 135+29*fine+34*cell+15*grit-26*furrow;
-    data[p+1] = 81+33*fine+53*cell+55*tint+54*flush-23*furrow;
+    data[p] = 135+21*fine+30*cell+14*grit-24*furrow;
+    data[p+1] = 81+22*fine+42*cell+66*tint+59*flush-23*furrow;
     data[p+2] = 124+20*fine+27*grit+53*tint+68*sun;
     data[p+3] = 122+19*grit+47*noise(j,i,8)+84*flush+80*capillary;
   }
@@ -51,7 +51,7 @@ export function skinGrain() {
     for (let j=floor(y-ry); j<=y+ry; j++) for (let i=floor(x-rx); i<=x+rx; i++) {
       const dx = (i-x)/rx, dy = (j-y)/ry;
       const d = dx*dx+dy*dy;
-      if (d<1) draw((((j+size)%size)*size+(i+size)%size)*4, d);
+      if (d<1) draw((((j+size)%size)*size+(i+size)%size)*4, d, dy);
     }
   }
   // The lip and pit have opposite slopes. Use a jittered distribution,
@@ -72,13 +72,14 @@ export function skinGrain() {
       data[p+2] += depth*(1-d);
     });
   }
-  // Irregular convex beads, with higher gloss and a rounded shoulder.
-  for (let k=0; k<42; k++) {
-    const r = 1.1+2.44*rnd()**2;
-    stamp(rnd()*size,rnd()*size,r,r*(1+.64*rnd()),(p,d)=>{
-      const t = (1-d)**.6;
-      data[p] += 143*t;
-      data[p+1] = max(data[p+1],140+115*t);
+  // A few larger beads collect on the surface. Their lower shoulders
+  // bulge and the damp margin remains smooth after the crest mips away.
+  for (let k=0; k<55; k++) {
+    const r = 1.46+3.62*rnd()**2, stretch=1+.88*rnd();
+    stamp(rnd()*size,rnd()*size,r,r*stretch,(p,d,dy)=>{
+      const t = (1-d)*(.92-.33*dy);
+      data[p] += 111*t;
+      data[p+1] = max(data[p+1],133+128*sat(t*1.69));
     });
   }
   return grain = map('Epidermal grain',data,true);
@@ -122,7 +123,7 @@ export function skinRelief() {
     }
     const marking = bell(x,.073)*bell(y-.614,.074);
     data[p] = crease*222;
-    data[p+1] = 255*(.53*forehead+.74*nose+.52*bridge+.43*cheek+.32*lid+.4*lip+.33*chin);
+    data[p+1] = 255*(.64*forehead+.55*nose+.48*bridge+.54*cheek+.32*lid+.4*lip+.33*chin+.31*temple);
     data[p+2] = 115+102*cheek+88*nose+113*lip+34*lid-33*forehead-31*temple;
     data[p+3] = 255*sat(1-1.29*brow-.76*lid-.72*lip-.84*marking);
   }

@@ -1,5 +1,6 @@
-import {PI,tau,sin,cos,abs,sides,X,Y,Z,O,mul,mix,sub,offset,node,joint,frame,along,span,cat} from './beasts-forge.mjs'
+import {PI,tau,sin,cos,abs,sides,X,Y,Z,O,mul,mix,sub,offset,node,joint,frame,along,span,cat,crewFace} from './beasts-forge.mjs'
 import {locks,barding,banner} from './beasts-textiles.mjs'
+import {aperture,chasing,enamel} from './beasts-inlay.mjs'
 import {complexion,soldierHead} from './faces.mjs'
 import {bodySkin} from './faces-skin.mjs'
 
@@ -16,8 +17,8 @@ function chanfron(k){
     wire(jawPlate,m.hide,lip,.015)
     wire(jawPlate,m.trim,lip.map(pt=>offset(pt,0,-.018,0)),.004)
     k.rod(skull,m.steel,[-.136,-.082,.489],[.136,-.082,.489],.014)
-    motion.push(({breath,move,attack,phase})=>{
-      jaw.rotation.x=.018+.021*sin(3.16*breath)**4+.055*move*sin(phase*PI)**2+.074*attack
+    motion.push(({breath,move,attack,phase,brace,recoil})=>{
+      jaw.rotation.x=.018+.024*sin(1.68*breath)**4+.055*move*sin(phase*PI)**2+.074*attack-.012*brace+.113*recoil
     })
   }
   // Raised axial spine and the changing cross-section of the chamfron.
@@ -26,13 +27,17 @@ function chanfron(k){
     const s=2*u-1
     return [s*w,y+h*(1-abs(s)**1.42)+d,z-(1-v)*abs(s)*.073+abs(s)*v*.024]
   }
-  patch(skull,p?m.shell:m.plate,face,pick(10,6,4),pick(17,8,5),true)
+  const nx=pick(16,6,4)
+  const bridge=patch(skull,p?m.shell:m.plate,face,nx,pick(24,8,5),true)
+  enamel(bridge,nx+1,(u,v)=>.582+.286*sin(PI*u)+.181*sin(PI*v)-.113*cos(tau*4*u))
   if(mid)for(const u of [0,.5,1])wire(skull,u===.5?m.under:m.gold,span(16,v=>face(u,v,.003)),u===.5?.004:.008)
   const crown=(u,v,d=0)=>{
     const a=2*u-1
     return [a*(.177+.05*v),.307+.057*sin(v*PI)-.093*abs(a)+d,-.183+.443*v-.166*v*abs(a)]
   }
-  patch(skull,p?m.plate:m.shell,crown,pick(10,4,2),pick(8,4,2),true)
+  const casque=patch(skull,p?m.plate:m.shell,crown,pick(16,4,2),pick(10,4,2),true)
+  enamel(casque,pick(17,5,3),(u,v)=>.72+.27*sin(PI*u)+.117*sin(PI*v))
+  if(!p)chasing(k,casque,17)
   wire(skull,m.gold,span(pick(14,6,4),u=>crown(u,1)),.012)
   if(mid){
     const shield=node(skull,[0,.351,.088],[-1.31,0,0])
@@ -52,7 +57,11 @@ function chanfron(k){
     relief(mask,m.pit,mirrored(1.16),.021,.077,m.under)
     relief(mask,m.glass,mirrored(.89),.029)
     relief(mask,m.light,mirrored(.68),.033)
-    if(full)wire(mask,m.trim,[[.104*s,.057,.033],[-.011*s,.058,.033],[-.121*s,-.002,.027]],.007)
+    if(full){
+      aperture(k,mask,s,false)
+      wire(mask,m.trim,[[.104*s,.057,.033],[-.011*s,.058,.033],[-.121*s,-.002,.027]],.007)
+      wire(mask,m.old,[[-.113*s,-.051,.024],[.046*s,-.021,.022],[.098*s,.001,.024]],.005)
+    }
     const cheek=frame(skull,[s*.169,-.016,.102],[0,0,-s],Y)
     const sidePlate=[[-.279,.019],[-.12,.118],[.057,.153],[.198,.125],[.222,-.051],[.089,-.206],[-.024,-.196],[-.117,-.112]]
     relief(cheek,p?m.shell:m.dark,sidePlate.map(([x,y])=>[s*x,y]),.055,.096,m.steel)
@@ -73,8 +82,14 @@ function chanfron(k){
         wire(skull,m.gold,[[s*.124,.003,.441],[s*.109,.007,.546],[s*.055,-.014,.611],[0,-.02,.625]],.008)
         for(const v of [.14,.34,.58,.83])rivet(skull,face(.5+s*.384,v,.006),Y,.009,m.old)
         const rim=span(18,t=>[s*(.001+.028*cos(t*tau)+.006*sin(t*tau)),.045*sin(t*tau),.025])
-        wire(nostril,m.under,rim,.006)
-        for(let j=0;j<4;j++)wire(nostril,m.dark,[[s*-.017,.022-.013*j,.025],[s*.016,.018-.013*j,.025]],.002)
+        const valve=joint(nostril,O,'Snout valve')
+        wire(valve,m.under,rim,.006)
+        wire(valve,m.trim,rim.map(pt=>offset(pt,-s*.002,.002,.005)),.0018)
+        for(let j=0;j<4;j++)wire(valve,m.dark,[[s*-.017,.022-.013*j,.025],[s*.016,.018-.013*j,.025]],.002)
+        motion.push(({breath,phase,move,brace,attack})=>{
+          valve.scale.x=1+.087*cos(breath*2.13)+.087*move*sin(phase*tau)+.21*attack
+          valve.rotation.y=-s*(.084*brace+.159*attack+.042*sin(breath))
+        })
         const curb=span(24,t=>[s*.158,-.103+.047*sin(t*tau),.473+.052*cos(t*tau)])
         wire(skull,m.old,curb,.012)
         wire(skull,m.trim,curb.map(pt=>offset(pt,s*.009,0,0)),.003)
@@ -93,9 +108,9 @@ function chanfron(k){
       if(full){
         wire(ear,m.old,[[s*.185,.204,-.041],[s*.207,.292,-.086],[s*.202,.425,-.184]],.006)
         wire(ear,m.light,[[s*.163,.243,-.046],[s*.171,.295,-.07],[s*.185,.34,-.107]],.003)
-        motion.push(({breath,attack,move,phase})=>{
+        motion.push(({breath,attack,move,phase,recoil,brace})=>{
           const flick=(.5+.5*cos(breath*1.66+2*s))**19
-          pivot.rotation.x=-.28*flick-.067*move*sin(tau*phase+.11*s)-.3*attack
+          pivot.rotation.x=-.28*flick-.067*move*sin(tau*phase+.11*s)-.3*attack-.35*recoil+.27*brace
           pivot.rotation.z=s*(.085*sin(breath+.61*s)-.151*flick)
           pivot.rotation.y=s*(.069*cos(.81*breath)+.35*flick)
         })
@@ -115,11 +130,11 @@ function chanfron(k){
       for(const t of [.13,.34,.55,.76])rivet(skull,crown(.5+dir*.435,t,.012),Y,.01)
     }
   }
-  motion.push(({breath,phase,move,attack,style})=>{
+  motion.push(({breath,phase,move,attack,style,brace,recoil})=>{
     const glance=(style===1?-.181:style===2?.108:style===3?.042:0)*(1-attack)*(1-.64*move)
-    skull.rotation.x=.722+.029*sin(breath)+.078*move*sin(phase*tau+.541)+.139*attack
-    skull.rotation.y=.045*cos(.64*breath)+glance
-    skull.rotation.z=-.29*glance+.014*move*sin(phase*tau)
+    skull.rotation.x=.722+.029*sin(breath)+.091*move*sin(phase*tau+.541)+.139*attack-.124*brace-.138*recoil
+    skull.rotation.y=.045*cos(.64*breath)+glance+.067*recoil
+    skull.rotation.z=-.29*glance+.021*move*sin(phase*tau)-.089*recoil
   })
   return skull
 }
@@ -209,14 +224,17 @@ function mount(k) {
       const r=.272+.033*cos(a)+d+.079*(1-v)
       return [s*(.202+r*cos(a)),1.196+.462*v-.074*abs(sin(a))-.076*cos(4*a)*(1-v)-.093*v*v*cos(a),.724+.416*sin(a)]
     }
-    patch(body,m.shell,shoulder,pick(18,9,5),pick(6,3,2),s===1)
+    const guard=patch(body,m.shell,shoulder,pick(30,9,5),pick(10,3,2),s===1)
+    enamel(guard,pick(31,10,6),(u,v)=>.666+.228*sin(PI*v)+.117*sin(PI*u))
+    chasing(k,guard,31)
     const mantle=(u,v,d=0)=>{
       const a=(u-.482)*PI*1.24
       const foot=shoulder(u,.748+.252*v,d+.037*(1-v))
       const top=[.31*s*cos(a),1.757-.077*abs(sin(a)),.718+.331*sin(a)]
       return mix(foot,top,v**2)
     }
-    patch(body,p?m.shell:m.plate,mantle,pick(20,10,5),pick(7,4,2),s===1)
+    const mantlePlate=patch(body,p?m.shell:m.plate,mantle,pick(24,10,5),pick(9,4,2),s===1)
+    enamel(mantlePlate,pick(25,11,6),(u,v)=>.743+.231*sin(PI*v)+.077*cos(3*PI*u))
     wire(body,m.old,span(pick(20,10,5),u=>mantle(u,0)),.015)
     if(mid){
       patch(body,m.gold,(u,v)=>shoulder(u,.669+.177*v,.009),pick(18,9),2,s===1)
@@ -292,7 +310,7 @@ function mount(k) {
     }
   }
   locks(k,body,[0,1.539,-1.249],[[0,0,0,1],[0,.062,-.247,1.16],[.09,-.051,-.526,1.27],[.111,-.219,-.968,1.08],[.026,-.161,-1.425,.81]],.099,38,.29)
-  locks(k,body,[0,2.494,1.355],[[0,0,0,.96],[0,.135,-.172,1.2],[.026,.111,-.48,1.24],[0,-.079,-.82,1.01],[.022,-.171,-1.04,.75]],.088,33,1.84)
+  locks(k,body,[0,2.494,1.355],[[0,0,0,.96],[0,.135,-.172,1.2],[.026,.111,-.431,1.24],[0,-.124,-.73,1.01],[.022,-.293,-.945,.75]],.088,33,1.84)
   if(mid)locks(k,body,[0,2.256,1.036],[[0,0,0,.87],[0,.062,-.188,1.21],[.012,-.041,-.39,.99],[0,-.303,-.729,.82]],.091,18,1.42)
   return chanfron(k)
 }
@@ -333,7 +351,9 @@ function helm(k,g){
     if(full){
       k.hub(side,[.036*s,-.016,.041],Z,.034,p)
       wire(side,m.gold,[[s*-.091,-.054,.036],[s*-.014,-.092,.036],[.092*s,-.046,.036]],.005)
-      wire(h,m.hide,[[s*.099,-.033,.052],[s*.083,-.077,.065],[s*.034,-.123,.072],[0,-.124,.072]],.006)
+      const strap=span(15,u=>cat([[s*.099,-.033,.052],[s*.074,-.076,.065],[s*.048,-.108,.069],[s*.024,-.115,.072],[0,-.116,.073]],u))
+      sweep(h,m.hide,strap.map(pt=>[...pt,.006,.008]),7,Z,true)
+      wire(h,m.old,strap.map(pt=>offset(pt,s*.002,0,.006)),.0016)
       const crest=frame(h,[.102*s,.11,.066],[0,0,-s],Y)
       for(let j=0;j<3;j++)sweep(crest,p?m.plate:m.shell,[
         [-.049*s,-.031,.031,.011,.024],[.057*s,.01+j*.027,.017,.019,.022],[(.194-.026*j)*s,.047+j*.036,.002,.001,.001]
@@ -360,13 +380,15 @@ function helm(k,g){
         const cheek=frame(h,[.109*s,-.016,.079],[.577,0,-.817*s],Y)
         relief(cheek,m.shell,[[s*-.032,.043],[s*.051,.053],[s*.064,-.036],[s*-.019,-.085],[s*-.031,-.046]],.014,.139)
         for(let j=0;j<3;j++){
-          const y=-j*.015
-          wire(cheek,m.pit,[[-.036*s,y-.014,.022],[.026*s,y+.003,.023]],.004)
-          wire(cheek,m.gold,[[-.036*s,y-.021,.022],[.026*s,y-.003,.023]],.0022)
+          const y=-j*.015,x=(-.024+j*.006)*s
+          wire(cheek,m.pit,[[x,y-.014,.017],[.039*s,y+.003,.017]],.004)
+          wire(cheek,m.gold,[[x,y-.021,.017],[.039*s,y-.003,.017]],.0022)
         }
         wire(cheek,m.trim,[[.054*s,.031,.021],[.059*s,-.035,.022],[-.014*s,-.073,.021]],.003)
         // Fitted brows and overlapping lamellae turn down to the neck.
         wire(h,m.old,[[s*.022,.062,.163],[s*.088,.058,.153],[s*.137,.037,.097]],.004)
+        const stud=span(15,t=>[s*(.005+.121*t),.083-.028*t*t,.178-.051*t*t])
+        wire(h,m.trim,stud,.0024)
         for(let j=0;j<3;j++){
           const neck=frame(h,[s*(.079+j*.009),-.041-j*.026,-.108],[.82,0,s*.57],Y)
           relief(neck,j===1?m.dark:m.plate,[[-.05,-.034],[-.056,.007],[.065,.011],[.055,-.028],[0,-.041]],.017,.117)
@@ -383,14 +405,16 @@ function helm(k,g){
   }
   const plume=locks(k,h,[0,.185,-.021],[[0,0,0,1],[0,.079,-.116,1.37],[.017,.059,-.232,1.1],[.026,-.066,-.391,1],[.031,-.073,-.579,.64]],p?.044:.056,16,1.25)
   plume.userData.rankRole='plume'
-  k.motion.push(({breath,time,move,phase,attack,style})=>{
+  const watchFace=crewFace(face,p?.117:.562)
+  k.motion.push(sample=>{
+    const {breath,move,phase,attack,style,brace,recoil}=sample
     const gaze=.213*sin(.91*breath)**7*(1-attack), ride=move*sin(phase*tau-.772)
     const watch=(style===1?-.30:style===2?.25:style===3?-.13:0)*(1-attack)*(1-.37*move)
     h.rotation.y=watch+(p?.077:.063)+.061*sin(.71*breath)+gaze+.113*attack
-    h.rotation.x=.032-.173*move-.171*attack-.034*ride+.031*sin(1.316*breath)
-    h.rotation.z=.028*sin(1.448*breath)+.038*ride
+    h.rotation.x=.032-.173*move-.171*attack-.034*ride+.031*sin(1.316*breath)+.049*brace-.129*recoil
+    h.rotation.z=.028*sin(1.448*breath)+.038*ride-.067*recoil
     plume.rotation.x+=.062*sin(1.763*breath)+.088*ride+.127*attack
-    face.userData.animate?.(time,move,attack,p?.117:.562)
+    watchFace(sample,.136*sin(.91*breath+.44)**5*(1-attack)+.21*watch,ride)
   })
 }
 
@@ -657,13 +681,13 @@ function rider(k,skull){
   helm(k,g)
   banner(k,g,[0,.536,-.09],p?1.541:1.818,.457,false,.78)
   if(mid)banner(k,g,[.123,.582,-.113],1.227,.224,false,2.69)
-  motion.push(({phase,breath,move,attack,style})=>{
+  motion.push(({phase,breath,move,attack,style,brace:prepare,recoil})=>{
     const lean=(style===1?-.11:style===2?.128:style===3?.046:0)*(1-attack)
     const bounce=tau*phase,stop=sin(PI*attack),brace=p?1:-1
-    g.rotation.x=lean+.067+.029*cos(breath)+move*(.164+.077*sin(bounce-.39))+.217*attack+.081*stop
+    g.rotation.x=lean+.067+.029*cos(breath)+move*(.164+.077*sin(bounce-.39))+.217*attack+.081*stop-.123*prepare-.17*recoil
     g.rotation.y=.72*lean-.062-.221*attack+.044*sin(.738*breath)-.052*move*cos(bounce)
     g.rotation.z=brace*(.024*sin(1.176*breath)+.063*attack+.041*move*sin(bounce+.193))
-    g.position.y=move*.04*(1-cos(bounce))-.018*attack+.007*sin(breath)
+    g.position.y=move*.04*(1-cos(bounce))-.018*attack+.007*sin(breath)-.024*prepare
   })
   reins(k,seat,g,skull,grip)
 }

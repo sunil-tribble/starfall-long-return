@@ -1,6 +1,10 @@
 import {hairMaterial} from './faces-hair-light.mjs';
 import {tau} from './faces-atelier.mjs';
 
+// Encode signed thickness in the unused U range. The two edges
+// approach the same centerline at the tip. Keep their signs distinct.
+export const edge=radius=>1.5+Math.sign(radius)*(.001+32*Math.abs(radius));
+
 const T=globalThis.THREE;
 const {cos,sin,abs,max,min,PI}=Math;
 const limit=x=>max(0,min(1,x));
@@ -49,12 +53,12 @@ function layer(h,tone,points,angle,spread,depth,twist,flatten,phase,core=false){
     const {x,y,z,across,normal,r}=points[i];
     if(!j) {
       const f=sin(PI*v),arc=tau*v;
-      const swirl=angle+twist*(v-.54)+.318*sin(arc+phase)+.144*cos(arc*1.61-phase);
+      const swirl=angle+twist*(v-.54)+.256*sin(arc+phase)+.124*cos(arc*1.61-phase);
       a=cos(swirl);b=sin(swirl);
       const ripple=sin(arc*1.87+phase)+.416*sin(arc*3.36-phase);
-      acrossShift=(core?.16:.39)*ripple*f;
+      acrossShift=(core?.14:.33)*ripple*f;
       margin=depth*(.77+.18*f+.18*cos(arc*1.265+phase)+.104*sin(arc*2.44-phase));
-      bow=(.23+.087*sin(arc+phase))*spread;
+      bow=(.181+.067*sin(arc+phase))*spread;
       shade=light*(.61+.39*min(1,v*4.8))*(.916+.084*cos(phase+v*8));
     }
     const q=u*2-1;
@@ -72,7 +76,7 @@ function layer(h,tone,points,angle,spread,depth,twist,flatten,phase,core=false){
 
 function lock(h,tone,path,scale,segments,flatten){
   const width=max(...scale),thick=width>=.028;
-  const steps=max(10,Math.ceil(segments*(thick?1.21:1.04)));
+  const steps=max(9,Math.ceil(segments*(thick?1.07:.93)));
   const at=sections(path,steps,scale);
   const turn=(h.rand()-.5)*1.97,phase=h.rand()*tau;
   const spread=.91+.21*h.rand(),depth=.67+.27*flatten;
@@ -101,9 +105,24 @@ export function groom(h) {
   };
   return ()=>{
     h.sweep=sweep;
-    const uv=h.hair.uv;
+    const {uv,index}=h.hair;
+    // Draw the dense inner volume before card edges and wisps. This
+    // keeps the background showing through a hair tip local to its lock.
+    if(!h.soldier){
+      const order=new Array(index.length);
+      let k=0;
+      for(let pass=0;pass<3;pass++)for(let i=0;i<index.length;i+=3){
+        const u=uv[2*index[i]];
+        if(pass!==(u>1?2:u<0?1:0))continue;
+        order[k++]=index[i];
+        order[k++]=index[i+1];
+        order[k++]=index[i+2];
+      }
+      h.hair.index=order;
+    }
     for(let i=0;i<uv.length;i+=2) {
       const u=uv[i];
+      if(u>1)continue;
       uv[i]=u<0?.5-.5*u:.008+.484*limit(u);
     }
   };

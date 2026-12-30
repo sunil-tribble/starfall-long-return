@@ -89,6 +89,9 @@ function infantryRegions(geo, root, meshes, id) {
   };
   const pivot = new T.Vector3(),
     v = new T.Vector3();
+  const grip = new T.Vector3().setFromMatrixPosition(right.matrixWorld);
+  let reach = 0,
+    tip;
   let i = 0;
   for (const mesh of meshes) {
     let gear = 0,
@@ -111,6 +114,15 @@ function infantryRegions(geo, root, meshes, id) {
     const material = role === 2 && !gear ? 6 : (paint[mesh.material.name] ?? 0);
     const end = i + mesh.geometry.attributes.position.count;
     for (; i < end; i++) {
+      // The point furthest from the dominant wrist remains the tip
+      // even on the curved blade. Save it in local grip coordinates.
+      if (gear === 2 && role === 7) {
+        const d = v.fromBufferAttribute(position, i).distanceToSquared(grip);
+        if (d > reach) {
+          reach = d;
+          tip = i;
+        }
+      }
       flex[4 * i] = role;
       flex[4 * i + 2] = gear;
       flex[4 * i + 3] = material;
@@ -121,6 +133,10 @@ function infantryRegions(geo, root, meshes, id) {
         );
     }
   }
+  if (tip !== undefined)
+    geo.userData.blade = new T.Vector3()
+      .fromBufferAttribute(position, tip)
+      .applyMatrix4(right.matrixWorld.clone().invert());
   geo.setAttribute('flex', new T.BufferAttribute(flex, 4));
   const pin = (node) => new T.Vector3().setFromMatrixPosition(node.matrixWorld);
   return { neck: pin(head), leftGrip: pin(left), rightGrip: pin(right) };
@@ -141,7 +157,8 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0, ranks = fa
   const joint = new Float32Array(geo.attributes.position.count),
     slots = new Map();
   const portraits = [];
-  let uv, start = 0;
+  let uv,
+    start = 0;
   for (const mesh of meshes) {
     let node = mesh;
     while (node !== root && !node.userData.joint) node = node.parent;
@@ -179,16 +196,27 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0, ranks = fa
     geo.userData.steps = new Float32Array(12 * styles);
   }
   const inverse = joints.map((node) => node.matrixWorld.clone().invert());
+  // Share the defensive and loading poses across whole ranks. These
+  // live after the portrait slots, outside the looping motion tracks.
+  const combat = ranks && landmarks ? clipRows * styles + liveSlots : 0;
   const width = 3 * joints.length,
-    height = clipRows * styles + liveSlots;
+    height = clipRows * styles + liveSlots + (combat ? 3 : 0);
   const data = new Float32Array(width * height * 4);
   const delta = new T.Matrix4();
   // The batch owns the vertices. Retain just the animation pivots for
   // live Cinema shots, avoiding another full model per portrait.
   for (const mesh of meshes) if (!mesh.userData.joint && !mesh.children.length) mesh.removeFromParent();
   const choices = Array.from({ length: styles }, (_, rankStyle) => ({ rankStyle }));
-  function sample(row, time, move, attack, seed, style = 0) {
-    root.userData.animate(time, move, attack, seed, 0, styles > 1 ? choices[style] : undefined);
+  function sample(
+    row,
+    time,
+    move,
+    attack,
+    seed,
+    style = 0,
+    motion = styles > 1 ? choices[style] : undefined
+  ) {
+    root.userData.animate(time, move, attack, seed, 0, motion);
     root.updateMatrixWorld(true);
     let offset = row * width * 4;
     for (let i = 0; i < joints.length; i++) {
@@ -233,6 +261,25 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0, ranks = fa
     geo.userData.muzzle = new T.Vector3(0, muzzle ? 0 : 0.306, 0).applyMatrix4(
       (muzzle ?? bowGrip).matrixWorld
     );
+  }
+  if (combat) {
+    if (geo.userData.blade) {
+      const matrix = root.userData.sockets.right.matrixWorld;
+      geo.userData.muzzle = geo.userData.blade.applyMatrix4(matrix);
+      geo.userData.grip = new T.Vector3().setFromMatrixPosition(matrix);
+    }
+    geo.userData.combat = combat;
+    // Adjacent prepare and release rows let the worker's final sub-tick
+    // drive a forward stroke without replaying the recovery backwards.
+    sample(combat, 0, 0, 0, 0, 0, { rankStyle: 'brace' });
+    // The shield boss and the crossing point of both cleavers face
+    // incoming blows. Follow the actual wrist from the bracing pose.
+    const { left, right } = root.userData.sockets;
+    if (id === 'P02') geo.userData.stop = new T.Vector3(0, 0, 0.976).applyMatrix4(left.matrixWorld);
+    if (id === 'K02') geo.userData.stop = new T.Vector3(0, 1.56, 0).applyMatrix4(right.matrixWorld);
+    sample(combat + 1, 0, 0, 0, 0, 0, { prepare: 1 });
+    const release = (clipRows - 1) * 4 * width;
+    data.copyWithin((combat + 2) * 4 * width, release, release + 4 * width);
   }
   const palette = new T.DataTexture(data, width, height, T.RGBAFormat, T.FloatType);
   if (landmarks) palette.userData.landmarks = landmarks;

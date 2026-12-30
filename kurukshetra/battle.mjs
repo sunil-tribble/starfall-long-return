@@ -53,8 +53,11 @@ let pointer,
   lastHud = "",
   lastMsg = "",
   lastCast = "",
+  autoDivine = "",
   lastNow = 0,
   acc = 0,
+  wholeArmy = false,
+  autoReport,
   ended = false;
 let audible = localStorage.getItem("astra.sound") !== "off";
 document.documentElement.style.setProperty("--faction", colors[s.player]);
@@ -98,7 +101,8 @@ function aimAt(cmd) {
   tell(aim?.prompt || "");
   lastHud = "";
 }
-function select(list, add = false) {
+function select(list, add = false, armySelection = false) {
+  wholeArmy = armySelection;
   if (!add) selected.clear();
   for (const u of list) if (u) selected.add(u.id);
   aimAt(null);
@@ -112,7 +116,7 @@ function focus(list) {
 function issue(cmd) {
   if (s.spectator) return tell("Battle theater · Both armies are under AI command.");
   if (ended) return;
-  const error = order(s, [...selected], cmd);
+  const error = order(s, [...selected], { ...cmd, army: wholeArmy });
   if (error) {
     tell(error);
     if (/ore/i.test(error)) say("ore", s.player);
@@ -163,7 +167,14 @@ function power(strong = false) {
 function act(cmd, code) {
   const us = own(),
     picked = members();
-  if (cmd === "all") select(us.filter((u) => !u.structure && !u.worker));
+  if (cmd === "auto") {
+    if (s.spectator) return;
+    s.autoSkills = !s.autoSkills;
+    if (!aim) tell(s.autoSkills
+      ? "Auto on · Heroes use Q and R. Select a hero or group for manual control."
+      : "Auto off · Select heroes to use Q and R.");
+    hud();
+  } else if (cmd === "all") select(us.filter((u) => !u.structure && !u.worker), false, true);
   else if (cmd === "heroes") {
     const group = us.filter((u) => u.hero);
     select(group);
@@ -251,6 +262,9 @@ function hud() {
     tier[army.tier];
   $("divine").style.opacity =
     army.charge && army.ore >= 300 && own().some((a) => a.code === divine) ? "1" : ".62";
+  $("auto").hidden = s.spectator;
+  $("auto").textContent = s.autoSkills ? "Auto on" : "Auto off";
+  $("auto").setAttribute("aria-pressed", String(s.autoSkills));
   const buttons = [];
   const button = (cmd, title, sub = "", code = "", tip = "", dim = false) => {
     buttons.push(
@@ -280,7 +294,9 @@ function hud() {
         (u.queue.length > 1 ? " +" + (u.queue.length - 1) : "")
       : u.worker
         ? "Carrying " + Math.floor(u.cargo || 0) + " ore"
-        : catalog[u.code]?.role || "";
+        : u.hero && !wholeArmy && s.autoSkills
+          ? "Manual control"
+          : catalog[u.code]?.role || "";
     const group = count > 1 ? count + " units" : name(u.form || u.code);
     panel =
       (u.structure ? "" : '<img src="art/' + (u.form || u.code) + '-thumb.webp" alt="">') +
@@ -514,7 +530,7 @@ const menu = () => {
       "  ·  " +
       army.kills +
       (army.kills === 1 ? " kill" : " kills")
-    : "Drag to select. Right-click to move, mine or attack. Use A then click to advance in battle order. Q activates the lead unit’s ability. R calls a divine weapon. Arrow keys and the minimap pan. Scroll to zoom, Shift-scroll to tilt. Ctrl + number saves a group.";
+    : "Drag to select. Right-click to move, mine or attack. A advances while fighting. Auto lets heroes use Q and R, including the 300 ore divine weapon. P toggles Auto. Select a hero or group for manual control. X selects the army and releases individual control. Arrow keys and the minimap pan. Scroll to zoom, Shift-scroll to tilt. Ctrl + number saves a group.";
   $("links").innerHTML =
     (!ended ? '<button class="gold" id="resume">Resume</button>' : "") +
     (cleared && !final
@@ -558,6 +574,7 @@ window.onkeydown = (e) => {
     h: "hold",
     s: "stop",
     q: "skill",
+    p: "auto",
     r: "divine",
     e: "commander",
     g: "gather",
@@ -573,13 +590,23 @@ window.onblur = () => {
   pointer = null;
 };
 function tick() {
-  step(s);
+  step(s, {
+    selected: wholeArmy && !aim ? null : selected,
+    placing: aim?.type === "build" ? aim.code : null,
+  });
   advance(s);
   view.tick();
   sound.tick(s, view.camera);
   for (const event of s.events) {
     if (event.type === "wave") tell("Enemy force approaching · " + event.count + " troops");
     if (event.side !== s.player) continue;
+    if (event.type === "autoCast") {
+      if (event.ability === ult) autoDivine = ult + s.time;
+      else autoReport = {
+        text: "Auto · " + name(event.code) + " · " + catalog[event.ability].ability.name,
+        until: s.time + 1.75,
+      };
+    }
     if (event.type === "tier") say("tier" + event.tier, s.player);
     if (event.type === "underAttack")
       say(event.code === "Citadel" ? "citadel" : "danger", s.player);
@@ -591,11 +618,14 @@ function tick() {
   if (fx) {
     const key = fx.code + fx.start;
     if (lastCast !== key) {
-      say(fx.code === "K17" ? "warning" : "vishva", s.player);
+      if (fx.code !== "K17" || fx.side !== s.player)
+        say(fx.code === "K17" ? "warning" : "vishva", s.player);
       lastCast = key;
     }
-    $("cast").textContent = name(fx.code) + " · " + Math.max(0, fx.end - s.time).toFixed(1) + "s";
-  } else $("cast").textContent = "";
+    $("cast").textContent =
+      (autoDivine === key ? "Auto · " : "") + name(fx.code) + " · " +
+      Math.max(0, fx.end - s.time).toFixed(1) + "s";
+  } else $("cast").textContent = autoReport?.until > s.time ? autoReport.text : "";
   if (s.winner != null) {
     ended = true;
     silence();
@@ -655,7 +685,8 @@ function frame(ms) {
 }
 if (day) Object.assign(look, { x: 14, z: 47, distance: 25 });
 if (large && !day) Object.assign(look, { x: 15, z: 49, distance: 24 });
-select(day || large ? own().filter((u) => !u.structure && !u.worker) : [find(s, army.base)]);
+if (day || large) act("all");
+else select([find(s, army.base)]);
 tell(
   s.spectator
     ? "Battle theater · AI versus AI"

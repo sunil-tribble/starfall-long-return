@@ -1,13 +1,16 @@
-import { X,Y,Z,O,sides,pi,group,joint,poly,mul,add } from './machines-forge.mjs';
+import { X,Y,Z,O,sides,pi,group,joint,poly,mul,add,movingSurface } from './machines-forge.mjs';
+
+const T=globalThis.THREE;
 
 function wheel(f,root,x,z,r,axle) {
   const {k,p,hi,mid,tick,lathe,ring,shaft,cyl,block,loft,hub}=f;
   const s=Math.sign(x),axis=mul(X,s);
   const g=joint(root,[x,axle,z]);
   g.scale.setScalar(r);
-  // Both movement lanes sample 1.92 s. Scaling a half-revolution by speed
-  // folds the rim inward as the final pose blends back to the initial one.
-  tick((time,move,attack,seed)=>{g.rotation.x=seed+(move>.01?time*(2*pi/1.92):0);});
+  // The live axle travels the same distance at either end, so the smaller
+  // front wheels turn faster. Rank clips require a whole turn per 1.92 s.
+  const speed=(2*pi/1.92)*(hi?1.029/r:1);
+  tick((time,move,attack,seed)=>{g.rotation.x=seed+(move>.01?time*speed:0);});
   // Turn the rim as a hollow ring so both the road and the opposite wheel
   // are visible between the spokes in profile. Choose segment counts
   // divisible by four after decimation so every tire starts on the road.
@@ -30,6 +33,12 @@ function wheel(f,root,x,z,r,axle) {
     }
   }
   const n=k?10:14;
+  if(hi) {
+    // Tapered brake drum, bright friction track and a dark inner rim.
+    lathe(g,O,axis,[[.27,.121],[.358,.123],[.373,.137],[.361,.155],[.277,.146]],p.iron,32);
+    ring(g,[s*.147,0,0],axis,.36,.009,p.bronze,36);
+    lathe(g,O,axis,[[.852,.171],[.854,.175],[.877,.175],[.878,.17]],p.accent,48);
+  }
   for(let i=0;i<n;i++) {
     const spoke=group(g,O,[2*pi*i/n,0,0]);
     loft(spoke,[[.12,0,.122,.089],[.49,0,.08,.058],[.837,0,.11,.082]],k?p.bronze:p.trim,.22,[s*.034,0,0]);
@@ -39,6 +48,12 @@ function wheel(f,root,x,z,r,axle) {
         cyl(spoke,[s*.176,0,.897],axis,.023,.02,p.bronze,6);
         cyl(spoke,[s*.189,0,.897],axis,.013,.012,p.glint,6);
         block(spoke,[s*.036,0,.788],[.139,.134,.067],p.bronze,.15);
+        // Ferrules secure each spoke at both ends. Keep the sight line
+        // between them open so the ground reads through a spinning wheel.
+        cyl(spoke,[s*.152,0,.319],axis,.018,.023,p.glint,6);
+        block(spoke,[s*.098,0,.388],[.067,.084,.054],p.bronze,0);
+        block(spoke,[s*.081,0,.717],[.08,.079,.042],p.steel,0);
+        f.plate(spoke,[s*.175,0,.837],[[-.052,0],[0,-.036],[.052,0],[0,.036]],.013,p.glint,[0,s*pi/2,0],0);
       }
     }
     if(k) for(const phase of mid?[0,.5]:[.5]) {
@@ -51,6 +66,14 @@ function wheel(f,root,x,z,r,axle) {
   hub(g,[s*.235,0,0],axis,.263,.127,p.trim);
   if(mid) ring(g,[s*.302,0,0],axis,.225,.026,p.glint,32);
   cyl(g,[s*.383,0,0],axis,.114,.145,k?p.trim:p.accent,12,k?.008:.067);
+  if(hi) {
+    ring(g,[s*.375,0,0],axis,.097,.012,p.bronze,24);
+    for(let j=0;j<8;j++) {
+      const key=group(g,O,[j*pi/4,0,0]);
+      block(key,[s*.331,0,.157],[.031,.041,.059],p.bronze,0);
+      cyl(key,[s*.354,0,.161],axis,.012,.019,p.bright,6);
+    }
+  }
 }
 
 function finial(f,g,o,r) {
@@ -71,6 +94,13 @@ function pavilion(f,g,o) {
     cyl(b,[0,.188,0],Y,.064,.222,p.lens,12);
     cyl(b,[0,.185,0],Y,.065,.144,p.light,12);
     block(b,[0,.381,0],[.459,.067,.473],p.bronze);
+    if(hi) {
+      f.ring(b,[0,.105,0],Y,.104,.011,p.trim,18);
+      f.ring(b,[0,.272,0],Y,.104,.011,p.trim,18);
+      for(const q of sides) for(const s of sides) {
+        f.shaft(b,[s*.154,.072,q*.154],[s*.064,.343,q*.154],.011,p.glint,6);
+      }
+    }
   }
   loft(b,[[-.029,0,.49,.49],[0,0,.453,.453],[.088,0,.131,.131],[.13,0,.078,.078]],k?p.bronze:p.trim,.22,[0,.414,0],[-pi/2,0,0]);
   finial(f,b,[0,.535,0],.078);
@@ -85,6 +115,42 @@ function cloth(g,material,fn,n,m) {
     v.push(...a,...b,...c,...a,...c,...d,...a,...c,...b,...a,...d,...c);
   }
   poly(g,v,material);
+}
+
+// A travelling fold reaches each loose end later than its tie. Twist the
+// hem about the cloth centre line, keeping the points on the mast pinned.
+function streamer(f,g,material,shape,offset) {
+  if(!f.hi)return cloth(g,material,shape,f.mid?12:6,1);
+  const n=28,m=5,geometry=new T.PlaneGeometry(1,1,n,m);
+  const {position}=geometry.attributes;
+  const color=new Float32Array(position.count*3),surface=new Float32Array(color.length);
+  for(let i=0;i<=n;i++)for(let j=0;j<=m;j++){
+    const row=i+j*(n+1),edge=j===0||j===m;
+    const metal=edge?f.p.trim:material;
+    position.setXYZ(row,...shape(i/n,j/m));
+    metal.color.toArray(color,3*row);
+    surface[row*3]=metal.metalness;
+    surface[row*3+1]=metal.roughness;
+  }
+  geometry.setAttribute('color',new T.BufferAttribute(color,3));
+  geometry.setAttribute('surface',new T.BufferAttribute(surface,3));
+  const ribbon=movingSurface(g,geometry,'Ratha streamer'), rest=position.array.slice();
+  f.tick((t,move,attack,seed)=>{
+    const {geometry}=ribbon, {position}=geometry.attributes;
+    const force=.088+.069*move+.043*attack;
+    for(let i=0;i<=n;i++){
+      const u=i/n, phase=11*u-6.3*t+offset+seed;
+      const bend=force*u*Math.sin(phase);
+      const lateral=.059*u*Math.cos(phase*.63);
+      const twist=.058*u*(1-u*u)*Math.cos(phase);
+      for(let j=0;j<=m;j++){
+        const row=i+j*(n+1),k=row*3,edge=(2*j/m-1)*twist;
+        position.setXYZ(row,rest[k]+lateral+edge,rest[k+1]+bend,rest[k+2]+edge*.41);
+      }
+    }
+    position.needsUpdate=true;
+    geometry.computeVertexNormals();
+  });
 }
 function standard(f,b) {
   const {p,k,mid,hi,tick,cyl,shaft,lotus,sun}=f;
@@ -101,10 +167,10 @@ function standard(f,b) {
     });
     const ends=k?[-.19,.08]:mid?[0,-.377]:[0];
     for(const offset of ends) {
-      cloth(flutter,k?p.cloth:p.saffron,(u,v)=>[
+      streamer(f,flutter,k?p.cloth:p.saffron,(u,v)=>[
         s*u*(.37+.16*Math.sin(6*u))+(k?offset*Math.min(8*u,1):0),
         (k?0:offset)+.15*Math.sin(10*u+offset*11)*u-.18*u-(v-.5)*.148*(1-u*u),
-        (-1.624-offset*.72)*u+.09*Math.sin(u*12)*(v-.5)],hi?26:mid?12:6,hi?3:1);
+        (-1.624-offset*.72)*u+.09*Math.sin(u*12)*(v-.5)],offset*11+s);
     }
   }
   const panel=joint(b,[k?.97:0,2.415,-1.184]);
@@ -183,6 +249,9 @@ function lion(f,g) {
       plate(face,[0,0,.204],mirror([[.051,.059],[.124,.078],[.083,.046]],s),.011,p.glint);
       cyl(face,[.087*s,-.148,.216],Y,.006,.081,p.glint,8,.022);
       if(hi) {
+        ball(face,[s*.078,.062,.211],[.017,.011,.013],p.light,8);
+        ball(face,[s*.065,-.092,.208],[.062,.048,.041],p.trim,12);
+        ball(face,[s*.155,.173,.103],[.081,.097,.058],p.bronze,12);
         for(let i=0;i<3;i++) {
           cable(face,[[.112*s,-.036-i*.032,.206],[.156*s,-.051-i*.038,.198],
             [.196*s,-.026-i*.051,.143],[.218*s,.006-i*.043,.108]],.009,i%2?p.bronze:p.glint);
@@ -209,7 +278,17 @@ function prow(f,b) {
       [.43,-.498],[.818,-.246],[.89,.163],[.719,.685]],.118,p.accent,[-.921,0,0]);
     plate(shield,[0,.117,.106],[[-.68,.538],[-.839,.039],[-.754,-.29],[-.342,-.467],[0,-.715],
       [.342,-.467],[.754,-.29],[.839,.039],[.68,.538]],.073,p.armor);
-    lotus(shield,[0,.142,.151],.489);
+    if(hi) {
+      f.medallion(shield,[0,.109,.151],.348);
+      for(const s of sides) {
+        plate(shield,[0,0,.151],[[.167,-.228],[.056,-.29],[0,-.552],[.105,-.36]]
+          .map(([x,y])=>[s*x,y]),.019,p.accent,O,0);
+        plate(shield,[0,0,.158],[[.396,.381],[.384,.193],[.464,.069],[.512,.254]]
+          .map(([x,y])=>[s*x,y]),.019,p.trim);
+        plate(shield,[0,0,.17],[[.422,.287],[.409,.208],[.459,.131],[.477,.246]]
+          .map(([x,y])=>[s*x,y]),.013,p.accent,O,0);
+      }
+    } else lotus(shield,[0,.142,.151],.489);
     if(hi) for(const s of sides) {
       beam(shield,[s*.682,.472,.146],[s*.768,-.096,.146],.022,.021,p.trim);
       beam(shield,[s*.768,-.096,.146],[s*.208,-.463,.146],.022,.021,p.trim);
@@ -334,6 +413,17 @@ function mortar(f,mount,s) {
     [.257,2.076]],p.bronze,40);
   lathe(g,O,Z,[[.257,2.083],[.249,1.437],[.281,1.322]],p.black,40);
   cyl(g,[0,0,1.542],Z,.252,.014,p.black,30);
+  if(hi) {
+    // Cut the reflected bronze at the lip with the soot-dark liner.
+    lathe(g,O,Z,[[.25,2.124],[.246,2.093],[.242,2.045],[.242,1.936]],p.iron,36);
+    ring(g,[0,0,2.097],Z,.248,.008,p.black,36);
+    for(let j=0;j<16;j++){
+      const lug=group(g,O,[0,0,j*pi/8]);
+      block(lug,[0,.325,1.993],[.061,.017,.077],p.dark,0);
+      block(lug,[0,.331,2.027],[.069,.016,.013],p.trim,0);
+      cyl(lug,[0,.286,2.156],Z,.011,.013,p.bright,6);
+    }
+  }
   for(const [z,r,d] of [[-.297,.409,.096],[.017,.39,.056],[.387,.366,.062],[1.438,.342,.074],[2.104,.343,.082]]) {
     cyl(g,[0,0,z],Z,r,d,p.trim,34,r,true);
     if(hi) for(const t of sides) ring(g,[0,0,z+t*(d*.5-.008)],Z,r,.008,p.glint,36);
@@ -359,7 +449,8 @@ function mortar(f,mount,s) {
       if(hi) {
         const glyph=group(fillet,[.123,.304,1.782],[-pi/2,.39,0]);
         plate(glyph,O,[[0,.147],[-.088,0],[0,-.166],[.088,0]],.018,p.trim);
-        plate(glyph,[0,-.01,.011],[[0,.083],[-.051,0],[0,-.081],[.051,0]],.011,p.bronze);
+        plate(glyph,[0,-.01,.011],[[0,.083],[-.051,0],[0,-.081],[.051,0]],.011,p.accent);
+        plate(glyph,[0,-.01,.019],[[0,.051],[-.024,0],[0,-.051],[.024,0]],.011,p.glint,O,0);
       }
     }
     if(hi) {
@@ -425,6 +516,15 @@ function rail(f,mount) {
           block(g,[s*.116,.184,z],[.082,.041,.051],p.bronze,.047);
           cyl(g,[s*.109,.21,z],Y,.013,.017,p.bright,6);
           block(g,[s*.17,.107,z],[.037,.092,.066],p.iron,.158);
+          block(g,[s*.175,-.112,z],[.037,.081,.067],p.bronze,.118);
+          cyl(g,[s*.193,.109,z],X,.016,.022,p.glint,6);
+          if(i<4) {
+            const vane=group(g,[s*.182,0,z+.186],[0,s*pi/2,0]);
+            for(const sign of sides) {
+              block(vane,[0,sign*.079,0],[.271,.03,.025],p.accent,.16);
+              for(let j=-2;j<=2;j++)block(vane,[j*.051,sign*.082,.016],[.022,.027,.009],p.trim,0,[0,0,s*.31]);
+            }
+          }
         }
       }
       block(g,[0,.284,-.036],[.381,.046,.663],p.iron,.143);
@@ -436,6 +536,14 @@ function rail(f,mount) {
   block(g,[0,0,4.012],[.339,.326,.055],p.dark,.237);
   block(g,[0,0,4.039],[.23,.225,.038],p.lens,.2);
   lamp(g,[0,0,4.057],.156,.103);
+  if(hi) {
+    for(const s of sides) {
+      const lip=group(g,[0,.131*s,4.038]);
+      block(lip,O,[.204,.049,.097],p.bronze,.12);
+      for(let i=-2;i<=2;i++)block(lip,[.036*i,0,.056],[.016,.024,.026],p.iron,0);
+      for(const q of sides)cyl(g,[s*.146,q*.081,4.043],Z,.012,.019,p.bright,6);
+    }
+  }
 }
 
 function deck(f,b) {
@@ -569,10 +677,33 @@ export function ratha(f) {
     }
     const apron=escutcheon(rear,[0,-.398,.364],[[-.592,.218],[-.373,-.207],[.373,-.207],[.592,.218]],.077,p.accent);
     lotus(apron,[0,.031,.071],.246);
+    if(hi)for(const s of sides) {
+      const axis=mul(X,s);
+      cyl(rear,[s*.452,-.052,.09],axis,.287,.059,p.bronze,24,.248);
+      hub(rear,[s*.478,-.052,.09],axis,.208,.076,p.steel);
+      cable(rear,[[s*.534,-.052,.09],[s*.642,-.079,.201],[s*.711,.031,.175],[s*.658,.239,.027]],
+        .041,p.black,7);
+      for(const x of [.271,.333])cyl(apron,[s*x,.014,.068],Z,.019,.022,p.glint,6);
+    }
   } else {
     for(const s of sides) {
       block(rear,[s*.47,-.131,.066],[.523,.489,.229],p.armor);
       lamp(rear,[s*.475,-.092,.18],.331,.054);
+      if(hi) {
+        for(const q of sides){
+          block(rear,[s*(.47+q*.198),-.129,.191],[.032,.407,.044],p.bronze,.117);
+          for(const y of [-.291,.036])cyl(rear,[s*(.47+q*.198),y,.222],Z,.012,.019,p.glint,6);
+        }
+        block(rear,[s*.467,-.226,.184],[.316,.122,.034],p.iron);
+        for(let i=-2;i<=2;i++)block(rear,[s*.467+i*.054,-.226,.207],[.031,.08,.017],p.steel,0,[0,0,.223*s]);
+        cable(rear,[[s*.564,.055,.069],[s*.561,.205,.195],[s*.423,.344,.146],[s*.243,.362,0]],.031,p.black,8);
+      }
+    }
+    if(hi) {
+      const lock=escutcheon(rear,[0,.238,.118],[[-.304,.117],[-.235,-.089],[0,-.169],[.235,-.089],[.304,.117]],
+        .066,p.iron,O,p.bronze);
+      f.sun(lock,[0,0,.058],.116);
+      for(const s of sides)cyl(lock,[s*.2,0,.054],Z,.023,.022,p.trim,7);
     }
   }
   return root;

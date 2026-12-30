@@ -22,7 +22,7 @@ function swing(e, tick, ready) {
 
 function react({ motion, actorId }, events, tick) {
   motion.hit = motion.block = motion.dodge = 0;
-  motion.shock = motion.brace = motion.recoil = motion.stagger = motion.watch = 0;
+  motion.shock = motion.brace = motion.recoil = motion.stagger = motion.watch = motion.recover = 0;
   motion.hitSide = 1;
   motion.impactAge = 1;
   for (const e of events) {
@@ -55,12 +55,20 @@ function react({ motion, actorId }, events, tick) {
       motion.shock = ease(0, 0.054, age) * (1 - ease(0.054, 0.241, age));
       motion.hit = ease(0, 0.118, age) * (1 - ease(0.118, 0.547, age));
       motion.stagger = ease(0.051, 0.218, age) * (1 - ease(0.218, 0.684, age));
+      motion.recover = ease(0.165, 0.329, age) * (1 - ease(0.37, 0.69, age));
     }
   }
 }
 
-function effort(motion, phase, sequence) {
-  motion.exchange = sequence ?? 0;
+// Calculate breathing and expression for the sampled instant, including a
+// reconstructed release. Frame history would change the shot when seeking.
+function effort(motion, phase, event, tick) {
+  motion.exchange = event?.sequence ?? 0;
+  motion.charged = !!event?.charged;
+  motion.fatigue = ease(0, 18, Math.max(0, tick - motion.contact) * DT) *
+    (1 - 0.65 * ease(0.2, 0.9, motion.victory));
+  motion.anticipation = ease(0.012, 0.183, phase) * (1 - ease(0.214, 0.414, phase));
+  motion.hold = ease(0.365, 0.511, phase) * (1 - ease(0.616, 0.692, phase));
   motion.strain = ease(0.263, 0.549, phase) * (1 - ease(release, 0.691, phase));
   motion.exhale = ease(release, 0.681, phase) * (1 - ease(0.733, 0.94, phase));
 }
@@ -88,7 +96,7 @@ function aim(rig, other, e, tick, floor, events, feed) {
     motion.aim = pitch(foot + 0.85 * unit.high, Math.hypot(dx, dz) - 0.5 * unit.high);
     if (preview && e.melee) return;
     const origin = preview ? (rig.preview ??= sockets.launch.clone()) : sockets.launch;
-    effort(motion, swing(e, e.tick), e.sequence);
+    effort(motion, swing(e, e.tick), e, e.tick);
     react(rig, events, e.tick);
     hero.position.set(x, foot, z);
     hero.rotation.set(0, Math.atan2(dx, dz), 0);
@@ -120,7 +128,8 @@ export function duelPose(rig, other, duel, tick, floor, feed) {
   motion.targetHeight = other.unit.high;
   motion.victory = duel.end && duel.winner === rig.side ? clamp((tick - duel.end) / celebration, 0, 1) : 0;
   let phase = 0;
-  let exchange = 0;
+  motion.contact = duel.contact || duel.start || 0;
+  let shot;
   for (const e of duel.events) {
     if (e.from !== rig.actorId || tick < e.start || tick > e.impact + 14) continue;
     if (e.kind === 'cancelled') {
@@ -128,16 +137,16 @@ export function duelPose(rig, other, duel, tick, floor, feed) {
       // until the falling rig takes the weight, without emitting a shot.
       if (rig.fallen && duel.end < e.tick) {
         phase = swing(e, duel.end);
-        exchange = e.sequence;
+        shot = e;
       }
       continue;
     }
     motion.blocked = e.defense === 'block' || e.kind === 'block';
     aim(rig, other, e, tick, floor, duel.events, feed);
     phase = swing(e, tick, duel.ready?.[rig.side]);
-    exchange = e.sequence;
+    shot = e;
   }
-  effort(motion, phase, exchange);
+  effort(motion, phase, shot, tick);
   react(rig, duel.events, tick);
   if (rig.fallen) {
     rig.fell = duel.end;

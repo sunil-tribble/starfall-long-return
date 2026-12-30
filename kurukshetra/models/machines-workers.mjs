@@ -1,5 +1,8 @@
 import { X,Y,Z,O,sides,pi,group,joint,mul,add,mix,poly } from './machines-forge.mjs';
 import { legs } from './machines-legs.mjs';
+import { tread } from './machines-track.mjs';
+
+const T=globalThis.THREE;
 
 function ore(f,g,o,r,i) {
   const {p,mid,hi}=f;
@@ -20,7 +23,7 @@ function ore(f,g,o,r,i) {
   function chip(a,b,c,depth) {
     if(!depth) {
       const v=Math.cos(19.183*++seed);
-      (v<-.989?frost:v<-.741?light:dark).push(...a,...b,...c);
+      (v<-.996?frost:v<-.873?light:dark).push(...a,...b,...c);
       return;
     }
     const u=cleave(a,b,depth),v=cleave(b,c,depth),w=cleave(c,a,depth);
@@ -36,12 +39,27 @@ function ore(f,g,o,r,i) {
     chip(c,d,b,depth);
     chip(c,[.13,1.46,-.142],d,depth);
   }
-  if(frost.length) poly(crystal,frost,p.ice);
-  if(light.length) poly(crystal,light,p.gem);
-  if(dark.length) poly(crystal,dark,p.ore);
+  // Shade the cloudy foot of the crystal and let the fractured tips
+  // brighten. Each fracture inherits its own facet normal in the bake.
+  for(const [corners,material] of [[frost,p.ice],[light,p.gem],[dark,p.ore]]) {
+    if(!corners.length)continue;
+    const {geometry}=poly(crystal,corners,material);
+    if(!hi)continue;
+    const color=new Float32Array(corners.length);
+    for(let j=0;j<corners.length;j+=3){
+      const y=corners[j+1], stratum=.5+.5*Math.sin(8*y+2*corners[j]+i);
+      const clarity=.313+.638*(y+1)/2.46+.137*stratum;
+      color[j]=clarity*(.331+stratum*.69);
+      color[j+1]=clarity*(.869+y*.225);
+      color[j+2]=.36+.77*clarity;
+    }
+    geometry.setAttribute('color',new T.BufferAttribute(color,3));
+  }
   if(hi) for(let j=0;j<4;j++) {
     const part=group(crystal,facet(j*2,.668,.166),[j*.61,0,.414]);
-    f.cyl(part,O,Y,.355,1.162,j%2?p.gem:p.ore,5,.066);
+    const vein=j%2?p.gem:p.ore;
+    f.cyl(part,[0,-.073,0],Y,.28,.961,vein,5,.241);
+    f.cyl(part,[0,.524,0],Y,.241,.233,j%3?vein:p.gem,5,.018);
   }
 }
 
@@ -79,13 +97,21 @@ function hopper(f,g) {
         const side=group(b,[s*(w+.041),.196,0],[0,s*pi/2,0]);
         f.escutcheon(side,O,[[-.252,.131],[-.249,-.102],[.267,-.103],[.258,.131]],.074,k?p.accent:p.iron);
         for(let i=-2;i<=2;i++) block(side,[i*.069,.014,.064],[.034,.131,.039],p.steel,.083,[0,0,-.192]);
+        // A toothed latch and two trunnions retain the load on rough ground.
+        for(const q of sides) {
+          cyl(rim,[q*.255,-.111,.033],X,.031,.277,p.iron,8);
+          for(const along of [-.08,.08])cyl(rim,[q*.255+along,-.111,.033],X,.039,.052,p.trim,8);
+          block(rim,[q*.34,.039,.027],[.068,.167,.049],p.bronze,.11);
+          block(rim,[q*.34,.061,.059],[.044,.108,.026],p.iron,0);
+          cyl(rim,[q*.34,.08,.074],Z,.014,.018,p.bright,6);
+        }
       }
     }
   }
   const count=hi?20:mid?9:4;
   for(let i=0;i<count;i++) {
     const j=i%4;
-    ore(f,b,[(j-1.53)*w*.43,.396+.031*Math.sin(i*3.36),.15*Math.cos(i*2.37)],
+    ore(f,b,[(j-1.53)*w*.43,.378+.051*Math.sin(i*3.36),.173*Math.cos(i*2.37)],
       .122+.066*Math.cos(i*3.36)**2,i);
   }
   if(k) {
@@ -155,6 +181,20 @@ function dome(f,b) {
           const [tz,ty,tw,th]=rows[i],a=angle*s;
           cyl(b,[tw*Math.sin(a),ty+th*Math.cos(a),tz],[Math.sin(a),Math.cos(a),0],.019,.029,p.steel,7);
         }
+        // Narrow ribs pick out the fall of the front casting. Their ends
+        // tuck under the raised brass lip, leaving a dark expansion joint.
+        for(const a of [.68,1.047])shell(b,rows.slice(-3).map(([z,y,w,h])=>[z,y,w+.008,h+.009]),
+          s*a,s*(a+.021),.015,p.bronze);
+        f.emboss(b,frame=>{
+          block(frame,O,[.126,.297,.033],p.bronze,.121);
+          block(frame,[0,0,.019],[.092,.253,.027],p.dark,.104);
+          for(let i=-2;i<=2;i++)block(frame,[0,i*.047,.038],[.081,.018,.024],p.trim,0,[.26,0,0]);
+        },(u,v,d)=>{
+          const z=(k?.466:.264)-v,angle=s*(.371+u);
+          const i=rows.findIndex(row=>row[0]>=z),a=rows[i-1],b=rows[i];
+          const [,cy,rx,ry]=mix(a,b,(z-a[0])/(b[0]-a[0]));
+          return [(rx+d+.009)*Math.sin(angle),cy+(ry+d+.009)*Math.cos(angle),z];
+        },.138);
       }
     }
     shell(b,rows,-.316,.316,.103,p.armor);
@@ -175,6 +215,7 @@ function dome(f,b) {
       plate(head,[s*.222,.19,.151],[[-.201*s,.09],[.121*s,.105],[.259*s,-.116],[.093*s,-.061],
         [-.201*s,-.163]],.115,p.armor,[.253,.308*s,0]);
       lamp(head,[s*.146,.018,.182],.236,.072,[0,.266*s,.406*s]);
+      if(hi)f.optic(head,[s*.173,.024,.212],.078,[0,.266*s,.406*s]);
       plate(head,[s*.176,-.105,.143],[[-.166*s,.046],[.125*s,.133],[.08*s,-.042],[-.125*s,-.2]],
         .114,p.iron,[0,s*.32,0]);
     }
@@ -193,6 +234,11 @@ function dome(f,b) {
     plate(head,[0,-.102,.219],[[-.059,.119],[0,-.238],[.059,.119],[0,.046]],.081,p.trim);
   } else {
     lamp(head,[0,.064,.149],.471,.104);
+    if(hi) {
+      f.optic(head,[0,.064,.195],.098);
+      for(const side of sides)for(let j=0;j<3;j++)
+        block(head,[side*(.122+.048*j),.064,.202],[.013,.087,.019],p.trim,0,[0,0,-.21*side]);
+    }
     for(const s of sides) {
       block(head,[s*.269,.086,.126],[.154,.089,.084],p.light,.113,[0,.375*s,.369*s]);
       block(head,[s*.321,-.113,.11],[.206,.163,.164],p.armor,.266,[.18,.448*s,.522*s]);
@@ -292,7 +338,10 @@ function drill(f,g) {
     }
   }
   const rotor=joint(head,[0,0,.368]);
-  tick((t,m,a,seed)=>{rotor.rotation.z=-7.42*t-seed-a*8;});
+  tick((t,m,a,seed)=>{
+    rotor.rotation.z=-7.42*t-seed-a*8;
+    rotor.position.z=.368+.008*a*Math.sin(36*t+seed);
+  });
   const r=.379,length=1.387;
   cyl(rotor,[0,0,.043],Z,.417,.156,p.steel,32,.388);
   shaft(rotor,[0,0,.048],[0,0,length],r*.853,p.iron,28,.006);
@@ -319,6 +368,10 @@ function drill(f,g) {
       const tooth=group(rotor,at,[0,.186,i/n*11.55*pi]);
       const q=1-.844*i/n;
       block(tooth,O,[.023*q,.082*q,.036*q],p.bright,.183);
+      if(i<n*.71){
+        block(tooth,[-.013*q,.011*q,-.011*q],[.029*q,.042*q,.044*q],p.bronze,0);
+        cyl(tooth,[.011*q,.013*q,0],X,.011*q,.012*q,p.iron,6);
+      }
     }
     for(let i=0;i<12;i++) cyl(rotor,[.357*Math.sin(i*pi/6),.357*Math.cos(i*pi/6),.127],Z,.024,.028,p.bronze,6);
   }
@@ -332,6 +385,7 @@ function gripper(f,g) {
   tick((t,m,a,seed)=>{
     arm.rotation.x=.087*Math.sin(2.7*t+seed)+m*.112-a*.192;
     hand.rotation.z=-.096+.128*Math.cos(2.45*t+seed);
+    hand.rotation.y=.253*Math.sin(1.82*t+seed)+.371*a;
   });
   cyl(hand,[0,.039,0],Y,.194,.114,p.bronze,20,.244);
   if(mid) ring(hand,[0,.076,0],Y,.229,.018,p.glint,24);
@@ -341,7 +395,13 @@ function gripper(f,g) {
     beam(digit,a,b,.112,.121,p.trim);
     beam(digit,b,c,.098,.103,p.trim);
     beam(digit,c,d,.082,.087,p.iron);
-    if(hi) for(const j of [a,b,c]) cyl(digit,j,X,.051,.129,p.steel,9);
+    if(hi) {
+      for(const j of [a,b,c]) {
+        cyl(digit,j,X,.051,.129,p.steel,9);
+        for(const side of sides)cyl(digit,add(j,[.069*side,0,0]),X,.024,.016,p.glint,6);
+      }
+      beam(digit,[0,.376,.246],[0,.421,.197],.071,.065,p.black,0);
+    }
   }
   ore(f,hand,[0,.399,0],.306,3);
 }
@@ -357,7 +417,8 @@ function shilpin(f,b) {
     const tabard=escutcheon(b,[0,-.373,s*.818],[[-.263,.31],[-.244,-.297],[0,-.421],[.244,-.297],[.263,.31]],
       .041,p.cloth,[s*.085,s===1?0:pi,0]);
     tabard.scale.set(1.13,1.08,1);
-    lotus(tabard,[0,-.038,.04],.222);
+    if(hi)f.medallion(tabard,[0,-.027,.041],.181);
+    else lotus(tabard,[0,-.038,.04],.222);
     if(hi) for(const x of sides) {
       block(tabard,[x*.229,-.029,.029],[.011,.528,.014],p.trim,0);
       const a=[x*.214,.281,.049],end=[x*.024,-.354,.048];
@@ -384,6 +445,17 @@ function shilpin(f,b) {
         f.cable(mount,[[s*.639,-.174,-.089],[s*.767,.069,-.296],[s*.694,.19,-.347],[s*.556,.174,-.218]],.039,p.black,12);
       }
     }
+    if(hi) {
+      const radiator=group(b,[0,-.137,-.936],[0,pi,0]);
+      block(radiator,O,[.72,.203,.068],p.bronze,.152);
+      block(radiator,[0,0,.031],[.631,.163,.027],p.black,.169);
+      for(let i=-4;i<=4;i++)block(radiator,[i*.067,0,.054],[.038,.111,.039],p.steel,.114,[0,0,-.241]);
+      for(const s of sides) {
+        cyl(radiator,[s*.334,0,.042],Z,.018,.027,p.glint,6);
+        f.cable(radiator,[[s*.396,.011,-.138],[s*.469,.059,-.061],[s*.463,.191,-.086],[s*.349,.33,-.169]],
+          .031,p.black,7);
+      }
+    }
   }
   cyl(b,[-.706,1.006,-.195],Y,.019,.702,p.bronze,9);
   cyl(b,[-.706,1.321,-.195],Y,.034,.091,p.light,9);
@@ -396,13 +468,13 @@ function shilpin(f,b) {
 
 function crawler(f,s) {
   const {root,p,hi,mid,loft,block,cyl,hub,ring,tick}=f;
-  const g=group(root,[s*.943,.432,0]);
-  const axis=mul(X,s),r=.365,l=.942;
+  const g=group(root,[s*.943,hi?.43425:.432,0]);
+  const axis=mul(X,s),r=.365,l=.942,speed=7.42;
   g.scale.x=1.12;
   block(g,O,[.401,.643,1.977],p.dark,.174);
   for(const z of [-l,0,l]) {
     const roller=joint(g,[0,0,z]);
-    tick((t,m)=>{roller.rotation.x=m>.01?7.42*t:0;});
+    tick((t,m)=>{roller.rotation.x=m>.01?speed*t:0;});
     cyl(roller,O,X,r,.443,p.iron,24);
     hub(roller,[s*.23,0,0],axis,.231,.062,p.bronze);
     if(mid) {
@@ -416,7 +488,8 @@ function crawler(f,s) {
   if(!mid) {
     for(const sign of sides) block(g,[0,sign*.358,0],[.476,.094,2.081],p.iron);
   }
-  const n=hi?42:mid?30:18,run=2*l,arc=pi*r,len=(run+arc)*2;
+  if(hi)tread(f,g,r,l,42,speed);
+  const n=hi?0:mid?30:18,run=2*l,arc=pi*r,len=(run+arc)*2;
   for(let i=0;i<n;i++) {
     const t=(i+.5)*len/n,phase=t%(run+arc),flip=t>run+arc?-1:1;
     const theta=Math.max(0,(phase-run)/r);
@@ -426,10 +499,6 @@ function crawler(f,s) {
     block(pad,O,[.493,.071,len/n*.966],i%2?p.dark:p.iron,0);
     if(mid) {
       block(pad,[i%2?.027:-.027,.042,0],[.428,.037,len/n*.437],p.steel,0);
-      if(hi) {
-        cyl(pad,[0,-.009,len/n*.49],X,.027,.509,p.bronze,8);
-        for(const x of sides) cyl(pad,[x*.154,.061,0],Y,.013,.011,p.bright,6);
-      }
     }
   }
   loft(g,[[-1.182,.317,.477,.071],[-.787,.487,.604,.155],[.748,.468,.608,.129],[1.164,.394,.565,.082]],p.bronze);
@@ -458,6 +527,13 @@ function pincers(f,b,s) {
     if(mid) {
       if(hi) {
         plate(shell,[0,0,.103*s],path.map(([x,y])=>[.087+.854*x,y*.932]),.053,p.accent);
+        plate(shell,[0,0,-.106*s],[[.476,.254],[.682,.224],[.904,.071],[.766,.227],[.543,.331]]
+          .map(([x,y])=>[x,y*sign]),.032,p.bronze);
+        plate(shell,[0,0,-.129*s],[[.479,.269],[.684,.239],[.846,.138],[.715,.244],[.571,.299]]
+          .map(([x,y])=>[x,y*sign]),.019,p.trim);
+        // Replaceable steel cutting shoes protect the claw tips.
+        plate(shell,O,[[.767,.151],[.877,.078],[.998,.02],[.899,.163],[.818,.206]]
+          .map(([x,y])=>[x,y*sign]),.238,p.steel);
         for(const t of [0,1,2]) {
           block(shell,[.246+t*.216,sign*(.226-.011*t),-.124*s],[.018,.143,.055],p.bronze,.213,
             [0,0,-.294*sign]);
@@ -509,6 +585,16 @@ function lohakar(f,b) {
     }
   }
   block(b,[0,.573,-.268],[1.22,.215,1.044],p.iron);
+  if(hi) {
+    const cowl=group(b,[0,.686,-.692],[-pi/2,0,0]);
+    block(cowl,O,[1.121,.243,.044],p.bronze,.137);
+    block(cowl,[0,0,.023],[1.06,.198,.031],p.accent,.125);
+    for(const s of sides) {
+      for(let i=1;i<=7;i++)block(cowl,[s*.064*i,0,.046],[.036,.122,.021],p.steel,0,[0,0,-s*.321]);
+      shaft(cowl,[s*.487,.051,.023],[s*.487,.135,.131],.021,p.trim,8);
+    }
+    shaft(cowl,[-.487,.135,.131],[.487,.135,.131],.018,p.trim,8);
+  }
   for(const x of [-.414,0,.414]) {
     const vent=group(b,[x,.729,-.366]);
     cyl(vent,O,Y,.198,.219,p.iron,20);
@@ -519,7 +605,15 @@ function lohakar(f,b) {
       lamp(slit,[0,0,.197],.044,.103);
       if(hi) block(slit,[.065,0,.177],[.025,.195,.039],p.steel,.11);
     }
-    if(hi) for(let i=-2;i<=2;i++) shaft(vent,[i*.052,.177,-.13],[i*.052,.177,.13],.008,p.steel,6);
+    if(hi) {
+      f.ring(vent,[0,.17,0],Y,.176,.013,p.trim,20);
+      for(let i=-2;i<=2;i++) shaft(vent,[i*.052,.177,-.13],[i*.052,.177,.13],.008,p.steel,6);
+      for(let j=0;j<6;j++){
+        const blade=group(vent,[0,.174,0],[0,j*pi/3,0]);
+        block(blade,[0,0,.079],[.044,.008,.109],p.bronze,0,[0,.264,.325]);
+      }
+      cyl(vent,[0,.194,0],Y,.044,.026,p.trim,8);
+    }
   }
 }
 

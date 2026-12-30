@@ -16,7 +16,9 @@ const form={
   K25:[3.59,.576,-.043,.06,-.413,3.48],
 };
 const brace=.835;
-const cut=release-.024;
+// The accelerating stroke lasts roughly one film frame. The hand binds
+// the nock up to this point, even if a hit interrupts the draw.
+const cut=release-.014;
 
 // The nock and both limb tips form a triangle with fixed string length.
 // Fold the two limbs equally about the riser, including the off-center
@@ -80,6 +82,10 @@ export function bowRig(body,left,right,F,sockets){
     const hold=ease(.276,.506,cast)*ease(.812,.699,cast);
     const after=ease(release,.673,cast)*ease(.818,.706,cast);
     const draw=ease(.192,.533,cast);
+    const tight=motion?.duel&&F.type===13;
+    const settle=tight?ease(.246,.548,cast)*ease(.74,.656,cast):0;
+    const breath=settle*(1-ease(.516,.608,cast));
+    const force=motion?.charged?1.174:1;
 
     const sway=.035*sin(time*2.483)+.052*move*sin(time*8.7);
     const idle=(1-ease(0,.193,cast)+ease(.842,1,cast))*(1-attack)*(1-(motion?.block??0))*(1-(motion?.hit??0));
@@ -102,22 +108,27 @@ export function bowRig(body,left,right,F,sockets){
     const high=F.elder&&!motion?.duel&&motion?.aim==null;
     const pitch=high?.749:Math.min(.45,Math.max(-.25,motion?.aim??.038));
     const wind=sin(13*cast+carry+(motion?.exchange??0)*.786);
-    const roll=cant+.19*(1-draw)*wind+after*(F.solar?.259:-.173);
-    const x=head.position.x-(F.solar?.592:.524)-.071*Math.abs(cant);
-    nock.set(x,head.position.y+lift-.119*sin(pitch),head.position.z+anchor-.244);
+    const roll=cant+.19*(1-draw)*wind+after*(F.solar?.253:-.201)
+      +breath*(.089*wind+.018*sin(time*19));
+    // Seat against the jaw, away from the cheek. Keep one last inch of
+    // expansion while sighting, with a quiet wrist at the moment of release.
+    const x=head.position.x-(F.solar?.592:.524)-.071*Math.abs(cant)+(F.solar?.101:.076)*settle;
+    const expansion=settle*ease(.615,.511,cast);
+    nock.set(x,head.position.y+lift-.119*sin(pitch)+.037*settle+.047*breath*wind,
+      head.position.z+anchor-.244+.114*settle+.146*expansion);
     // Steady the arrow against the jaw. The release hand continues back
     // past the ear while the riser hangs forward in the relaxed bow hand.
     axis.set(0,sin(pitch),cos(pitch));
     nock.addScaledVector(axis,1.181*(1-draw));
     nock.y+=(F.solar?-.041:-.376)*(1-draw)+.012*hold*(1-draw)*sin(time*21);
-    v.copy(nock).addScaledVector(axis,-(F.solar?.853:.746)*after);
-    v.x-=(F.solar?.313:.207)*after;v.y+=.124*after;
+    v.copy(nock).addScaledVector(axis,-(F.solar?.866:.766)*after*force);
+    v.x-=(F.solar?.22:.155)*after;v.y+=(F.solar?.167:.061)*after;
     hand.position.lerp(v,surge);
     hand.position.x-=.238*ease(.167,.278,cast)*ease(.414,.304,cast);
-    turn(hand,-pitch-.142*after,-.136-.458*after,roll+.16+.24*after,surge);
+    turn(hand,-pitch+.039*settle-.142*after,-.136+.081*settle-.323*after,roll+.16+.297*after,surge);
     const snap=Math.max(0,cast-release),kick=sin(88*snap)*Math.exp(-snap*33);
     const lower=ease(.657,.761,cast);
-    q.setFromEuler(wrist.set(-pitch-.121*kick+.268*lower,0,roll));
+    q.setFromEuler(wrist.set(-pitch-.104*kick*force+.268*lower,0,roll));
     grip.quaternion.slerp(q,surge);
     // Intersect the shooting line with the bow arm's reach sphere. This
     // keeps the elbow slightly bent without deflecting a high or low shot.
@@ -128,7 +139,7 @@ export function bowRig(body,left,right,F,sockets){
     w.subVectors(left.shoulder.position,v);
     const project=w.dot(axis);
     const limit=project+Math.sqrt(Math.max(.01,2.625**2-w.lengthSq()+project*project));
-    v.addScaledVector(axis,Math.min(limit,length-.751*(1-draw))-.038*after+.036*kick);
+    v.addScaledVector(axis,Math.min(limit,length-.751*(1-draw)-.132*expansion)-.038*after+.031*kick);
     grip.position.lerp(v,hold);
     // Returning hand catches the slack string before the next draw.
     const reload=ease(.681,.883,cast)*ease(.979,.865,cast);
@@ -138,8 +149,8 @@ export function bowRig(body,left,right,F,sockets){
     guard(cast,motion);
   }
 
-  function loose(attack,cast,fall,duel){
-    const shot=ease(cut,release,cast)*ease(.865,.843,cast);
+  function loose(attack,cast,fall,duel,victory){
+    const shot=ease(cut,release,cast)**1.63*ease(.865,.843,cast);
     const freedom=Math.min(1,attack**3+shot+ease(0,.136,fall));
     const rebound=Math.max(0,cast-release);
     const ring=sin(207*rebound)*Math.exp(-rebound*33)*.17;
@@ -164,10 +175,13 @@ export function bowRig(body,left,right,F,sockets){
     shaft.position.set(x,y,-draw).applyQuaternion(q).add(grip.position);
     shaft.quaternion.copy(q);
     if(right.flex){
-      const loose=ease(cut-.003,release+.006,cast)*ease(.878,.687,cast);
-      const load=ease(.16,.53,cast)*ease(release,.59,cast)*(1-fall);
-      right.flex(Math.min(1,loose+attack**3+.753*ease(.125,.768,fall)),load);
-      left.flex?.(ease(release,.687,cast)*ease(.821,.719,cast),load);
+      const loose=ease(cut-.004,release+.019,cast)*ease(.867,.711,cast);
+      const load=ease(.16,.53,cast)*ease(.631,cut,cast)*(1-fall);
+      const catchCord=ease(.744,.798,cast)*ease(.895,.835,cast);
+      const salute=ease(.231,.543,victory)*ease(.886,.747,victory);
+      const relax=victory?.419+(F.solar?-.387:.526)*salute:.753;
+      right.flex(Math.min(1,loose+.39*catchCord+attack**3+relax*ease(.125,.768,fall)),load);
+      left.flex?.(ease(release,.674,cast)*ease(.824,.713,cast),load);
     }
     for(let i=0;i<2;i++){
       const h=strings[i];
@@ -186,6 +200,12 @@ export function bowRig(body,left,right,F,sockets){
     guide.set(-1.74+.52*high-.388*resist+.89*pull,
       -1.29+(1.51-.81*pitch)*high+.095*snap+.248*resist-.183*pull,
       -.481-1.622*high-.19*snap);
+    if(motion?.duel&&F.type===13){
+      // The wrist does not lift the load. Follow the shaft with the
+      // elbow, letting the solver retain both anatomical bone lengths.
+      const align=ease(.357,.537,cast)*ease(.746,.671,cast)*(1-(motion.fall??0));
+      guide.lerp(v.set(-.018,-sin(pitch)+.031,-cos(pitch)),align);
+    }
   }
   return {aim,loose,elbow};
 }

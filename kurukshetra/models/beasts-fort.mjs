@@ -1,4 +1,4 @@
-import {sides,X,Y,Z,mul,node,joint,frame,sin,cos,tau,span} from './beasts-forge.mjs'
+import {sides,X,Y,Z,mul,node,joint,frame,sin,cos,tau,span,cat,crewFace} from './beasts-forge.mjs'
 import {complexion,soldierHead} from './faces.mjs'
 import {bodySkin} from './faces-skin.mjs'
 import {banner} from './beasts-textiles.mjs'
@@ -32,8 +32,10 @@ export function fort(k){
     // The pavilion guards stand one step down from the parapet. Their
     // weapons project through the opening without passing through its roof.
     const covered=o!==fort, rear=covered&&o.position.z<0
-    const a=node(o,[x,covered?(rear?.044:.087):y,z],[0,dir,0]),dark=m.dark
-    if(covered)a.scale.setScalar(rear?.696:.863)
+    const stance=node(o,[x,covered?(rear?.044:.087):y,z],[0,dir,0]),dark=m.dark
+    if(covered)stance.scale.setScalar(rear?.696:.863)
+    const waist=full?joint(stance,[0,.135,0],'Guard torso'):null
+    const a=full?node(waist,[0,-.135,0]):stance
     const hand=[.084,.196,.061],pitch=covered?(rear?1.384:1.217):.099
     const lance=full?joint(a,hand,'Guard lance'):node(a,hand,[pitch,0,0])
     const lead=!covered&&x<0&&z>0
@@ -55,7 +57,7 @@ export function fort(k){
     if(lead)k.root.userData.sockets={head:face}
     const neck=bodySkin(id,complexion(id),false)
     neck.color.multiplyScalar(.52)
-    loft(a,neck,[[.25,.032,.029,.004],[.267,.021,.019,.007],[.28,.018,.017,.009],[chin+.024,.02,.019,.006]],lead?23:7)
+    loft(a,neck,[[.25,.032,.029,.004],[.267,.024,.021,.007],[.28,.021,.019,.009],[chin+.024,.02,.019,.006]],lead?23:7)
     if(full){
       const n=lead?29:10
       loft(a,m.cloth,[[.249,.049,.036],[.26,.039,.031,.003],[.274,.024,.022,.005]],n)
@@ -103,15 +105,23 @@ export function fort(k){
     // The lookouts track the horizon independently. The forward port
     // sentry also carries a full facial rig for inspection on the deck.
     const seed=1.713*x+2.61*z+dir, dirSign=Math.sign(dir)
-    k.motion.push(({time,breath,move,attack,phase})=>{
+    const watchFace=crewFace(face,seed)
+    k.motion.push(sample=>{
+      const {breath,move,attack,phase,recoil}=sample
       const watch=breath*.773+seed,brace=move*sin(phase*tau-.52)
+      // The lookouts keep their boots on the deck. A forward thrust
+      // rolls their shoulders into the blow before the spear levels.
+      const drive=attack-.46*sample.brace
+      waist.rotation.x=.024*sin(watch)-.068*brace+.138*drive-.17*recoil
+      waist.rotation.z=-dirSign*(.038*drive+.072*recoil)+.058*move*cos(phase*tau-.38*seed)
+      waist.rotation.y=.041*sin(watch*1.39)-.093*drive*dirSign
       pivot.rotation.y=.344*sin(watch)**5+.075*cos(watch*2.413)-.165*attack*dirSign
-      pivot.rotation.x=.016+.057*cos(watch*1.929)-.052*brace+.068*attack
+      pivot.rotation.x=.016+.057*cos(watch*1.929)-.052*brace+.068*attack-.138*recoil
       pivot.rotation.z=.047*sin(watch*1.65)-.034*brace
       pivot.position.y=chin+.002*sin(watch*1.79)
-      lance.rotation.x=pitch+(covered?.027:.086)*(cos(watch*1.37)+brace*.52+attack)
+      lance.rotation.x=pitch+(covered?.027:.086)*(cos(watch*1.37)+brace*.52+drive)+(covered?0:.593*drive)
       lance.rotation.z=-.055+.052*sin(watch*1.379)
-      face.userData.animate?.(time,move,attack,seed)
+      watchFace(sample,.168*sin(watch+.42)**5*(1-attack)-.073*dirSign*attack,brace)
     })
     loft(crown,m.dark,[[.094,.213,.195,-.194],[.462,.364,.324,-.148],[.737,.408,.447,-.074]],11)
     wire(crown,trim,[[0,.664,.52],[0,.881,.42],[0,1.121,.063],[0,1.03,-.215]],.039)
@@ -121,7 +131,9 @@ export function fort(k){
       for(const i of sides)wire(crest,m.trim,[[0,-.06,.071],[i*.067,.041,.071],[i*.056,.138,.068],[0,.249,.057]],.011)
       oval(crest,m.glass,[0,.054,.079],[.041,.061,.032],11)
       for(const s of sides){
-        wire(crown,m.hide,[[s*.339,.312,.176],[s*.271,.118,.143],[s*.11,-.038,.19],[0,-.047,.208]],.017)
+        const strap=span(14,t=>cat([[s*.339,.312,.176],[s*.26,.118,.143],[s*.145,.015,.185],[s*.078,-.005,.211],[0,-.012,.22]],t))
+        k.sweep(crown,m.hide,strap.map(pt=>[...pt,.017,.027]),7,Z,true)
+        wire(crown,m.old,strap.map(([x,y,z])=>[x+.006*s,y,z+.014]),.004)
         wire(crown,m.old,[[s*.337,.549,.245],[s*.35,.347,.202],[s*.29,.186,.184]],.027)
       }
     }else oval(crown,m.glass,[0,.771,.502],[.068,.086,.039],7)
@@ -130,10 +142,10 @@ export function fort(k){
     relief(cuirass,trim,[[0,-.021],[.022,.002],[0,.019],[-.022,.002]],.024)
     for(const s of sides){
       const knee=[s*.036,.072,s*.02], foot=[s*.046,.017,s*.023]
-      rod(a,m.plate,knee,[s*.024,.127,0],.019,.028,6)
-      rod(a,m.dark,foot,knee,.014,.022,6)
-      oval(a,m.black,[s*.046,.016,s*.023+.009],[.021,.016,.035],5)
-      wire(a,trim,[[s*.049,.083,.034],[s*.037,.145,.039]],.003,4)
+      rod(stance,m.plate,knee,[s*.024,.127,0],.019,.028,6)
+      rod(stance,m.dark,foot,knee,.014,.022,6)
+      oval(stance,m.black,[s*.046,.016,s*.023+.009],[.021,.016,.035],5)
+      wire(stance,trim,[[s*.049,.083,.034],[s*.037,.145,.039]],.003,4)
       const shoulder=[s*.059,.238,.01],elbow=[s*.084,.187,.01]
       const cap=node(a,shoulder,[0,0,-s*.23])
       loft(cap,m.plate,[[-.014,.034,.038],[.005,.035,.04],[.02,.028,.035],[.028,.019,.026],[.032,.006,.013]],lead?20:7)
@@ -151,14 +163,14 @@ export function fort(k){
       const cheek=frame(crown,[s*.326,.417,0],[0,0,-s],Y)
       relief(cheek,m.shell,[[s*.198,.284],[s*-.29,.241],[s*-.187,-.217],[0,-.317],[s*.233,-.09]],.095,.113)
       wire(crown,trim,[[s*.343,.664,.251],[s*.356,.42,.213],[s*.278,.129,.204]],.023)
-      k.sweep(crown,p?m.gold:m.old,[[s*.316,.641,.28,.079],[s*.468,.851,.113,.086],[s*.521,1.097,-.203,.012]],6)
+      k.sweep(crown,p?m.gold:m.old,[[s*.316,.641,.28,.079],[s*.468,.851,.113,.086],[s*.521,1.097,-.203,.012]],lead?11:6)
       if(lead){
         k.hub(cheek,[s*.067,.031,.101],Z,.128,p)
         wire(crown,m.gold,[[.148*s,.711,.517],[s*.168,.86,.412],[s*.079,1.068,.102]],.017)
         for(let i=0;i<6;i++)rivet(crown,[s*.51*sin(.181*i+.07),.675,.51*cos(.181*i+.07)+.023],Z,.023)
       }
     }
-    oval(a,m.hide,hand,[.014,.016,.017],6)
+    oval(a,m.hide,hand,[.014,.016,.017],lead?12:6)
     for(const dy of [-.006,.002,.009])wire(a,trim,[[.077,.196+dy,.065],[.083,.196+dy,.076],[.095,.196+dy,.068]],.004,4)
     const buckler=node(a,[-.082,.192,.066],[0,-.229,.028])
     disk(buckler,m.gold,[0,0,0],Z,.058,.016,lead?30:11)

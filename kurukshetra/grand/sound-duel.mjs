@@ -29,7 +29,7 @@ function flight(mix, state, e, tick, locate, hero, rate, field) {
   const z = tip?.z ?? e.z + (e.tz - e.z) * position;
   // Project the actual arrow position each frame. Interpolating the two
   // already-clamped screen edges would leave a close flyby stuck in one ear.
-  const { pan, gain } = locate(x, z);
+  const { pan, gain } = locate(x, z, true);
   // Listen for the tip under the lens. A wide shot gets only the feather
   // rustle, and the answering arrow should not whistle under a close-up.
   const tracking = field?.focalActor === e.from && field.distance < 6
@@ -42,7 +42,8 @@ function flight(mix, state, e, tick, locate, hero, rate, field) {
   const trail = hero === 'P13' ? 'frost' : hero === 'K13' ? 'cinder' : variation > .12 ? 'feathers' : 'wake';
   const wake = divine ? e.side ? 'furnace' : 'arc' : trail;
   state.air ??= mix.loop(wake, mix.duel);
-  const air = divine ? .043 + .118 * position + .061 * peak : .011 + (.091 + .036 * variation) * peak;
+  const pass = e.defense === 'evade' ? .196 * position ** 4 * gain : 0;
+  const air = pass + (divine ? .043 + .118 * position + .061 * peak : .011 + (.091 + .036 * variation) * peak);
   state.air.ride(air * (.52 + .48 * gain + .65 * tracking), pan, pitch, slow ? .053 : .024);
   if (tracking > 0 && peak > .18) state.whistle ??= mix.loop('flight', mix.duel);
   state.whistle?.ride(.156 * tracking * peak, pan, pitch * 1.15, .026);
@@ -67,32 +68,41 @@ function hush(state) {
 
 // The arrows can pass each other during a simultaneous exchange. Each
 // wake travels on through the crossing. Neither arrow has hit yet.
+export function crossing(e, events) {
+  return !e.side && !e.melee && e.kind === 'pending' && events.some(v =>
+    v.from === e.to && !v.melee && v.kind === 'pending' && v.tick === e.tick && v.impact === e.impact);
+}
+
 function crossfire(play, state, e, events, tick, locate) {
-  if (state.crossed || e.side || e.melee || e.kind !== 'pending') return;
+  if (state.crossed || e.side) return;
   const center = (e.tick + e.impact) * .5;
   if (tick < center || tick > center + 2) return;
-  const other = events.find(v => v.from === e.to && !v.melee && v.kind === 'pending' &&
-    v.tick === e.tick && v.impact === e.impact);
-  if (!other) return;
+  if (!crossing(e, events)) return;
   state.crossed = true;
   const a = locate(e.x, e.z), b = locate(e.tx, e.tz);
-  const pan = (a.pan + b.pan) / 2;
+  const { pan } = locate((e.x + e.tx) * .5, (e.z + e.tz) * .5);
   const stretch = 1 + (state.slow ?? 0);
-  play('split', .312, pan, 1.34 / stretch);
-  play('rush', .378, a.pan, 1.44 / stretch)?.bend(b.pan, .67, .214 * stretch);
-  play('rush', .344, b.pan, 1.15 / stretch, .013)?.bend(a.pan, .51, .241 * stretch);
+  play('collision', .638, pan, 1.07);
+  play('split', .267, pan, 1.24 / stretch);
+  play('lightning', .372, pan, 1.17, .018)?.bend(b.pan, .72, .24 * stretch);
+  play('flame', .344, pan, 1.37, .025)?.bend(a.pan, .78, .21 * stretch);
+  play('crowd', .416, 0, .91, .218);
 }
 
 function drawWeapon(mix, weapon, x, rate, e, near) {
   const play = mix.clash;
   const weight = .19 + .81 * near;
-  play('mail', .183 * weight, x, .84 * rate);
-  mix.touch('silk', .261 * weight, x, 1.04 * rate);
-  if (near > .38 && (e.charged || (e.sequence + e.side) % 2 === 0)) {
-    mix.touch('inhale', .263 * near, x, rate * (1 + .093 * Math.sin(e.start * 17.61)));
+  const variation = Math.sin(e.start * 17.61);
+  if (variation > -.33) play('mail', .148 * weight, x, (.87 + .19 * variation) * rate);
+  mix.touch('silk', (.18 - .071 * variation) * weight, x, (.99 + .16 * variation) * rate);
+  if (near > .36 && (e.charged || variation > -.27)) {
+    const catchBreath = e.sequence && (e.charged || variation > .58 || e.sequence % 2);
+    const strength = !e.sequence || e.charged ? .248 : .159 + .037 * variation;
+    mix.touch(catchBreath ? 'pant' : 'inhale', strength * near,
+      x, rate * (1 + .093 * variation), catchBreath ? .116 : .019);
   }
   if (weapon === 'bow') {
-    play('flex', .17 * weight, x, (.97 + .073 * Math.sin(e.start)) * rate, .062);
+    play('flex', (.133 + .047 * variation) * weight, x, (.97 + .073 * Math.sin(e.start)) * rate, .062);
   } else {
     play('stone', .253, x, .83 * rate);
     play(weapon === 'sword' ? 'plate' : 'rush', .16, x, .59 * rate, .096);
@@ -104,7 +114,8 @@ function release(mix, hero, from, to, rate, e, near) {
   const play = mix.clash;
   const dramatic = e.charged || e.defense === 'block';
   if (near > .35 && (dramatic || weapon !== 'bow' || e.sequence % 3 === 1))
-    mix.touch('effort', .287 * near, from, rate * (1 + .138 * Math.cos(e.start * 1.78)), .031);
+    mix.touch(dramatic || weapon !== 'bow' ? 'effort' : 'hiss', .241 * near, from,
+      rate * (1 + .138 * Math.cos(e.start * 1.78)), .031);
   if (dramatic) {
     play(e.side ? 'flame' : 'split', .352, from, .87 * rate);
     play('cuirass', .24, from, .68 * rate);
@@ -113,10 +124,14 @@ function release(mix, hero, from, to, rate, e, near) {
     const variant = Math.sin(e.start * 7.14 + e.side);
     const level = (.37 + .63 * near) * (.94 + .17 * variant);
     const bow = hero === 'P13' ? 'gandiva' : hero === 'K13' ? 'vijaya' : 'bow';
-    play(bow, .542 * level, from, rate * (1 + .12 * variant));
-    mix.touch('grip', .242 * level, from, 1.27 * rate, .045);
-    play(variant < -.3 ? 'nock' : 'mail', .28 * level, from, rate * 1.21, .006);
-    if (variant > .48) play('shaft', .164 * level, from, .87 * rate, .023);
+    play(bow, .424 * level, from, rate * (1 + .12 * variant));
+    // Follow the expanding bow shock from the string towards the target.
+    const pressure = dramatic ? .412 : .181 + .076 * variant;
+    play('compression', pressure * level, from, rate * (1.09 - .18 * variant), .008)
+      ?.bend(from + .34 * (to - from), .79 * rate, .208);
+    mix.touch('grip', .167 * level, from, (1.14 + .27 * variant) * rate, .043);
+    if (variant < -.3) play('nock', .171 * level, from, rate * 1.21, .006);
+    if (variant > .48) play('shaft', .133 * level, from, .87 * rate, .023);
   } else {
     const melee = weapon === 'mace' || weapon === 'sword';
     play(weapon === 'mace' ? 'rush' : 'cut', .48, from, .95 * rate)
@@ -129,46 +144,68 @@ function land(mix, e, weapon, from, to, rate, near) {
   const play = mix.clash;
   const sign = from > to ? 1 : -1;
   if (e.kind === 'evade') {
-    play('shaftPass', .35, to, 1.17 * rate)?.bend(to - sign * .75, .63, .32);
-    play('grit', .173, to, .91 * rate, .079);
-    mix.touch('plant', .308 * near, to, 1.06 * rate, .136);
+    // The point passes the defender's ear before the feathers and wake.
+    // A dodge sends the feet and cloth the opposite way from the shaft.
+    const slip = to + sign * .37;
+    if (!e.melee)
+      play('graze', .214 + .267 * near, to, rate * 1.44)?.bend(-sign * .95, .57 * rate, .154);
+    play('shaftPass', .27, to, 1.23 * rate)?.bend(-sign * .89, .57, .279);
+    mix.touch('silk', .327 * near, to, .94 / rate)?.bend(slip, .64, .17);
+    mix.touch('plant', .362 * near, slip, 1.06 * rate, .123);
+    play('gravel', .226 * near, slip, 1.13 / rate, .162);
   } else if (e.kind === 'block') {
     if (weapon === 'bow') {
-      play('split', .53, to, .79 * rate);
-      play('splinters', .473, to, .97 * rate, .047)?.bend(to - sign * .73, .77 * rate, .46);
+      play('collision', .491, to * .43, 1.13 / rate);
+      play('split', .423, to, .79 * rate);
+      play('splinters', .473, to, .97 * rate, .047)?.bend(to + sign * .73, .77 * rate, .46);
       play('rebound', .383, to, .92 / rate, .021)?.bend(-sign * .72, .49, .38);
-      play(e.side ? 'frostChips' : 'embers', .448, to, .86, .145)?.bend(.81 * sign, 1.25, .36);
+      // The shield carries the defender's element, opposite the attacker.
+      play(e.side ? 'lightning' : 'flame', .344, to, 1.09, .055)?.bend(sign * .79, .85, .39);
+      play(e.side ? 'frostChips' : 'embers', .437, to, .86, .145)?.bend(-.81 * sign, 1.25, .36);
+      play('crowd', .416, to * .49, e.side ? 1.02 : .84, .333);
     }
-    play('plate', .42, to, .814 * rate);
-    play('concussion', .413, to * .37, 1.16 * rate, .013);
-    play('ricochet', .221, to, rate, .099)?.bend(to + sign * .86, .71 * rate, .294);
-    play('halo', .257, to, .79 * rate, .054);
+    play('plate', .34, to, .814 * rate);
+    play('concussion', .336, to * .37, 1.16 * rate, .013);
+    play('ricochet', .214, to, rate, .093)?.bend(to + sign * .86, .71 * rate, .294);
+    play('halo', .204, to, .79 * rate, .054);
   } else if (e.kind === 'hit') {
     const force = limit(.73 + e.damage / 137, .73, 1.36) * (.34 + .66 * near);
     const heavy = weapon === 'mace';
-    const weight = 1 + .16 * Math.sin(e.start * 2.4);
-    play(heavy ? 'maul' : 'pierce', .414 * force, to, .91 * rate * weight);
-    if (e.sequence % 3) play('strike', .189 * force, to, .82 * rate, .008, 'steel');
-    else play('cuirass', .41 * force, to, rate, .011);
+    // The archers keep regular draw intervals. Vary the material from
+    // the attack index so the interval cannot keep selecting one strike.
+    const weight = 1 + .16 * Math.sin(e.sequence * 4.79 + 2.36 * e.side + .1 * e.start);
+    const body = weapon === 'bow' && weight < .973;
+    play(heavy ? 'maul' : 'pierce', (body ? .211 : .382) * force, to, .91 * rate * weight);
+    if (body) play('dent', .456 * force, to, weight / rate, .006);
+    else if (e.sequence % 3) play('strike', .161 * force, to, .82 * rate, .008, 'steel');
+    else play('cuirass', .39 * force, to, rate, .011);
     if (e.charged) {
       play('concussion', e.decisive ? .62 : .417, to * .27, rate * weight);
       play('thunder', e.decisive ? .477 : .267, to * .53, .89 * rate, .062);
       play(e.side ? 'embers' : 'shards', .475, to, .89 * rate, .061)?.bend(-sign * .76, .58, .61);
       play(e.side ? 'flame' : 'fracture', .29, .37 * sign, .96 * rate, .119);
-    } else if (weight > .97) {
-      play('concussion', .266 * force, to * .52, 1.21 * rate * weight, .018);
+      if (e.decisive) {
+        play('collision', .472, to * .27, .83, .019);
+        play('gravel', .367, to, .83, .112)?.bend(-sign * .73, .56, .54);
+      }
+    } else if (weight > 1.06) {
+      play('concussion', .264 * force, to * .52, 1.21 * rate * weight, .018);
     } else if (weapon === 'bow') {
       play(e.side ? 'embers' : 'frostChips', .34 * force, to, 1.07 * weight, .027);
     }
-    if (near > .39 && (e.charged || e.sequence % 2 === 0))
-      mix.touch('effort', .338 * near, to, .98 * weight / rate, .061);
-    play(heavy ? 'rubble' : 'mail', .218 * force, to, .817 * rate, .071);
+    if (near > .39 && (e.charged || weight > 1.02))
+      mix.touch(e.charged ? 'effort' : 'gasp', (e.charged ? .27 : .217) * near, to, weight / rate, .049);
+    play(heavy ? 'rubble' : 'mail', .172 * force, to, .817 * rate / weight, .071);
   }
 }
 
 function exchange(mix, state, e, tick, locate, hero, field) {
   const { weapon } = byId[hero];
-  const shooter = locate(e.x, e.z), target = locate(e.tx, e.tz);
+  const rig = field?.actors?.[e.from], defender = field?.actors?.[e.to]?.sockets;
+  const hand = rig?.launchTick === e.tick ? rig.sockets.launch : rig?.sockets?.right;
+  const chest = e.defense === 'evade' ? defender?.restChest : defender?.chest;
+  const shooter = locate(hand?.x ?? e.x, hand?.z ?? e.z, true);
+  const target = locate(chest?.x ?? e.tx, chest?.z ?? e.tz, true);
   const from = shooter.pan * .84, to = target.pan * .84;
   const rate = (e.side ? .869 : 1.121) + .064 * Math.sin(e.start * 193.71);
   const play = mix.clash;
@@ -183,8 +220,9 @@ function exchange(mix, state, e, tick, locate, hero, field) {
   if (!state.nocked && weapon === 'bow' && tick >= e.start + 3) {
     state.nocked = true;
     if (tick < e.start + 8) {
-      mix.touch('nock', .314 * (.33 + .67 * shooter.gain), from, 1.08 * rate);
-      mix.touch('grip', .205 * shooter.gain, from, .93 * rate, .068);
+      const angle = Math.cos(e.start * 1.62);
+      mix.touch('nock', (.23 + .051 * angle) * (.21 + .79 * shooter.gain), from, (1.07 - .16 * angle) * rate);
+      mix.touch('grip', .177 * shooter.gain, from, (.93 + .14 * angle) * rate, .053 + .024 * angle);
     }
   }
   if (!state.charged && tick >= e.tick - 8) {
@@ -229,10 +267,12 @@ function approach(mix, footsteps, ids, tick, locate, field) {
     const plant = Math.floor(phase / Math.PI + .5);
     if (plant === footsteps[side]) continue;
     footsteps[side] = plant;
-    const p = locate(x, z), rate = (side ? .88 : 1.07) + .15 * Math.sin(plant);
+    const p = locate(x, z, true), rate = (side ? .88 : 1.07) + .15 * Math.sin(plant);
     const level = Math.min(speed, 1) * p.gain * limit(34 / field.distance, .22);
-    mix.touch('plant', .376 * level, p.pan, rate);
-    mix.touch(plant % 2 ? 'mail' : 'silk', .273 * level, p.pan, .91 * rate, .051);
+    const heel = (plant + side) % 2;
+    const pan = p.pan + (heel ? .085 : -.085);
+    mix.touch(heel ? 'plant' : 'scuff', (.321 + .067 * Math.cos(plant * 2.16)) * level, pan, rate);
+    mix.touch(heel ? 'mail' : 'silk', .273 * level, pan, .91 * rate, .051);
   }
 }
 
@@ -254,6 +294,8 @@ function aftermath(mix, duel, age, previous, field, locate) {
   if (enters(.746)) {
     const x = at(1 - winner);
     mix.clash('cuirass', .52, x, .62);
+    mix.clash('dent', .386, x * .72, .63);
+    mix.clash('gravel', .424, x, .83, .042)?.bend(x - .39, .54, .48);
     mix.touch('plant', .39, x, .58);
     mix.clash('mail', .345, x, .71, .071);
     mix.touch('grit', .29, x, .76, .152);
@@ -267,7 +309,12 @@ function aftermath(mix, duel, age, previous, field, locate) {
     mix.touch('grip', .223, at(winner), .73);
     mix.clash('mail', .174, at(winner), .837, .065);
   }
-  if (enters(3.36)) mix.clash('rush', .253, at(winner), .42)?.bend(0, .69, .61);
+  if (enters(3.05)) {
+    const side = at(winner);
+    mix.clash('crowd', .544, side * .41, .91);
+    mix.clash('crowd', .315, -.42, 1.12, .217);
+  }
+  if (enters(3.36)) mix.clash('rush', .194, at(winner), .42)?.bend(0, .69, .61);
 }
 
 export function exchanges(mix, roster, announce) {
@@ -294,6 +341,8 @@ export function exchanges(mix, roster, announce) {
       named = roster[ids[0]].hero === 'P13' && roster[ids[1]].hero === 'K13';
       if (tick - start < 12) {
         if (named) announce('challenge');
+        mix.clash('crowd', .451, -.34, 1.11, .073);
+        mix.clash('crowd', .312, .39, .853, .514);
         mix.clash('conch', .234, -.12, .88);
         mix.clash('shock', .247, .064, .94);
         mix.clash('mail', .196, .31, .77, .397);

@@ -1,3 +1,4 @@
+import {edge} from './faces-hair-guides.mjs';
 import {sides} from './faces-atelier.mjs';
 
 const {sin,cos,PI,exp}=Math;
@@ -24,8 +25,8 @@ export function eyebrows(h){
       const base=.099+.019*rand();
       const bush=(.016-.005*u)*(elder?1.32:fine?.82:1);
       const row=(rand()*2-1)*bush;
-      const tuft=sin(u*49+side)*.003;
-      const lengthwise=(.56+.65*rand())*(elder?1.18:1);
+      const tuft=sin(u*49+side)*.0024+.0017*cos(u*27-2*side);
+      const lengthwise=(.455+.779*rand())*(elder?1.18:1);
       const run=(.044+.159*Math.min(u*2.9,1))*lengthwise*(1-.56*u**5);
       const curl=(.023*bell(u,.05,.216)-.009*bell(u,1,.286))+
         (elder?.03:.018)*(rand()-.46);
@@ -33,7 +34,7 @@ export function eyebrows(h){
       const w=(.00061+.00069*rand())*(fine?.81:elder?1.1:1);
       const silver=elder&&rand()>.53;
       const color=elder?(silver?0xd3c4b0:0x735e50):
-        i%8===0?0x412e27:hairTone>0x5e554b?0x473531:hairTone;
+        i%5===0?0x46312a:hairTone>0x5e554b?0x473531:hairTone;
       let x,y,z,dx,dy,dz;
       grid(hair,color,1,h.soldier?3:4,(s,v,j)=>{
         if(!j){
@@ -46,8 +47,8 @@ export function eyebrows(h){
           const a=Math.atan2(curl-1.29*row+.023*run+.016*cos(PI*v),.303*run);
           dx=-side*sin(a)*cos(angle); dy=cos(a); dz=sin(a)*sin(angle);
         }
-        const radius=(2*s-1)*w*(.64+.56*sin(PI*v))*(1-v*v);
-        return [x+dx*radius,y+dy*radius,z+dz*radius,.83+.36*v,.024+.926*u+.007*s,v];
+        const signed=(2*s-1)*w*(.64+.56*sin(PI*v))*Math.max(.016,1-v*v),radius=.018*signed;
+        return [x+dx*radius,y+dy*radius,z+dz*radius,.83+.36*v,edge(signed),v];
       },false);
     }
   }

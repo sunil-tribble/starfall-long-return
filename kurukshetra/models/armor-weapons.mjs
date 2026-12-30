@@ -36,6 +36,16 @@ export function shield(g,F){
       leaf(h,ivory,[0,.291,.338],.953,.205,0,-.183,true);
       if(high){
         leaf(h,brass,[0,.441,.428],.605,.083,0,-.124);
+        // Chase the gaps between bosses. Each return is on the
+        // spherical cap, below the edge of the gilded lotus.
+        const fan=group(h,undefined,[0,0,pi/8]);
+        for(const d of sides){
+          thread(fan,gold,[[0,1.251,.173],[.173*d,1.191,.187],[.227*d,1.091,.205],
+            [.131*d,1.117,.203],[.156*d,1.156,.198]],.011,14);
+          thread(h,light,[[.043*d,.546,.457],[.091*d,.863,.388],[.038*d,1.149,.267]],.009,8);
+          for(let j=0;j<4;j++)stud(h,light,[.153*d,.658+.061*j,.418-.016*j],.016);
+        }
+        leaf(fan,gold,[0,1.079,.201],.192,.035,0,-.032);
         for(const s of sides){
           thread(h,gold,[[.05*s,.538,.418],[.142*s,.752,.381],[.077*s,.988,.3],[0,1.169,.194]],.012);
           stud(h,brass,[.146*s,.808,.366],.026);
@@ -49,7 +59,16 @@ export function shield(g,F){
       orb(h,brass,[0,0,0],r*1.117,r*1.117,r*.518);
       orb(h,gold,[0,0,.025],r,r,r*.718,n(20,9,6));
       if(mid)ring(h,light,[0,0,r*.364],r*.907,.019);
-      if(high)for(let j=0;j<16;j++)stud(h,light,[r*cos(j*pi/8),r*sin(j*pi/8),.054],.026);
+      if(high){
+        for(let j=0;j<16;j++)stud(h,light,[r*cos(j*pi/8),r*sin(j*pi/8),.054],.026);
+        ring(h,brass,[0,0,r*.653+.024],r*.397,.009,undefined,19);
+        ring(h,light,[0,0,r*.517+.024],r*.687,.008,undefined,23);
+        for(let j=0;j<14;j++){
+          const a=j*tau/14;
+          rod(h,j%2?light:brass,[.412*r*sin(a),.412*r*cos(a),r*.659+.024],
+            [.677*r*sin(a-.17),.677*r*cos(a-.17),r*.536+.024],.007,.009,5);
+        }
+      }
     }
   }else{
     // Hammered lunar relief under the bezel, with darker basins and bright
@@ -240,7 +259,16 @@ export function sword(g,F){
         thread(guard,brass,[[.084*d,-.113,.11],[.179*d,-.079,.092],[.29*d,.056,.056]],.016);
         stud(guard,light,[.202*d,.017,.096],.024);
       }
-      if(!shade){
+      if(shade){
+        const t=group(guard,[.009,.017,.057]);
+        const curve=F.range(16,(_,u)=>[.117-.341*u*u,.117+.793*u,.051+.061*sin(pi*u)]);
+        thread(t,gold,curve,.014,18);
+        for(let i=0;i<5;i++){
+          const p=curve[2*i+3];
+          const jewel=leaf(t,K?brass:gold,p,.156,.049,.301*i,.012);
+          leaf(jewel,K?F.iron:F.ivory,[0,.019,.021],.123,.031);
+        }
+      }else{
         const point=cleaver?[.375,.268,.015]:[.346,.324,.037];
         F.horn(guard,gold,[[.169,-.032,.092],[.297,.004,.026],[.361,.152,.011],point],[.057,.059,.031,.004],12,7);
         F.horn(guard,brass,[[-.141,-.046,.056],[-.226,-.151,.025],[-.21,-.373,.01],[-.119,-.567,.008]],[.06,.037,.031,.019],12,7);
@@ -426,6 +454,18 @@ export function bow(g,F,reach,sockets){
       }
       seal(d,[0,.706,.097],.222);
       if(hero&&mid)bowInlay(d,F);
+      else if(high){
+        const wing=group(d,[-.097,.812,.169],[0,0,-.013]);
+        for(let j=0;j<3;j++){
+          const pin=leaf(wing,j===1?F.blue:F.ivory,[.086,.164+.087*j,-.019*j],
+            .774-j*.073,.099,.016-.114*j,-.026,true);
+          leaf(pin,gold,[0,.024,.045],.441,.031,.007,.021);
+        }
+        const scroll=F.range(46,(_,u)=>[-.827-.111*u+.104*cos(tau*u)*u,
+          3.285-.392*u+.133*sin(tau*u)*u,.174-.034*u]);
+        thread(d,brass,scroll,.012,46);
+        thread(d,light,[[-.823,3.471,.121],[-.94,3.289,.139],[-1.052,3.112,.134]],.013);
+      }
     }
     if(high)rod(limb,light,[-.822,3.684,0],[-.816,3.84,0],.109,.039);
   }
@@ -617,6 +657,11 @@ export function crossbow(g,F){
           thread(limb,brass,[[.327,.239,.071],[.908,.624,.076],[1.144,1.043,.072]],.015);
           thread(limb,F.light,[[.353,.033,.073],[1.079,.477,.068],[1.285,.948,.068]],.009);
           for(const v of sides)F.ring(limb,brass,[1.223,1.114,v*.086],.126,.017,undefined,19);
+          const pin=group(limb,[1.226,1.109,.149]);
+          F.ring(pin,iron,[0,0,0],.111,.017,undefined,19);
+          rod(pin,F.brass,[0,0,.008],[0,0,.045],.073,.048,8);
+          F.rosette(pin,[0,0,.045],.046);
+          for(let j=0;j<6;j++)F.stud(pin,F.light,[.11*cos(j*pi/3),.11*sin(j*pi/3),.019],.019);
           const cord=F.range(55,(_,u)=>[1.203*u,1.383-.256*u+.014*cos(64*u),.016*sin(64*u)]);
           thread(limb,leather,cord,.007,54);
           for(let i=0;i<9;i++)F.stud(limb,gold,[.406+.069*i,.114+.047*i,.11],.018);

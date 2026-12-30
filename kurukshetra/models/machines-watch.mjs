@@ -74,6 +74,12 @@ function visor(f,turret) {
       ball(g,[0,.017,.526],[.047,.047,.021],p.hot,16);
       if(hi) {
         ring(g,[0,.016,.482],Z,.103,.009,p.steel,28);
+        // The aperture is recessed between the moving upper and lower guards.
+        for(const sign of sides) {
+          const guard=group(g,[0,.016,.524],[0,0,sign*.196]);
+          block(guard,[0,sign*.061,0],[.117,.017,.021],p.bronze,.114);
+          block(guard,[sign*.078,0,0],[.012,.064,.011],p.iron,0);
+        }
         for(let i=0;i<8;i++) {
           const stop=group(g,[0,.016,.449],[0,0,i*pi/4]);
           cyl(stop,[0,.142,0],Z,.012,.015,p.dark,6);
@@ -93,6 +99,10 @@ function visor(f,turret) {
     }
     block(g,[0,.016,.28],[.509,.112,.103],p.black,.214);
     lamp(g,[0,.018,.338],.235,.051);
+    if(hi) {
+      f.optic(g,[0,.018,.371],.073);
+      for(let i=-1;i<=1;i++)block(g,[i*.039,-.061,.311],[.021,.035,.058],p.trim,0);
+    }
     for(const s of sides){
       block(g,[.27*s,.012,.173],[.121,.171,.198],p.steel,.186,[0,s*.315,0]);
       if(mid) {
@@ -195,7 +205,21 @@ function lotusBattery(f,g,s) {
   escutcheon(sideskin,[0,0,.008],[[-.68,.441],[-.785,.214],[-.756,-.244],[-.373,-.246],
     [-.188,-.441],[.677,-.442],[.776,-.333],[.748,.406]],.086,p.armor);
   if(mid) {
-    lotus(sideskin,[.049,-.079,.081],.232);
+    if(hi) {
+      for(const sign of sides) {
+        const wing=group(sideskin,[.025,-.027,.079]);
+        f.plate(wing,O,[[.071,.097],[.334,.157],[.364,.083],[.188,-.024],[.36,.03],
+          [.346,-.038],[.137,-.113]].map(([x,y])=>[sign*x,y]),.021,p.trim);
+        f.plate(wing,[0,0,.012],[[.14,.081],[.327,.133],[.301,.102],[.124,.035]]
+          .map(([x,y])=>[sign*x,y]),.009,p.accent,O,0);
+        for(let j=0;j<3;j++) {
+          const rib=group(sideskin,[sign*.568,-.157+j*.081,.094],[0,0,.314*sign]);
+          block(rib,O,[.104,.041,.035],p.iron,.111);
+          block(rib,[0,.013,.016],[.102,.011,.024],p.trim,0);
+        }
+      }
+      f.medallion(sideskin,[.025,-.027,.096],.207);
+    } else lotus(sideskin,[.049,-.079,.081],.232);
     if(hi) {
       block(sideskin,[0,.227,.08],[1.395,.034,.022],p.dark,.144);
       block(sideskin,[0,.249,.082],[1.391,.012,.019],p.trim,0);
@@ -203,7 +227,6 @@ function lotusBattery(f,g,s) {
       const visor=group(sideskin,[.264,.309,.082]);
       block(visor,O,[.214,.121,.035],p.iron,.137);
       lamp(visor,[0,.003,.022],.141,.038);
-      for(let i=0;i<3;i++) block(sideskin,[.629,-.078+i*.074,.087],[.111,.036,.025],p.bronze,.108);
     }
     for(const z of [-.496,.426]) {
       block(pod,[s*.559,0,z],[.064,.918,.079],p.bronze,.108);
@@ -239,22 +262,39 @@ function lotusBattery(f,g,s) {
   if(mid) {
     const hatch=escutcheon(pod,[0,.545,0],[[-.389,.455],[-.372,-.492],[.371,-.489],[.406,.316],[.294,.452]],
       .061,p.armor,[-pi/2,0,0]);
-    lotus(hatch,[0,.047,.048],.268);
-    if(hi) for(let i=0;i<6;i++) block(hatch,[0,.205+i*.037,.051],[.509,.016,.016],p.bronze,0);
+    if(hi) {
+      f.medallion(hatch,[0,-.082,.049],.25);
+      block(hatch,[0,.293,.048],[.552,.186,.024],p.dark,.113);
+      for(let i=0;i<6;i++)block(hatch,[0,.206+i*.035,.067],[.509,.017,.026],i%2?p.bronze:p.steel,0,[.31,0,0]);
+      for(const q of sides){
+        f.cable(hatch,[[q*.266,-.286,.052],[q*.313,-.266,.115],[q*.313,.043,.115],[q*.266,.096,.05]],.018,p.bronze);
+        for(let i=0;i<4;i++)cyl(hatch,[q*.331,-.28+.111*i,.051],Z,.016,.024,p.bright,6);
+      }
+    } else lotus(hatch,[0,.047,.048],.268);
   }
+  // Feed all nine darts through the fixed guide tubes together. Opposite
+  // banks alternate their strokes, keeping the rack rigid under recoil.
+  const rack=hi?joint(pod):pod;
+  if(hi)tick((t,m,a)=>{rack.position.z=.078*a*(.79+s*.21);});
   for(let ix=-1;ix<=1;ix++) for(let iy=-1;iy<=1;iy++) {
     const socket=group(pod,[ix*n,iy*n,.821]);
+    const dart=hi?group(rack,[ix*n,iy*n,.821]):socket;
     cyl(socket,[0,0,.023],Z,.134,.109,p.black,20);
     cyl(socket,[0,0,.113],Z,.112,.137,p.steel,20,.099);
-    cyl(socket,[0,0,.216],Z,.093,.108,p.gem,16,.039);
-    cyl(socket,[0,0,.305],Z,.039,.07,p.light,16,.004);
+    cyl(dart,[0,0,.216],Z,.093,.108,p.gem,16,.039);
+    cyl(dart,[0,0,.305],Z,.039,.07,p.light,16,.004);
     if(mid) {
       cyl(socket,[0,0,.173],Z,.106,.033,p.trim,18,.098);
       if(hi) {
         ring(socket,[0,0,.076],Z,.126,.009,p.bronze,22);
         ring(socket,[0,0,.118],Z,.116,.007,p.bright,20);
-        cyl(socket,[0,0,.198],Z,.084,.026,p.lens,16,.066);
-        ring(socket,[0,0,.215],Z,.067,.006,p.light,16);
+        cyl(dart,[0,0,.139],Z,.086,.115,p.lens,16,.083);
+        cyl(dart,[0,0,.198],Z,.084,.026,p.bronze,16,.076);
+        ring(dart,[0,0,.215],Z,.071,.006,p.glint,16);
+        for(let j=0;j<4;j++){
+          const brace=group(dart,O,[0,0,j*pi/2+pi/4]);
+          block(brace,[0,.058,.242],[.014,.015,.086],p.bright,0,[.421,0,0]);
+        }
       }
     }
   }
@@ -293,6 +333,7 @@ function makara(f,g) {
         const x=-.102+i*.045;
         plate(g,[x,-x*.77-.011,.017],[[-.028,.027],[0,-.029],[.028,.027],[0,.003]],.013,p.bronze);
       }
+      cyl(g,[-.207,.113,.026],Z,.012,.009,p.light,8);
       for(const i of [0,1]) plate(g,[-.11+i*.134,-.039-i*.064,.01],[[-.05,.019],[-.135,-.096],[-.051,-.058],[.025,.021]],.025,p.trim);
     }
   }
@@ -394,6 +435,14 @@ function rotary(f,g,s) {
       const [,h,rx,ry]=mix(A,B,(z-A[0])/(B[0]-A[0]));
       shell(shoulder,[[z,h,rx+.008,ry+.008],[z+.014,h,rx+.008,ry+.008]],start,s*.484,.017,p.bronze);
     }
+    // The interlocking lames shield the belt where it enters the shoulder.
+    for(let i=0;i<3;i++){
+      const z=.342-i*.215, y=.549+i*.036;
+      const cap=group(shoulder,[s*.077,y,z],[-1.366-.171*i,0,-.077*s]);
+      f.plate(cap,O,[[-.198,.125],[-.172,-.054],[0,-.159],[.172,-.054],[.198,.125]],.044,i===1?p.accent:p.armor);
+      f.plate(cap,[0,0,.027],[[-.171,-.039],[0,-.131],[.171,-.039],[.147,.011],[0,-.074],[-.147,.011]],.012,p.trim);
+      for(const sign of sides)cyl(cap,[.142*sign,.058,.028],Z,.014,.022,p.bright,6);
+    }
   }
   const arm=joint(g,[.821*s,.599,-.014]);
   tick((t,m,a,seed)=>{arm.rotation.x=-.381+.053*Math.sin(t*1.76+seed+s)-.164*a;});
@@ -419,12 +468,16 @@ function rotary(f,g,s) {
     const angle=i*2*pi/5;
     const tube=group(gun,[.127*Math.sin(angle),.127*Math.cos(angle),0]);
     cyl(tube,[0,0,.621],Z,.054,1.211,p.steel,14,.052);
-    cyl(tube,[0,0,1.209],Z,.064,.113,p.bronze,16);
-    cyl(tube,[0,0,1.271],Z,.049,.024,p.black,14);
-    cyl(tube,[0,0,1.285],Z,.034,.016,p.light,14);
     if(hi) {
-      ring(tube,[0,0,1.274],Z,.053,.008,p.glint,16);
-      cyl(tube,[0,0,1.298],Z,.018,.006,p.hot,12);
+      f.lathe(tube,O,Z,[[.052,1.152],[.064,1.176],[.064,1.258],[.057,1.289],[.04,1.289],[.039,1.218]],p.bronze,14);
+      ring(tube,[0,0,1.278],Z,.058,.008,p.glint,16);
+      cyl(tube,[0,0,1.221],Z,.04,.018,p.black,14);
+      cyl(tube,[0,0,1.229],Z,.028,.011,p.light,12);
+      for(let j=0;j<3;j++)cyl(tube,[0,0,.369+j*.186],Z,.057,.031,j===1?p.bronze:p.iron,14,.057,true);
+    } else {
+      cyl(tube,[0,0,1.209],Z,.064,.113,p.bronze,16);
+      cyl(tube,[0,0,1.271],Z,.049,.024,p.black,14);
+      cyl(tube,[0,0,1.285],Z,.034,.016,p.light,14);
     }
   }
   if(mid) {

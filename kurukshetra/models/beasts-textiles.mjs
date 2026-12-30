@@ -1,9 +1,10 @@
 import {PI,tau,sin,cos,abs,min,max,sides,X,Y,mul,offset,node,joint,span,cat} from './beasts-forge.mjs'
 import {livery} from './armor-cloth-weave.mjs'
+import {enamel} from './beasts-inlay.mjs'
 
 export function bell(k,g,p,r){
   const {loft,wire,disk,m,pick,mid,full}=k
-  const swinging=full&&r>.096
+  const swinging=full&&r>.085
   const n=pick(13,6,5), brass=swinging?joint(g,p,'Pendent bell'):node(g,p)
   brass.scale.setScalar(r)
   loft(brass,m.gold,[[-2.15,1],[-1.89,.97],[-1.6,.79],[-.74,.63],[-.4,.44],[-.3,.21]],n)
@@ -16,8 +17,8 @@ export function bell(k,g,p,r){
   if(swinging){
     const phase=p[0]*1.53+p[2]*.79
     k.oval(brass,m.old,[0,-2.37,0],[.276,.273,.272],8)
-    k.motion.push(({phase:step,breath,move,attack})=>{
-      brass.rotation.x=.142*sin(breath*1.18+phase)+.39*move*cos(step*tau+phase*.49)-.21*attack
+    k.motion.push(({phase:step,breath,move,attack,recoil,brace})=>{
+      brass.rotation.x=.142*sin(breath*1.18+phase)+.39*move*cos(step*tau+phase*.49)-.21*attack+.26*brace+.27*recoil
       brass.rotation.z=.083*cos(breath+phase)+.218*move*sin(step*tau+phase)
     })
   }
@@ -25,6 +26,17 @@ export function bell(k,g,p,r){
 export function barding(k,g,s,origin,w,h,elephant){
   const {p,m,pick,patch,full,mid,wire,sweep,lotus}=k
   const [x0,y0,z0]=origin
+  // The lower hem, bullion fringe and badge share a pivot at the
+  // fastenings. Let the bells trail the heavier blanket independently.
+  if(full){
+    const at=[x0*s,y0,z0],hang=joint(g,at,'Saddlecloth')
+    g=node(hang,mul(at,-1))
+    k.motion.push(({phase,breath,move,attack,brace,recoil})=>{
+      const t=tau*phase+.374*s
+      hang.rotation.z=s*(.024+.023*sin(breath*1.28)+move*(.055+.051*sin(t-.753))+.028*brace)
+      hang.rotation.x=.016*cos(breath)+move*(.063+.046*cos(t-.12))+.081*attack-.039*recoil
+    })
+  }
   const point=(u,v,d=0)=>{
     const a=(u*2-1), wave=sin(PI*(u*5+v*.51))
     const fold=.022*wave*wave+.018*cos(u*17.5+v)**3
@@ -98,10 +110,10 @@ export function banner(k,g,origin,l,h,flag=false,phase=0){
       }
     }
   }
-  motion.push(({breath,move,time,attack})=>{
+  motion.push(({breath,move,time,attack,recoil,brace})=>{
     n.rotation.y=(flag?.069:.145)*sin(1.8*breath+phase)+phase*.043
-    n.rotation.x=.059*cos(time*4+phase)+move*.14
-    n.rotation.z=.061*sin(1.41*breath+phase)
+    n.rotation.x=.059*cos(time*4+phase)+move*.14+(flag?.037:.115)*(attack-brace-recoil)
+    n.rotation.z=.061*sin(1.41*breath+phase)+.064*recoil
     if(full)flutter(time,move,attack)
   })
   return n
@@ -128,7 +140,9 @@ export function locks(k,g,origin,path,w,count,phase=0){
       return [x+xOff,y+yOff,z,taper*.71,taper]
     })
     const group=full&&r>.84?flyaways:o
-    sweep(group,i%4===3?m.gleam:i%3?m.hair:m.fold,strand,pick(7,4,3))
+    const sides=pick(7,4,3)
+    const lock=sweep(group,i%4===3?m.gleam:i%3?m.hair:m.fold,strand,sides)
+    enamel(lock,sides,(u,v)=>.433+.612*v+.157*cos(PI*v)+.127*sin(u*tau*2+a))
     if(full){
       const glint=i%4===0?m.trim:m.gleam
       const side=sin(a)<0?-1:1
@@ -140,11 +154,25 @@ export function locks(k,g,origin,path,w,count,phase=0){
         const fan=.342*w*v*sin(v*6.1+a)
         return [x+r*side+fan,y+u*q*.61+w*.46*v*cos(a+v*6.13),z-w*v*v*.89]
       },1,n)
+      // Split ends are thin strands combed in the direction of the
+      // parent lock. Keep their first station buried under the root.
+      for(let j=0;j<3;j++){
+        const ph=a+j*2.39996
+        k.patch(group,j===2?m.fold:j===1?m.hair:m.gleam,(u,v)=>{
+          const [x,y,z,r,q]=strand[Math.round(v*n)]
+          const loose=w*v*(.256+.391*v)*(.79+.21*sin(ph+v*17.93))
+          const width=w*(.021+.021*cos(v*PI))*(2*u-1)
+          const wave=sin(ph+v*7.6)
+          return [x+side*r*.943+loose*wave+width*cos(ph),
+            y+q*cos(ph)+loose*cos(ph+v*5.81)+width*sin(ph),z-w*(.48+.27*wave)*v*v]
+        },1,n)
+      }
     }
   }
-  motion.push(({breath,phase:run,move,attack})=>{
-    o.rotation.x=.065*sin(breath+phase)+.121*move*cos(run*tau+phase)
-    o.rotation.y=.15*sin(breath*.81+phase)
+  motion.push(({breath,phase:run,move,attack,brace,recoil})=>{
+    o.rotation.x=.065*sin(breath+phase)+.121*move*cos(run*tau+phase)+.068*(attack-brace)-.105*recoil
+    o.rotation.y=.15*sin(breath*.81+phase)+.044*move*sin(run*tau+phase)
+    o.rotation.z=.093*sin(breath*.67+phase)+.32*move*cos(run*tau-.43*phase)
     if(full){
       flyaways.rotation.y=.078*cos(breath*1.19+phase)+.074*move*sin(run*tau+phase)
       flyaways.rotation.x=.041*sin(breath*1.72-.53*phase)+.06*move*cos(run*tau-.79)+.085*attack

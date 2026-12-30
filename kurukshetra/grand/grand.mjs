@@ -366,6 +366,7 @@ async function start() {
     paused: () => paused,
     ready: () => !begun,
     start: () => pause(false),
+    control: stream.control,
     order: stream.order,
     notify: sound.cue,
   });

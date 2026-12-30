@@ -64,9 +64,13 @@ export function expressions(h,skin) {
     const nose=bell(u,.061,.051)*bell(y,.264,.066);
     const snarl=bell(u,.071,.059)*bell(y,.221,.029);
     const muscle=bell(y,.213,.081)*bell(u,.231,.051);
+    // At field scale the painted eye contracts with the brow. The
+    // separate wince pose below closes it without a second material.
+    const orbit=high?0:bell(u,.142,.097)*(1-smooth((abs(v-.466)-.018)/.019));
+    const narrow=orbit*(v-.464)*(.254+.048*side);
     // Corrugator and masseter engage together during a held draw.
     skin.morph.push(x+side*(.007*muscle-.009*fore+.003*ala),
-      y-(.024-.002*side)*fore+.005*cheek+.002*ala-.004*corner,z+.009*fore-.009*line-.004*fold+
+      y-narrow-(.024-.002*side)*fore+.005*cheek+.002*ala-.004*corner,z+.009*fore-.009*line-.004*fold+
       .007*cheek+.008*muscle-.004*corner+.003*ala);
     if(high){
       // A strike pulls the cheek upward and flares the nostril. An
@@ -79,9 +83,6 @@ export function expressions(h,skin) {
       skin.lift.push(x+side*(.006*proud+.002*brow),
         y+(.025+.005*side)*brow+.01*proud+.005*cheek,z+.004*cheek+.001*brow-.003*proud);
     }else{
-      // At field scale the rows carrying the painted eye collapse into
-      // a line. No second material or separate animated eye is required.
-      const orbit=bell(u,.142,.097)*(1-smooth((abs(v-.466)-.018)/.019));
       skin.wince.push(x,y-(v-.464)*.988*orbit-.004*orbit,z-.001*orbit);
     }
     const lower=smooth((.1828-v)/.0036);
@@ -122,27 +123,41 @@ export function performance(h,look) {
     const hit=motion?.hit??0,block=motion?.block??0,dodge=abs(motion?.dodge??0);
     const victory=motion?.victory??0,fall=motion?.fall??0;
     const shock=max(hit,motion?.shock??0),brace=max(block,motion?.brace??0);
+    const hold=motion?.hold??0,charged=motion?.charged?1:0;
+    const recovery=max(motion?.recover??0,(motion?.stagger??0)*(1-hit));
+    const fatigue=clamp(max(motion?.fatigue??0,.43*recovery,.38*victory));
     const release=bell(cast,.65,.059);
     const pull=smooth(cast/.397)*(1-smooth((cast-.692)/.269));
     const breath=bell(victory,.58,.151)*smooth(victory/.157);
     const exhale=max(breath,motion?.exhale??0);
-    const strain=max(pull,motion?.strain??0);
+    const strain=max(pull,motion?.strain??0,hold);
+    // A brief orienting response precedes the guard. The eye opens and
+    // the brow rises first. Only the sustained contraction follows aim.
+    const windup=motion?.anticipation??0,tracking=motion?.watch??0;
+    const notice=max(windup,tracking);
+    const startle=smooth(tracking/.46)*(1-smooth((tracking-.544)/.456));
+    const alert=max(startle,smooth(windup/.78))*(1-.85*strain)*(1-shock);
+    const restAfter=bell(cast,.793,.079)*(1-shock);
+    const tremor=hold*(.028+.016*charged)*sin(t*33.19+.56*sin(t*17.1));
     const focus=clamp(.935*strain+.769*brace+.513*dodge+.809*attack);
     const inhale=.5+.5*sin(t*2.386+.163*sin(.941*t));
     const tic=((t%cycle)+cycle)%cycle;
-    const blink=max(blinkAt(tic,.792,blinkSpeed),blinkAt(tic,secondBlink,1.19*blinkSpeed),
-      blinkAt(tic,secondBlink+.337,.826*blinkSpeed)*smooth(.4+.6*sin(seedOffset)));
+    const span=blinkSpeed*(1+.31*fatigue);
+    const blink=max(blinkAt(tic,.792,span),blinkAt(tic,secondBlink,1.19*span),
+      blinkAt(tic,secondBlink+.337,.826*span)*smooth(.4+.6*sin(seedOffset)));
     // A strike closes the lids before the head recoils. Reopen only
     // after the eyes have begun tracking the opponent again.
     const reflex=max(smooth((hit-.046)/.367),smooth((shock-.053)/.586));
-    const closed=max(blink*(1-smooth(focus/.696)),reflex,
+    const closed=max(blink*(1-smooth(max(focus,notice)/.696)),reflex,
       bell(victory,.545,.032),smooth(fall/.231));
-    const watch=motion?.duel?.118*(1-victory)+.035*(motion.watch??0):0;
-    const squint=clamp(watch+.26*focus+.08*move+.375*shock+.13*brace+(id==='P14'?.135:0));
-    const calm=.068+.084*inhale+.119*move;
-    const effort=clamp(calm+.79*focus+.94*shock-.125*exhale)*(1-fall);
-    const wince=clamp(intensity*(.158*attack+.303*release+.779*shock+.25*brace+.136*dodge))*(1-fall);
-    const lift=clamp(.064+.041*sin(t*1.13)+.235*shock+.579*exhale+.2*victory)*(1-.84*focus)*(1-fall);
+    const watch=motion?.duel?.083*(1-victory)+.041*notice:0;
+    const squint=clamp(.082+watch+.219*focus+.074*move+.31*shock+.092*brace+.105*fatigue+
+      .058*recovery+.064*restAfter+.039*charged*hold-.231*alert+tremor+(id==='P14'?.118:0));
+    const calm=.064+.084*inhale+.119*move;
+    const effort=clamp(calm+.807*focus+.94*shock-.126*exhale-.058*fatigue-.166*alert-.156*release+tremor)*(1-fall);
+    const wince=clamp(intensity*(.158*attack+.303*release+.779*shock+.25*brace+.136*dodge+.079*recovery))*(1-fall);
+    const lift=clamp((.064+.041*sin(t*1.13)+.235*shock+.579*exhale+.2*victory)*(1-.84*focus)
+      +.455*alert+.11*recovery+.095*release+.057*restAfter)*(1-fall);
     const rest=(.0003+.002*inhale+.079*move)*(1-focus)+(id==='P14'?.349:0);
     // The same mandible carries a sharp breath, a shout and a grimace.
     // Overlapping impacts and releases must not sum their excursions.
@@ -158,7 +173,7 @@ export function performance(h,look) {
     if(earStress)earStress.x=effort;
     if(lidStress)lidStress.x=effort;
     if(features)features.morphTargetInfluences[0]=open;
-    if(look)look(t,focus,closed,squint,wince,age,motion);
+    if(look)look(t,focus,closed,squint,wince,age,motion,alert,release,recovery,fatigue);
     if(orbit)orbit.rotation.y=.24*sin(.87*phase)+.15*time;
     if(hairTargets){
       const wind=hair.morphTargetInfluences;

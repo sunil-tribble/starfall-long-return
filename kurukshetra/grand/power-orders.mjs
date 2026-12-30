@@ -23,13 +23,25 @@ export function actor(s, id) {
   return null;
 }
 
-function nearest(s, u, spec, point) {
+// Only command mode supplies an eligibility mask. Individual orders keep
+// ownership of a champion until arrival, a dead target or a new order.
+export function canAutoCast(s, u, mask) {
+  if (mask == null) return true;
+  if (!(mask & (1 << u.slot))) return false;
+  const { manual, type, target } = u.order;
+  return !manual || (type === 'attack' && !actor(s, target));
+}
+
+function nearest(s, u, spec, point, auto) {
   const enemy = spec.code === 'P13' || spec.code === 'K13';
   const count = catalog[spec.code].ability.target.max_targets ?? 1;
   const radius = spec.code === 'K13' ? spec.range : spec.radius;
   const targets = [];
   for (const v of s.units) {
     if (v.hp <= 0 || (v.side !== u.side) !== enemy || v === u && spec.code !== 'P15') continue;
+    // An automatic passage must also respect the orders of its passengers.
+    if (auto != null && spec.code === 'P16' &&
+        (v.order.type === 'hold' || (v.hero && !canAutoCast(s, v, auto)))) continue;
     if (d2(u, v) > radius ** 2) continue;
     const d = d2(point, v);
     let i = targets.length;
@@ -98,7 +110,7 @@ export function cast(s, side, cmd) {
     p.coreAngle = spec.coreAngle ?? 0;
   }
   if (regular && ['P13', 'P15', 'P16', 'K13'].includes(code)) {
-    p.targets = nearest(s, u, spec, code === 'K13' ? cmd : u);
+    p.targets = nearest(s, u, spec, code === 'K13' ? cmd : u, cmd.auto);
     if (!p.targets.length && code !== 'P16') return 'No target in range.';
     if (code === 'K13') {
       const target = p.targets[0];
@@ -190,14 +202,19 @@ export function automaticSkill(s, side, slot = 3) {
   return cmd;
 }
 
-export function automaticCommand(s, side) {
+export function automaticCommand(s, side, auto) {
   if (s.duel && !s.duel.end) return;
   for (let slot = 0; slot < count; slot++) {
+    if (!canAutoCast(s, s.heroes[side][slot], auto)) continue;
     const cmd = automaticCast(s, side, slot);
     if (cmd) return cmd;
   }
   for (let slot = 0; slot < count; slot++) {
+    const u = s.heroes[side][slot];
+    if (!canAutoCast(s, u, auto)) continue;
+    if (auto != null && u.order.type === 'hold' && (u.hero === 'P14' || u.hero === 'P16')) continue;
     const cmd = automaticSkill(s, side, slot);
+    if (cmd && auto != null && u.hero === 'P16') cmd.auto = auto;
     if (cmd) return cmd;
   }
 }

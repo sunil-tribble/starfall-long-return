@@ -1,4 +1,4 @@
-import { bowPower, counter, wake } from './field-duel-elements.mjs';
+import { bowPower, counter, wake, crossing, groundWake, releaseWind } from './field-duel-elements.mjs';
 import { champions } from './champions.mjs';
 import { DT } from '../src/mission/state.mjs';
 import {
@@ -10,6 +10,8 @@ import {
   ember,
   lunar,
   soil,
+  ash,
+  iron,
   clamp,
   smooth,
   random,
@@ -56,6 +58,13 @@ export function duelPoint(out, field, e, tick) {
   return out;
 }
 
+export function crossingPoint(out, field, a, b) {
+  const mid = (a.tick + a.impact) * 0.5;
+  const { x, y, z } = duelPoint(out, field, a, mid);
+  duelPoint(out, field, b, mid);
+  return out.set((out.x + x) * 0.5, (out.y + y) * 0.5, (out.z + z) * 0.5);
+}
+
 function kindle(f, event, weapon, c, age) {
   const rig = f.field.actors[event.from];
   const { tip, weapon: grip, right } = rig.sockets;
@@ -64,9 +73,8 @@ function kindle(f, event, weapon, c, age) {
   const center = weapon === 'bow' ? tip : grip;
   f.illuminate(center, event.side ? solar : sky, a * (event.charged ? 4.15 : 1.72), 2.87);
   f.light(center, 0.35, c, a * 0.91, 1, 0, 0.32);
-  if (event.charged) {
-    // At full draw the crown collapses onto the actual moving arrowhead.
-    // Orient it perpendicular to the shaft, even on sloping ground.
+  if (event.charged && weapon !== 'bow') {
+    // Charged melee weapons and staves gather a crown around the hilt.
     const yaw = Math.atan2(tip.x - right.x, tip.z - right.z);
     const l = cos(yaw),
       r = sin(yaw);
@@ -97,7 +105,7 @@ function kindle(f, event, weapon, c, age) {
     f.ray(right, center, 0.009, c, 0.71 * a, 0.018);
     bowPower(f, event, age, a);
   }
-  for (let i = 0; i < 22; i++) {
+  for (let i = 0; i < 14; i++) {
     const frac = (age * 1.27 + random(i) + 2) % 1,
       angle = i * turn + frac;
     const spark = f.radial(
@@ -110,39 +118,98 @@ function kindle(f, event, weapon, c, age) {
   }
 }
 
-function parry(f, point, yaw, c, t) {
-  const flash = smooth(-0.173, -0.024, t) * (1 - smooth(0.04, 0.42, t));
+function parry(f, point, yaw, c, t, hot) {
+  const flash = smooth(-0.254, -0.021, t) * (1 - smooth(0.068, 0.542, t));
   if (!flash) return;
-  const peak = smooth(-0.024, 0.27, t);
-  counter(f, point, yaw, t, flash, c);
-  f.buckler(point, 0.74 * flash ** 0.41, yaw, c, flash, peak);
-  f.light(point, 0.71, c, flash * 0.61);
-  for (let i = 0; i < 16; i++) {
-    const angle = (i * tau) / 16 + 0.58 * t,
-      side = sin(angle) * 0.73 * flash ** 0.41;
-    const knot = f.point(
-      point.x + side * cos(yaw) + 0.136 * sin(yaw),
-      point.y + cos(angle) * 0.73 * flash ** 0.41,
-      point.z - side * sin(yaw) + 0.136 * cos(yaw),
-    );
-    f.light(knot, 0.133, i % 2 ? c : gold, flash);
-    if (i % 4 === 0) f.ray(point, knot, 0.009, c, 0.67 * flash, 0.032, 0, -0.054);
+  counter(f, point, yaw, t, flash, hot);
+  f.buckler(point, 0.74 * flash ** 0.41, yaw, c, flash, smooth(-0.024, 0.27, t));
+  f.light(point, 0.61, c, flash * 0.49);
+}
+
+// One analytic bounce keeps rotating fragments on the same trajectory
+// when cinema speed changes or the viewer scrubs backwards. Sand lifts
+// off the ground, metal first reflects back out of the breastplate.
+function fragments(f, origin, t, yaw, c, force, count, sand = false) {
+  if (t <= 0 || t >= 1.02) return;
+  const floor = f.floor(origin.x, origin.z) + 0.013;
+  const height = sand ? 0 : Math.max(0, origin.y - floor);
+  // The solid pass has no portrait mask. Leave only masked sparks
+  // when the lens comes close enough for a single chip to cover an eye.
+  const { filming, camera, actors, focalActor } = f.field;
+  const head = filming && actors[focalActor]?.sockets.head;
+  const size = head ? smooth(1.22, 2.35, camera.position.distanceTo(head)) : 1;
+  const fade = 1 - smooth(0.56, 1.02, t);
+  for (let i = 0; i < count; i++) {
+    const r = random(i + 27),
+      angle = yaw + PI + (random(i) - 0.5) * (sand ? tau : 3.63);
+    const speed = (sand ? 0.63 + 2.1 * r : 0.48 + 3.55 * r) * force;
+    const vy = (sand ? 0.58 + 2.72 * random(i + 43) : (random(i + 43) - 0.27) * 4.71) * force;
+    const down = Math.sqrt(vy * vy + 2 * gravity * height);
+    const land = (vy + down) / gravity;
+    const after = Math.max(0, t - land);
+    const flying = Math.min(t, land);
+    const bounce = Math.min((2 * 0.31 * down) / gravity, after);
+    const travel = flying + 0.48 * bounce;
+    const y = after ? bounce * (0.31 * down - 0.5 * gravity * bounce) : height + t * (vy - 0.5 * gravity * t);
+    const p = f.radial(origin, angle, speed * travel);
+    p.y = floor + y;
+    const spin = travel * (13 + 18 * random(i + 7)) + i;
+    if (size && (sand || i % 2 === 0)) {
+      const h = (sand ? 0.017 : 0.013) + 0.027 * random(i + 17);
+      f.solid(
+        f.shards,
+        p,
+        h * size,
+        sand ? (i % 2 ? ash : iron) : i % 4 ? gold : iron,
+        fade,
+        sin(spin),
+        cos(spin * 0.71),
+        cos(spin),
+        sand ? 0.77 : 0.42,
+      );
+    }
+    if (!sand && t < 0.79) {
+      const lag = Math.min(0.025, flying);
+      const a = f.radial(
+        origin,
+        angle,
+        speed * (flying - lag),
+        (flying - lag) * (vy - 0.5 * gravity * (flying - lag)),
+      );
+      const intensity = 1 - smooth(0.23, 0.79, t);
+      if (!after) f.ray(a, p, 0.003, pearl, intensity, 0.014);
+      f.light(p, 0.059, c, intensity);
+      if (after > 0 && after < 0.09) f.light(p, 0.13, gold, intensity * (1 - after / 0.09), 0.21, spin);
+    }
   }
 }
 
 function collision(f, point, e, t, yaw, c) {
   const blocked = blocking(e);
-  if (blocked) parry(f, point, yaw, c, t);
+  if (blocked) parry(f, point, yaw, c, t, !e.side);
   if (t < 0 || t > 1.1) return;
   const base = f.ground(e.tx, e.tz);
   if (dodging(e)) {
     const away = f.field.actors[e.to].sockets.chest;
     const fade = 1 - smooth(0.036, 0.35, t);
-    for (let i = 0; i < 13; i++) {
-      const y = 0.8 * random(i) - 0.38;
-      f.ray(f.above(point, y), f.above(away, y), 0.01, lunar, 0.27 * fade, 0.03, 0, 0.14);
+    const gust = f.radial(point, yaw, t * 5.6);
+    for (let i = 0; i < 4; i++) {
+      const y = 0.71 * random(i) - 0.38;
+      f.plume(
+        f.above(away, y),
+        f.above(gust, y),
+        0.031,
+        lunar,
+        0.39 * fade,
+        0.004,
+        0.08 * sin(i),
+        0.17,
+        -0.06 * cos(i),
+        i,
+      );
     }
     f.smoke(base, 0.29 + t * 0.8, soil, 0.48 * fade, 14);
+    fragments(f, base, t, yaw, c, 0.61, 12, true);
     return;
   }
   const force = blocked ? 1.21 : e.melee ? 1.42 : 0.98;
@@ -181,8 +248,17 @@ function collision(f, point, e, t, yaw, c) {
       );
     }
   }
-  f.seal(base, (0.28 + 1.07 * smooth(0, 0.38, t)) * force, c, 0.59 * (1 - smooth(0.06, 0.48, t)), yaw);
-  f.debris(contact, t, force * 0.94, 0.82, blocked ? 58 : 34, blocked ? sky : gold);
+  if (!f.field.filming)
+    f.seal(base, (0.28 + 1.07 * smooth(0, 0.38, t)) * force, c, 0.59 * (1 - smooth(0.06, 0.48, t)), yaw);
+  // The body can move a metre during its recoil. Detached fragments
+  // continue from the hit mark and no longer ride the moving chest.
+  const launch = blocked ? point : f.radial(f.field.actors[e.to].sockets.restChest, yaw, -0.19);
+  fragments(f, launch, t, yaw, c, force, 32);
+  f.sparks(launch, t * 1.5, force * 0.78, c, 0.86, 0, force * 0.33, 0, force);
+  if (blocked || e.decisive) {
+    f.crater(base, force * 1.13, c, t, 0.72 * (1 - smooth(0.39, 1.03, t)), yaw, 1.15);
+    fragments(f, base, t, yaw, c, force, 23, true);
+  }
   const dust = 1 - smooth(0.17, 0.9, t);
   for (let i = 0; i < 9; i++) {
     const w = i * turn;
@@ -193,19 +269,6 @@ function collision(f, point, e, t, yaw, c) {
       0.51 * dust,
       1 + i,
     );
-  }
-  // A spray reflected off the plane of the breastplate follows a
-  // second ballistic path. Each shaving falls at the same acceleration.
-  for (let i = 0; i < 31; i++) {
-    const a = yaw + PI + (random(i) - 0.5) * 3.63,
-      v = 0.48 + 3.55 * random(i + 27);
-    const vy = (random(i + 43) - 0.27) * 4.71;
-    const step = Math.max(0, t - 0.026);
-    const q = f.radial(contact, a, t * v, vy * t - 4.905 * t * t);
-    if (q.y < base.y) continue;
-    const p = f.radial(contact, a, step * v, vy * step - 4.905 * step * step);
-    f.ray(p, q, 0.003, pearl, dust, 0.014);
-    f.light(q, 0.061, c, dust);
   }
 }
 
@@ -256,6 +319,13 @@ function projectile(f, e, tick, weapon, point, yaw, c, tracking) {
   const elapsed = dodging(e) ? time : Math.min(time, span);
   axis.y += gravity * span * (0.5 * span - elapsed);
   axis.normalize();
+  if (weapon === 'bow' && time < span + 0.55) {
+    const launchAxis = f.point().subVectors(point, origin);
+    launchAxis.y += gravity * span * span * 0.5;
+    releaseWind(f, origin, launchAxis.normalize(), time, e.side, e.charged);
+    // The wake stays on the original line even as the target recoils.
+    groundWake(f, e, origin, destination(f.point(), f.field, e, 0), time, span, yaw, e.charged);
+  }
   f.flash(origin, 0.44, time * 1.4, c);
   if (since > 0 && blocking(e)) {
     const reflected = yaw + PI + (e.side ? 1 : -1) * 0.95;
@@ -263,8 +333,11 @@ function projectile(f, e, tick, weapon, point, yaw, c, tracking) {
       up = 1.74;
     const flying = f.radial(point, reflected, speed * since, up * since - 4.905 * since ** 2);
     if (flying.y < f.floor(flying.x, flying.z)) return;
-    const spin = reflected + 18 * since;
-    axis.set(sin(spin), 0.37 * sin(13 * since), cos(spin)).normalize();
+    // Rotate through contact from the incoming pitch and yaw. The
+    // rebound changes the tip velocity immediately, not the whole shaft.
+    const spin = Math.atan2(axis.x, axis.z) + (e.side ? -1 : 1) * 18 * since;
+    const tilt = Math.atan2(axis.y, Math.hypot(axis.x, axis.z)) + 0.47 * sin(13 * since);
+    axis.set(sin(spin) * cos(tilt), sin(tilt), cos(spin) * cos(tilt));
     shaft(f, weapon, flying, axis, c, 1 - smooth(0.18, 0.56, since), time);
     f.ray(point, flying, 0.027, gold, 0.82 * (1 - smooth(0.07, 0.36, since)), 0.006, 0, 1.22625 * since ** 2);
     return;
@@ -281,7 +354,7 @@ function projectile(f, e, tick, weapon, point, yaw, c, tracking) {
   const surge = !companion && (e.charged || blocking(e));
   f.illuminate(head, e.side ? solar : sky, tailFade * (surge ? 3.87 : 1.43), 2.5);
   if (weapon === 'bow') {
-    wake(f, e, head, time, yaw, tailFade, surge, (lag) =>
+    wake(f, e, head, axis, time, tailFade, surge, (lag) =>
       duelPoint(f.point(), f.field, e, Math.max(e.tick, tick - lag / DT)),
     );
   } else if (surge) {
@@ -305,11 +378,6 @@ function projectile(f, e, tick, weapon, point, yaw, c, tracking) {
   const bend = (gravity * (time - tailTime) ** 2) / 8;
   f.ray(tail, head, 0.007, c, 0.66 * tailFade, 0.029, 0, bend);
   f.ray(tail, head, 0.022, c, 0.21 * tailFade, 0.071, 0, bend);
-  for (let i = 0; i < 21; i++) {
-    const u = (time * 6.3 + random(i)) % 1;
-    const p = duelPoint(f.point(), f.field, e, e.tick + Math.max(0, time - 0.13 * u) / DT);
-    f.light(f.radial(p, turn * i, 0.092 * u, 0.081 * u * sin(i * 4)), 0.035 * (1 - u), c, 0.87 * tailFade);
-  }
 }
 
 export function drawDuel(f, duel, tick) {
@@ -343,6 +411,8 @@ export function drawDuel(f, duel, tick) {
         const { chest } = f.field.actors[duel.ids[side]].sockets;
         const ground = f.ground(chest.x, chest.z);
         const spread = 1 - Math.exp(-t * 6);
+        fragments(f, ground, t, side * PI, soil, 0.86, 31, true);
+        f.crater(ground, 1.02 * spread, ash, t, 0.61 * (1 - smooth(0.51, 1.18, t)), side * PI, 1.22);
         const opacity = 0.42 * smooth(0, 0.09, t) * (1 - smooth(0.14, 1.18, t));
         for (let i = 0; i < 22; i++) {
           const r = random(i + 54);
@@ -354,21 +424,22 @@ export function drawDuel(f, duel, tick) {
   }
   if (!fade) return;
   // The foot seals give the two champions a direction marker in tactical view.
-  for (let side = 0; side < 2; side++) {
-    const id = duel.ids[side],
-      rig = f.field.actors[id],
-      center = rig.sockets.center;
-    if (f.from[12 * id + 9] < 0) continue;
-    const base = f.ground(center.x, center.z),
-      age = (tick - duel.start) * DT;
-    const size = rig.unit.high * 0.67 * (0.87 + 0.07 * sin(age * 4));
-    f.seal(base, size, side ? ember : sky, 0.81 * fade, age * 0.61, 10);
-    for (let i = 0; i < 16; i++) {
-      const q = turn * i + age * 0.64,
-        t = (age * 0.84 + random(i)) % 1;
-      f.light(f.radial(base, q, size * t, t * 0.26), 0.054, i % 3 ? gold : pearl, fade * sin(PI * t));
+  if (!filming)
+    for (let side = 0; side < 2; side++) {
+      const id = duel.ids[side],
+        rig = f.field.actors[id],
+        center = rig.sockets.center;
+      if (f.from[12 * id + 9] < 0) continue;
+      const base = f.ground(center.x, center.z),
+        age = (tick - duel.start) * DT;
+      const size = rig.unit.high * 0.67 * (0.87 + 0.07 * sin(age * 4));
+      f.seal(base, size, side ? ember : sky, 0.81 * fade, age * 0.61, 10);
+      for (let i = 0; i < 16; i++) {
+        const q = turn * i + age * 0.64,
+          t = (age * 0.84 + random(i)) % 1;
+        f.light(f.radial(base, q, size * t, t * 0.26), 0.054, i % 3 ? gold : pearl, fade * sin(PI * t));
+      }
     }
-  }
   const tracking = filming && decisiveArrow(duel.events, tick);
   for (const e of duel.events) {
     if (e.kind === 'cancelled' || tick < e.start || tick > e.impact + 23) continue;
@@ -379,35 +450,16 @@ export function drawDuel(f, duel, tick) {
       impact = (tick - e.impact) * DT;
     const point = destination(f.point(), f.field, e, (tick - e.tick) / (e.impact - e.tick));
     kindle(f, e, weapon, c, fired);
-    if (e.decisive && !e.melee && fired > 0) {
-      // Propagate a low dust wake at arrow speed even when playback slows.
-      for (let i = 0; i < 21; i++) {
-        const u = (i + 1) / 22;
-        const t = fired - (e.impact - e.tick) * DT * u;
-        if (t <= 0 || t >= 0.59) continue;
-        const base = f.ground(e.x + u * (e.tx - e.x), e.z + u * (e.tz - e.z));
-        const p = f.radial(base, yaw + ((i % 2 ? 1 : -1) * PI) / 2, 0.09 + t, 0.04 + 0.38 * t);
-        f.smoke(
-          p,
-          0.12 + 0.8 * t,
-          soil,
-          0.32 * smooth(0, 0.07, t) * (1 - smooth(0.09, 0.59, t)),
-          i + 0.4 * t,
-        );
-      }
-    }
     if (e.melee) sweep(f, e, f.field.actors[e.from].sockets.tip, point, yaw, c, impact);
     else projectile(f, e, tick, weapon, point, yaw, c, tracking);
-    if (!e.side && weapon === 'bow' && fired > 0 && impact < 0) {
+    if (!e.side && !e.melee && fired > 0 && impact < 0) {
       const other = duel.events.find(
-        (v) => v.side && !v.melee && v.tick === e.tick && v.kind !== 'cancelled',
+        (v) =>
+          v.from === e.to && !v.melee && v.tick === e.tick && v.impact === e.impact && v.kind !== 'cancelled',
       );
       if (other) {
-        const a = duelPoint(f.point(), f.field, e, tick);
-        const b = duelPoint(f.point(), f.field, other, tick);
-        const flare = 1 - smooth(0.42, 2.55, a.distanceTo(b));
-        f.light(a.lerp(b, 0.5), 1.74, pearl, flare, 0.046);
-        f.light(a, 0.71, gold, flare * 0.59, 1, 0, 0.44);
+        const center = crossingPoint(f.point(), f.field, e, other);
+        crossing(f, center, yaw, (fired + impact) * 0.5);
       }
     }
     collision(f, point, e, impact, yaw, blocking(e) ? (e.side ? sky : ember) : c);

@@ -1,6 +1,6 @@
 import { mute, say } from '../voice.mjs';
 import { byId } from './champions.mjs';
-import { exchanges } from './sound-duel.mjs';
+import { exchanges, crossing } from './sound-duel.mjs';
 import { studio, limit, outputGain } from './sound-studio.mjs';
 import { manifestations } from './sound-powers.mjs';
 
@@ -14,15 +14,21 @@ const aircraft = kind => kind === 2 || kind === 7 || kind === 9 || kind === 11 |
 function listener(field) {
   const { center, yaw, distance, camera } = field;
   const x = Math.cos(yaw), z = Math.sin(yaw);
-  const width = Math.max(4, distance * camera.aspect * Math.tan(camera.fov * Math.PI / 360));
+  const frame = distance * camera.aspect * Math.tan(camera.fov * Math.PI / 360);
+  const width = Math.max(4, frame);
+  const close = Math.max(1.03, frame);
   const depth = Math.max(7, .69 * distance);
   const zoom = 1 / (1 + .007 * distance);
-  return (px, pz) => {
+  return (px, pz, detail = false) => {
     const dx = px - center.x, dz = pz - center.z;
-    const across = (x * dx - z * dz) / width;
+    const lateral = x * dx - z * dz;
+    const across = lateral / width;
     const back = (z * dx + x * dz) / depth;
     const r = across * across + back * back;
-    return { pan: limit(.86 * across, -.89, .89), gain: (.54 + .46 * zoom) / (1 + .68 * r) };
+    // Widen only the projected pan of nearby hands and arrows on a tight
+    // lens. Their physical distance and the far battlefield stay unchanged.
+    const position = detail ? lateral / close : across;
+    return { pan: limit(.86 * position, -.89, .89), gain: (.54 + .46 * zoom) / (1 + .68 * r) };
   };
 }
 
@@ -40,6 +46,9 @@ function pressure(frame, tick) {
     if (e.decisive) amount = Math.max(amount, .98 * limit(1.42 * flight));
     else if (e.defense === 'block') amount = Math.max(amount, .75 * limit(2 * flight - .72));
     else if (e.charged) amount = Math.max(amount, .58 * flight);
+    if (flight > .21 && flight < .5 && frame.duel.slots.every(slot => slot === 0) &&
+        crossing(e, frame.duel.events))
+      amount = Math.max(amount, .76 * limit(4.6 * (flight - .21)));
   }
   return amount;
 }

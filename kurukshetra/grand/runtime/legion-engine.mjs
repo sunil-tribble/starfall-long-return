@@ -3,6 +3,7 @@
 // the previous step. An order invalidates both speculative steps.
 import { castFrame, checkpointHeroes } from '../heroes.mjs';
 import { automaticCommand } from '../power-orders.mjs';
+import { packMotion } from '../feed.mjs';
 import { copyLegionPursuit, createLegions, legionOrder, stepLegions } from './legions.mjs';
 import { checkpointRanks, LiveFeed } from '../../src/mission/live-feed.mjs';
 import { fillFormationPoses, formationLength } from '../../src/armada/formation.mjs';
@@ -76,7 +77,11 @@ export function legionEngine(player, factions) {
   const s = createLegions(player, factions), roster = [null, ...s.units];
   const checkpoints = Array.from({ length: 3 }, () => checkpoint(s));
   checkpoints[0].save();
-  return ({ tick, command, revision, cinema }) => {
+  // Initialize actors from the binary64 checkpoint while terrain loads.
+  // Otherwise V8 migrates 150k integer cooldown fields on the first order
+  // or the first volley, stalling one of the opening frames.
+  checkpoints[0].restore(roster);
+  return ({ tick, command, revision, cinema, auto }) => {
     const before = checkpoints[tick % checkpoints.length];
     if (tick < s.tick && s.tick - tick < checkpoints.length) before.restore(roster);
     if (tick !== s.tick) throw Error('Grand Battle simulation lost its place');
@@ -88,11 +93,10 @@ export function legionEngine(player, factions) {
       if (error) throw Error(error);
       before.cast();
     }
-    // Decide automatic casts inside the speculative step. Sending them from
-    // the camera invalidates the next two frames at every release. Unlike
-    // user orders these must disappear on rewind when leaving Cinema.
-    if (cinema && tick && !(tick % 10)) {
-      const cmd = automaticCommand(s, player);
+    // Choose automatic casts inside each speculative step. Unlike player
+    // orders they must disappear on rewind when the player takes control.
+    if ((cinema || auto) && tick && !(tick % 10)) {
+      const cmd = automaticCommand(s, player, cinema ? undefined : auto);
       if (cmd) {
         const error = legionOrder(s, [], cmd);
         if (error) throw Error(error);
@@ -132,12 +136,7 @@ export function legionPoses(player, factions) {
     packed.skills = frame.skills;
     packed.duel = frame.duel;
     packed.duelDelay = frame.duelDelay;
-    const source = packed.steering.data;
-    // A revision can bring back a casualty, needing a longer buffer.
-    if (buffer?.byteLength >= source.byteLength) {
-      packed.steering.data = new Float64Array(buffer, 0, source.length);
-      packed.steering.data.set(source);
-    } else packed.steering.data = source.slice();
+    packed.steering.data = packMotion(current.steering.data, buffer);
     packed.endpoints = fillFormationPoses(current, new Float32Array(endpoints ?? formationLength(current)));
     return result;
   };

@@ -92,6 +92,7 @@ export function menu(s, resume) {
     <p>Use the arrows or <strong>[ ]</strong> to browse your champions. Tap a portrait or press <strong>7, 8, 9, 0</strong> to follow a hero on that page. <strong>E</strong> returns to ${s.player ? 'Ashwatthama' : 'Krishna'}.</p>
     <p><strong>U</strong> opens the duel roster. Choose both fighters and press Start duel. Tap their health bars to follow the fight. Press <strong>U</strong> again to withdraw.</p>
     <p><strong>Y</strong> uses a skill that recharges. <strong>R</strong> spends the champion’s one divine charge, shown as a gold diamond. Tap the info button to see effects and results.</p>
+    <p><strong>P</strong> toggles Auto for both powers. Select a champion to cast manually. Press <strong>F</strong> to return control to the army. Champions finish individual orders first. Auto waits during duels.</p>
     <p>Aim inside the gold ring on the field or map. Cancel aim with <strong>×</strong> or <strong>Esc</strong>. Ending an active power with <strong>×</strong> spends its charge.</p>
     <p><strong>F</strong> selects the army. <strong>1–6</strong> select a wing. Drag a box or double-click a unit to select its kind. Hold Shift to add.</p>
     <p><strong>G</strong> charges. <strong>T</strong> rallies. Right-click to advance and fight, or right-drag to face the ranks. On touch, tap Attack or Move before picking a target.</p>

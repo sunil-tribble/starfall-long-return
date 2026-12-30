@@ -1,4 +1,5 @@
 import {group,sides,pi,tau,sin,cos} from './armor-forge.mjs';
+import {sash} from './armor-livery.mjs';
 import {royalSilks} from './armor-cloth.mjs';
 import {livery} from './armor-cloth-weave.mjs';
 
@@ -19,7 +20,7 @@ export function regalia(hip,chest,F){
       if(high)stud(q,light,[0,0,.089],.022);
     }
   }
-  for(const s of sides){
+  if(hero)for(const s of sides){
     const h=group(belt,[.477*s,-.172,.199],[0,1.037*s,.097*s]);
     for(let i=0;i<(mid?3:1);i++){
       const p=group(h,[0,-.388*i,.273+.169*i],[.002,s*.022,0]);
@@ -35,6 +36,7 @@ export function regalia(hip,chest,F){
   }
   seal(belt,[0,-.016,.719],.242,K?'sun':'gem');
   if(hero)return royalSilks(hip,chest,F);
+  if(high)sash(type===2?hip:chest,F);
   function swath(owner,m,at,rows,cols){
     return F.strip(owner,m,range(rows+1,(_,u)=>range(cols+1,(_,v)=>at(u,v))));
   }

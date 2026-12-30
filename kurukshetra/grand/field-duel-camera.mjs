@@ -1,5 +1,5 @@
 import { DT } from '../src/mission/state.mjs';
-import { decisiveArrow, duelPoint } from './field-duel-effects.mjs';
+import { crossingPoint, decisiveArrow, duelPoint } from './field-duel-effects.mjs';
 import { champions } from './champions.mjs';
 
 const mix = (a, b, t) => a + (b - a) * t;
@@ -93,13 +93,14 @@ export function duelCamera(s, tick, aspect, feed, field) {
     }
     const u = after - 1.24;
     // Cut back to the hosts before the victor brings the bow back across the lens.
-    const pull = (u - 1.78) / (4.6 - 1.24 - 1.78);
+    const portraitTime = winner ? 1.78 : 1.61;
+    const pull = (u - portraitTime) / (4.6 - 1.24 - portraitTime);
     const frame =
       pull < 0
         ? close(
             winner,
-            0.85 - 0.43 * ease(u / 1.88),
-            1.24 - 0.8 * ease(u / 1.68),
+            0.84 - (winner ? 0.36 : 0.17) * ease(u / portraitTime),
+            1.14 - 0.825 * ease(u / 1.59),
             -0.124 + 0.13 * ease(u / 1.83),
             0.22 + 0.78 * ease(u / 1.69),
           )
@@ -220,9 +221,9 @@ export function duelCamera(s, tick, aspect, feed, field) {
       return portrait(
         rival,
         side ? 0.46 + 0.38 * k : 0.71 + 0.17 * k,
-        0.69 + 0.64 * k,
+        0.49 + 0.8 * k,
         -0.062 + 0.144 * k + recoil,
-        0.85 - 0.73 * k,
+        0.97 - 0.83 * k,
         0.19,
       );
     }
@@ -230,13 +231,16 @@ export function duelCamera(s, tick, aspect, feed, field) {
       const k = between(2, 2.94);
       // Karna lifts his inside pauldron at recovery. Drift around it
       // while Arjuna's reverse needs space for the returning bow.
-      return close(
+      const look = close(
         side,
-        side ? 0.61 + 0.28 * k : 0.72 - 0.063 * k,
-        0.68 - 0.27 * k,
+        side ? 0.61 + 0.28 * k : 0.73 - 0.13 * k,
+        0.63 - 0.324 * k,
         0.07 - 0.058 * k,
-        0.69 + 0.31 * k,
+        0.73 + 0.27 * k,
       );
+      // Give the archer a beat to regain his sight through the recoil.
+      look.pace = 1 - .4 * Math.sin(Math.PI * k) ** 2;
+      return look;
     }
     if (cycle < 4.4) {
       const k = between(3, 4.4);
@@ -245,14 +249,25 @@ export function duelCamera(s, tick, aspect, feed, field) {
     if (cycle < 6) {
       const k = between(4.4, 6);
       const frame = both(1.97 - 0.84 * k, 0.49 - 0.49 * k, span * (1.35 - 0.52 * k) + 1, 0.72);
-      // Slow just the shared flight. Keep the screen direction and the
-      // camera move uninterrupted while the arrows pass one another.
-      if (
-        flight > 0 &&
-        flight < 1 &&
-        events.some((v) => v.side !== side && v.tick === e.tick && v.kind !== 'cancelled')
-      )
-        frame.pace = 1 - 0.47 * ease(flight / 0.31) * ease((1 - flight) / 0.31);
+      // Match the two real arrowheads for the crossing insert. The first
+      // displayed frame of each release is what populates its launch socket.
+      const reverse = events.find((v) => v.side !== side && v.tick === e.tick &&
+        v.impact === e.impact && v.kind !== 'cancelled');
+      if (reverse && flight > 0 && flight < 1) {
+        frame.pace = 1 - .73 * ease(flight / .36) * ease((1 - flight) / .36);
+        if (flight >= .22 && flight < .86 &&
+            field?.actors[e.from].launchTick === e.tick &&
+            field.actors[reverse.from].launchTick === reverse.tick) {
+          const point = crossingPoint(field.arrow, field, e, reverse);
+          const level = point.y - field.scene.userData.surfaceHeight(point.x, point.z);
+          const path = ease((flight - .22) / .64);
+          const shock = Math.sin(14 * Math.max(0, flight - .5)) * Math.exp(-8 * Math.abs(flight - .5));
+          const insert = shot(point, side, 1.17 + .86 * path, -.12 + .19 * path - .075 * shock,
+            3.41 + 1.3 * (2 * path - 1) ** 2, level + .06, 34);
+          insert.pace = frame.pace;
+          return insert;
+        }
+      }
       return frame;
     }
     // Give each shield its own angle. Keep both combatants on the
@@ -263,17 +278,18 @@ export function duelCamera(s, tick, aspect, feed, field) {
     }
     if (cycle < 8.61) {
       const k = between(7.4, 8.61);
-      return single(0, 2.48 - 0.59 * k, 2.11 - 0.42 * k, 0.63, 0.04 + 0.085 * k, 0.62);
+      // Catch the drawing arm then see past the shoulder to the other bow.
+      return single(0, 2.10 + .7 * k, 1.62 - .28 * k, .74, -.036 + .10 * k, .53);
     }
     if (cycle < 9.68) {
       const k = between(8.61, 9.68);
       return single(0, 0.88 - 0.21 * k, 2.25 - 0.23 * k, 0.655 + 0.04 * k, -0.088 + 0.166 * k, 0.24);
     }
     // Hold the wide angle until the high guard drops on the countershot.
-    const reveal = side ? 10.75 : 11.15;
+    const reveal = side ? 10.75 : 11.37;
     if (cycle < reveal) {
       const k = between(9.68, reveal);
-      return both(1.13 + 0.69 * k, 0.063 + 0.19 * k, span * (1 + 0.38 * k), 0.73);
+      return both(1.88 - .67 * k, .019 + .052 * k, span * (1.04 - .09 * k), .82);
     }
     // Let the draw hand settle in the foreground before following the
     // missile. The live event chooses the shooter even for a reversal.
@@ -281,16 +297,23 @@ export function duelCamera(s, tick, aspect, feed, field) {
       events.find((v) => v.decisive && v.kind !== 'cancelled' && v.start <= tick) ??
       events.find((v) => v.charged && v.kind !== 'cancelled' && v.start <= tick);
     const shooter = charge?.side ?? 1;
-    const k = between(reveal, 12.14);
-    return portrait(
-      shooter,
-      shooter ? 0.82 + 0.12 * k : 0.57 + 0.37 * k,
-      0.55 + 0.82 * k,
-      0.016 - 0.103 * k + (shooter ? 0.257 * (1 - k) ** 3 : 0),
-      0.97 - 0.86 * k,
-      0.28,
-      0.74,
-    );
+    // Both draw at once. Cut on the first release warning, not the
+    // predicted winner. The target can still dodge or interrupt the cast.
+    if (charge?.decisive && tick < charge.tick && tick >= charge.start) {
+      const u = (tick - charge.start) / (charge.tick - charge.start);
+      const target = 1 - shooter;
+      if (u < .495) {
+        const closeup = close(target, .705 + .065 * ease(u / .50), .392 - .14 * ease(u / .50), .025);
+        closeup.pace = .68 + .32 * (1 - ease(u / .42));
+        return closeup;
+      }
+      const shot = portrait(shooter, 1.16 + .3 * u, 1.19 + .37 * u, -.073, .16, .33, .74);
+      shot.pace = .68 + .32 * ease((u - .52) / .48);
+      return shot;
+    }
+    const k = between(reveal, 12.02);
+    return portrait(shooter, shooter ? .68 + .22 * k : .57 + .37 * k,
+      .36 + .52 * k, .045 - .098 * k, 1 - .42 * k, .16, .79);
   }
 
   // Spears and ranged implements pivot across a different line of

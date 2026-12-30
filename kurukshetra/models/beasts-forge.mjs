@@ -26,6 +26,32 @@ export function joint(g,pos,tag) {
   o.name=tag
   return o
 }
+
+// A rider tracks a moving target before turning his helmet. Keep a
+// separate set of weights for each lookout and leave the shared order
+// intact when several faces are posed from the same playback sample.
+export function crewFace(face,seed){
+  const animate=face.userData.animate
+  const expression={}
+  return ({time,move,attack,cast,input,brace,recoil},turn,bounce)=>{
+    if(!animate)return
+    expression.gazeX=input?.gazeX??turn
+    expression.gazeY=input?.gazeY??(-.061*attack+.032*bounce)
+    // Looking about is routine. A watch cue is an explicit startle.
+    expression.watch=input?.watch??0
+    expression.brace=max(brace,input?.brace??0)
+    expression.strain=max(move*(.16+.118*bounce),input?.strain??0)
+    expression.hit=input?.hit??0
+    expression.hitSide=input?.hitSide
+    expression.shock=recoil
+    expression.fall=input?.fall??0
+    expression.victory=input?.victory??0
+    expression.anticipation=max(brace,input?.anticipation??0)
+    expression.exhale=max(attack**4,input?.exhale??0)
+    expression.fatigue=input?.fatigue??0
+    animate(time,move,attack,seed,cast,expression)
+  }
+}
 export function frame(g,p,u,v){
   const o=node(g,p), n=unit(cross(u,v)), a=unit(u), b=cross(n,a)
   o.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(...[a,b,n].map(t=>new T.Vector3(...t))))

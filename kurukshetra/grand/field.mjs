@@ -83,14 +83,14 @@ export class GrandField {
     scene.background.set(0xd99566);
     scene.fog.color.setRGB(.315,.209,.144);
     key.color.setRGB(1, .745, .486);
-    key.intensity = 2.22;
+    key.intensity = 2.4;
     const rim = scene.children.find(o => o.isDirectionalLight && o !== key);
-    rim.color.setRGB(.42,.66,1);
-    rim.position.set(-7,5,2);
-    rim.intensity = .72;
+    rim.color.setRGB(.39,.63,1);
+    rim.position.set(-6,3,3);
+    rim.intensity = .85;
     const ambient = scene.children.find(o => o.isHemisphereLight);
     ambient.groundColor.setRGB(.58,.36,.23);
-    ambient.intensity = .49;
+    ambient.intensity = .39;
     this.sky = horizon(scene, size, renderer, sky, clay);
     this.fill = new T.DirectionalLight(0xd3e2ff, 0);
     scene.add(this.fill, this.fill.target);
@@ -161,9 +161,9 @@ export class GrandField {
     const backlight = this.filming && figure
       ? clamp(.49 + .61 * Math.cos(yaw + .29), 0, 1) * clamp(3 - distance * .44, 0, 1)
       : 0;
-    this.fill.color.setHex(this.filming ? 0xffede1 : 0xd3e2ff);
-    this.fill.position.set(.62 - .94 * backlight, .49, 1).applyQuaternion(camera.quaternion).add(center);
-    this.fill.intensity = figure ? .52 + backlight * .78 : clamp(1 - distance / 34, 0, .61);
+    this.fill.color.setHex(this.filming ? 0xffe7d5 : 0xd3e2ff);
+    this.fill.position.set(.82 - 1.56 * backlight, .51, .81).applyQuaternion(camera.quaternion).add(center);
+    this.fill.intensity = figure ? .39 + backlight * .66 : clamp(1 - distance / 34, 0, .61);
     // A close lens must still resolve the legions beyond the two fighters.
     // Let depth of field soften them, rather than cutting them out with fog.
     scene.fog.density = (this.filming ? .216 : .114) / Math.max(distance, this.filming ? 12 : 6);
@@ -209,14 +209,22 @@ export class GrandField {
     const subject = actors[this.focalActor];
     // The camera cuts on simulation events. Only after posing can it track
     // the chin and eyes in the same frame, including a sidestep or recoil.
+    this.focus = this.distance;
     if (this.face && subject?.posed) {
       const head = subject.hero.userData.sockets.head;
-      this.mark.set(0, .32, .54).applyMatrix4(head.matrixWorld);
+      this.mark.set(0, .368, .461).applyMatrix4(head.matrixWorld);
       this.mark.sub(this.center).multiplyScalar(this.face);
       this.center.add(this.mark);
       camera.position.add(this.mark);
       camera.updateMatrixWorld();
       this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      // Framing is between chin and brow. Focus through the nearer cornea,
+      // even when the archer twists and his wrist passes across the lens.
+      const m = head.matrixWorld.elements;
+      const nearSide = p[3] * m[0] + p[7] * m[1] + p[11] * m[2];
+      this.mark.set(nearSide < 0 ? .144 : -.144, .466, .294).applyMatrix4(head.matrixWorld);
+      const eyeDepth = p[3] * this.mark.x + p[7] * this.mark.y + p[11] * this.mark.z + p[15];
+      this.focus += (eyeDepth - this.distance) * Math.min(1, 1.8 * this.face);
     }
     const transformed = this.powers.draw(a, b, tick, focal, this);
     const portrait =
@@ -246,7 +254,7 @@ export class GrandField {
     const blocks = this.cull(live.coords, p);
     const far = 2.6 / scene.fog.density;
     this.frame++;
-    ranks.begin(focal, this.distance, this.key, b.endpoints, tick);
+    ranks.begin(focal, this.distance, this.key, b.endpoints, tick, live);
     this.effects.begin(feed, tick, actors);
     for (let i = 0; i < live.size; i++) {
       if (!blocks[Math.floor(i / blockSize)]) {

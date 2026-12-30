@@ -10,8 +10,11 @@ export function troopMotion(F,body,hip,chest,head,right,left){
   const handed=K?-1:1;
   return (time,phase,move,attack,seed,prepare=0,style=0)=>{
     const clock=time*(1.956+.263*sin(5.64*seed)+.054*type);
-    const breath=sin(clock)-.144*sin(2*clock);
-    const shift=sin(.645*clock+.219*type);
+    // In the marching atlas only the gait is periodic. Weight breathing
+    // out of that loop before the last frame meets its first sample.
+    const cycle=move>.15&&!high;
+    const breath=cycle?.24*sin(phase):sin(clock)-.144*sin(2*clock);
+    const shift=cycle?.34*sin(phase+.219*type):sin(.645*clock+.219*type);
     const rest=(1-move)*(1-attack);
     const lift=move*sin(phase-.383),drive=move*cos(phase);
     const after=sin(pi*attack),firm=attack**3;
@@ -20,20 +23,24 @@ export function troopMotion(F,body,hip,chest,head,right,left){
     const scan=high?sin(clock*.852+seed*2.14)**7:0;
     const watch=rest*(1-prepare)*(medic?.346:melee?.295:.114)*scan;
     // Transfer weight to the planted boot before the other heel rises.
-    const rock=.114*shift*rest+.172*drive;
+    const rock=.142*shift*rest-(K?.244:.208)*drive;
+    const catchStep=drive*drive*(1-attack);
+    const load=move*(1-attack);
     const open=(shade?.37:.416)*prepare;
     body.position.x=rock+(melee?.143:.046)*attack-.14*prepare;
-    body.position.z=force-.145*prepare+.043*breath;
-    body.position.y+=.041*breath-.103*follow-.134*prepare-.134*move;
+    body.position.z=force-.236*prepare+.043*breath+.164*load;
+    body.position.y+=.078*breath-.159*follow-.225*prepare-.178*move-.114*catchStep;
     hip.rotation.x=.039*breath+.062*move+.111*attack;
-    hip.rotation.y+=.052*shift-.094*lift+.19*force-.257*prepare;
-    hip.rotation.z=.067*drive+.053*shift*rest-.056*attack;
-    chest.rotation.x+=.036*breath+.131*move+.241*force-.141*prepare;
-    chest.rotation.y+=.084*shift*rest+.086*lift+.07*watch-open;
+    hip.rotation.y+=.069*shift+.141*lift+.19*force-.257*prepare;
+    hip.rotation.z=-.058*drive+.053*shift*rest-.056*attack;
+    chest.rotation.x+=.051*breath+.18*move+.241*force-.141*prepare+.048*catchStep;
+    chest.rotation.y+=.098*shift*rest+.128*lift+.07*watch-open;
     chest.rotation.z+=.046*drive-.067*rock+.078*follow+.09*prepare;
-    head.rotation.x+=-.036*breath+.022*drive-.062*prepare+.09*follow-.074*watch;
+    // Follow the chest with the neck while the face stays close to
+    // level. The second nod absorbs heel strike on either foot.
+    head.rotation.x+=-.043*breath+.022*drive-.062*prepare+.09*follow-.074*watch+.056*load-.057*catchStep;
     head.rotation.y+=watch-.038*lift+.038*sin(clock*1.583)-.079*attack;
-    head.rotation.z+=-.05*drive+.031*shift+.085*watch-.07*follow;
+    head.rotation.z+=-.027*drive+.031*shift+.085*watch-.07*follow;
     // Each carry has a different center of gravity. Ease all of them
     // into one release so the projectile socket stays on the same mark.
     const carryWeight=(1-attack)**2*(1-prepare);
@@ -47,10 +54,11 @@ export function troopMotion(F,body,hip,chest,head,right,left){
     chest.rotation.z+=weight*.26;
     head.rotation.y-=weight*.5;
     head.rotation.x+=weight*.34;
+    const braced=style==='brace';
     if(type===3){
       // Both archers keep their sight line steady as they run. Solve the
       // draw thumb and stock against the moving jaw before arm IK.
-      chest.rotation.x-=.114*move+(K?.176:0)*firm+(K?0:.084)*attack;
+      chest.rotation.x-=.163*move+.045*catchStep+(K?.176:0)*firm+(K?0:.084)*attack;
       if(!K)chest.rotation.y-=.216*attack;
       head.position.set(0,2.781,.154).applyQuaternion(chest.quaternion);
     }
@@ -64,7 +72,7 @@ export function troopMotion(F,body,hip,chest,head,right,left){
         .294+.849*carry-.11*prepare-.682*attack+1.007*after);
       L.rotation.set(-.053+.35*carry-.06*firm+.161*follow,-.021+.126*lift,.136+.288*carry-.148*attack-.168*follow);
       R.rotation.set(.137-.274*attack,-.112-.178*follow,.927+.389*attack-.319*after);
-      if(style){
+      if(style&&!braced){
         // Change cant at the grip while keeping the nock against the
         // drawing thumb. The independent bow solver closes both strings.
         const low=style===1?.86:style===2?.39:1.17;
@@ -86,7 +94,7 @@ export function troopMotion(F,body,hip,chest,head,right,left){
         1.032+.052*lift-.302*firm-.118*follow);
       R.rotation.set(-.104+.267*move-.187*follow+.062*prepare,-.013+.086*lift-.057*firm,
         -.034+.124*lift+.093*after);
-      if(style){
+      if(style&&!braced){
         // The forward support hand follows the stock in crossbow().
         const drop=(style===1?.57:style===2?.21:.89)*settle;
         R.position.y-=drop;
@@ -160,7 +168,7 @@ export function troopMotion(F,body,hip,chest,head,right,left){
         R.position.y+=.288*attack-.29*follow;
         chest.rotation.y-=.133+.197*open;
       }
-      if(style){
+      if(style&&!braced){
         // High guard, sword at the hip and a forward ward. The wrist
         // turns the complete weapon and the arm IK follows its grip.
         const brace=style===1;
@@ -187,7 +195,46 @@ export function troopMotion(F,body,hip,chest,head,right,left){
           L.rotation.z+=(side?.18:-.13)*raised;
         }
       }
+      // A loaded arm leads with the elbow. The blade and shield then
+      // travel opposite the advancing leg and lag the changes of stride.
+      const sweepArm=move*carryWeight*sin(phase-.35);
+      R.position.z+=.38*sweepArm;
+      R.position.y+=.27*catchStep;
+      R.rotation.x-=.31*sweepArm+.12*catchStep;
+      R.rotation.z-=.155*load;
+      L.position.z-=(guard?.139:.311)*sweepArm;
+      L.rotation.x+=(guard?.096:.232)*sweepArm;
+      if(guard){
+        L.position.y+=.212*load;
+        L.position.x-=.152*load;
+      }
       head.rotation.y-=.094*follow;
+    }
+    if(braced){
+      // Keep the boots and weapon attachments intact. Only the upper
+      // body is sampled when an incoming strike interrupts a stride.
+      body.position.y-=.31;
+      body.position.z-=.083;
+      chest.rotation.x+=.179;
+      head.rotation.x+=.156;
+      if(id==='P02'){
+        L.position.set(.364,2.123,2.039);
+        L.rotation.set(-.142,.017,.184);
+        R.position.set(-1.731,.858,.82);
+        R.rotation.set(.212,-.417,.166);
+      }else if(id==='K02'){
+        R.position.set(-.97,1.839,1.915);
+        L.position.set(1.123,1.411,1.618);
+        R.rotation.set(.178,-.224,-.79);
+        L.rotation.set(.236,.032,.871);
+      }else{
+        // Archers turn the shoulder into the blow and duck behind
+        // their bow. Keep the bracing hand on the crossbow stock.
+        chest.rotation.y-=.213;
+        head.rotation.y-=.128;
+        if(K){ R.position.y-=.27;R.rotation.x+=.24; }
+        else{ L.rotation.z-=.56;R.position.y-=.371; }
+      }
     }
   };
 }
@@ -196,7 +243,7 @@ export function march(F,s,foot,front,phase,move,attack,prepare,style=0){
   const swing=s*sin(phase),air=Math.max(0,s*cos(phase));
   // Keep the planted boot moving back at nearly ground speed. Only the
   // swinging leg lifts its heel. Contact stays at .25 and .75 of a cycle.
-  const travel=air>0?swing:.105*swing+.895*Math.asin(swing)*2/pi;
+  const travel=air>0?swing*(1+.218*air*air)-.093*air*air:Math.asin(swing)*2/pi;
   const melee=F.shade||F.type===2;
   const advance=(1-move)*(melee?.479:.113);
   const push=s>0?advance*attack:-advance*.188*prepare;
@@ -209,8 +256,8 @@ export function march(F,s,foot,front,phase,move,attack,prepare,style=0){
   // Combine the step with the lunge before lifting either heel. If the
   // soldier attacks mid-stride, the opposite boot must still carry weight.
   const balance=move*s*cos(phase)+advance*.202*s*(follow-prepare);
-  const lift=Math.max(0,balance)*(.721-.112*swing);
-  const ankle=lift*(.412-.509*swing);
+  const lift=Math.max(0,balance)*(.946-.254*swing);
+  const ankle=lift*(.47-.587*swing);
   foot.position.set(s*((F.shade?1.076:F.archer?.768:.94)-move*.256+.043*follow),
     .314+lift,spread*s+stride*travel+push);
   foot.position.x+=s*plant*.48;

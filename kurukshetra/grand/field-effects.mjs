@@ -104,27 +104,33 @@ export class BattleEffects {
     this.axis = new T.Matrix4();
     this.angles = new T.Euler();
     this.point = new T.Vector3();
+    this.blocks = new Map();
     this.streaks = streaks(scene, uniforms);
     this.sparks = sparks(scene, uniforms);
   }
 
   begin(feed, tick, actors) {
     this.trace = this.plume = 0;
+    if (this.blocks.size) this.blocks.clear();
     if (!feed) return;
     const now = Math.floor(tick);
     if (this.volley === now) return;
     // Index the incoming blows once per simulation step. A paused frame
     // or camera cut reuses exact impact times without a per-actor search.
     const hits = (this.hits ??= new Float32Array(actors.length));
+    const source = (this.source ??= new Uint32Array(actors.length));
     if (this.volley > now) hits.fill(0);
-    const first = this.volley < now ? Math.max(now - 8, this.volley) : now - 8;
-    for (let t = Math.max(1, first); t < now; t++) {
+    const first = this.volley < now ? Math.max(now - 8, this.volley + 1) : now - 8;
+    for (let t = Math.max(1, first); t <= now; t++) {
       const ids = feed.get(t)?.shotIds;
       if (!ids) continue;
       for (let i = 0; i < ids.length; i++) {
         const from = ids[i][0],
           to = ids[i][1];
-        if (actors[to].infantry) hits[to] = t + 0.78 * flight(actors[from].unit.kind);
+        if (actors[to].infantry) {
+          hits[to] = t + 0.78 * flight(actors[from].unit.kind);
+          source[to] = from;
+        }
       }
     }
     this.volley = now;
@@ -225,7 +231,7 @@ export class BattleEffects {
         const shot = sample.shots[i];
         let x = shot[0] / 100,
           z = shot[1] / 100;
-        const tx = shot[2] / 100,
+        let tx = shot[2] / 100,
           tz = shot[3] / 100;
         if (!visible(0.5 * (x + tx), 0.5 * (a.lift + b.lift) + 0.45, 0.5 * (z + tz), 24)) continue;
         let y = floor(x, z) + a.lift;
@@ -233,12 +239,28 @@ export class BattleEffects {
           const yaw = sample.endpoints?.[12 * from + 2] ?? Math.atan2(tx - x, tz - z);
           const c = Math.cos(yaw),
             s = Math.sin(yaw);
-          const scale = a.unit.span * (0.956 + 0.088 * ((Math.imul(from, 0x9e3779b1) >>> 16) / 65536));
-          x += scale * (c * a.muzzle.x + s * a.muzzle.z);
-          z += scale * (c * a.muzzle.z - s * a.muzzle.x);
-          y += scale * a.muzzle.y;
+          const seed = (Math.imul(from, 0x9e3779b1) >>> 16) / 65536;
+          const scale = a.unit.span * (0.956 + 0.088 * seed);
+          const muzzle = this.point.copy(a.muzzle);
+          // Match the blade length adjustment about the wrist in
+          // field-armor. The bow rest and crossbow have no such offset.
+          if (a.grip) muzzle.lerp(a.grip, 0.064 - 0.128 * ((seed * 23) % 1));
+          x += scale * (c * muzzle.x + s * muzzle.z);
+          z += scale * (c * muzzle.z - s * muzzle.x);
+          y += scale * muzzle.y;
         } else y += a.unit.high * 0.62;
-        const ty = floor(tx, tz) + b.lift + b.unit.high * 0.55;
+        let ty = floor(tx, tz) + b.lift + b.unit.high * 0.55;
+        // A running guard can move a quarter-body length during flight.
+        // Use the current pose slot until the last hot chip cools.
+        const block = this.blocks.size && this.blocks.get(to);
+        if (block && this.source[to] === from) {
+          const size = b.unit.span * (0.956 + 0.088 * ((Math.imul(to, 0x9e3779b1) >>> 16) / 65536));
+          const point = this.point.copy(b.full.stop).multiplyScalar(size);
+          point.applyEuler(this.angles.set(block.pitch, block.guardYaw, block.roll, 'YXZ'));
+          tx += (block.x + point.x - tx) * block.guardWeight;
+          tz += (block.z + point.z - tz) * block.guardWeight;
+          ty += (block.base + point.y - ty) * block.guardWeight;
+        }
         const sign = a.side ? -1 : 1;
         const time = flight(a.unit.kind),
           heavy = time > 3;
@@ -246,7 +268,7 @@ export class BattleEffects {
           dy = ty - y,
           dz = tz - z;
         const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        const head = Math.min(1, 0.27 + age / time),
+        const head = Math.min(1, 0.22 + age / time),
           tail = Math.min(1, Math.max(a.muzzle ? 0 : (0.18 * a.unit.span) / (len || 1), head - 0.45));
         const strength = 1 - age / 5.5;
         if (age <= time && head > tail) {
@@ -261,7 +283,28 @@ export class BattleEffects {
         }
         if (age < time * 0.78)
           flash(x + dx * head, y + dy * head, z + dz * head, heavy ? 0.42 : 0.21, sign, strength * 1.42);
-        else flash(tx, ty, tz, heavy ? 0.72 : 0.38, sign, strength * 1.53);
+        else {
+          flash(tx, ty, tz, heavy ? 0.72 : 0.38, sign, strength * 1.53);
+          // Only a near hit has room to resolve individual hot chips.
+          if (distance < 12 && b.infantry && light + 18 <= points.length) {
+            const hit = age - time * 0.78;
+            const radius = hit * 0.051,
+              fade = 1 - hit * 0.278;
+            const side = from & 1 ? 1 : -1;
+            for (let k = -1; k <= 1; k++) {
+              const u = ((0.22 + 0.23 * k) * radius) / (len || 1),
+                v = (k + 0.28 * side) * radius;
+              flash(
+                tx - u * dx + v,
+                ty + 0.083 * hit - 0.027 * hit * hit + 0.037 * k * hit,
+                tz - u * dz - side * v * 0.64,
+                0.097,
+                0.0,
+                Math.max(0, fade) * 1.8
+              );
+            }
+          }
+        }
       }
     }
     this.streaks.mesh.geometry.instanceCount = ray / 8;

@@ -202,10 +202,35 @@ const movement={
 export const sitter=id=>planes[id]?id:pigmentSource(id);
 export const expression=id=>movement[sitter(id)];
 
+// Azimuth of the outer corner in paintings with a wider palpebral
+// fissure than the moving lid. Sample the sclera only behind the globe.
+export const outerCanthus={
+  P13:.795,P15:.86,P16:1.075,P22:.792,P23:.789,P25:.826,
+  K15:.893,K16:1.073,K18:.802,K23:.973,K25:.817,
+  P02:.803,K03:.816,K05:.846,K08:.793,K09:.842,
+};
+
+// Resting contact line in the portrait atlas, from the philtrum to the
+// corner. The sculpted mouth can pull away from this seam during a breath.
+export const lipLine={
+  P02:[.186,.190,.187],P03:[.191,.195,.191],P04:[.189,.193,.190],
+  P05:[.192,.195,.190],P08:[.188,.193,.190],P09:[.188,.192,.187],
+  K02:[.184,.185,.171],K03:[.190,.196,.196],K04:[.187,.188,.177],
+  K05:[.190,.193,.190],K08:[.186,.188,.186],K09:[.193,.195,.189],
+  P13:[.186,.192,.190],P14:[.165,.164,.157],P15:[.187,.191,.187],
+  P16:[.189,.191,.189],P18:[.184,.192,.193],P19:[.183,.185,.178],
+  P20:[.193,.198,.198],P21:[.188,.193,.191],P22:[.185,.193,.192],
+  P23:[.186,.188,.186],P24:[.189,.192,.190],P25:[.192,.198,.197],
+  K13:[.188,.192,.189],K14:[.188,.193,.191],K15:[.183,.188,.186],
+  K16:[.194,.199,.197],K18:[.185,.188,.181],K19:[.184,.186,.178],
+  K20:[.188,.192,.188],K21:[.189,.197,.198],K22:[.184,.188,.184],
+  K23:[.190,.194,.192],K24:[.189,.196,.196],K25:[.186,.189,.185],
+};
+
 // Center of the painted nares (azimuth, height) on each source painting.
 // A third value adjusts foreshortening for narrow nostrils or flared alae.
 export const nares={
-  P02:[.137,.308],P03:[.106,.299,.191],K02:[.118,.294,1.014],K03:[.145,.306],
+  P02:[.137,.308],P03:[.106,.299,.191],K02:[.118,.301,.855],K03:[.145,.306],
   P13:[.109,.300,.191],P14:[.104,.307],P15:[.128,.309],P16:[.123,.296],
   P18:[.121,.302,.191],P19:[.121,.296],P20:[.105,.299,.191],P21:[.106,.299,.191],
   P22:[.139,.306],P23:[.121,.308],P24:[.103,.297,.191],P25:[.130,.309],
