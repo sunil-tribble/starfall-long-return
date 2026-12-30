@@ -67,7 +67,7 @@ function sculpt(id, detail, side) {
   return root;
 }
 
-function batch(parent, meshes) {
+function batch(parent, meshes, detailed = false) {
   let n = 0,
     m = 0;
   for (const { geometry: g } of meshes) {
@@ -78,6 +78,9 @@ function batch(parent, meshes) {
     norm = new Float32Array(n * 3),
     col = new Float32Array(n * 3),
     surface = new Float32Array(n * 3);
+  // Four normalized bytes for close forged parts only. The crowd palette,
+  // skin, UV fabrics and modelGeometry exports keep their existing format.
+  const inlay = detailed ? new Uint8Array(n * 4) : null;
   const index = n > 65535 ? new Uint32Array(m) : new Uint16Array(m);
   const base = parent.matrixWorld.clone().invert(),
     mat = new T.Matrix4(),
@@ -110,7 +113,15 @@ function batch(parent, meshes) {
           : (a.color ?? { r: 1, g: 1, b: 1 }),
       e = a.emissive;
     const intensity = e ? Math.max(e.r, e.g, e.b) * (a.emissiveIntensity ?? 1) : 0;
+    const { rims, band, temper, course } = obj.userData;
     for (let j = 0; j < position.count; j++) {
+      if (inlay) {
+        const i = v * 4;
+        inlay[i] = a.userData.craft ?? 0;
+        inlay[i + 1] = rims ? rims[course ? j % course : Math.floor(j / band)] : 114;
+        inlay[i + 2] = temper ?? 0;
+        inlay[i + 3] = color ? 255 * Math.min(1, color.getX(j)) : 255;
+      }
       const o = v++ * 3;
       p.fromBufferAttribute(position, j).applyMatrix4(mat).toArray(pos, o);
       p.fromBufferAttribute(g.attributes.normal, j).applyNormalMatrix(normal).toArray(norm, o);
@@ -125,6 +136,7 @@ function batch(parent, meshes) {
   const geom = new T.BufferGeometry();
   for (const [key, data] of Object.entries({ position: pos, normal: norm, color: col, surface }))
     geom.setAttribute(key, new T.BufferAttribute(data, 3));
+  if (inlay) geom.setAttribute("inlay", new T.BufferAttribute(inlay, 4, true));
   geom.setIndex(new T.BufferAttribute(index, 1));
   geom.computeBoundingSphere();
   return geom;
@@ -139,7 +151,8 @@ export function finish() {
   m.onBeforeCompile = patinate;
   return m;
 }
-const metal = finish();
+const metal = finish(), chased = finish();
+chased.defines = { ...chased.defines, ASTRA_CHASED: 1 };
 export function model(id, detail = 1, side = 0) {
   const root = sculpt(id, detail, side),
     groups = new Map();
@@ -158,7 +171,8 @@ export function model(id, detail = 1, side = 0) {
     groups.get(joint).push(o);
   });
   for (const [joint, meshes] of groups) {
-    const mesh = new T.Mesh(batch(joint, meshes), metal);
+    const detailed = detail === 2 && meshes.some((o) => o.material.userData.craft);
+    const mesh = new T.Mesh(batch(joint, meshes, detailed), detailed ? chased : metal);
     mesh.castShadow = mesh.receiveShadow = true;
     for (const o of meshes) o.removeFromParent();
     joint.add(mesh);

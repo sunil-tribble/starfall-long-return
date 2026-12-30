@@ -34,8 +34,8 @@ const lingeringTicks = Math.ceil(2.4 / DT);
 // Every effect is reconstructed from the presentation tick. There is no
 // particle history to drift during a pause or disappear after a camera cut.
 export class HeroEffects extends AstraBatches {
-  constructor(scene, cavalry) {
-    super(scene, cavalry);
+  constructor(scene, cavalry, noiseMap) {
+    super(scene, cavalry, noiseMap);
     this.points = [];
   }
   point(x, y, z) {
@@ -137,6 +137,7 @@ export class HeroEffects extends AstraBatches {
       travel = 1 - (1 - q) ** 2;
     const heat = (1 - smooth(0.23, 1.1, t)) * smooth(0, 0.13, t);
     const dust = (1 - smooth(0.42, 1.38, t)) * smooth(0, 0.16, t);
+    this.crater(p, radius * travel, c, time, dust * 0.84);
     for (let i = 0; i < segments; i++) {
       const angle = ((i + 0.28 * random(i)) * tau) / segments;
       const seed = random(113 + i);
@@ -148,19 +149,20 @@ export class HeroEffects extends AstraBatches {
       const crown = this.radial(foot, angle, -size * (0.61 + seed), size * (0.18 + 0.62 * seed));
       this.smoke(
         crown,
-        size * (0.64 + 0.72 * q),
+        size * (1.01 + 0.93 * q),
         seed < 0.35 ? soil : ash,
-        dust * (0.44 + 0.26 * seed),
+        dust * (0.67 + 0.24 * seed),
         i * 0.462
       );
       const core = this.above(foot, 0.28 * size);
-      this.light(core, size * 2, c, heat * (0.57 + 0.32 * seed));
+      this.light(core, size * 1.63, c, heat * (0.12 + 0.59 * seed));
+      if (i % 3 === 0) this.shadow(crown, size * 2.1, dust * 0.61, angle, 1.26);
       this.plume(
         this.radial(crown, angle, -size * 0.36, size * 0.51),
         foot,
-        size * 0.65,
+        size * 0.89,
         c,
-        0.77 * heat,
+        0.48 * heat,
         size * 1.41,
         0,
         size * 0.34,
@@ -193,7 +195,7 @@ export class HeroEffects extends AstraBatches {
         this.solid(
           this.shards,
           point,
-          size * (0.04 + 0.16 * seed),
+          size * (0.076 + 0.19 * seed),
           iron,
           dust,
           sin(angle + age * 4),
@@ -235,7 +237,7 @@ export class HeroEffects extends AstraBatches {
           0.63 + 0.37 * seed
         );
       } else {
-        const k = Math.max(0, f - 0.047);
+        const k = Math.max(0, f - 0.026);
         const start = this.radial(p, a, d * k, 4 * h * k * (1 - k));
         this.ray(start, end, d * 0.009, color, opacity * 0.83, d * 0.017);
         this.light(end, d * 0.057, i % 3 ? color : pearl, opacity);
@@ -312,7 +314,31 @@ export class HeroEffects extends AstraBatches {
       z,
       forged ? 2.26 : detailed ? 1.73 : 0.77
     );
-    this.light(head, len * 0.402, color, alpha * 0.93);
+    // Keep the leading bevel and its etched spine readable at eye level.
+    const hot = alpha * (0.52 + 0.29 * smooth(2.61, 6.49, Math.sqrt(proximity) / len));
+    this.light(head, len * 0.31, color, hot);
+    if (forged && u < 1) {
+      const shaft = this.point(x, y + 4 * h * (1 - 2 * u), z).normalize();
+      const nock = this.above(head, 0).addScaledVector(shaft, -len);
+      this.shadow(head, len * 1.08, 0.18, this.bearing, 0.33);
+      const side = this.point(shaft.z, 0, -shaft.x).normalize();
+      for (let j = 0; j < 3; j++) {
+        const q = (u * 5.7 + j / 3) % 1;
+        const feather = this.above(nock, 0).addScaledVector(side, (j - 1) * len * 0.057);
+        this.sparks(
+          feather,
+          q,
+          len * 0.056,
+          color,
+          hot,
+          -shaft.x * len * 0.84,
+          -shaft.y * len * 0.84,
+          -shaft.z * len * 0.84,
+          len * 0.071,
+          len * 0.0018
+        );
+      }
+    }
     return head;
   }
   charge(side, slot, custom) {
@@ -384,11 +410,32 @@ export class HeroEffects extends AstraBatches {
     const halo = this.point(chest.x, chest.y + 0.16 * unit, chest.z);
     const d = Math.max(0.1, halo.distanceTo(eye));
     halo.lerp(eye, (-unit * 0.269) / d);
-    this.seal(halo, unit * (0.31 + 0.32 * rise), hue, alpha * 0.79, t * 0.31, 8 + slot * 2, 0, 1);
+    this.light(halo, unit * (0.41 + 0.52 * rise), hue, 0.39 * alpha);
+    this.seal(
+      halo,
+      unit * (0.34 + 0.37 * rise),
+      hue,
+      alpha * (0.13 + 0.32 * flare),
+      t * 0.31,
+      8 + slot * 2,
+      0,
+      1
+    );
     this.seal(start, unit * (0.47 + 0.64 * power), c, alpha * 0.72, -t * 0.49, 10);
     this.light(hand, size * 0.78, hue, alpha * (0.39 + 0.26 * flare + 0.14 * cos(11 * t)), 1, 0, 0.31);
     this.light(hand, size * 0.85, pearl, alpha * 0.61, 0.047, t * 0.8);
-    this.seal(hand, size * (slot === 0 ? 0.19 : 0.278), hue, alpha * 0.52, -t * 2, 8, 0, 1);
+    this.plume(
+      this.above(hand, -0.17 * size),
+      this.above(hand, 0.49 * size),
+      0.19 * size,
+      hue,
+      alpha * 0.56,
+      0.11 * size,
+      0.11 * size,
+      0,
+      0,
+      slot
+    );
     for (let i = 0; i < 64; i++) {
       const u = (t * 0.891 + random(i)) % 1,
         a = i * turn + u * 2;
@@ -506,6 +553,28 @@ export class HeroEffects extends AstraBatches {
       this.illuminate(this.above(target, r * 0.19), ember, 9.7 * heat, r * 1.81);
       this.shock(target, t, r, 1.39, ember, 66);
       this.debris(target, t, r * 1.09, 1.87, 272, gold, true);
+      this.crater(target, r * 1.07, ember, t, 1 - smooth(1.39, 1.98, t));
+      // The hot core accelerates up through the cap of cooler ash.
+      const eject = smooth(0, 0.76, t);
+      for (let j = 0; j < 17; j++) {
+        const a = j * turn,
+          seed = random(j + 301);
+        const foot = this.radial(target, a, r * (0.04 + 0.28 * seed) * eject);
+        const pillar = h * (0.64 - 0.28 * seed + 0.52 * random(j + 82));
+        this.fire(
+          foot,
+          r * (0.091 + 0.13 * seed),
+          pillar * 1.56,
+          ember,
+          t + j,
+          0.94 * heat,
+          0.87 * sin(a),
+          0.87 * cos(a)
+        );
+        const cap = this.radial(foot, a, r * (0.11 + 0.16 * seed) * eject, pillar * 0.97);
+        this.smoke(cap, r * (0.16 + 0.15 * t), ash, heat * 0.81 * eject, j * 0.34);
+        this.smoke(this.radial(cap, a, 4.1, 5.41), r * 0.13, soil, heat * 0.41 * eject, j * 0.51);
+      }
       this.plume(target, stem, r * 0.27, ember, 0.96 * heat, r * 0.63, 0, 0, 0, 1);
       for (let i = 0; i < 38; i++) {
         const seed = random(i + 71),
@@ -522,7 +591,7 @@ export class HeroEffects extends AstraBatches {
           surge,
           r * 0.09,
           i % 3 ? ember : gold,
-          0.91 * heat,
+          0.53 * heat,
           r * 0.024,
           0,
           0.17 * h,
@@ -574,9 +643,9 @@ export class HeroEffects extends AstraBatches {
       const a = bearing + (p.angle * i) / 18;
       const far = this.radial(start, a, reach);
       far.y = this.floor(far.x, far.z) + 0.23;
-      if (previous) this.ray(previous, far, 0.28, sky, 0.58 * alpha);
+      if (!this.field.filming && previous) this.ray(previous, far, 0.28, sky, 0.58 * alpha);
       previous = far;
-      if (abs(i) === 18) this.ray(start, far, 0.21, sky, 0.47 * alpha);
+      if (!this.field.filming && abs(i) === 18) this.ray(start, far, 0.21, sky, 0.47 * alpha);
       for (let j = 0; j < 3; j++) {
         const seed = random(i + j * 62);
         const lead = i === 0 && j === 0;
@@ -586,7 +655,7 @@ export class HeroEffects extends AstraBatches {
         const t = after - (lead ? 0 : 0.041 * abs(i / 18) + j * 0.132 + seed * 0.104);
         const f = 1 + t / this.flight;
         const h = lead ? 19 : 19 + seed * 3.5 + j * 4.74 - abs(i) * 0.44;
-        const len = lead ? 13.3 : 3.5 + 1.64 * seed;
+        const len = lead ? 13.3 : 2.86 + 1.45 * seed;
         this.arrow(
           source,
           end,
@@ -599,10 +668,13 @@ export class HeroEffects extends AstraBatches {
         );
         if (t < 0 || t > 1.95) continue;
         const fade = 1 - smooth(0.3, 1.92, t);
-        this.flash(end, lead ? 26 : 8.41, t, sky);
+        this.flash(end, lead ? 26 : 6.41, t, sky);
+        this.crater(end, lead ? 12 : 4.8, sky, t, 0.88 * fade, a, 0.63);
         this.debris(end, t, lead ? 19 : 6.45, 1.3, lead ? 39 : 8, j === 1 ? gold : lunar);
         this.smoke(this.above(end, 1.68 * t), 2.4 + t * 3, soil, fade * 0.67, seed * 49);
-        this.ray(end, this.above(end, seed * 8 + 2), 0.72, sky, fade * 0.86, 0.13);
+        const spray = this.radial(end, a, (1 + seed) * sqrt(clamp(t * 4)), seed * 5);
+        this.plume(end, spray, 1.38, lunar, 0.61 * fade, 0.45, 0, 0.78, 0, i);
+        if (i % 3 === 0) this.debris(end, t, 3.14, 1.14, 7, sky, true);
         if (lead) this.shock(end, t, 21, 1.14, sky);
         if (i % 2 === 0) {
           this.sparks(end, t * 0.97, 4.6, lunar, fade, 8 * sin(a), 3.67, 8 * cos(a), 7.64);
@@ -622,15 +694,17 @@ export class HeroEffects extends AstraBatches {
       origin = this.launch(1.52),
       end = this.above(target, 0.9);
     const hot = alpha * (1 - smooth(0.059, 0.92, after));
-    this.seal(target, r, ember, 0.84 * alpha, -age * 0.71, 16, f);
-    for (const sign of [-1, 1]) {
-      this.ray(this.along(0, sign * p.width), this.along(reach, sign * p.width), 0.24, ember, 0.47 * alpha);
+    if (!this.field.filming) {
+      this.seal(target, r, ember, 0.84 * alpha, -age * 0.71, 16, f);
+      for (const sign of [-1, 1]) {
+        this.ray(this.along(0, sign * p.width), this.along(reach, sign * p.width), 0.24, ember, 0.47 * alpha);
+      }
     }
     if (f > 0 && hot > 0.01) {
       const tip = this.arrow(origin, end, f, 6, Math.min(27, reach * 0.52), gold, hot, 1.35);
       this.plume(origin, tip, 4.71, ember, 0.81 * hot, 8.46, 0, 6 * f * f, 0, 2);
       const glow = hot * smooth(0.035, 0.21, f);
-      this.light(tip, 15, gold, glow, 1, 0, 0.72);
+      this.light(tip, 7.3, gold, 0.41 * glow, 1, 0, 0.37);
       this.ray(origin, tip, 0.32, gold, glow * 0.79, 0.79, 0, 6 * f * f);
       for (let j = 0; j < 5 && glow > 0.01; j++) {
         let prev = origin;
@@ -639,7 +713,7 @@ export class HeroEffects extends AstraBatches {
             a = 16 * q + (j * tau) / 5 - 17 * age;
           const radius = sin((i * PI) / 30) * 4.6;
           const cur = this.along(q * reach, cos(a) * radius, 1.36 + 24 * q * (1 - q) + sin(a) * radius);
-          this.ray(prev, cur, 0.44, j % 2 ? ember : gold, 0.95 * glow);
+          this.ray(prev, cur, 0.31, j % 2 ? ember : gold, 0.69 * glow);
           this.light(cur, 2.49, ember, 0.52 * glow);
           prev = cur;
         }
@@ -651,6 +725,18 @@ export class HeroEffects extends AstraBatches {
       if (t < 0 || t > 2) continue;
       const c = this.along(u * reach, (random(i) - 0.5) * p.width);
       this.debris(c, t, 8.56, 1.31, 12, ember, true);
+      this.crater(c, 8.63, ember, t, alpha * 0.91, this.bearing, 0.48);
+      if (i % 2)
+        this.fire(
+          c,
+          2.41,
+          (5.81 + random(i) * 7.62) * smooth(0, 0.16, t),
+          ember,
+          t + i,
+          alpha * 0.77 * (1 - smooth(0.17, 1.72, t)),
+          this.dx,
+          this.dz
+        );
       this.sparks(c, t * 0.81, 7.61, gold, 0.79, this.dx * 11, 5, this.dz * 11, 11);
       const flare = this.along(u * reach + 5.32, 0, 1.28 + t * 6);
       this.plume(c, flare, 2.86, ember, 0.79 * (1 - smooth(0.37, 1.62, t)), 0.47, 0, 2.45, 0, i);
@@ -662,15 +748,31 @@ export class HeroEffects extends AstraBatches {
     this.flash(end, 44, after, gold);
     this.shock(target, after, r * 1.19, 1.28, ember, 39);
     this.illuminate(this.above(target, 4.6), ember, blaze * 8.71, r * 1.42);
-    this.crest(target, r * rise * 0.76, 24 * rise * blaze, ember, blaze * 0.77, age);
+    for (let i = 0; i < 14; i++) {
+      const a = i * turn,
+        seed = random(i + 721);
+      const base = this.radial(target, a, r * 0.54 * rise * seed);
+      const pillar = (0.82 + 0.87 * random(i)) * r * rise;
+      this.fire(
+        base,
+        (4.31 + 5.17 * seed) * rise,
+        pillar,
+        ember,
+        after + i * 0.44,
+        blaze,
+        0.91 * sin(a),
+        0.91 * cos(a)
+      );
+      this.smoke(this.above(base, pillar * 0.93), r * 0.43, ash, 0.71 * blaze * rise, i);
+    }
     this.debris(target, after, r * 1.69, 2.24, 265, gold, true);
-    this.light(this.above(target, 7 * rise), r * 1.5, ember, blaze * 1.17);
+    this.light(this.above(target, 7 * rise), r * 1.12, ember, blaze * 0.56);
     for (let i = 0; i < 48; i++) {
       const a = i * turn,
         seed = random(i);
       const top = this.radial(target, a, seed * r * rise * 0.84, (10 + seed * 23) * rise * blaze);
       this.plume(end, top, 3.7, i % 4 ? ember : gold, blaze * 0.84, 1.61, 0, 6 * rise, 0, i);
-      this.ray(end, top, 0.33, i % 3 ? ember : gold, blaze * 0.73, 0.092, 0, 6 * rise);
+      this.ray(end, top, 0.24, i % 3 ? ember : gold, blaze * 0.44, 0.092, 0, 6 * rise);
       this.smoke(
         this.radial(target, a, r * rise * 0.81, after * (seed * 9 + 1)),
         4 + after * 6,
@@ -697,8 +799,9 @@ export class HeroEffects extends AstraBatches {
         s = 1.33 * sin(d * 0.63) + 1.03 * sin(d * 1.24 + 0.31);
       const top = this.along(d, s, 0.28);
       const glow = 1 - smooth(0.19, 1.88, t);
-      this.ray(previous, top, 1.91, ember, alpha * 0.69);
-      this.ray(previous, top, 0.44, gold, alpha * glow);
+      this.crater(top, 5 + 3 * seed, ember, t, 0.86 * alpha, this.bearing, 0.79);
+      this.ray(previous, top, 1.42, ember, alpha * 0.48);
+      this.ray(previous, top, 0.23, gold, alpha * glow * 0.68);
       if (i % 2)
         for (const k of [-1, 1]) {
           let point = top;
@@ -709,12 +812,24 @@ export class HeroEffects extends AstraBatches {
               s + k * extent * j * p.width * 0.192,
               0.32
             );
-            this.ray(point, v, 1.22 - 0.18 * j, ember, alpha * 0.92);
+            this.ray(point, v, 0.61 - 0.093 * j, ember, alpha * (0.28 + 0.42 * seed));
+            if (j % 2 === 1) this.crater(v, 4.11, ember, t, 0.67 * alpha, this.bearing + k * 1.27, 0.33);
             if (j < 4) this.light(v, 2.45, gold, 0.71 * glow);
             point = v;
           }
         }
-      this.debris(top, t, 8 + seed * 9, 1.65, 17, ember, true);
+      this.debris(top, t, 8 + seed * 9, 1.65, 21, ember, true);
+      if (i % 3 !== 0)
+        this.fire(
+          top,
+          1.63 + 1.76 * seed,
+          (2 + seed * 9) * smooth(0, 0.21, t),
+          ember,
+          t + i,
+          0.81 * glow,
+          sin(i),
+          cos(i)
+        );
       const chimney = this.above(top, (5 + seed * 9) * smooth(0, 0.21, t));
       this.plume(top, chimney, 2.08, ember, 0.87 * glow, 0.61 + seed * 2, 1.28 * sin(i), 1, 1.28 * cos(i), i);
       this.sparks(top, t, 6.1, gold, 0.83, 0, seed * 9, 0, 16);
@@ -724,10 +839,11 @@ export class HeroEffects extends AstraBatches {
       for (const sign of [-1, 1]) {
         const x = s + sign * (1.91 + seed * 1.8);
         const rise = smooth(0, 0.16, t) * (1 - smooth(0.62, 2.4, t));
-        const h = (0.73 + 4.12 * random(i + sign)) * rise;
+        const h = (1.04 + 5.21 * random(i + sign)) * rise;
         const chip = this.along(d, x, h * 0.47);
-        this.solid(this.shards, chip, h, iron, alpha, sign * (0.09 + seed * 0.53), 1, 0.23, 0.51);
-        this.light(chip, h * 1.16, ember, 0.67 * glow);
+        this.solid(this.shards, chip, h, iron, alpha, sign * (0.09 + seed * 0.53), 1, 0.23, 0.71);
+        this.shadow(chip, h * 1.35, 0.67 * alpha, this.bearing, 0.87);
+        this.light(chip, h * 1.16, ember, 0.47 * glow);
         const foot = this.along(d, x + sign * t * 3, 1 + t * (1 + 2.9 * seed));
         this.smoke(
           foot,
@@ -772,8 +888,7 @@ export class HeroEffects extends AstraBatches {
     this.flash(target, 36, after, red);
     this.shock(target, after, radius, 0.94, red, 58);
     this.illuminate(this.above(target, 4.18), red, 6.61 * blast, radius * 1.17);
-    this.dome(target, r, h * 0.73, red, 0.41 * blast, age, age);
-    this.crest(target, r, h * 1.34, red, 0.72 * blast, age);
+    this.crater(target, r, red, after, alpha * 0.77);
     this.debris(target, after, 32, 1.63, 122, red, true);
     this.seal(target, r, ember, blast, age, 0);
     for (let i = 0; i < 111; i++) {
@@ -781,11 +896,12 @@ export class HeroEffects extends AstraBatches {
         seed = random(i);
       const base = this.radial(target, a, r, 0.37);
       const top = this.radial(target, a + seed * 0.084, r * (0.71 + 0.41 * seed), h * (0.23 + 0.74 * seed));
-      const next = this.radial(target, a + tau / 111, r, 0.37);
-      this.ray(base, next, 0.49, red, blast * 0.71);
-      if (i % 3 === 0) this.plume(top, base, 2.61, red, blast * 0.74, 3.92, 0, h * 0.22, 0, i);
-      this.ray(base, top, 0.64, red, 0.52 * blast, 0.043, 0, 0.92);
-      this.light(top, 2.81, red, blast * 0.57);
+      if (i % 3 === 0) {
+        this.plume(top, base, 2.61, red, blast * 0.74, 3.92, 0, h * 0.22, 0, i);
+        this.fire(base, 2.4 + 2.61 * seed, h * (0.47 + seed), red, age + i, 0.79 * blast, -sin(a), -cos(a));
+      }
+      this.smoke(top, 2.47 + seed * 4.03, seed < 0.41 ? soil : ash, 0.62 * blast, i * 0.91);
+      this.light(top, 2.23, red, blast * 0.38);
       if (i % 3 === 0)
         this.solid(
           this.shards,
@@ -825,7 +941,8 @@ export class HeroEffects extends AstraBatches {
     this.dome(target, r, h, blue, 0.93 * a, spin, age, true);
     this.light(apex, r * 0.27, gold, a, 1, 0, 0.39);
     this.illuminate(this.above(target, h * 0.65), sky, 2.46 * a, r * 1.13);
-    this.seal(apex, r * 0.27, gold, 0.93 * a, spin, 8, 0, 2);
+    this.shadow(target, r * 1.07, 0.36 * a);
+    this.seal(apex, r * 0.19, gold, 0.73 * a, spin, 8, 0, 2);
     this.flash(apex, 32, after, gold);
     const spire = this.above(apex, 7.3 * g);
     this.ray(apex, spire, r * 0.042, pearl, a, 0.12);
@@ -836,10 +953,14 @@ export class HeroEffects extends AstraBatches {
       const foot = this.radial(target, theta, r);
       const next = this.radial(target, theta + tau / 16, r * 0.96, h * 0.281);
       const shoulder = this.radial(target, theta, r * 0.61, h * 0.797);
-      this.ray(pin, next, 0.34, gold, a, 0.34, 0, -h * 0.124);
-      this.ray(pin, foot, 0.35, sky, a, 0.69);
-      this.ray(apex, shoulder, 0.21, pearl, a, 0.21, 0, h * 0.052);
-      this.ray(shoulder, pin, 0.21, gold, a, 0.21, 0, h * 0.083);
+      this.ray(pin, next, 0.178, gold, 0.61 * a, 0.178, 0, -h * 0.134);
+      const wind = 0.41 + 0.22 * sin(i + age * 1.1);
+      const strand = this.radial(foot, theta + 0.27, r * 0.084, h * 0.053);
+      this.plume(pin, strand, 2.01 * g, sky, (0.21 + 0.36 * wind) * a, 3.61 * g, 0, 0.94, 0, i);
+      this.solid(this.shards, pin, g * 1.36, gold, a, sin(theta) * wind, -1, cos(theta) * wind, 0.48);
+      this.ray(pin, foot, 0.21, sky, a * 0.47, 0.47);
+      this.ray(apex, shoulder, 0.16, pearl, 0.48 * a, 0.17, 0, h * 0.052);
+      this.ray(shoulder, pin, 0.16, gold, 0.51 * a, 0.18, 0, h * 0.083);
       this.light(pin, 5.28 * g, pearl, a);
       this.light(foot, 6.56 * g, sky, a);
       const flutter = 0.56 + 0.44 * cos(age * 2.17 + i);
@@ -871,8 +992,21 @@ export class HeroEffects extends AstraBatches {
     this.seal(target, r, hue, 0.81 * alpha, -age * 0.35, divine ? 16 : 0, phase);
     if (divine) this.seal(target, p.innerRadius, gold, 0.83 * alpha, age * 0.51, 8, phase);
     if (divine) {
-      this.seal(skyGate, r * open, hue, 0.84 * alpha, age * 0.71, 12, phase, 2);
-      this.seal(this.above(skyGate, 3.3), r * 0.76 * open, gold, 0.67 * alpha, -age * 0.83, 16, 0, 2);
+      // New arrows emerge from the underside of the storm. Keep
+      // drifting banks of warm ash above the falling bright fletching.
+      this.shadow(target, r * 1.14, alpha * open * 0.49);
+      for (let i = 0; i < 55; i++) {
+        const a = i * turn + age * 0.094;
+        const k = random(i + 187);
+        const top = this.radial(skyGate, a, r * sqrt(k) * open, 6 * cos(a * 2) + 11 * random(i));
+        this.smoke(top, (11 + 8 * k) * open, i % 3 ? ash : soil, 0.83 * alpha * open, i * 0.342);
+        this.light(
+          this.above(top, -6.41),
+          14,
+          i % 2 ? gold : hue,
+          alpha * open * (0.32 + 0.31 * sin(age * 7 + i))
+        );
+      }
       for (let i = 0; i < 17; i++) {
         const q = (i * tau) / 17 + age * 0.36;
         const top = this.radial(skyGate, q, r * 0.95);
@@ -910,7 +1044,7 @@ export class HeroEffects extends AstraBatches {
         const origin = this.radial(skyGate, theta, d * 0.922);
         origin.x -= this.dx * h * 0.168;
         origin.z -= this.dz * h * 0.168;
-        const t = time - seed * 0.25;
+        const t = time - seed * 0.34;
         const f = 1 + t / this.flight;
         const shade = divine ? (d <= p.innerRadius ? gold : hue) : i % 4 ? hue : gold;
         this.arrow(
@@ -918,14 +1052,15 @@ export class HeroEffects extends AstraBatches {
           end,
           f,
           0.79,
-          divine ? 6.64 : 2.87,
+          divine ? 4.84 : 2.77,
           shade,
           alpha * (1 - smooth(0.36, 0.92, t)),
           0.46
         );
         if (t <= 0) continue;
         const fade = 1 - smooth(0.3, 1.18, t);
-        this.light(end, divine ? 5 : 2.36, shade, alpha * fade, 1, 0, 0.17);
+        this.light(end, divine ? 4.1 : 2.36, shade, alpha * fade * 0.81, 1, 0, 0.14);
+        this.crater(end, divine ? 3.31 : 2.14, shade, t, 0.76 * fade, this.bearing, 0.78);
         if (i % 5 === 0) {
           this.debris(end, t, divine ? 6.45 : 4.36, 0.86, 9, shade);
           this.smoke(this.above(end, t * 2.42), 2 + t * 3, soil, fade * 0.72, seed * 43);

@@ -27,7 +27,7 @@ function canvas(w,h){
   return c.getContext('2d');
 }
 
-function jacquard(c,{id,type,device},{field,band,gilt,thread,enamel},plain){
+function jacquard(c,{id,type,device},{field,band,gilt,thread,enamel},plain,relief){
   // Coordinates run from the clasp to the bottom selvedge. Two passes
   // share the same paths for silk dye and the raised metal stitching.
   c.scale(c.canvas.width/512,c.canvas.height/1280);
@@ -70,6 +70,14 @@ function jacquard(c,{id,type,device},{field,band,gilt,thread,enamel},plain){
     stripe(0,0,scorched?22:58,1280,band);
     stripe(3,0,6,1280,gilt);stripe(7,0,2,1280,thread);
     stripe(14,0,2,1280,gilt);
+    // Cross stitches over the return of the hem. Transfer the same
+    // stitches into the height mask to break the long specular edge.
+    c.beginPath();
+    for(let i=0;i<104;i++){
+      const y=12.4*i+.84*sin(i*4.28);
+      c.moveTo(2,y);c.lineTo(9,y+6.7);
+    }
+    c.strokeStyle=thread;c.lineWidth=1.8;c.stroke();
     if(!scorched){
       stripe(51,0,4,1280,gilt);stripe(63,0,2,1280,gilt);
       for(let j=0;j<22;j++){
@@ -176,6 +184,17 @@ function jacquard(c,{id,type,device},{field,band,gilt,thread,enamel},plain){
     }
   }
   c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;
+  if(!relief){
+    // The lining shadows the gathered head, then the dye opens up as
+    // light crosses the silk. Leave the linear metal and bump maps alone.
+    const {width,height}=c.canvas;
+    const shading=c.createLinearGradient(0,0,.112*width,height);
+    shading.addColorStop(0,'rgba(26,5,9,.29)');
+    shading.addColorStop(.24,'rgba(48,16,1,.058)');
+    shading.addColorStop(.68,'rgba(129,61,13,.009)');
+    shading.addColorStop(1,'rgba(89,46,19,.149)');
+    stripe(0,0,width,height,shading);
+  }
   // Vary thread thickness along both axes. Stagger the weft by two
   // threads per pick so the glints follow a subtle diagonal twill.
   if(!weave){
@@ -184,10 +203,11 @@ function jacquard(c,{id,type,device},{field,band,gilt,thread,enamel},plain){
     const pick=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)-.5;
     const warp=Array.from({length:n},()=>pick()*23);
     for(let y=0;y<n;y++){
-      const weft=pick()*17;
+      const weft=pick()*16;
+      const slub=pick()>.31?1.7:1;
       for(let x=0;x<n;x++){
         const k=(y*n+x)*4;
-        const sheen=((x+y*2)%5<2?11:-13)+warp[x]+weft+pick()*27;
+        const sheen=((x+y*2)%5<2?13:-15)+warp[x]+weft*slub+pick()*26;
         a[k]=sheen>0?254:22;a[k+1]=sheen>0?236:15;a[k+2]=sheen>0?201:18;
         a[k+3]=Math.abs(sheen);
       }
@@ -199,9 +219,9 @@ function jacquard(c,{id,type,device},{field,band,gilt,thread,enamel},plain){
   c.fillRect(0,0,c.canvas.width,c.canvas.height);
 }
 
-function texture(F,palette,plain){
+function texture(F,palette,plain,relief=false){
   const c=F.type===13?canvas(384,960):canvas(256,640);
-  jacquard(c,F,palette,plain);
+  jacquard(c,F,palette,plain,relief);
   const map=new T.CanvasTexture(c.canvas);
   map.anisotropy=4;
   return map;
@@ -220,7 +240,7 @@ function woven(F,key,tone,trim,plain){
       map.encoding=T.sRGBEncoding;
       // Pack relief, roughness and metalness into one linear texture. The
       // embroidery follows every pleat and catches a different light than silk.
-      const relief=texture(F,{field:'#17ae0a',band:'#2eb40b',gilt:'#d96dc4',thread:'#ff57ac',enamel:'#ad7c67'},plain);
+      const relief=texture(F,{field:'#17ae0a',band:'#2eb40b',gilt:'#d96dc4',thread:'#ff57ac',enamel:'#ad7c67'},plain,true);
       atlas.set(key,{map,relief});
     }
     const {map,relief}=atlas.get(key);

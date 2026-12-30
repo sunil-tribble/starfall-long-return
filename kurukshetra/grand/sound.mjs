@@ -1,7 +1,7 @@
 import { mute, say } from '../voice.mjs';
 import { byId } from './champions.mjs';
 import { exchanges } from './sound-duel.mjs';
-import { studio, limit } from './sound-studio.mjs';
+import { studio, limit, outputGain } from './sound-studio.mjs';
 import { manifestations } from './sound-powers.mjs';
 
 const variation = n => Math.sin(n * 177.131 + .34);
@@ -32,10 +32,16 @@ function listener(field) {
 function pressure(frame, tick) {
   const missile = frame.powers[1];
   if (missile && !missile.cancelled && !missile.count && tick < missile.end)
-    return limit((tick - missile.end + 8) / 6);
-  const arrow = frame.duel?.events.find(e =>
-    e.decisive && !e.melee && e.kind === 'pending' && tick >= e.tick && tick < e.impact);
-  return arrow ? .79 * limit((tick - arrow.tick) / (arrow.impact - arrow.tick) * 1.5) : 0;
+    return limit((tick - missile.end + 10) / 7);
+  let amount = 0;
+  for (const e of frame.duel?.events ?? []) {
+    if (e.melee || e.kind !== 'pending' || tick < e.tick || tick >= e.impact) continue;
+    const flight = (tick - e.tick) / (e.impact - e.tick);
+    if (e.decisive) amount = Math.max(amount, .98 * limit(1.42 * flight));
+    else if (e.defense === 'block') amount = Math.max(amount, .75 * limit(2 * flight - .72));
+    else if (e.charged) amount = Math.max(amount, .58 * flight);
+  }
+  return amount;
 }
 
 function volley(mix, unit, shot, locate, tick) {
@@ -43,8 +49,8 @@ function volley(mix, unit, shot, locate, tick) {
   const from = locate(.01 * shot[0], .01 * shot[1]);
   const to = locate(.01 * shot[2], .01 * shot[3]);
   const level = Math.max(from.gain, to.gain);
-  const strike = hero ? mix.hero : level > .29 ? mix.close : mix.distant;
-  const space = hero ? .33 + .74 * level : .147 + .868 * level;
+  const strike = level < .24 ? mix.distant : hero ? mix.hero : mix.close;
+  const space = hero ? .145 + .84 * level : .073 + .78 * level;
   const pitch = 1 + .13 * variation(tick + unit.id);
   const hit = (sample, gain, rate, delay, take) =>
     strike(sample, space * gain, to.pan, pitch * rate, delay, take);
@@ -142,8 +148,9 @@ function front(mix, roster) {
       }
     }
     for (const [key, report] of reports) {
-      const interval = { siege: .359, blade: .119, bow: .147, air: .21 }[key] ?? .21;
-      if (admit(key, interval * (1 + .23 * variation(t)))) volley(mix, report.unit, report.shot, locate, t);
+      const interval = { siege: .486, blade: .177, bow: .226, air: .294 }[key] ?? .21;
+      if (admit(key, interval * (1 + .35 * variation(t + report.unit.id))))
+        volley(mix, report.unit, report.shot, locate, t);
     }
     if (wreck && (wreck.unit.hero || admit('fall', .287))) {
       const { p, large, unit } = wreck;
@@ -172,7 +179,7 @@ function front(mix, roster) {
     const liftSpeed = Math.min(1, 9 * lift * stride / Math.max(1, live.size));
     wind.ride(.107 + .019 * Math.cos(now * .77), .42 * Math.sin(now * .46), .87, .32);
     march.ride(.337 * speed * (1 - .39 * tension), 0, .81 + .19 * speed, .153);
-    clash.ride(.394 * tension, 0, .87 + .14 * tension, .249);
+    clash.ride(.311 * tension, 0, .87 + .14 * tension, .249);
     air.ride(.115 * liftSpeed, .6 * bearing / (.001 + lift), .73 + .29 * liftSpeed, .284);
     mix.far.frequency.setTargetAtTime(1270 + 2390 * zoom, now, .14);
   };
@@ -253,7 +260,7 @@ export function battleSounds(s, openingDuel = false) {
     if (on) unlock();
     if (!mix) return;
     const { ctx, main } = mix;
-    main.gain.setTargetAtTime(on ? .412 : 0, ctx.currentTime, .015);
+    main.gain.setTargetAtTime(on ? outputGain : 0, ctx.currentTime, .015);
     if (!on) {
       announcement = follow = null;
       priorityUntil = 0;
@@ -298,7 +305,7 @@ export function battleSounds(s, openingDuel = false) {
     if (!frame) return;
     const locate = listener(field);
     const focus = duels(frame.duel, tick, locate, field);
-    const cast = powers(frame, tick, locate);
+    const cast = powers(frame, tick, locate, field);
     const weight = Math.max(focus, cast);
     if (last !== t) army(feed, frame, last, field, locate);
     last = t;
@@ -307,10 +314,12 @@ export function battleSounds(s, openingDuel = false) {
     if (follow && now >= priorityUntil && !speaking()) speak(follow.key);
     const voice = speaking();
     const hush = field.filming ? pressure(frame, tick) : 0;
-    mix.horizon.frequency.setTargetAtTime(19800 * .021 ** hush, now, hush ? .047 : .002);
-    ranks.gain.setTargetAtTime((1 - .86 * weight) * (voice ? .39 : .81), now, .067);
+    const portrait = field.filming ? field.face || 0 : 0;
+    mix.horizon.frequency.setTargetAtTime(19800 * .024 ** hush, now, hush ? .038 : .001);
+    mix.sky.gain.setTargetAtTime(1 - .77 * hush ** 1.57, now, hush ? .033 : .001);
+    ranks.gain.setTargetAtTime((1 - .86 * weight) * (voice ? .39 : .81) * (1 - .68 * portrait), now, .067);
     divine.gain.setTargetAtTime((1 - .78 * focus) * (voice ? .57 : 1), now, .032);
-    mix.skirmish.gain.setTargetAtTime(.75 - .56 * cast, now, .068);
+    mix.skirmish.gain.setTargetAtTime((.63 - .47 * cast) * (1 - .73 * portrait), now, .068);
     mix.duel.gain.setTargetAtTime(voice ? .49 : 1, now, .035);
     mix.detail.gain.setTargetAtTime(voice ? .54 : 1, now, .037);
     mix.presence.gain.setTargetAtTime(voice ? -8.5 : 0, now, voice ? .018 : .16);

@@ -5,7 +5,7 @@ import {group,sides,pi,tau,sin,cos} from './armor-forge.mjs';
 // all of the wire in a strip of mail to avoid a mesh per ring.
 function mail(g,F,at,columns,rows,radius,material){
   const T=globalThis.THREE;
-  const edges=10,tube=4,verts=columns*rows*edges*tube;
+  const edges=9,tube=4,verts=columns*rows*edges*tube;
   const positions=new Float32Array(verts*3),colors=new Float32Array(verts*3),indices=[];
   let v=0;
   for(let row=0;row<rows;row++){
@@ -60,7 +60,7 @@ function scroll(g,F,path,count,span,material){
 
 export function vambraceDetail(g,F){
   if(!F.high)return;
-  const {solar,device,heavy,hero,light,brass,gold,accent,dark,steel,iron,energy,lens,
+  const {solar,device,heavy,hero,light,brass,gold,accent,dark,steel,iron,
     ring,rod,thread,leaf,stud,range,panel,orb}=F;
   const patina=solar?brass:gold;
   for(const y of [-1.296,-1.224,-1.142]){
@@ -104,10 +104,28 @@ export function vambraceDetail(g,F){
   const cap=group(g,[0,-.168,.419],[-.051,.003,0]);
   orb(cap,dark,[0,0,.003],.126,.139,.027,13);
   ring(cap,gold,[0,0,.023],.12,.019);
-  orb(cap,heavy?iron:lens,[0,0,.033],.087,.096,.028,17);
-  orb(cap,heavy?brass:energy,[0,0,.051],.042,.054,.016,9);
+  if(heavy){
+    orb(cap,iron,[0,0,.033],.087,.096,.028,17);
+    orb(cap,brass,[0,0,.051],.042,.054,.016,9);
+  }else{
+    F.rosette(cap,[0,0,.033],.091);
+    for(let j=0;j<6;j++)stud(cap,light,[.098*sin(j*pi/3),.098*cos(j*pi/3),.038],.018);
+  }
   if(F.type===13){
-    // Link the elbow cup and glove with a flexible backing.
+    // A brass chase encloses the enamel strip, above an articulated
+    // band of links between the elbow cup and the glove.
+    for(const s of sides){
+      thread(g,gold,[[0,-.892,.352],[s*.036,-.79,.38],[s*.044,-.55,.417],
+        [s*.036,-.308,.428],[0,-.236,.415]],.009,16);
+      const edge=group(g);edge.scale.x=s;
+      const field=(u,v)=>[.07+.089*u+v,-.912+.576*u,.314+.073*u-v*.47];
+      scroll(edge,F,field,5,.022,solar?brass:gold);
+    }
+    for(const y of [-.834,-.326]){
+      const z=y<-.5?.368:.435;
+      rod(g,patina,[-.029,y,z],[.029,y,z],.017,.017,7);
+      stud(g,light,[0,y,z+.011],.017);
+    }
     mail(g,F,(u,j)=>{
       const a=pi*(.588+.835*u);
       return [.199*sin(a),-1.29+.037*j,.201*cos(a),a];

@@ -119,6 +119,52 @@ export function foley(render, scatter, random, hz) {
     return (.58 * heat(sub + body) + 3.74 * sub + 1.24 * body + .32 * mid)
       * (.78 + .34 * sin(31 * t + 11 * sub)) + edge * (mid + .69 * air);
   });
+  // Air over the cutting edge and short individual discharges along the
+  // shaft. The ordinary arrows carry the same elements as a charged one,
+  // with space between the sparks for the noise of the fletching.
+  const ice = cavity(2926, 54), wire = cavity(1091, 75);
+  let spark = 0, next = 0;
+  render('frost', .91, (t, sub, body, mid, air) => {
+    if (t >= next) {
+      next = t + .079 + .054 * random();
+      spark = .76 + .41 * random();
+    }
+    spark *= .991;
+    const grain = (mid + air) * spark;
+    return .86 * ice(grain) + .82 * wire(grain) + .87 * grain
+      + (1.57 * body + .46 * mid + .19 * air) * (.93 + .25 * sin(49 * t + 4 * sub));
+  });
+  const smoke = cavity(352, 131);
+  render('cinder', .94, (t, sub, body, mid, air) => {
+    const eddy = .58 + .43 * sin(51 * t + 3 * cos(t * 21) + 3 * sub);
+    return (3.2 * sub + 1.35 * body + .32 * mid + .39 * smoke(body + mid)) * eddy
+      + (2.2 * mid + 1.42 * air) * Math.max(0, sin(352 * t + 11 * sub)) ** 14;
+  });
+  // Shield recoil spreads from the center, then folds back over the
+  // edge. Lighter debris returns from opposite directions in the mix.
+  const disc = cavity(523, 16), outer = cavity(2319, 19);
+  render('rebound', .747, (t, sub, body, mid, air) => {
+    const impulse = (body + mid + air) * exp(-88 * t);
+    const radius = tau * (91 * t + 8.2 * (1 - exp(-34 * t)));
+    return 1.53 * disc(impulse) + 1.17 * outer(impulse)
+      + (.41 * sin(radius + .29 * body) + 4.7 * sub + body) * exp(-9.4 * t)
+      + (1.7 * body + .52 * mid + .38 * air) * swell(t, .203, 12, 8);
+  });
+  // A near pressure front has a short positive lobe followed by a
+  // lower, longer negative one. Keep harmonics audible on small speakers.
+  render('concussion', 1.08, (t, sub, body, mid, air) => {
+    const displacement = 1.67 * (1 - 213 * t) * exp(-181 * t);
+    const phase = tau * (45 * t + 2.13 * (1 - exp(-51 * t)));
+    const chest = .78 * sin(phase) + .41 * sin(2.09 * phase) + .213 * sin(4.73 * phase);
+    return displacement + chest * exp(-8.75 * t) + (3.1 * mid + air * 2.71) * exp(-97 * t)
+      + (6.8 * sub + body) * swell(t, .093, 27, 8.79);
+  });
+  const stone = cavity(241, 31), knuckle = cavity(967, 33);
+  render('knuckle', .286, (t, sub, body, mid, air) => {
+    const contact = (1.86 * body + mid + 1.23 * air) * exp(-143 * t);
+    return 1.67 * stone(contact) + 1.34 * knuckle(contact) + 2.18 * contact
+      + (body + 1.89 * mid) * swell(t, .024, 359, 87);
+  });
   render('thunder', 2.83, (t, sub, body, mid, air) => {
     const front = exp(-t * 19);
     const cloud = swell(t, .143, 14, 3.87) + .67 * swell(t, .471, 18, 4.8)
@@ -136,4 +182,6 @@ export function foley(render, scatter, random, hz) {
   });
   scatter('splinters', .934, 23, [['split', 1.29, .27], ['grit', 1.56, .36], ['nock', .76, .24]]);
   scatter('embers', 1.54, 59, [['split', 1.57, .14], ['grit', 1.73, .21], ['glass', 1.14, .12]]);
+  scatter('frostChips', .83, 15, [['glass', .67, .47], ['nock', 1.64, .32], ['split', 1.48, .18]]);
+  scatter('arrowheads', .742, 26, [['split', 1.16, .37], ['pierce', 1.4, .27], ['cuirass', 1.65, .21]]);
 }

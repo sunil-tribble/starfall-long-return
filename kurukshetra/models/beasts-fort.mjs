@@ -81,7 +81,17 @@ export function fort(k){
     loft(crown,wall,[[.65,.439,.503],[.717,.482,.546],[.949,.352,.379],[1.117,.079,.103]],lead&&full?28:pick(13,6))
     disk(crown,trim,[0,.691,.023],Y,.504,.079,lead&&full?28:pick(14,6))
     if(!full){
-      loft(a,dark,[[0,.036],[.161,.049],[.233,.062],[.27,.031]],5)
+      if(mid){
+        // Keep the silhouette and shield readable on the smaller decks
+        // without a separate rig per sentry in the marching column.
+        loft(a,dark,[[.095,.052],[.164,.043],[.235,.065],[.27,.034]],6)
+        for(const s of sides){
+          rod(a,dark,[s*.03,.113,0],[s*.051,0,.018*s],.027,.021,4)
+          rod(a,m.plate,[s*.046,.243,.009],[s*.084,.196,.061],.024,.015,5)
+        }
+        disk(a,trim,[-.082,.192,.066],Z,.056,.019,7)
+        disk(a,m.cloth,[-.082,.192,.08],Z,.043,.01,7)
+      }else loft(a,dark,[[0,.036],[.161,.049],[.233,.062],[.27,.031]],5)
       rod(lance,trim,[0,.251,0],[0,.366,0],.022,.001,4)
       return
     }

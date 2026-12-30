@@ -113,10 +113,13 @@ export function fingers(g,s,open,F){
   const {skin,armor,iron,brass,gold,light,dark,rod,panel,orb,ring,horn,stud}=F;
   const palm=group(g);
   palm.scale.x=s;
+  const draw=F.hero&&F.archer&&s<0;
   const wand=open?skin:armor;
-  const lengths=[1,1.072,.991,.793];
+  const lengths=draw?[.986,1.048,.94,.721]:[1,1.072,.991,.793];
   const x=[-.147,-.049,.051,.15];
-  const y=[.16,.046,-.074,-.18];
+  // Index finger above the shaft, middle and ring below. Keep a
+  // channel for the nock and the first row of fletching under load.
+  const y=draw?[.103,-.081,-.185,-.259]:[.16,.046,-.074,-.18];
   const tendons=[];
   if(open){
     orb(palm,dark,[0,-.023,.012],.216,.122,.245,17);
@@ -124,7 +127,16 @@ export function fingers(g,s,open,F){
     const h=group(palm,[0,.129,.061],[-pi/2,0,0]);
     F.seal(h,[0,0,0],.116);
   }else{
-    orb(palm,dark,[.082,-.017,-.072],.193,.25,.193,16);
+    if(draw){
+      orb(palm,dark,[.119,-.048,-.126],.172,.269,.156,18);
+      orb(palm,F.leather,[.197,-.063,-.027],.085,.219,.119,12);
+      for(let i=0;i<4;i++){
+        const tendon=group(palm,[.221,y[i]*.824,-.118],[0,pi/2,0]);
+        const h=.051*lengths[i];
+        panel(tendon,brass,[[-.141,0],[-.082,-h],[.092,-h*.59],[.149,0],[.092,h*.59],[-.082,h]],.041,.031);
+        F.thread(tendon,gold,[[-.094,-.021,.028],[-.05,0,.039],[.099,.007,.023]],.007,6);
+      }
+    }else orb(palm,dark,[.082,-.017,-.072],.193,.25,.193,16);
     const back=group(palm,[.248,.009,-.058],[0,pi/2,0]);
     panel(back,armor,[[-.142,-.177],[-.091,-.23],[.154,-.18],[.219,.001],[.143,.168],[-.099,.209],[-.139,.149]],.049);
     panel(back,brass,[[-.086,-.154,.036],[.096,-.109,.034],[.158,-.028,.047],[.135,.083,.049],[-.076,.135,.033]],.032);
@@ -132,7 +144,7 @@ export function fingers(g,s,open,F){
     F.leaf(back,armor,[.021,-.148,.062],.261,.065);
   }
   for(let i=0;i<4;i++){
-    const a=group(palm,open?[x[i],.005,.137]:[.183-.013*Math.abs(i-1),y[i],.032],undefined,true);
+    const a=group(palm,open?[x[i],.005,.137]:[.183-.013*Math.abs(i-1),y[i],draw?.013:.032],undefined,true);
     const length=lengths[i],radius=.063*length**.42;
     const b=group(a,[0,0,.149*length],undefined,true);
     const c=group(b,[0,0,.156*length],undefined,true);
@@ -143,11 +155,17 @@ export function fingers(g,s,open,F){
       const r=radius*(1-k*.074);
       orb(j,base,[0,0,.004],r,r,r,9);
       rod(j,base,[0,0,0],[0,0,span],r,r*.902,10);
-      if(k<2){
+      if(k<2||draw){
         const plate=group(j,[0,0,0],open?[pi/2,0,0]:[0,pi/2,0]);
         const forward=group(plate,undefined,[0,0,open?0:pi/2]);
         const d=r*.785;
-        panel(forward,open?iron:armor,[[-d,.012,d],[0,-.009,d],[d,.015,d],[d,span-.012,d],[0,span,d],[-d,span-.012,d]],.035,.033);
+        if(draw){
+          const lip=.014,w=d*1.085;
+          panel(forward,brass,[[-w,.009,d],[-w*.63,-.011,d],[w*.61,-.011,d],[w,.012,d],[w,span-lip,d],[w*.72,span+.009,d],[-w*.77,span+.009,d],[-w,span-lip,d]],.031,.033);
+          panel(forward,armor,[[-d*.93,.015,d+.017],[0,.002,d+.017],[d*.91,.017,d+.017],[d*.89,span-.019,d+.017],[0,span,d+.017],[-d*.9,span-.017,d+.017]],.021,.014);
+          if(k<2)F.thread(forward,F.solar?gold:F.steel,[[-d*.78,.03,d+.028],[0,.017,d+.034],[d*.72,.03,d+.028]],.004,6);
+          if(k===2)orb(j,F.leather,[0,0,span],r*.908,r*.952,r*.938,9);
+        }else panel(forward,open?iron:armor,[[-d,.012,d],[0,-.009,d],[d,.015,d],[d,span-.012,d],[0,span,d],[-d,span-.012,d]],.035,.033);
         rod(j,brass,[0,0,.011],[0,0,.039],r+.004,r+.002,8);
         stud(forward,gold,[0,.042,d+.031],.013);
       }else{
@@ -164,9 +182,20 @@ export function fingers(g,s,open,F){
       ring(a,light,[0,0,.096],radius,.01,undefined,12);
       ring(a,gold,[0,0,.076],radius,.011,undefined,12);
     }
-    tendons.push(amount=>{
+    tendons.push((amount,load)=>{
       const taper=amount*(1-.081*i),f=i-1.5;
-      if(open){
+      if(draw){
+        // The string rolls off three finger pads. The little finger
+        // stays curled, maintaining contact with the heel of the palm.
+        const release=Math.max(0,Math.min(1,(amount-.097*i)/(1-.097*i)));
+        const free=release*release*(3-2*release);
+        const spread=free*(i===3?.274:1-.161*i);
+        const hold=(1-free)*load;
+        const curl=(i===0?.018:i===1?-.027:0)*(1-spread);
+        a.rotation.set(f*.052*spread+curl,-.369+.308*spread-.044*hold,0);
+        b.rotation.y=-1.296+.971*spread-.092*hold-(i===3?.122:0);
+        c.rotation.y=-1.102+.693*spread-.072*hold;
+      }else if(open){
         a.rotation.set(-.36+.556*taper,.058*f+.137*f*taper,0);
         b.rotation.x=-.666+.619*taper;
         c.rotation.x=-.691+.523*taper;
@@ -183,8 +212,12 @@ export function fingers(g,s,open,F){
   horn(thumb,dark,path,[.103,.086,.072,.06],14,8);
   rod(thumb,armor,path[1],path[2],.082,.071,9);
   orb(thumb,open?skin:gold,path[3],.056,.064,.061,9);
-  return amount=>{
-    for(const move of tendons)move(amount);
+  return (amount,load=0)=>{
+    for(const move of tendons)move(amount,load);
     thumb.rotation.z=(open?.324:-.378)*amount;
+    if(draw){
+      thumb.rotation.x=.143*load-.337*amount;
+      thumb.rotation.y=.101-.287*amount;
+    }
   };
 }

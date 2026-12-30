@@ -1,8 +1,9 @@
 // Full rigs animate in close portraits. Contracted armor keeps the moving
 // ranks 3D and the map paints one point per individual at orbital scale.
+import { portraitTexture } from '../models/faces.mjs';
 import { material, surfaces, batch, contacts } from './field-armor.mjs';
-import { footfall, scuffLimit } from './field-footfalls.mjs';
-import { clipGeometry, poseRow, strideTime } from './field-palette.mjs';
+import { troopPace, footfall, scuffLimit } from './field-footfalls.mjs';
+import { clipGeometry, clipRows, rankStyles, poseRow, strideTime } from './field-palette.mjs';
 const T = globalThis.THREE;
 const portraitCount = 3;
 const cutoffs = [10, 20, 44, 96, 188, 286];
@@ -103,19 +104,33 @@ export class Ranks {
       }
       let levels = hardware.get(id);
       if (!levels) {
-        levels = surfaces(clipGeometry(id, 0), clipGeometry(id, 1, rig.side, portraitCount), cutoffs.at(-1));
+        levels = surfaces(
+          clipGeometry(id, 0, rig.side, 0, true),
+          clipGeometry(id, 1, rig.side, portraitCount, true),
+          cutoffs.at(-1)
+        );
         hardware.set(id, levels);
         if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
       }
       const low = levels[4].userData,
         high = levels.at(-1).userData;
+      let faces = high.portraits;
+      if (faces && high.palette.userData.landmarks) {
+        // Vary the foot soldiers within their own army, including both
+        // reserve portraits even when the opening formation omits a role.
+        faces = ['02', '03', '05', '08'].map(role => portraitTexture(id[0] + role));
+      } else if (faces) {
+        faces = faces.slice();
+        while (faces.length < 4) faces.push(faces[0]);
+      }
       const paint = material(rig, this.air, haze, low.palette);
-      const full = material(rig, this.air, haze, high.palette);
+      const full = material(rig, this.air, haze, high.palette, faces);
       rig.ranks = levels.map((surface, i) =>
         batch(this.scene, surface, rig.count, i >= 5 ? full : paint, i >= 4)
       );
       rig.infantry = Boolean(low.palette.userData.landmarks);
-      rig.footfalls = rig.infantry || id.endsWith('04') || id.endsWith('09');
+      // Prologue actors have no simulation chassis or combat dust.
+      if (high.steps && rig.unit.kind) rig.pace = troopPace(rig);
       rig.muzzle = high.muzzle;
       rig.drives = low.drives;
       rig.full = high;
@@ -196,28 +211,31 @@ export class Ranks {
     // lookup is reserved for transitioning actors near enough to see it.
     const blend = !portrait && !attack && !rig.lift && level >= 3 && speed > 0.02 && speed < 0.98;
     const lane = blend ? Math.floor(speed * 2) * 0.5 : speed;
+    // A soldier keeps their stance on promotion to a live portrait.
+    const style = rig.full.steps ? (Math.imul(id ^ (id >>> 7), 0x7feb352d) >>> 13) % rankStyles : 0;
     a[i + 6] = portrait
       ? rig.full.portrait(
           this.n++,
           rig.lift ? (pose.tick - 1) / 20 : strideTime(phase, speed, rig.full.duration),
           speed,
           attack,
-          rig.lift ? id * 0.623 : 0
+          rig.lift ? id * 0.623 : 0,
+          style
         )
-      : poseRow(phase, lane, attack);
+      : style * clipRows + poseRow(phase, lane, attack);
     a[i + 7] = attack;
     const seed = rig.lift ? 0.5 : (Math.imul(id, 0x9e3779b1) >>> 16) / 65536;
     a[i + 8] = seed;
     a[i + 9] = blend ? 2 * (speed - lane) : 0;
     if (
       this.dust &&
-      rig.footfalls &&
+      rig.pace &&
       speed > 0.25 &&
       pixels > 82 &&
       this.scuffs < scuffLimit &&
       (pixels > 148 || this.scuffs < scuffLimit - 56)
     )
-      this.scuffs += footfall(this.dust, rig, pose, pixels, seed);
+      this.scuffs += footfall(this.dust, rig, pose, pixels, seed, style);
     if (rig.infantry) {
       if (pixels > 20 && this.effects?.hits) {
         const contact = this.effects.hits[id];
@@ -229,7 +247,7 @@ export class Ranks {
         }
       }
       a[i + 3] += (seed - 0.5) * 0.216 * (1 - 0.71 * speed) * (1 - attack);
-      if (attack && speed > 0.12 && !portrait) a[i + 9] = -1 - poseRow(phase, speed, 0);
+      if (attack && speed > 0.12 && !portrait) a[i + 9] = -1 - style * clipRows - poseRow(phase, speed, 0);
       // Short independent looks punctuate forward focus. Drive flutter by
       // world wind and time, so an idle cloak never stops in mid-fold.
       const t = this.seconds,

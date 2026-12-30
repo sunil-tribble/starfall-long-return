@@ -125,9 +125,12 @@ function trunk(k,head){
         }
       }
     }
-    motion.push(({time,phase,breath,move,attack})=>{
-      hinge.rotation.y=(.052+j*.019)*sin(.92*breath-.71*j)+move*.052*sin(tau*phase-.63*j)
-      hinge.rotation.x=(.054+j*.018)*cos(.85*breath-.61*j)+move*.062*cos(tau*phase-.75*j)+(p?-.144:.229)*attack
+    motion.push(({time,phase,breath,move,attack,style})=>{
+      // The base supports the load while a loose tip curls back toward
+      // the tusks. Let the charge straighten the trunk before impact.
+      const curl=(style===1?-.16:style===2?.118:style===3?.071:0)*(1-attack)*(1-.44*move)
+      hinge.rotation.y=(j-.6)*curl*.74+(.052+j*.019)*sin(.92*breath-.71*j)+move*.052*sin(tau*phase-.63*j)
+      hinge.rotation.x=(.34+j*.72)*curl+(.054+j*.018)*cos(.85*breath-.61*j)+move*.062*cos(tau*phase-.75*j)+(p?-.144:.229)*attack
       hinge.rotation.z=.051*cos(time*1.26-j*.29)
     })
   }
@@ -214,8 +217,9 @@ function ear(k,head,s){
     if(full)wire(g,p?m.plate:m.under,span(seg,u=>face(u,.984,-.028)),.039)
   }
   hub(g,pivot,mul(X,s),.139,!p)
-  motion.push(({phase,breath,move,attack})=>{
-    hinge.rotation.y=s*(.077*sin(breath+s*.37)+.072*move*cos(phase*tau)+.132*attack)
+  motion.push(({phase,breath,move,attack,style})=>{
+    const fan=(style===1?.166:style===2?-.095:style===3?.057:0)*(1-attack)
+    hinge.rotation.y=s*fan+s*(.077*sin(breath+s*.37)+.072*move*cos(phase*tau)+.132*attack)
     hinge.rotation.z=s*.041*sin(breath+.6)
   })
 }
@@ -433,9 +437,10 @@ export function howdah(k){
   barrel(k)
   face(k,head)
   fort(k)
-  k.motion.push(({phase,breath,move,attack})=>{
-    head.rotation.x=.029*cos(breath)+.055*move*sin(phase*tau*2)+attack*(k.p?-.193:.142)
-    head.rotation.y=.049*sin(breath*.71)+move*.022*cos(phase*tau)
+  k.motion.push(({phase,breath,move,attack,style})=>{
+    const bearing=(style===1?.117:style===2?-.125:style===3?.074:0)*(1-attack)
+    head.rotation.x=bearing*.69+.029*cos(breath)+.055*move*sin(phase*tau*2)+attack*(k.p?-.193:.142)
+    head.rotation.y=bearing+.049*sin(breath*.71)+move*.022*cos(phase*tau)
     head.position.z=1.748+.189*attack
   })
 }

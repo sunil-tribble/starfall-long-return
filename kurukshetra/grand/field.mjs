@@ -1,8 +1,8 @@
 import { grandAltitude } from '../src/armada/catalog.mjs';
 import { clearPitch, landscape } from '../src/field/terrain.mjs';
-import { skyProbe } from '../src/field/armor.mjs';
 import { blockSize, rankBlocks, rankPose } from '../src/field/formation-render.mjs';
 import { spec } from './roster.mjs';
+import { preparePortraits } from '../models/faces.mjs';
 import { Ranks } from './field-ranks.mjs';
 import { CinemaLens } from './field-optics.mjs';
 import { horizon } from './field-horizon.mjs';
@@ -74,13 +74,24 @@ export class GrandField {
   }
   async init(cinema = false) {
     const { scene, renderer, size } = this;
-    this.key = await landscape(scene, renderer, size, { grand: true, tiles: [] });
-    scene.background.set(0xe7c397);
-    scene.fog.color.set(0xae9079);
-    this.key.color.set(0xffdbac);
-    this.key.intensity = 2.84;
-    scene.environment = skyProbe(renderer);
-    this.sky = horizon(scene, size);
+    const [key, sky, clay] = await Promise.all([
+      landscape(scene, renderer, size, { grand: true, tiles: [] }),
+      new T.TextureLoader().loadAsync(new URL('./monsoon.webp', import.meta.url).href),
+      new T.TextureLoader().loadAsync(new URL('./plain.webp', import.meta.url).href),
+    ]);
+    this.key = key;
+    scene.background.set(0xd99566);
+    scene.fog.color.setRGB(.315,.209,.144);
+    key.color.setRGB(1, .745, .486);
+    key.intensity = 2.22;
+    const rim = scene.children.find(o => o.isDirectionalLight && o !== key);
+    rim.color.setRGB(.42,.66,1);
+    rim.position.set(-7,5,2);
+    rim.intensity = .72;
+    const ambient = scene.children.find(o => o.isHemisphereLight);
+    ambient.groundColor.setRGB(.58,.36,.23);
+    ambient.intensity = .49;
+    this.sky = horizon(scene, size, renderer, sky, clay);
     this.fill = new T.DirectionalLight(0xd3e2ff, 0);
     scene.add(this.fill, this.fill.target);
     this.heroes = new HeroRigs(scene);
@@ -88,7 +99,9 @@ export class GrandField {
     this.powers = new DivinePowers(scene);
     this.ranks = new Ranks(scene, this.capacity, this.effects);
     await this.ranks.prepare(this.rigs.filter(Boolean), this.heroes);
-    this.heroEffects = new HeroEffects(scene, this.rigs.find((r) => r?.unit.id === 'K04')?.ranks[4].body);
+    await preparePortraits(renderer);
+    const horse = this.rigs.find((r) => r?.unit.id === 'K04')?.ranks[4].body;
+    this.heroEffects = new HeroEffects(scene, horse, this.sky.noiseMap);
     this.ranks.dust = this.heroEffects;
     // Three r147 compiles custom depth passes and binds their vertex
     // buffers only on draw. Stage the two light rigs at one pixel before
@@ -141,16 +154,16 @@ export class GrandField {
     key.shadow.normalBias = Math.max(.0075, span * .00108);
     key.shadow.bias = -Math.max(.000042, .000004 * span);
     key.target.position.copy(center);
-    key.position.set(11, 15, -37).add(center);
+    key.position.set(10, 10, -38).add(center);
     this.fill.target.position.copy(center);
     const figure = this.actors[this.focalActor]?.hero;
     // Let the sun outline a backlit face without losing the eyes in shadow.
     const backlight = this.filming && figure
       ? clamp(.49 + .61 * Math.cos(yaw + .29), 0, 1) * clamp(3 - distance * .44, 0, 1)
       : 0;
-    this.fill.color.setHex(this.filming ? 0xffe5c9 : 0xd3e2ff);
+    this.fill.color.setHex(this.filming ? 0xffede1 : 0xd3e2ff);
     this.fill.position.set(.62 - .94 * backlight, .49, 1).applyQuaternion(camera.quaternion).add(center);
-    this.fill.intensity = figure ? .66 + backlight * .92 : clamp(1 - distance / 34, 0, .61);
+    this.fill.intensity = figure ? .52 + backlight * .78 : clamp(1 - distance / 34, 0, .61);
     // A close lens must still resolve the legions beyond the two fighters.
     // Let depth of field soften them, rather than cutting them out with fog.
     scene.fog.density = (this.filming ? .216 : .114) / Math.max(distance, this.filming ? 12 : 6);

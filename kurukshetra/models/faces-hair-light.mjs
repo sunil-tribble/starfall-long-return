@@ -14,7 +14,7 @@ function strandMap() {
     return seed/4294967296;
   }
   const shaft=Float32Array.from({length:half},()=>random());
-  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+  for(let j=0;j<h;j++)for(let i=0;i<half;i++){
     const v=j/h,u=i/half;
     const shift=2.4*sin(9*v+7*u)+1.4*cos(19*v+14*u)+.73*sin(7*v+44*u);
     const x=i+shift+half,t=x%1;
@@ -23,20 +23,26 @@ function strandMap() {
     bytes[p]=68+148*tone+24*sin(x*.13)+21*sin(.56*x+2*v);
     bytes[p+1]=47+159*tone+36*cos(.225*x+8*v);
     bytes[p+2]=61+177*shaft[(x|0)%half];
-    bytes[p+3]=i<half?255:0;
+    bytes[p+3]=255;
   }
-  for(let i=0;i<147;i++){
-    const u=((i*89)%147+.5)/147,phase=random()*2*PI;
-    const pitch=5+9*random(),lean=(random()-.5)*24;
-    const sheen=48+180*random(),shift=255*random(),hue=random()*255;
-    const start=.008+random()*.095,end=.997-.29*random()**2;
+  // Unequal bundles leave channels between locks at a viewing distance
+  // where single fibers would all be averaged into one smooth surface.
+  const centers=[.056,.128,.196,.303,.444,.505,.604,.718,.791,.891,.951];
+  for(let i=0;i<80;i++){
+    const cluster=i%centers.length;
+    const u=centers[cluster]+(random()-.5)*.082,phase=random()*2*PI;
+    const pitch=7+8*random(),lean=(random()-.5)*42;
+    const streak=.5+.5*sin(7.126*cluster+1.37);
+    const sheen=27+129*streak+93*random();
+    const shift=132+74*sin(cluster*5.713)+91*(random()-.5),hue=random()*255;
+    const start=.002+random()**2*.181,end=1-.31*random()**2;
     const edge=Math.abs(2*u-1);
-    const width=(.96+random()*1.75)*(1-.6*edge**4);
+    const width=(.724+random()*.86)*(1-.36*edge**4);
     for(let j=Math.floor(start*h);j<end*h;j++){
       const v=j/h;
-      const wind=sin(PI*v)*(3*sin(11*v+5*u)+4*cos(pitch*v+phase));
+      const wind=sin(PI*v)*(6*sin(8*v+9*u)+5*cos(pitch*v+phase)+2*sin(17*v+cluster));
       const x=half+half*(.5+(u-.5)*(.806+.12*sin(PI*v)))+wind+lean*v*v;
-      const fade=clamp((v-start)*19)*clamp((end-v)*12);
+      const fade=clamp((v-start)*12)*clamp((end-v)*9);
       const r=width*fade;
       for(let k=Math.floor(x-r);k<x+r+1;k++) {
         if(k<half+2||k>w-3)continue;
@@ -63,24 +69,26 @@ function strandMap() {
 const lighting=`
   vec3 strandTangent;
   vec3 fibers;
+  float fringe;
   void illuminateHair( const in IncidentLight light, const in GeometricContext g,
                       const in PhysicalMaterial m, inout ReflectedLight reflected ) {
     vec3 H=normalize(light.direction+g.viewDir);
     float s=dot(strandTangent,H);
     float cosine=dot(g.normal,light.direction);
     float nl=saturate(.24+.76*cosine);
-    float shift=.204*(fibers.g-.5);
+    float shift=.314*(fibers.g-.5);
     float first=s-.074-shift, second=s+.17-shift;
-    float glint=exp2(-100.*first*first)*(.004+.017*fibers.r);
-    float scatter=exp2(-31.*second*second)*(.009+.032*fibers.b);
+    float glint=exp2(-67.*first*first)*(.0017+.024*fibers.r*fibers.r);
+    float scatter=exp2(-19.*second*second)*(.004+.041*fibers.b);
     float along=dot(light.direction,strandTangent);
     float wrap=sqrt(max(0.,1.-along*along));
     float backlight=pow(max(0.,dot(-light.direction,g.viewDir)),3.);
-    float lightWidth=(.083+.917*nl)*wrap;
+    float lightWidth=(.25+.75*nl)*wrap;
     reflected.directDiffuse+=light.color*m.diffuseColor*(.23*lightWidth+.029*backlight);
     vec3 tint=sqrt(max(m.diffuseColor,vec3(.00001)));
-    reflected.directSpecular+=light.color*(vec3(glint)+tint*scatter)*lightWidth;
-    reflected.directSpecular+=light.color*tint*backlight*(.004+.026*fibers.r)*wrap;
+    reflected.directSpecular+=light.color*(vec3(glint)+mix(tint,vec3(.12),.42)*scatter)*lightWidth;
+    reflected.directSpecular+=light.color*tint*backlight*(.006+.02*fibers.r+.022*fringe)*wrap;
+    reflected.directSpecular+=light.color*vec3(.00038,.00039,.00046)*fringe*wrap;
   }
   #undef RE_Direct
   #define RE_Direct illuminateHair
@@ -89,15 +97,18 @@ const lighting=`
 // The latter track both wind morphs and the moving jaw.
 const sample=`
   vec4 shafts=texture2D(map,vUv);
-  fibers=shafts.rgb;
+  // Density survives mip filtering even after very fine strands
+  // become subpixel. Undo the black padding before shading each fiber.
+  fibers=clamp(shafts.rgb/max(shafts.a,.24),0.,1.);
+  fringe=1.-shafts.a;
   vec2 u=vec2(dFdx(vUv.x),dFdy(vUv.x));
   vec3 tangent=u.y*dFdx(vViewPosition)-u.x*dFdy(vViewPosition);
   float handedness=u.x*dFdy(vUv.y)-u.y*dFdx(vUv.y);
   vec3 deformed=tangent*(handedness<0.?-1.:1.)*inversesqrt(max(dot(tangent,tangent),1.e-24));
   strandTangent=mix(vShaft,deformed,.14);
   strandTangent*=inversesqrt(max(dot(strandTangent,strandTangent),1.e-11));
-  diffuseColor.rgb*=vec3(.19+1.19*fibers.r)*mix(vec3(.84,.91,1.),vec3(1.12,1.,.92),fibers.b);
-  diffuseColor.a*=shafts.a;
+  diffuseColor.rgb*=vec3(.21+1.81*fibers.r*fibers.r)*mix(vec3(.73,.94,1.21),vec3(.97,1.1,1.08),fibers.b);
+  diffuseColor.a*=smoothstep(.13,.6,shafts.a);
 `;
 class HairMaterial extends T.MeshStandardMaterial {
   onBeforeCompile(shader) {
@@ -112,7 +123,9 @@ class HairMaterial extends T.MeshStandardMaterial {
       .replace('#include <map_fragment>',sample)
       .replace('#include <transmission_fragment>',`
         float silver=smoothstep(.047,.331,diffuseColor.r);
-        totalDiffuse*=1.-silver*.296;
+        float luminance=dot(diffuseColor.rgb,vec3(.31,.61,.08));
+        totalDiffuse*=1.-silver*.452;
+        totalDiffuse+=vec3(.087,.126,.155)*luminance*(1.-silver);
         totalSpecular-=.78*reflectedLight.indirectSpecular;
         #include <transmission_fragment>
       `);
@@ -123,7 +136,7 @@ export function hairMaterial(batch){
   const m=new HairMaterial().copy(batch.material);
   m.map=strandMap();
   m.bumpMap=null;
-  m.alphaTest=.4;
+  m.alphaTest=.37;
   m.side=T.DoubleSide;
   batch.material=m;
 }

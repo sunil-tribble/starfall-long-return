@@ -234,15 +234,37 @@ export function pauldron(g,s,F){
     shell(part,i===1?accent:armor,[[-.11,x,z],[.018,x+.041,z+.062],[.159,x-.015,z+.043],
       [.324,x-.172,z-.096],[.455,x*.377,z*.354],[.473,.092,.085]],n(32,12,7),bend);
     if(mid)shell(part,i===1?brass:gold,[[-.126,x-.021,z-.018],[-.111,x+.007,z+.018],[-.055,x+.022,z+.044]],n(32,12,7),bend);
-    if(high)for(let j=0;j<12;j++){
-      const a=tau*j/12;
-      stud(part,brass,bend([(x+.031)*sin(a),-.024,(z+.058)*cos(a)],sin(a),cos(a)),.021);
+    if(high){
+      // Trace the flared lower course for a wired hem and a double
+      // scallop over the rivets. Fit both ends to the actual rolled lip.
+      const band=(a,d,r)=>{
+        const u=sin(a),v=cos(a),t=Math.max(d-.018,0)/.141;
+        const lower=Math.min(d-.018,0)/.128;
+        return bend([(x+.041-.056*t+.041*lower+r)*u,d,(z+.062-.019*t+.062*lower+r)*v],u);
+      };
+      const wire=F.range(41,(_,t)=>band(t*tau,-.053,.011));
+      thread(part,i===1?brass:gold,wire,.011,40);
+      for(let j=0;j<16;j++){
+        const a=tau*j/16;
+        const at=band(a,-.011,.009);
+        stud(part,i===1?gold:brass,at,.023);
+      }
+      if(i===0){
+        for(const sign of sides){
+          const braid=F.range(97,(_,t)=>band(t*tau,.042+sign*.035*cos(16*t*tau),.009));
+          thread(part,sign===1?brass:gold,braid,.007,96);
+        }
+      }
     }
   }
   const face=group(h,[0,0,0],[0,s*.824,0]);
   if(F.device||elder){
-    shoulderGuard(h,s,F);
-    if(mid&&elder)palmTree(group(h,[.251*s,.178,.769],[-.261,.32*s,0]),F);
+    // The tall enamel crest needs clearance over the rounded shoulder at
+    // its inner corner. Turn it out around its rivet at the outer tip.
+    const tall=['lotus','wing','swan'].includes(F.device)||elder;
+    const fitted=tall?group(h,[-.064*s,0,.117],[0,s*.122,0]):h;
+    shoulderGuard(fitted,s,F);
+    if(mid&&elder)palmTree(group(fitted,[.251*s,.178,.769],[-.261,.32*s,0]),F);
   }else if(heavy){
     if(K)elephant(face,F); else lion(face,F);
   }else if(id==='P05'){

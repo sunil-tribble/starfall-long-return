@@ -85,11 +85,13 @@ export class HeroRigs {
     rig.sockets = { center: new T.Vector3(), restChest: new T.Vector3(), launch: new T.Vector3() };
     for (const name of rig.joints) rig.sockets[name] = new T.Vector3();
     this.heroes.push(rig);
-    // The same shaders cover each suit. Only the original four silhouettes
-    // per army need to upload their dense vertex buffers during warmup.
+    // A reverse shot can reveal all twelve enemy officers at once.
+    // Prime every distant rig and the leading four close-ups per side.
+    rig.distant.visible = true;
+    this.stage.add(rig.distant);
     if (rig.unit.slot < 4) {
-      rig.full.visible = rig.distant.visible = true;
-      this.stage.add(rig.full, rig.distant);
+      rig.full.visible = true;
+      this.stage.add(rig.full);
     }
   }
 

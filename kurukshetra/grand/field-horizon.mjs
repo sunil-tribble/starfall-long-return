@@ -1,3 +1,5 @@
+import { dressPlain } from './field-plain.mjs';
+import { daylight, reflections } from './field-daylight.mjs';
 import { skyline } from './field-horizon-city.mjs';
 
 const T = globalThis.THREE;
@@ -60,35 +62,17 @@ function sunset(uniforms) {
         gl_Position = vec4(position.xy, 1., 1.);
       }
     `,
-    fragmentShader: weather + `
+    fragmentShader: weather + daylight + `
       varying vec3 ray;
       void main() {
         vec3 d = normalize(ray);
-        float h = max(.0, d.y);
         float r = length(d - sun);
-        float glow = exp(-3.2*r);
-        vec3 sky = mix(vec3(.89,.52,.32), vec3(.12,.21,.31), smoothstep(.01,.35,h));
-        sky += vec3(.19,.16,.13)*glow;
-        vec2 p = d.xz * (1.62/(h+.088));
-        vec2 wind = vec2(.036,.013)*t;
-        float vapor = bank(p-wind+.35*grain(p*2.8-wind));
-        float cirrus = bank(p*.51 + 14.6 - wind*.36);
-        float edge = smoothstep(.36,.56,vapor);
-        float thick = smoothstep(.43,.74,vapor);
-        float streak = smoothstep(.4,.72,cirrus);
-        vec3 rim = mix(vec3(.78,.53,.37),vec3(1.,.92,.68),glow);
-        vec3 shadow = mix(vec3(.36,.30,.29),vec3(.135,.16,.21),smoothstep(.04,.27,h));
-        vec3 clouds = mix(rim,shadow,thick);
-        sky = mix(sky,rim,.58*streak);
-        sky = mix(sky,clouds,edge*.91);
-        sky += vec3(.17,.11,.06)*glow*(1.-thick*.66);
-        sky = mix(haze,sky,smoothstep(-.009,.092,d.y));
-        // High cloud breaks let fine shafts through in the sun's tangent plane.
+        vec3 sky = skyLight(d);
         vec2 radial = vec2(d.x*sun.z-d.z*sun.x,d.y-sun.y)/max(.001,r);
-        float shaft = grain(21.*radial+wind*.64)*.7+grain(45.*radial+wind)*.3;
-        sky += vec3(.15,.102,.067)*smoothstep(.35,.95,shaft)*exp(-4.7*r);
-        sky += vec3(.57,.27,.17)*exp(-18.*r);
-        sky = mix(sky,vec3(1.,.997,.87), (1.-smoothstep(.050,.052,r))*(1.-.28*thick));
+        float shaft = grain(21.*radial+t*.007)*.68+grain(45.*radial+t*.009)*.32;
+        sky += vec3(.135,.082,.042)*smoothstep(.31,.98,shaft)*exp(-5.2*r);
+        sky += vec3(.05,.065,.081)*smoothstep(.04,.62,r);
+        sky = mix(haze,sky,smoothstep(-.011,.077,d.y));
         gl_FragColor = vec4(sky,1.);
         ${display}
       }
@@ -220,21 +204,26 @@ function distantRange(scene, half) {
   };
 }
 
-export function horizon(scene, size) {
+export function horizon(scene, size, renderer, monsoon, clay) {
   const half = size * .5;
   const restoreRange = distantRange(scene, half);
   const uniforms = {
+    monsoon: { value: monsoon },
     noiseMap: { value: weatherMap() },
     t: { value: 0 },
     density: { value: scene.fog.density },
-    sun: { value: new T.Vector3(.26, .075, -1).normalize() },
+    sun: { value: new T.Vector3(.263, .075, -1).normalize() },
     haze: { value: scene.fog.color.clone().convertLinearToSRGB() },
   };
+  dressPlain(scene, clay, uniforms);
+  const reflection = reflections(renderer, uniforms);
+  scene.environment = reflection.texture;
   const sky = sunset(uniforms);
   const city = skyline(uniforms, half, display);
   const veils = dust(uniforms, size);
   scene.add(sky, veils, ...city.meshes);
   return {
+    noiseMap: uniforms.noiseMap,
     update(time, camera) {
       uniforms.t.value = time;
       uniforms.density.value = scene.fog.density;
@@ -247,6 +236,9 @@ export function horizon(scene, size) {
     },
     dispose() {
       restoreRange();
+      scene.environment = null;
+      reflection.dispose();
+      monsoon.dispose();
       scene.remove(sky, veils, ...city.meshes);
       veils.geometry.dispose();
       veils.material.dispose();

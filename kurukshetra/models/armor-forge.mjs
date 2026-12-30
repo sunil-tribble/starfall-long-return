@@ -2,6 +2,7 @@
 import {byId} from '../grand/champions.mjs';
 import {complexion} from './faces.mjs';
 import {bodySkin} from './faces-skin.mjs';
+import {finishes,burnish} from './armor-patina.mjs';
 const T = globalThis.THREE;
 
 // Shoulder width, plate, enamel, inlay, gem, and the shape of the emblazoned guard.
@@ -75,8 +76,19 @@ export function forge(id,detail){
   }
   const materials={gold,light,brass,steel,iron,dark,leather,ivory,blue,armor,accent,cloak,hem,energy,lens,skin};
   for(const [key,m] of Object.entries(materials)) m.name='Astra '+key;
+  if(high){
+    finishes({gold:[gold,brass,light],plate:[steel,iron,ivory],enamel:[blue],
+      hide:[leather,dark],stone:[energy,lens],silk:[cloak,hem]});
+    armor.userData.craft??=solar?gold.userData.craft:device||elder?steel.userData.craft:blue.userData.craft;
+    accent.userData.craft??=solar?brass.userData.craft:blue.userData.craft;
+    lens.color.multiplyScalar(.67);
+    energy.color.multiplyScalar(.87);
+  }
+  let serial=type*71;
   function mesh(g,m,geo,p=origin){
-    const obj=new T.Mesh(geo,m); g.add(obj); obj.position.set(...p); return obj;
+    const obj=new T.Mesh(geo,m);
+    if(high&&m.userData.craft)obj.userData.temper=(serial+=103)&255;
+    g.add(obj); obj.position.set(...p); return obj;
   }
   // Cross sections go from the bottom to the top. Shared vertices keep the
   // broad sweeps smooth. Closely spaced rows form rolled metal edges.
@@ -116,11 +128,13 @@ export function forge(id,detail){
     if(!mid&&!sculpt&&profile.length>=4){
       profile=profile.filter(([y],i)=>i===0||i===profile.length-1||y-profile[i-1][0]>.093);
     }
-    return strip(g,m,profile.map(([y,x,z=x,dz=0,dx=0,keel=0],r)=>range(steps,j=>{
+    const piece=strip(g,m,profile.map(([y,x,z=x,dz=0,dx=0,keel=0],r)=>range(steps,j=>{
       const a=j*tau/steps, u=sin(a),v=cos(a);
       const p=[dx+x*u,y-keel*Math.abs(v)**4,dz+z*v];
       return sculpt?sculpt(p,u,v,r,a):p;
     })),true,true);
+    if(high&&m.userData.craft)burnish(piece,profile,steps);
+    return piece;
   }
   function orb(g,m,p,x,y=x,z=x,steps=n(12,6,4)){
     const a=mesh(g,m,new T.SphereGeometry(1,steps,Math.ceil(steps*.66)),p);
@@ -175,9 +189,14 @@ export function forge(id,detail){
     }
     const layer=(f,d)=>row.map(p=>{const a=mix(p,center,f);a[2]+=d;return a;});
     const rows=[layer(.01,-depth),row];
-    if(high) rows.push(layer(.07,.018));
+    if(high)rows.push(layer(.075,Math.min(.018,.49*rise)),layer(.435,.83*rise));
     rows.push(layer(.96,rise));
-    return strip(g,m,rows,true,true);
+    const piece=strip(g,m,rows,true,true);
+    if(high){
+      piece.userData.band=row.length;
+      piece.userData.rims=[24,216,231,91,144,40,130];
+    }
+    return piece;
   }
   function leaf(g,m,p,len,width,angle=0,bend=0,vein=false){
     const h=group(g,p,[0,0,angle]);
@@ -200,6 +219,36 @@ export function forge(id,detail){
     orb(h,light,[0,0,.025],r*.145,r*.12,r*.075,6);
     return h;
   }
+  // A stepped rose cut. Independent facets keep a hard optical break
+  // under the moving key light, with deeper colour below the girdle.
+  function rosette(g,p,r){
+    const h=group(g,p);
+    h.scale.setScalar(r);
+    const pts=[],pigment=[];
+    const point=(i,rad,z)=>[rad*sin(i*tau/12),rad*cos(i*tau/12),z];
+    const face=(a,b,c,value)=>{
+      pts.push(...a,...c,...b);
+      for(let i=0;i<3;i++)pigment.push(value,value,value);
+    };
+    for(let i=0;i<12;i++){
+      const low=point(i,.94,-.18),end=point(i+1,.94,-.18);
+      const a=point(i,1,.063),b=point(i+1,1,.063);
+      const c=point(i+.5,.71,.323),d=point(i+1.5,.71,.323);
+      const e=point(i+1,.386,.46),f=point(i+2,.386,.46);
+      face(a,low,end,.207);face(a,end,b,.287);
+      face(a,b,c,i%2?.54:.226);
+      face(c,b,d,.54+.36*sin(i*4.158));
+      face(c,d,e,i%3?.842:.291);
+      face(d,f,e,.772+.449*cos(i*1.864));
+      face(e,f,[0,0,.517],.64+.24*sin(i*1.391));
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(pts,3));
+    geo.setAttribute('color',new T.Float32BufferAttribute(pigment,3));
+    geo.computeVertexNormals();
+    mesh(h,lens,geo);
+    return h;
+  }
   function seal(g,p,r,kind='gem'){
     const h=group(g,p);
     if(kind==='sun'||kind==='wheel'){
@@ -218,6 +267,21 @@ export function forge(id,detail){
     const bezel=high||mid&&r>.188;
     if(bezel)ring(h,light,[0,0,r*.29],r*.9,r*.09);
     const sun=kind==='sun';
+    if(high&&!sun){
+      orb(h,iron,[0,0,r*.305],r*.823,r*.823,r*.178,16);
+      ring(h,gold,[0,0,r*.416],r*.634,r*.049,origin,24);
+      rosette(h,[0,0,r*.413],r*.597);
+      for(let i=0;i<12;i++){
+        const a=i*tau/12;
+        if(i%2===0){
+          rod(h,gold,[r*.824*sin(a),r*.824*cos(a),r*.328],
+            [r*.529*sin(a),r*.529*cos(a),r*.531],r*.093,r*.041,6);
+        }else{
+          stud(h,light,[r*.743*sin(a),r*.743*cos(a),r*.399],r*.076);
+        }
+      }
+      return h;
+    }
     orb(h,sun?gold:lens,[0,0,r*.28],r*.74,r*.74,r*.32,n(16,8,5));
     if(bezel){
       ring(h,sun?brass:gold,[0,0,r*.52],r*.46,r*.052);
@@ -239,5 +303,5 @@ export function forge(id,detail){
     }
   }
   return {id,K,type,hero,skinDetail,heavy,solar,elder,shade,archer,weapon,archetype,stature,bulk,device,n,mid,high,mat,mesh,range,strip,shell,orb,stud,
-    rod,ring,thread,horn,panel,leaf,lotus,seal,cloth,...materials};
+    rod,ring,thread,horn,panel,leaf,lotus,seal,rosette,cloth,...materials};
 }

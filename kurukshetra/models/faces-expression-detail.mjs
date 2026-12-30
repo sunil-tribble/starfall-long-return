@@ -14,7 +14,7 @@ function teeth(h,lower){
     let along=.001;
     for(let i=0;i<widths.length;i++){
       const center=along+widths[i]*.5;
-      const offset=lower?.154:.171;
+      const offset=lower?.154:.171+(i===1?.0012:0);
       const color=lower?0x69473b:id==='P14'?0xc4a17d:0x775a48;
       grid(features,color,10,5,(u,v)=>{
         const f=lower?v:1-v,angle=tau*u,s=sin(angle),c=cos(angle);
@@ -22,7 +22,7 @@ function teeth(h,lower){
         const x=(center+.507*widths[i]*sign(s)*abs(s)**.68*shape)*side;
         const z=.343-.052*x*x+(lower?-.008:0)+.008*c*shape;
         const y=offset+(lower?1:-1)*(.034*f-.032)+.009*x*x
-          +.00085*abs(s)**3+(i===2?-.002:0);
+          +(.00085+(i===2?.00149:0))*abs(s)**3+(i===2?-.002:0);
         return [x*width,y,z,.29+.31*f+.29*c*c];
       },true,true);
       along+=widths[i];
@@ -31,7 +31,7 @@ function teeth(h,lower){
 }
 
 export function details(h){
-  // The mouth, tear ducts and lower teeth share one matte material.
+  // The mouth, tongue and lower teeth share one matte material.
   // Only the lower row and the tongue move with the mandible.
   const {features,id}=h;
   const [span,,,,,angle]=expression(id);

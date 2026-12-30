@@ -1,3 +1,4 @@
+import { bowPower, counter, wake } from './field-duel-elements.mjs';
 import { champions } from './champions.mjs';
 import { DT } from '../src/mission/state.mjs';
 import {
@@ -20,6 +21,12 @@ const solar = [1, 0.274, 0.047],
   indra = [0.076, 0.427, 1];
 const blocking = (e) => e.kind === 'block' || e.defense === 'block';
 const dodging = (e) => e.kind === 'evade' || e.defense === 'evade';
+
+export function decisiveArrow(events, tick) {
+  return events.find(
+    (e) => e.decisive && !e.melee && e.kind !== 'cancelled' && tick >= e.tick && tick < e.impact,
+  );
+}
 
 function destination(out, field, e, flight = 1) {
   const { restChest, chest } = field.actors[e.to].sockets;
@@ -52,7 +59,7 @@ export function duelPoint(out, field, e, tick) {
 function kindle(f, event, weapon, c, age) {
   const rig = f.field.actors[event.from];
   const { tip, weapon: grip, right } = rig.sockets;
-  const a = smooth(-0.71, -0.03, age) * (1 - smooth(0, 0.13, age));
+  const a = smooth(-0.84, -0.11, age) * (1 - smooth(0, 0.13, age));
   if (!a) return;
   const center = weapon === 'bow' ? tip : grip;
   f.illuminate(center, event.side ? solar : sky, a * (event.charged ? 4.15 : 1.72), 2.87);
@@ -86,7 +93,10 @@ function kindle(f, event, weapon, c, age) {
     }
   }
   f.light(center, 0.61, pearl, 0.75 * a, 0.041, age * 1.44);
-  if (weapon === 'bow') f.ray(right, center, 0.009, c, 0.71 * a, 0.018);
+  if (weapon === 'bow') {
+    f.ray(right, center, 0.009, c, 0.71 * a, 0.018);
+    bowPower(f, event, age, a);
+  }
   for (let i = 0; i < 22; i++) {
     const frac = (age * 1.27 + random(i) + 2) % 1,
       angle = i * turn + frac;
@@ -104,6 +114,7 @@ function parry(f, point, yaw, c, t) {
   const flash = smooth(-0.173, -0.024, t) * (1 - smooth(0.04, 0.42, t));
   if (!flash) return;
   const peak = smooth(-0.024, 0.27, t);
+  counter(f, point, yaw, t, flash, c);
   f.buckler(point, 0.74 * flash ** 0.41, yaw, c, flash, peak);
   f.light(point, 0.71, c, flash * 0.61);
   for (let i = 0; i < 16; i++) {
@@ -138,6 +149,9 @@ function collision(f, point, e, t, yaw, c) {
   const contact = f.radial(point, yaw, blocked ? 0 : -0.27);
   f.illuminate(contact, c, force * (e.charged ? 7.8 : 3.6) * (1 - smooth(0.04, 0.31, t)), 2.41);
   f.flash(contact, force * 1.41, t, c);
+  if (e.decisive || blocked) {
+    f.shock(base, t, blocked ? 1.62 : 2.89, blocked ? 0.44 : 0.69, c, 21);
+  }
   if (blocked || e.charged) {
     const fire = e.side ? solar : indra;
     const spread = smooth(0, 0.31, t);
@@ -231,7 +245,7 @@ function shaft(f, weapon, head, axis, c, fade, time) {
   f.light(head, 0.34, pearl, fade * 0.43, 0.041, 0.36 + time * 0.33);
 }
 
-function projectile(f, e, tick, weapon, point, yaw, c) {
+function projectile(f, e, tick, weapon, point, yaw, c, tracking) {
   const time = (tick - e.tick) * DT;
   if (time < 0) return;
   const since = (tick - e.impact) * DT;
@@ -259,30 +273,19 @@ function projectile(f, e, tick, weapon, point, yaw, c) {
   if (fade < 0.005) return;
   if (head.y < f.floor(head.x, head.z)) return;
   shaft(f, weapon, head, axis, c, fade, time);
-  const tailFade = dodging(e) ? fade : 1 - smooth(0, 0.13, since);
+  // The returning shaft crosses inches from the pursuit lens. Soften its
+  // foreground wake while retaining both missiles and both trajectories.
+  const companion = tracking && tracking !== e;
+  const tailFade = (dodging(e) ? fade : 1 - smooth(0, 0.13, since)) * (companion ? 0.36 : 1);
   if (!tailFade) return;
-  const surge = e.charged || blocking(e);
+  const surge = !companion && (e.charged || blocking(e));
   f.illuminate(head, e.side ? solar : sky, tailFade * (surge ? 3.87 : 1.43), 2.5);
-  if (surge) {
+  if (weapon === 'bow') {
+    wake(f, e, head, time, yaw, tailFade, surge, (lag) =>
+      duelPoint(f.point(), f.field, e, Math.max(e.tick, tick - lag / DT)),
+    );
+  } else if (surge) {
     const length = Math.min(time, 0.22);
-    const x = cos(yaw),
-      z = -sin(yaw);
-    // Wind the trails along historical samples of the ballistic path,
-    // rather than spinning a flat card around the current position.
-    for (let i = 0; i < 3; i++) {
-      let last = head;
-      for (let j = 1; j <= 12; j++) {
-        const u = j / 12,
-          theta = (i / 3 + u * (e.side ? -1.2 : 0.96)) * tau + time * 18;
-        const p = duelPoint(f.point(), f.field, e, tick - (u * length) / DT);
-        const radius = (0.046 + 0.16 * u) * smooth(0, 0.17, u);
-        p.x += x * radius * sin(theta);
-        p.y += radius * cos(theta);
-        p.z += z * radius * sin(theta);
-        f.ray(last, p, 0.038 - 0.025 * u, i ? c : pearl, 0.76 * tailFade * (1 - u));
-        last = p;
-      }
-    }
     const plume = duelPoint(f.point(), f.field, e, tick - length / DT);
     f.plume(
       plume,
@@ -292,7 +295,7 @@ function projectile(f, e, tick, weapon, point, yaw, c) {
       0.95 * tailFade,
       0.15,
       0,
-      (gravity * length * length) / 8,
+      (gravity * length ** 2) / 8,
       0,
       e.sequence,
     );
@@ -312,6 +315,24 @@ function projectile(f, e, tick, weapon, point, yaw, c) {
 export function drawDuel(f, duel, tick) {
   if (!duel || tick < duel.start) return;
   f.next = 0;
+  const { filming, focalActor, actors, camera } = f.field;
+  if (filming && duel.ids.includes(focalActor)) {
+    const rig = actors[focalActor];
+    const range = camera.position.distanceTo(rig.sockets.head);
+    if (range < 3 * rig.unit.high) {
+      // Mask foreground embers around the eyes, including on a moving
+      // dolly where the face can be well away from the viewport center.
+      const face = f.uniforms.portrait.value;
+      const focal = f.uniforms.focal.value,
+        projection = camera.projectionMatrix.elements;
+      face.set(0, 0.32, 0.54).applyMatrix4(rig.hero.userData.sockets.head.matrixWorld).project(camera);
+      face.set(
+        ((face.x + 1) * focal) / projection[0],
+        ((face.y + 1) * focal) / projection[5],
+        (focal * rig.unit.high * 0.118) / Math.max(0.1, range),
+      );
+    }
+  }
   const fade = duel.end ? 1 - smooth(0, 0.81, (tick - duel.end) * DT) : 1;
   // A falling champion hits the ground after the foot seal has gone out.
   if (duel.end && (duel.reason === 'fallen' || duel.reason === 'draw')) {
@@ -348,6 +369,7 @@ export function drawDuel(f, duel, tick) {
       f.light(f.radial(base, q, size * t, t * 0.26), 0.054, i % 3 ? gold : pearl, fade * sin(PI * t));
     }
   }
+  const tracking = filming && decisiveArrow(duel.events, tick);
   for (const e of duel.events) {
     if (e.kind === 'cancelled' || tick < e.start || tick > e.impact + 23) continue;
     const weapon = champions[e.side][duel.slots[e.side]].weapon;
@@ -375,7 +397,19 @@ export function drawDuel(f, duel, tick) {
       }
     }
     if (e.melee) sweep(f, e, f.field.actors[e.from].sockets.tip, point, yaw, c, impact);
-    else projectile(f, e, tick, weapon, point, yaw, c);
+    else projectile(f, e, tick, weapon, point, yaw, c, tracking);
+    if (!e.side && weapon === 'bow' && fired > 0 && impact < 0) {
+      const other = duel.events.find(
+        (v) => v.side && !v.melee && v.tick === e.tick && v.kind !== 'cancelled',
+      );
+      if (other) {
+        const a = duelPoint(f.point(), f.field, e, tick);
+        const b = duelPoint(f.point(), f.field, other, tick);
+        const flare = 1 - smooth(0.42, 2.55, a.distanceTo(b));
+        f.light(a.lerp(b, 0.5), 1.74, pearl, flare, 0.046);
+        f.light(a, 0.71, gold, flare * 0.59, 1, 0, 0.44);
+      }
+    }
     collision(f, point, e, impact, yaw, blocking(e) ? (e.side ? sky : ember) : c);
   }
 }

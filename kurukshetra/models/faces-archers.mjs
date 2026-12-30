@@ -16,23 +16,23 @@ export function archerLocks(h) {
       const q=(i+.34)/count;
       const a=part+(side*1.39-part)*q**1.12;
       const f=sin(q*1.44),g=cos(q*1.44);
-      const wave=sin(3.47*i+side),lift=.029*wave+.021*rand();
+      const wave=.714*sin(.664*i+side)+.286*sin(3.47*i+side),lift=.023*wave+.019*rand();
       const [x,y,z]=surface(a,hairlineY(id,a)+.003+lift*.42);
-      const rise=(loose?.092:.036)*sin(q*PI)+lift;
+      const rise=(loose?.077:.028)*sin(q*PI)+lift;
       const parting=(loose?.102:-.023)*g;
       const bend=(loose?.153:.121)*g+.034*wave;
       const path=[
         [x,y,z-.012],
         [x+side*(.007+.025*g),y+.048+.016*wave,z+.016+.009*g],
-        [x*.91+side*bend*.67,y+.099+.043*g+lift,z+.062*g-.027*f],
-        [side*(.317*f+bend*.86)+parting,.612+.307*g+rise+parting*side*.37,.231*g-.003*f+.026*wave],
+        [x*.937+side*bend*.53,y+.119+.016*g+lift,z+.043*g-.055*f],
+        [side*(.317*f+bend*.86)+parting,.598+.304*g+rise+parting*side*.37,.249*g-.01*f+.016*wave],
         [side*(.399*f+.054*g)+parting*.64,.581+.448*g+lift+parting*.19,.074*g-.038*f],
         [side*(.407*f+.067*g+.033*wave),.598+.392*g+lift,-.142-.051*f],
         [side*(loose?.451*f+.059*g:.34*f+.038*g),.555+g*.274+lift,-.317+.028*wave],
         [side*(loose?.438*f+.078*g:.181*f),.509+.208*g+lift,-.458+.027*wave],
         [side*(loose?.397*f:.097*f),loose?.223+.146*g:.647+.175*g,loose?-.734:-.431],
       ];
-      const w=n(.034,.079,0)*(.834+.481*rand());
+      const w=n(.031,.079,0)*(.89+.421*rand());
       const scale=[.001,w*.467,w*.84,w,w,.96*w,.893*w,w*.73,.001];
       sweep(hair,hairTone,path,scale,n(20,8,0),n(7,4,3),.71,true);
       if(!high)continue;
@@ -57,8 +57,8 @@ export function archerLocks(h) {
     for(let j=0;j<n(9,3,0);j++){
       const v=j/n(8,2,1),b=1-v;
       const reach=loose?.256:.124;
-      const x=.326+.078*v;
-      const lift=.069*sin(j*4.347+side);
+      const x=.317+.068*v;
+      const lift=.048*sin(j*4.347+side);
       const curl=[
         [.207,.683+.112*v,.203],[.283,.646+.142*v,.239],
         [x,.596+.131*v+lift,.168],[x+.069,.523+.121*v,.077],
@@ -86,11 +86,11 @@ export function archerLocks(h) {
     const a=.401*q+part;
     const [x,y,z]=surface(a,hairlineY(id,a)-.003+.008*sin(19*a));
     const drift=loose?.119:-.016;
-    const lift=.019*sin(13*q)+.023*rand()+(loose?.019:-.049);
+    const lift=.013*sin(9*q)+.016*rand()+(loose?.018:-.035);
     const path=[
       [x,y,z-.012],
       [x+.013*q,y+.054,z+.016],
-      [x+.031*q+drift*.5,y+.122+lift,.364-.056*q*q],
+      [x+.031*q+drift*.5,y+.120+lift*.43,.354-.056*q*q],
       [.169*q+drift*.37,.953+lift-.051*q*q,.291-.043*q*q],
       [.208*q+drift,1.016+lift-.061*q*q,.179],
       [.202*q+drift*.71,1.05+lift-.069*q*q,-.063],
@@ -101,13 +101,39 @@ export function archerLocks(h) {
     const w=n(.035,.065,0)*(.91+.32*rand());
     sweep(hair,hairTone,path,[.001,.57*w,w,w,.92*w,.86*w,.77*w,.64*w,.001],n(22,8,0),n(8,4,3),.811,true);
     if(high)for(let k=0;k<5;k++){
-      const shift=.042*(rand()-.5);
+      const shift=.036*(rand()-.5);
       const line=path.map(([x,y,z],i)=>[x+shift+.015*sin(k+i),
         y+.037*sin(PI*i/8)+.012*cos(i+k),z+.039*cos(i*PI/8)]);
       h.fiber(line,.0012+rand()*.0014,18,undefined,.01);
     }
   }
   if(!high)return;
+  // Shorter locks wrap the temporal ridge, under the broad lengths
+  // passing over the ear. Hide the scalp when viewed in profile.
+  for(const side of sides)for(let i=0;i<9;i++){
+    const v=(i+rand()*.58)/9,angle=side*(1.16-.591*v);
+    const [x,y,z]=surface(angle,hairlineY(id,angle)+.011);
+    const wave=.023*sin(v*15+side);
+    const q=.371+.018*cos(4.3*v+side);
+    const path=[
+      [x,y,z-.014],
+      [x+.032*side,y+.018,z+.013],
+      [side*(.328-.063*v),.634+.199*v,.169+.078*v],
+      [side*q,.627+.182*v+wave,.057+.053*v],
+      [side*(q+.042),.647+.158*v,-.09],
+      [side*(q+.038),.638+.133*v+wave,-.242],
+      [side*(q-.041),.595+.131*v+wave,-.373],
+      [side*(q-.118),.494+.22*v,-.471],
+    ];
+    const r=.016+.01*rand();
+    sweep(hair,hairTone,path,[.001,.57*r,r,.911*r,.124*r],18,4,.79,true);
+    for(let k=0;k<3;k++){
+      const phase=i*1.272+side+1.21*k;
+      const thread=path.map(([x,y,z],j)=>[x+side*(.026+.015*sin(phase+.79*j)),
+        y+.019*cos(phase+j*1.13),z+.029*cos(phase*.63+1.4*j)]);
+      h.fiber(thread,.0013+.00123*rand(),14,undefined,.008);
+    }
+  }
   // A handful of partially released locks vary the silhouette. Karna's
   // break into the wind while Arjuna's follow the tension of the tie.
   const ringlets=loose?[
@@ -121,7 +147,7 @@ export function archerLocks(h) {
     [[.113,.768,.258],[.184,.811,.354],[.241,.721,.312],[.247,.641,.29],[.276,.553,.216],[.252,.435,.249],[.232,.398,.232]],
   ];
   for(let j=0;j<ringlets.length;j++){
-    const path=ringlets[j],w=loose?.022:.012;
+    const path=ringlets[j],w=loose?.014:.009;
     sweep(hair,hairTone,path,[.001,.79*w,w,w*.66,w*.19,.0002],23,5,.77,true);
     for(let k=0;k<6;k++){
       const phase=rand()*2*PI,r=.009+.021*rand();
@@ -133,11 +159,11 @@ export function archerLocks(h) {
     [[-.124,.783,.294],[-.188,.823,.362],[-.263,.768,.361],[-.261,.642,.302],
       [-.315,.575,.278],[-.332,.488,.231],[-.297,.371,.208],[-.321,.324,.172]]:
     [[-.082,.795,.281],[-.146,.825,.357],[-.207,.733,.306],[-.186,.638,.318],
-      [-.213,.522,.272],[-.241,.452,.264],[-.179,.392,.278],[-.138,.366,.302],[-.134,.331,.311]];
+      [-.213,.542,.318],[-.236,.479,.272],[-.218,.391,.281],[-.168,.353,.313],[-.175,.313,.315]];
   for(let i=0;i<13;i++){
-    const twist=rand()*PI,offset=(rand()-.5)*.025;
+    const twist=rand()*PI,offset=(rand()-.5)*.039;
     const path=stray.map(([x,y,z],k)=>[x+offset+.009*sin(k+twist),y+.018*sin(.76*k+i),z+.012*sin(k+twist)]);
-    h.fiber(path,.0007+.00138*rand(),23,undefined,.006);
+    h.fiber(path,.00087+.00151*rand(),23,undefined,.005);
   }
 }
 
@@ -152,20 +178,20 @@ export function ponytail(h){
     const length=.998+.196*sin(2*a)+.137*rand();
     const path=Array.from({length:11},(_,j)=>{
       const t=j/10;
-      const wave=.057*sin(9*t+3*a)*t;
-      const spread=.062+.114*sin(PI*t)+.126*t;
+      const wave=.075*sin(8*t+3*a)*t;
+      const spread=.059+.121*sin(PI*t)+.128*t;
       const x=spread*sin(a+.74*t)-.286*t*t+wave;
-      const y=1.051+.167*sin(PI*t)-.408*t*t+spread*cos(a)*.758+.097*t*cos(10*t+a);
+      const y=1.055+.193*sin(PI*t)-.381*t*t+spread*cos(a)*.794+.117*t*cos(10*t+2*a);
       const z=-.386-length*t+.047*cos(a*4+t*7);
       return [x,y,z];
     });
     sweep(hair,hairTone,path,[.009,r,.99*r,r*.79,r*.52,r*.27,.0001],n(21,8,4),n(6,4,3),.88,true);
     if(!high)continue;
-    for(let k=0;k<3;k++){
+    for(let k=0;k<5;k++){
       const phase=k+rand();
       const fiber=path.map(([x,y,z],j)=>{
         const t=j/10;
-        return [x+.041*sin(a)+.084*t*sin(j+phase),y+.042*cos(a)+.093*t*cos(j+phase+a),z-.067*t];
+        return [x+.041*sin(a)+.114*t*sin(j+phase),y+.042*cos(a)+.113*t*cos(j+phase+a),z-.092*t];
       });
       h.fiber(fiber,.0011+.0014*rand(),19,undefined,.013);
     }

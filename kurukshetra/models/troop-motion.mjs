@@ -8,7 +8,7 @@ export function troopMotion(F,body,hip,chest,head,right,left){
   const R=right.hand,L=left.hand;
   const melee=type===2||shade,medic=type===5;
   const handed=K?-1:1;
-  return (time,phase,move,attack,seed,prepare=0)=>{
+  return (time,phase,move,attack,seed,prepare=0,style=0)=>{
     const clock=time*(1.956+.263*sin(5.64*seed)+.054*type);
     const breath=sin(clock)-.144*sin(2*clock);
     const shift=sin(.645*clock+.219*type);
@@ -19,20 +19,34 @@ export function troopMotion(F,body,hip,chest,head,right,left){
     const force=(melee?.32:medic?.127:-.109)*attack;
     const scan=high?sin(clock*.852+seed*2.14)**7:0;
     const watch=rest*(1-prepare)*(medic?.346:melee?.295:.114)*scan;
-    const rock=.091*shift*rest+.132*drive;
+    // Transfer weight to the planted boot before the other heel rises.
+    const rock=.114*shift*rest+.172*drive;
     const open=(shade?.37:.416)*prepare;
     body.position.x=rock+(melee?.143:.046)*attack-.14*prepare;
     body.position.z=force-.145*prepare+.043*breath;
-    body.position.y+=.021*breath-.103*follow-.134*prepare-.061*move;
+    body.position.y+=.041*breath-.103*follow-.134*prepare-.134*move;
     hip.rotation.x=.039*breath+.062*move+.111*attack;
     hip.rotation.y+=.052*shift-.094*lift+.19*force-.257*prepare;
     hip.rotation.z=.067*drive+.053*shift*rest-.056*attack;
-    chest.rotation.x+=.031*breath+.104*move+.241*force-.141*prepare;
+    chest.rotation.x+=.036*breath+.131*move+.241*force-.141*prepare;
     chest.rotation.y+=.084*shift*rest+.086*lift+.07*watch-open;
     chest.rotation.z+=.046*drive-.067*rock+.078*follow+.09*prepare;
     head.rotation.x+=-.036*breath+.022*drive-.062*prepare+.09*follow-.074*watch;
     head.rotation.y+=watch-.038*lift+.038*sin(clock*1.583)-.079*attack;
     head.rotation.z+=-.05*drive+.031*shift+.085*watch-.07*follow;
+    // Each carry has a different center of gravity. Ease all of them
+    // into one release so the projectile socket stays on the same mark.
+    const carryWeight=(1-attack)**2*(1-prepare);
+    const settle=carryWeight*(1-.58*move);
+    const weight=(style===1?-.156:style===2?.084:style===3?.215:0)*settle;
+    body.position.x+=weight;
+    body.position.y-=Math.abs(weight)*.554;
+    hip.rotation.y-=weight*.29;
+    hip.rotation.z+=weight*.37;
+    chest.rotation.y+=weight*.79;
+    chest.rotation.z+=weight*.26;
+    head.rotation.y-=weight*.5;
+    head.rotation.x+=weight*.34;
     if(type===3){
       // Both archers keep their sight line steady as they run. Solve the
       // draw thumb and stock against the moving jaw before arm IK.
@@ -50,6 +64,17 @@ export function troopMotion(F,body,hip,chest,head,right,left){
         .294+.849*carry-.11*prepare-.682*attack+1.007*after);
       L.rotation.set(-.053+.35*carry-.06*firm+.161*follow,-.021+.126*lift,.136+.288*carry-.148*attack-.168*follow);
       R.rotation.set(.137-.274*attack,-.112-.178*follow,.927+.389*attack-.319*after);
+      if(style){
+        // Change cant at the grip while keeping the nock against the
+        // drawing thumb. The independent bow solver closes both strings.
+        const low=style===1?.86:style===2?.39:1.17;
+        L.position.y-=low*settle;
+        L.position.z-=.37*low*settle;
+        R.position.y-=.68*low*settle;
+        R.position.z+=.45*low*settle;
+        L.rotation.z+=(style===1?-.54:style===2?.38:.73)*carryWeight;
+        L.rotation.x+=.12*low*carryWeight;
+      }
       const offset=Math.min(0,head.position.x-.519-R.position.x);
       R.position.x+=offset;
       L.position.x+=.71*offset;
@@ -61,6 +86,15 @@ export function troopMotion(F,body,hip,chest,head,right,left){
         1.032+.052*lift-.302*firm-.118*follow);
       R.rotation.set(-.104+.267*move-.187*follow+.062*prepare,-.013+.086*lift-.057*firm,
         -.034+.124*lift+.093*after);
+      if(style){
+        // The forward support hand follows the stock in crossbow().
+        const drop=(style===1?.57:style===2?.21:.89)*settle;
+        R.position.y-=drop;
+        R.position.z+=.18*drop;
+        R.rotation.x+=.53*drop;
+        R.rotation.y+=(style===1?.31:style===2?-.17:.14)*carryWeight;
+        R.rotation.z-=.25*drop;
+      }
       R.position.y=Math.min(R.position.y,head.position.y-.702);
       R.position.x=Math.min(R.position.x,head.position.x-.273);
       head.rotation.z+=.084*aim;
@@ -126,22 +160,52 @@ export function troopMotion(F,body,hip,chest,head,right,left){
         R.position.y+=.288*attack-.29*follow;
         chest.rotation.y-=.133+.197*open;
       }
+      if(style){
+        // High guard, sword at the hip and a forward ward. The wrist
+        // turns the complete weapon and the arm IK follows its grip.
+        const brace=style===1;
+        const side=style===2;
+        const raised=carryWeight*(1-.22*move);
+        const drift=.094*sin(phase+.43)*move+.105*breath*rest;
+        R.position.x-=(brace?.12:side?.26:.07)*raised;
+        R.position.y+=((brace?1.26:side?.38:.91)+drift)*raised;
+        R.position.z+=((brace?.26:side?-.49:.7)+.27*lift)*raised;
+        R.rotation.x+=((brace?-1.96:side?.39:-1.12)+drift)*raised;
+        R.rotation.z+=(K?-.33:-.12)*raised;
+        R.rotation.y+=(side?.42:.16)*raised;
+        if(guard){
+          L.position.x-=(brace?.46:side?-.17:.21)*raised;
+          L.position.y+=(brace?.59:side?-.34:.26)*raised;
+          L.position.z+=(brace?.44:side?-.29:.7)*raised;
+          L.rotation.y+=(brace?-.18:side?.49:.15)*raised;
+          L.rotation.x-=(side?.14:-.09)*raised;
+          L.rotation.z+=(side?.48:brace?.24:-.15)*raised;
+        }else{
+          L.position.y+=(side?.83:brace?-.47:.18)*raised;
+          L.position.z+=(side?.53:-.36)*raised;
+          L.rotation.x+=(side?-1.3:brace?.61:-.32)*raised;
+          L.rotation.z+=(side?.18:-.13)*raised;
+        }
+      }
       head.rotation.y-=.094*follow;
     }
   };
 }
 
-export function march(F,s,foot,front,phase,move,attack,prepare){
+export function march(F,s,foot,front,phase,move,attack,prepare,style=0){
   const swing=s*sin(phase),air=Math.max(0,s*cos(phase));
   // Keep the planted boot moving back at nearly ground speed. Only the
   // swinging leg lifts its heel. Contact stays at .25 and .75 of a cycle.
-  const travel=air>0?swing:.261*swing+.739*Math.asin(swing)*2/pi;
+  const travel=air>0?swing:.105*swing+.895*Math.asin(swing)*2/pi;
   const melee=F.shade||F.type===2;
   const advance=(1-move)*(melee?.479:.113);
   const push=s>0?advance*attack:-advance*.188*prepare;
   const follow=sin(pi*attack);
-  const stride=(F.shade?1.407:1.212)*move;
-  const spread=(F.shade?1.245:F.archer?1.137:.669)*(1-move);
+  // Forward phase comes from the odometer. A slow advance still takes
+  // a near-full step, with a lower knee and more time in support.
+  const stride=F.shade?1.407*move:(F.K?1.944:1.814)*(1-(1-move)**3);
+  const plant=(1-move)*(1-attack)*(style===1?.21:style===2?-.27:style===3?.11:0);
+  const spread=(F.shade?1.245:F.archer?1.137:.669)*(1-move)+plant;
   // Combine the step with the lunge before lifting either heel. If the
   // soldier attacks mid-stride, the opposite boot must still carry weight.
   const balance=move*s*cos(phase)+advance*.202*s*(follow-prepare);
@@ -149,6 +213,7 @@ export function march(F,s,foot,front,phase,move,attack,prepare){
   const ankle=lift*(.412-.509*swing);
   foot.position.set(s*((F.shade?1.076:F.archer?.768:.94)-move*.256+.043*follow),
     .314+lift,spread*s+stride*travel+push);
+  foot.position.x+=s*plant*.48;
   foot.rotation.set(ankle,.162*s+(F.archer&&s<0?-.931:.163*s)*(1-move)-.117*lift,0);
   front.set(s*((F.archer?.83:.594)*(1-.621*move)+.176*air),0,1);
 }

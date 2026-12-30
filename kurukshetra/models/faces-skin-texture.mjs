@@ -38,11 +38,14 @@ export function skinGrain() {
     const p = (j*size+i)*4;
     const fine = rnd()-.5, cell = noise(i,j,2), grit = noise(i,j,4);
     const tint = noise(i,j,16), sun = noise(i,j,64), flush = noise(j,i,32);
+    // Shallow furrows connect the pores. Keep their distribution distinct
+    // from the wider capillary branches just beneath the surface.
     const furrow = sat(1-abs(grit+.31*cell)*9);
-    data[p] = 135+33*fine+37*cell+17*grit-24*furrow;
-    data[p+1] = 77+42*fine+65*cell+51*tint+38*flush-20*furrow;
-    data[p+2] = 127+18*fine+26*grit+42*tint+61*sun;
-    data[p+3] = 127+27*grit+46*noise(j,i,8)+89*flush;
+    const capillary = sat(1-abs(flush+.067*grit)*21)*sat(.72+1.83*tint);
+    data[p] = 135+29*fine+34*cell+15*grit-26*furrow;
+    data[p+1] = 81+33*fine+53*cell+55*tint+54*flush-23*furrow;
+    data[p+2] = 124+20*fine+27*grit+53*tint+68*sun;
+    data[p+3] = 122+19*grit+47*noise(j,i,8)+84*flush+80*capillary;
   }
   function stamp(x,y,rx,ry,draw) {
     for (let j=floor(y-ry); j<=y+ry; j++) for (let i=floor(x-rx); i<=x+rx; i++) {
@@ -63,15 +66,15 @@ export function skinGrain() {
     });
   }
   // Freckles alter reflectance without changing the surface gradient.
-  for (let k=0; k<160; k++) {
-    const r = .72+2.32*rnd()**3, depth = 48+115*rnd();
+  for (let k=0; k<234; k++) {
+    const r = .88+2.41*rnd()**3, depth = 56+91*rnd();
     stamp(rnd()*size,rnd()*size,r,r*(.6+.7*rnd()),(p,d)=>{
       data[p+2] += depth*(1-d);
     });
   }
   // Irregular convex beads, with higher gloss and a rounded shoulder.
-  for (let k=0; k<52; k++) {
-    const r = .86+2.44*rnd()**2;
+  for (let k=0; k<42; k++) {
+    const r = 1.1+2.44*rnd()**2;
     stamp(rnd()*size,rnd()*size,r,r*(1+.64*rnd()),(p,d)=>{
       const t = (1-d)**.6;
       data[p] += 143*t;
@@ -87,7 +90,7 @@ export function skinRelief() {
   if (relief) return relief;
   const data = new Uint8ClampedArray(size*size*4);
   for (let j=0; j<size; j++) for (let i=0; i<size; i++) {
-    const x = abs((i+.5)/size-.5), y = (j+.5)/size;
+    const u = (i+.5)/size-.5, x = abs(u), y = (j+.5)/size;
     const p = (j*size+i)*4;
     const brow = bell(x-.142,.112)*bell(y-.517,.027);
     const lid = bell(x-.151,.083)*bell(y-.466,.046);
@@ -98,19 +101,28 @@ export function skinRelief() {
     const chin = bell(x,.094)*bell(y-.089,.048);
     const forehead = bell(y-.614,.075)*bell(x,.232);
     const temple = bell(y-.49,.138)*bell(x-.286,.061);
-    const grain = .0012*Math.sin(x*452+y*107)+.0009*Math.cos(x*87+y*197);
-    let crease = bell(x-.025-.22*(y-.506)+grain,.0054)*bell(y-.541,.038);
-    crease += .67*bell(y-.579-.15*x*x+grain,.0031)*bell(x-.09,.091);
-    crease += .54*bell(y-.608+.21*x*x+grain,.0033)*bell(x,.195);
-    crease += .81*bell(y-.632+.21*x*x+grain,.0035)*bell(x,.192);
-    crease += .68*bell(y-.423-.13*abs(x-.152)+grain,.0037)*bell(x-.156,.068);
-    crease += .57*bell(x-.086-.361*(.271-y)+grain,.0057)*bell(y-.217,.055);
-    for (const slope of [-.56,-.26,.11]) {
-      crease += .61*bell(y-.463-slope*(x-.202)+grain,.003)*bell(x-.245,.033);
+    const grain = .00067*Math.sin(u*442+y*88)+.0012*Math.cos(u*104-y*261);
+    // Vary lengths and directions on the two sides of the face. The
+    // expression controller tensions glabella and forehead together.
+    const arch=y+.0049*Math.cos(u*30.8+y*38)+.112*x*x+grain;
+    let crease = bell(x-.021-.25*(y-.511)+grain,.0043)*bell(y-.542,.039);
+    crease += .57*bell(x-.044+.134*(y-.551)-grain,.0029)*bell(y-.556,.019);
+    crease += .73*bell(arch-.577,.0027)*bell(x-.088,.095);
+    crease += .71*bell(arch-.608,.0031)*bell(u+.019,.19);
+    crease += .92*bell(arch-.637,.0035)*bell(u-.023,.174);
+    crease += .51*bell(arch-.662,.0031)*bell(x-.083,.114);
+    const bag=y-.419-2.91*(x-.14)**2-.004*Math.sin(u*64)+grain;
+    crease += .85*bell(bag,.0039)*bell(x-.148,.076);
+    crease += .60*bell(bag+.019,.0026)*bell(x-.126,.048);
+    const fold=x-.084-.4*(.281-y)-.008*Math.sin(y*27+u*11)+grain;
+    crease += .89*bell(fold,.0048)*bell(y-.221,.054);
+    crease += .39*bell(fold-.012,.0034)*bell(y-.211,.028);
+    for (const slope of [-.78,-.44,-.15,.27]) {
+      crease += .85*bell(y-.462-slope*(x-.208)+grain,.0027)*bell(x-.256,.031);
     }
     const marking = bell(x,.073)*bell(y-.614,.074);
     data[p] = crease*222;
-    data[p+1] = 255*(.49*forehead+.86*nose+.64*bridge+.36*cheek+.39*lid+.9*lip+.3*chin);
+    data[p+1] = 255*(.53*forehead+.74*nose+.52*bridge+.43*cheek+.32*lid+.4*lip+.33*chin);
     data[p+2] = 115+102*cheek+88*nose+113*lip+34*lid-33*forehead-31*temple;
     data[p+3] = 255*sat(1-1.29*brow-.76*lid-.72*lip-.84*marking);
   }

@@ -1,5 +1,6 @@
 import { byId } from './champions.mjs';
 import { DT } from '../src/mission/state.mjs';
+import { duelPoint } from './field-duel-effects.mjs';
 import { limit } from './sound-studio.mjs';
 
 // Listen to the actual speed of the projectile for slow-motion shots.
@@ -16,45 +17,82 @@ function dilation(state, tick, now) {
 
 // The camera can follow the archer, the projectile, or the defender in
 // successive frames. Pan the fletching in that frame's reference system.
-function flight(mix, state, e, tick, from, to, rate, field) {
+function flight(mix, state, e, tick, locate, hero, rate, field) {
   if (e.melee || tick < e.tick || tick >= e.impact) return;
   const position = (tick - e.tick) / (e.impact - e.tick);
-  const x = e.x + (e.tx - e.x) * position;
-  const z = e.z + (e.tz - e.z) * position;
-  const pan = from + (to - from) * position;
+  const rig = field?.actors?.[e.from];
+  // Share the renderer's forward shield offset and late chest tracking.
+  // Simulation endpoints remain available before the first rig update.
+  const tip = rig?.launchTick === e.tick
+    ? duelPoint(state.tip ??= rig.sockets.launch.clone(), field, e, tick) : null;
+  const x = tip?.x ?? e.x + (e.tx - e.x) * position;
+  const z = tip?.z ?? e.z + (e.tz - e.z) * position;
+  // Project the actual arrow position each frame. Interpolating the two
+  // already-clamped screen edges would leave a close flyby stuck in one ear.
+  const { pan, gain } = locate(x, z);
   // Listen for the tip under the lens. A wide shot gets only the feather
   // rustle, and the answering arrow should not whistle under a close-up.
   const tracking = field?.focalActor === e.from && field.distance < 6
     ? limit(1 - Math.hypot(field.center.x - x, field.center.z - z) * .56) : 0;
   const variation = Math.sin(e.start * 3.47 + e.side);
   const peak = Math.sin(Math.PI * position) ** (2.4 + variation * 1.13);
-  const slow = e.charged ? dilation(state, tick, mix.ctx.currentTime) : 0;
+  const slow = e.charged || field?.filming ? dilation(state, tick, mix.ctx.currentTime) : 0;
   const pitch = rate * (1.09 + .23 * variation - (.37 + .14 * variation) * position) * (1 - .51 * slow);
   const divine = e.charged || e.defense === 'block';
-  const wake = divine ? e.side ? 'furnace' : 'arc' : variation > .12 ? 'feathers' : 'wake';
+  const trail = hero === 'P13' ? 'frost' : hero === 'K13' ? 'cinder' : variation > .12 ? 'feathers' : 'wake';
+  const wake = divine ? e.side ? 'furnace' : 'arc' : trail;
   state.air ??= mix.loop(wake, mix.duel);
-  const air = divine ? .079 + .202 * position : .018 + (.103 + .04 * variation) * peak;
-  state.air.ride(air + .061 * slow, pan, pitch, slow ? .053 : .024);
+  const air = divine ? .043 + .118 * position + .061 * peak : .011 + (.091 + .036 * variation) * peak;
+  state.air.ride(air * (.52 + .48 * gain + .65 * tracking), pan, pitch, slow ? .053 : .024);
   if (tracking > 0 && peak > .18) state.whistle ??= mix.loop('flight', mix.duel);
-  state.whistle?.ride(.216 * tracking * peak, pan, pitch * 1.15, .026);
+  state.whistle?.ride(.156 * tracking * peak, pan, pitch * 1.15, .026);
+  // The camera follows just one of the last two arrows. Keep a single
+  // heartbeat and a low sand wake audible underneath that held close-up.
+  if (e.decisive && field?.filming && field.focalActor === e.from && slow > .25) {
+    state.dust ??= mix.loop('wake', mix.detail);
+    if (!state.pulse && position >= .39 && position <= .59) {
+      state.pulse = true;
+      mix.touch('heartbeat', .287, 0, .71);
+    }
+  }
+  state.dust?.ride(.091 * peak, pan * .47, .61 + .27 * position, .043);
 }
 
 function hush(state) {
   state.air?.fade();
   state.whistle?.fade();
-  state.air = state.whistle = null;
+  state.dust?.fade();
+  state.air = state.whistle = state.dust = null;
+}
+
+// The arrows can pass each other during a simultaneous exchange. Each
+// wake travels on through the crossing. Neither arrow has hit yet.
+function crossfire(play, state, e, events, tick, locate) {
+  if (state.crossed || e.side || e.melee || e.kind !== 'pending') return;
+  const center = (e.tick + e.impact) * .5;
+  if (tick < center || tick > center + 2) return;
+  const other = events.find(v => v.from === e.to && !v.melee && v.kind === 'pending' &&
+    v.tick === e.tick && v.impact === e.impact);
+  if (!other) return;
+  state.crossed = true;
+  const a = locate(e.x, e.z), b = locate(e.tx, e.tz);
+  const pan = (a.pan + b.pan) / 2;
+  const stretch = 1 + (state.slow ?? 0);
+  play('split', .312, pan, 1.34 / stretch);
+  play('rush', .378, a.pan, 1.44 / stretch)?.bend(b.pan, .67, .214 * stretch);
+  play('rush', .344, b.pan, 1.15 / stretch, .013)?.bend(a.pan, .51, .241 * stretch);
 }
 
 function drawWeapon(mix, weapon, x, rate, e, near) {
   const play = mix.clash;
-  const weight = .28 + .72 * near;
+  const weight = .19 + .81 * near;
   play('mail', .183 * weight, x, .84 * rate);
   mix.touch('silk', .261 * weight, x, 1.04 * rate);
   if (near > .38 && (e.charged || (e.sequence + e.side) % 2 === 0)) {
-    mix.touch('inhale', .305 * near, x, rate);
+    mix.touch('inhale', .263 * near, x, rate * (1 + .093 * Math.sin(e.start * 17.61)));
   }
   if (weapon === 'bow') {
-    play('flex', .211 * weight, x, .97 * rate, .062);
+    play('flex', .17 * weight, x, (.97 + .073 * Math.sin(e.start)) * rate, .062);
   } else {
     play('stone', .253, x, .83 * rate);
     play(weapon === 'sword' ? 'plate' : 'rush', .16, x, .59 * rate, .096);
@@ -73,9 +111,9 @@ function release(mix, hero, from, to, rate, e, near) {
   }
   if (weapon === 'bow') {
     const variant = Math.sin(e.start * 7.14 + e.side);
-    const level = (.48 + .52 * near) * (.94 + .18 * variant);
+    const level = (.37 + .63 * near) * (.94 + .17 * variant);
     const bow = hero === 'P13' ? 'gandiva' : hero === 'K13' ? 'vijaya' : 'bow';
-    play(bow, .496 * level, from, rate * (1 + .12 * variant));
+    play(bow, .542 * level, from, rate * (1 + .12 * variant));
     mix.touch('grip', .242 * level, from, 1.27 * rate, .045);
     play(variant < -.3 ? 'nock' : 'mail', .28 * level, from, rate * 1.21, .006);
     if (variant > .48) play('shaft', .164 * level, from, .87 * rate, .023);
@@ -97,24 +135,31 @@ function land(mix, e, weapon, from, to, rate, near) {
   } else if (e.kind === 'block') {
     if (weapon === 'bow') {
       play('split', .53, to, .79 * rate);
-      play('splinters', .407, to, .97 * rate, .047)?.bend(to - sign * .73, .77 * rate, .46);
+      play('splinters', .473, to, .97 * rate, .047)?.bend(to - sign * .73, .77 * rate, .46);
+      play('rebound', .383, to, .92 / rate, .021)?.bend(-sign * .72, .49, .38);
+      play(e.side ? 'frostChips' : 'embers', .448, to, .86, .145)?.bend(.81 * sign, 1.25, .36);
     }
     play('plate', .42, to, .814 * rate);
-    play('shock', .368, to * .37, 1.16 * rate, .013);
+    play('concussion', .413, to * .37, 1.16 * rate, .013);
     play('ricochet', .221, to, rate, .099)?.bend(to + sign * .86, .71 * rate, .294);
     play('halo', .257, to, .79 * rate, .054);
   } else if (e.kind === 'hit') {
-    const force = limit(.73 + e.damage / 137, .73, 1.36) * (.56 + .44 * near);
+    const force = limit(.73 + e.damage / 137, .73, 1.36) * (.34 + .66 * near);
     const heavy = weapon === 'mace';
     const weight = 1 + .16 * Math.sin(e.start * 2.4);
-    play(heavy ? 'maul' : 'pierce', .432 * force, to, .91 * rate * weight);
-    if (e.sequence % 3) play('strike', .227 * force, to, .82 * rate, .008, 'steel');
+    play(heavy ? 'maul' : 'pierce', .414 * force, to, .91 * rate * weight);
+    if (e.sequence % 3) play('strike', .189 * force, to, .82 * rate, .008, 'steel');
     else play('cuirass', .41 * force, to, rate, .011);
     if (e.charged) {
-      play('thunder', .463, to * .53, .84 * rate, .019);
-      play(e.side ? 'embers' : 'shards', .49, to, .89 * rate, .054)?.bend(-sign * .76, .58, .61);
-      play(e.side ? 'flame' : 'fracture', .332, .37 * sign, .96 * rate, .114);
-    } else play('shock', .17 * force, to * .52, 1.33 * rate * weight, .018);
+      play('concussion', e.decisive ? .62 : .417, to * .27, rate * weight);
+      play('thunder', e.decisive ? .477 : .267, to * .53, .89 * rate, .062);
+      play(e.side ? 'embers' : 'shards', .475, to, .89 * rate, .061)?.bend(-sign * .76, .58, .61);
+      play(e.side ? 'flame' : 'fracture', .29, .37 * sign, .96 * rate, .119);
+    } else if (weight > .97) {
+      play('concussion', .266 * force, to * .52, 1.21 * rate * weight, .018);
+    } else if (weapon === 'bow') {
+      play(e.side ? 'embers' : 'frostChips', .34 * force, to, 1.07 * weight, .027);
+    }
     if (near > .39 && (e.charged || e.sequence % 2 === 0))
       mix.touch('effort', .338 * near, to, .98 * weight / rate, .061);
     play(heavy ? 'rubble' : 'mail', .218 * force, to, .817 * rate, .071);
@@ -145,11 +190,14 @@ function exchange(mix, state, e, tick, locate, hero, field) {
   if (!state.charged && tick >= e.tick - 8) {
     state.charged = true;
     if (tick < e.tick && e.charged) {
-      play('suction', .394, from, 2.44);
-      play(e.side ? 'flame' : 'halo', .214, from, 1.13 * rate);
+      play('suction', .372, from, 2.44);
+      play(e.side ? 'flame' : 'halo', .173, from, 1.13 * rate);
     } else if (tick < e.tick && shooter.gain > .42) {
-      play('rush', .138, from, .627 * rate);
-      if (e.sequence % 2 === 0) play(e.side ? 'ore' : 'glass', .077, from, 1.32 * rate);
+      play('rush', .119, from, .627 * rate);
+      if (hero === 'P13' || hero === 'K13') {
+        const flecks = e.sequence % 3 === 1 ? 'grip' : e.side ? 'embers' : 'frostChips';
+        play(flecks, .173 * shooter.gain, from, rate * (.88 + .18 * Math.sin(e.start * 3.91)), .022);
+      } else if (e.sequence % 2 === 0) play(e.side ? 'ore' : 'glass', .077, from, 1.32 * rate);
     }
   }
   if (!state.fired && tick >= e.tick) {
@@ -163,7 +211,7 @@ function exchange(mix, state, e, tick, locate, hero, field) {
     if (e.defense === 'block') play('wheel', .185, to, 1.57 / rate);
     else mix.touch('grip', .329 * target.gain, to, 1.32 / rate);
   }
-  flight(mix, state, e, tick, from, to, rate, field);
+  flight(mix, state, e, tick, locate, hero, rate, field);
   if (tick < e.impact || e.kind === 'pending' || state.landed) return;
   hush(state);
   state.landed = true;
@@ -277,6 +325,7 @@ export function exchanges(mix, roster, announce) {
         beat = e.start + 10;
       }
       exchange(mix, state, e, tick, locate, roster[e.from].hero, field);
+      if (named) crossfire(mix.clash, state, e, duel.events, tick, locate);
       if (named && !parried && e.kind === 'block' && e.impact >= start + 100 &&
           tick >= e.impact && tick < e.impact + 7 && !duel.end) {
         parried = true;

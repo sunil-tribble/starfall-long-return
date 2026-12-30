@@ -1,4 +1,6 @@
-import {groom} from './faces-hair-guides.mjs';
+import {pigmentSource} from './faces-likeness.mjs';
+import {eyebrows,browMotion} from './faces-hair-brows.mjs';
+import {groom,growth} from './faces-hair-guides.mjs';
 import {archerLocks,ponytail} from './faces-archers.mjs';
 import {whiskers,braids,mohawk,tonsure} from './faces-beards.mjs';
 import {strands,hairlineY,hairline,roots,stubble} from './faces-strands.mjs';
@@ -99,8 +101,8 @@ function tail(h,tied) {
   // Fill only the nape. The lower visible silhouette comes from separate
   // locks and separated strands, never a single closed mass.
   grid(hair,hairTone,n(26,14,8),n(10,5,3),(u,v)=>{
-    const a=tau*u,t=(1-v)*(high?.656:.843);
-    const width=.77*pow(sin(v*PI),.57);
+    const a=tau*u,t=(1-v)*(high?.486:.843);
+    const width=(high?.616:.77)*pow(sin(v*PI),.57);
     const x=.362*brow*width*sin(a)+wind*t*t;
     const z=-.323+.202*width*cos(a)-trail*t*t;
     const y=.82+t*(bottom-.82);
@@ -149,13 +151,14 @@ function tail(h,tied) {
   }
   if(!mid)return;
   for(const side of sides) {
-    const width=.313*brow;
-    const line=[[side*width,.604,.109],[side*(width+.008),.533,.126],[side*width,.466,.117],
-      [side*(width-.011),.381,.093],[side*(width-.023),.331,.121]];
-    sweep(hair,hairTone,line,[.011,.029,.023,.016,.0004],n(10,4,3),n(6,4,3),.72,true);
-    if(high) for(let j=0;j<19;j++){
-      const offset=.019*rand(),drift=.041*(rand()-.59);
-      h.fiber(line.map(([x,y,z],i)=>[x+side*offset+.003*sin(j+i),y+.014*i*sin(j),z+drift+.008*cos(j+2*i)]),.0016,11);
+    if(high){
+      sideburn(h,side);
+      behindEar(h,side);
+    }else{
+      const width=.313*brow;
+      const line=[[side*width,.604,.109],[side*(width+.008),.533,.126],[side*width,.466,.117],
+        [side*(width-.011),.381,.093],[side*(width-.023),.331,.121]];
+      sweep(hair,hairTone,line,[.011,.029,.023,.016,.0004],4,4,.72,true);
     }
     const curls=[
       [[.188,.766,.242],[.282,.692,.235],[.323,.572,.177],[.391,.539,.089],[.428,.576,-.014],[.38,.457,-.181]],
@@ -172,6 +175,43 @@ function tail(h,tied) {
     }
   }
 }
+// Close-cut growth wraps in front of the ear. Its front edge recedes
+// over the cheek, then opens up into shorter tips at the zygomatic arch.
+function sideburn({rand,hairTone,surface,fiber,id,gear},side){
+  const beard=gear?.beard||id==='K14'||id==='K15'||id==='P14';
+  for(let i=0;i<86;i++){
+    const u=(i+rand())/86;
+    const angle=1.069+.316*u;
+    const length=(beard?.363:.295)-.092*(u-.63)**2-.073*rand();
+    const wave=rand()*tau;
+    const path=Array.from({length:6},(_,k)=>{
+      const t=k/5;
+      const a=side*(angle+.121*(.5-u)*t+.035*sin(5*t+wave));
+      const p=surface(a,.648-t*length);
+      const depth=.002+.019*sin(t*PI*.78)+.004*cos(7*t+wave);
+      p[0]+=sin(a)*depth;p[2]+=cos(a)*depth;
+      return p;
+    });
+    fiber(path,.00155+.00173*rand(),8,i%4?hairTone:undefined,.0024);
+  }
+}
+
+function behindEar({rand,hairTone,surface,fiber},side){
+  for(let i=0;i<53;i++){
+    const u=(i+rand())/53;
+    const foot=.291+.112*rand()-.108*u;
+    const path=Array.from({length:6},(_,k)=>{
+      const v=k/5;
+      const a=side*(1.664+.614*u+.305*v-.072*sin(v*5+u*13));
+      const p=surface(a,foot+v*(.633-foot));
+      const depth=.019+.061*v-.017*rand();
+      p[0]+=sin(a)*depth;p[2]+=cos(a)*depth;
+      return p;
+    });
+    fiber(path,.0014+.0021*rand(),9,i%4?hairTone:undefined,.004);
+  }
+}
+
 // Loose locks in front of the hairline and behind the ears distinguish a
 // tied knot from a swept mane when the camera is only showing a silhouette.
 function flyaways(h) {
@@ -190,11 +230,11 @@ function flyaways(h) {
       const w=.023*sin(v*10+phase)*reach;
       const radius=sun?.158:elder?.113:.093;
       const x=s*(1-v)+side*(.325+radius*t)*v+side*(arc*reach+w);
-      const y=(.917-.231*t)+lift*(.48+v)+.053*sin(v*8+phase)*reach-v*(elder?.82:laugh?.53:.714);
-      const z=(.183+.054*sin(phase*5))*(1-v)-(.491+.18*t+(sun?.319:0))*v*v+.062*cos(7*v+phase);
+      const y=(.913-.163*t)+lift*(.36+v)+.053*sin(v*8+phase)*reach-v*v*(elder?.863:laugh?.59:.786);
+      const z=(.156+.039*sin(phase*5))*(1-v)-(.481+.18*t+(sun?.319:0))*v**1.64+.049*cos(7*v+phase);
       return [x,y,z];
     });
-    const width=(.009+.012*rand())*(laugh?.79:1);
+    const width=(.005+.008*rand())*(laugh?.79:1);
     sweep(hair,hairTone,curve,[.001,width*.75,width,width*.67,width*.37,.0002],19,5,.83,true);
     const single=curve.map(([x,y,z],j)=>[x+side*.026+.024*sin(j+phase),y+.023*cos(j+phase),z+.026]);
     sweep(hair,hairTone,single,[.001,.003,.002,.0001],20,3,1,true);
@@ -224,10 +264,11 @@ function flyaways(h) {
     [[-.021,.89,.331],[.062,.911,.386],[.143,.821,.37],[.179,.744,.301],[.204,.657,.319],[.194,.565,.308],[.221,.523,.262]]:
     ash?
     [[.064,.897,.313],[-.054,.778,.371],[-.147,.776,.362],[-.199,.697,.326],[-.192,.608,.321],[-.229,.522,.265],[-.207,.406,.262],[-.231,.334,.222]]:
-    [[-.083,.928,.281],[-.137,.864,.345],[-.194,.734,.316],[-.181,.651,.331],[-.211,.558,.291],[-.23,.479,.249],[-.211,.352,.251],[-.248,.278,.2]];
+    [[-.083,.928,.281],[-.143,.864,.347],[-.194,.734,.337],[-.187,.651,.341],
+      [-.221,.562,.319],[-.253,.495,.267],[-.241,.421,.252],[-.226,.389,.267],[-.237,.344,.232]];
   for(let i=0;i<3;i++) {
     const curve=forelock.map(([x,y,z],j)=>[x+.008*i*sin(j),y+.016*i,z+.003*i]);
-    const w=i?.004:.011;
+    const w=i?.0028:.0073;
     sweep(hair,hairTone,curve,[.001,w,w*.85,w*.52,.0002],24,4,.7,true);
   }
 }
@@ -332,7 +373,7 @@ export function locks(h) {
     if(h.id==='K18'&&h.mid)temple(h);
     if(h.mid&&(style==='short'||style==='cropped'||h.id==='K18'))nape(h);
     if(h.high){
-      if(style==='short'||style==='cropped')shortCrown(h);
+      if(style==='short'||style==='cropped'||h.id==='K18')shortCrown(h);
       flyaways(h);
       if(style!=='wrapped'&&h.id!=='P22')roots(h);
       if((!style||tied||style==='flowing')&&h.id!=='P13'&&h.id!=='K13'&&h.id!=='P22')hairline(h);
@@ -344,6 +385,7 @@ export function locks(h) {
   whiskers(h);
   if(h.high)stubble(h);
   if(h.hair.position.length>start)h.beard=[start,h.hair.position.length];
+  if(h.high)eyebrows(h);
   finish?.();
 }
 
@@ -352,13 +394,14 @@ export function locks(h) {
 function temple(h){
   const {sweep,hair,hairTone,rand,surface}=h;
   for(const side of sides){
+    if(h.high)sideburn(h,side);
     const count=h.n(11,4,0);
     for(let i=0;i<count;i++){
-      const t=i/(count-1),a=1.193+.32*t;
+      const t=i/(count-1),a=1.197+.427*t;
       const path=Array.from({length:7},(_,j)=>{
         const v=j/6;
-        const angle=side*(a+.08*sin(v*PI)-.18*v);
-        const y=.729-(.419-.153*t+.04*rand())*v;
+        const angle=side*(a+.069*sin(v*PI)-.053*v);
+        const y=.729-(.381-.103*t+.024*rand())*v;
         const [x,,z]=surface(angle,y);
         const lift=.025*sin(v*PI)-.008*cos(PI*v);
         return [x+sin(angle)*lift,y,z+cos(angle)*lift];
@@ -418,24 +461,67 @@ function fitCirclet({hair,brow,id}){
 // the brushed forelock to the close-fitting back of the head.
 function shortCrown(h){
   const {hair,hairTone,surface,sweep,rand,brow}=h;
+  const sage=h.id==='K18';
   for(let i=0;i<24;i++){
     const q=(i+.5)/24;
-    const a=1.45+3.38*q;
+    const a=1.32+3.62*q;
     const start=surface(a,.651);
     const path=Array.from({length:8},(_,j)=>{
       const t=j/7;
       const b=a-.277*t+.058*sin(9*t+7*q);
       const y=.649+.343*sin(t*1.57);
       const [x,,z]=surface(b,y);
-      const depth=.076*sin(t*PI*.91);
+      const depth=(sage?.084:.076)*sin(t*PI*.91);
       return [x+depth*sin(b)+t*t*.045*brow,y+.073*t,z+depth*cos(b)];
     });
     path[0]=start;
-    const r=.013+.012*rand();
-    sweep(hair,i%4?hairTone:0x312321,path,[.002,r,r,.005,.001],15,4,.77,true);
+    const r=.014+.013*rand();
+    sweep(hair,i%4?hairTone:sage?0xbdac9c:0x312321,path,[.002,r,r,.005,.001],15,4,.77,true);
     for(let k=0;k<3;k++) {
       const thread=path.map(([x,y,z],j)=>[x+.024*sin(k+j*.7),y+.008*sin(k+j*1.2)+.015,z-.02*rand()]);
       h.fiber(thread,.0012+.0012*rand(),14,k?hairTone:undefined,.004);
     }
   }
+}
+
+// The visor keeps all but the brows, upper lip and chin hidden. Use
+// short growth attached to the face without allocating any wind shapes.
+export function crewGroom(h){
+  const {rand,surface,hairTone}=h;
+  const id=pigmentSource(h.id),clean=id==='P03';
+  const reach=id==='K02'?.571:id==='P02'?.503:.436;
+  const hair=h.hair=h.finish('hair',0,.785);
+  const finish=groom(h),fiber=strands(h);
+  for(const side of sides){
+    const count=clean?64:93;
+    const length=clean?.011:id==='K02'?.035:.025;
+    for(let j=0;j<count;j++){
+      const u=(j+rand())/count,offset=.037*rand();
+      const base=.247-.025*u*u-.026*rand();
+      const path=Array.from({length:4},(_,k)=>{
+        const v=k/3,angle=side*(.009+reach*(u+(.119+.183*u)*v));
+        const y=base-v*(.016+.022*u)*(clean?.61:1)-.006*sin(v*3.3);
+        const p=surface(angle,y);
+        p[2]+=(clean?.006:.015)*sin(v*2.41)-.001+.003*v;
+        return p;
+      });
+      fiber(path,(clean?.00057:.00162)+.00086*rand(),4,clean?0x543832:j%6?hairTone:undefined);
+      const angle=side*(u*.94+.01),curl=.197*(rand()-.52);
+      const cut=length*(.74+.68*rand()-.36*u);
+      const chin=Array.from({length:4},(_,k)=>{
+        const v=k/3,a=angle+curl*v+.028*sin(6*v+j);
+        const p=surface(a,.073+offset-(clean?.019:.039)*v);
+        p[0]+=sin(a)*.014*v;
+        p[1]-=cut*v;
+        p[2]+=cos(a)*(clean?.006:.013)*v;
+        return p;
+      });
+      fiber(chin,(clean?.00052:.00085)+.00114*rand(),3,clean?0x523530:j%5?hairTone:undefined,.006);
+    }
+  }
+  h.beard=[0,hair.position.length];
+  eyebrows(h);
+  finish();
+  hair.shaft=growth(hair);
+  browMotion(h);
 }

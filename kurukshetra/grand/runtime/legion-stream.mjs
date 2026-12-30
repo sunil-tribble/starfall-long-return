@@ -19,10 +19,11 @@ export function legionStream(s, feed, worker, fail, onReady, cinema = false) {
       revision++;
     }
     const buffer = feed?.takeBuffer(), endpoints = feed?.takeEndpoints();
-    const transfer = [];
+    const ranks = feed?.takeRanks();
+    const transfer = ranks ? [ranks] : [];
     if (buffer) transfer.push(buffer);
     if (endpoints) transfer.push(endpoints);
-    worker.postMessage({ player: s.player, factions: s.factions, tick: requested++, revision, cinema, command, buffer, endpoints }, transfer);
+    worker.postMessage({ player: s.player, factions: s.factions, tick: requested++, revision, cinema, ranks, command, buffer, endpoints }, transfer);
   }
   worker.onmessage = ({ data }) => {
     if (failure || data.revision !== revision) return;

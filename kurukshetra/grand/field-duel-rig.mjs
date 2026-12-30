@@ -69,8 +69,11 @@ function effort(motion, phase, sequence) {
 // skips that tick. The arrow keeps this origin as the drawn arm recoils.
 function aim(rig, other, e, tick, floor, events, feed) {
   const { hero, sockets, motion, unit } = rig;
-  if (rig.launchTick !== e.tick) {
-    const at = tick >= e.tick ? feed?.get(e.tick)?.endpoints : null;
+  // Anticipate the anchor using the same posed arrow as the actual shot.
+  // Keep the preview separate from the previous missile still in flight.
+  const preview = tick < e.tick;
+  if ((preview ? rig.drawTick : rig.launchTick) !== e.tick) {
+    const at = preview ? null : feed?.get(e.tick)?.endpoints;
     const x = at?.[12 * e.from] ?? e.x,
       z = at?.[12 * e.from + 1] ?? e.z;
     const tx = at?.[12 * e.to] ?? e.tx,
@@ -83,21 +86,27 @@ function aim(rig, other, e, tick, floor, events, feed) {
     const pitch = (y, distance) =>
       e.melee ? 0 : clamp(Math.atan2(ty + rise - y, Math.max(0.1, distance)), -0.25, 0.45);
     motion.aim = pitch(foot + 0.85 * unit.high, Math.hypot(dx, dz) - 0.5 * unit.high);
-    if (tick < e.tick) return;
-    rig.launchTick = e.tick;
+    if (preview && e.melee) return;
+    const origin = preview ? (rig.preview ??= sockets.launch.clone()) : sockets.launch;
     effort(motion, swing(e, e.tick), e.sequence);
     react(rig, events, e.tick);
     hero.position.set(x, foot, z);
     hero.rotation.set(0, Math.atan2(dx, dz), 0);
     for (let i = 0; i < 3; i++) {
       hero.userData.animate((e.tick - 1) * DT, 0, 0, rig.seed, swing(e, e.tick), motion);
-      const p = hero.userData.sockets.tip.getWorldPosition(sockets.launch);
+      const p = hero.userData.sockets.tip.getWorldPosition(origin);
       if (e.melee || i === 2) break;
       motion.aim = pitch(p.y, Math.hypot(tx - p.x, tz - p.z));
     }
-    rig.launchPitch = motion.aim;
+    if (preview) {
+      rig.drawTick = e.tick;
+      rig.drawPitch = motion.aim;
+    } else {
+      rig.launchTick = e.tick;
+      rig.launchPitch = motion.aim;
+    }
   }
-  motion.aim = rig.launchPitch;
+  motion.aim = preview ? rig.drawPitch : rig.launchPitch;
 }
 
 export function duelPose(rig, other, duel, tick, floor, feed) {

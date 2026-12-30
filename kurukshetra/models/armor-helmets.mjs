@@ -6,6 +6,7 @@ export function helmet(g,F){
   const hood=id==='K03'||id==='K05',cobra=id==='K08',sage=id==='P05',guard=id==='P02';
   const base=sage?ivory:hood?(type===5?brass:iron):shade?armor:K?iron:ivory;
   const crown=group(g,[0,0,.035]);
+  crown.userData.rankHelm=true;
   if(hood)crown.scale.setScalar(.965);
   openHelm(crown,F,base);
   shell(crown,base,[[.656,.48,.55,0,0,.002],[.714,.5,.56,0,0,.006],
@@ -61,19 +62,13 @@ export function helmet(g,F){
   if(guard){
     crest=group(crown,[0,1.046,-.168],undefined,true);
     crest.userData.rankRole='plume';
-    const horsehair=group(crest,[0,-1.046,.168]);
     if(high){
       shell(crown,gold,[[1.047,.207,.163,-.106],[1.118,.167,.162,-.124],[1.163,.149,.144,-.136]]);
-      for(let i=0;i<25;i++){
-        const a=i*2.4;
-        horn(horsehair,i%6?blue:dark,[[0,1.121,-.137],[.066*sin(a),1.516,-.477],[.248*sin(a),1.722+.129*cos(a),-1.033],
-          [.39*sin(a),1.204+.257*cos(a),-1.837],[.398+.32*sin(a),.863+.441*cos(a),-2.44],[.438+.422*cos(a),.742+.413*cos(a*2),-2.791-.384*sin(a)]],
-          [.017,.032,.05,.048,.026,.001],29,4);
-      }
+      horsehair(crest,F);
     }
     const fan=crest;
     ring(fan,gold,[0,.14,-.071],.115,.04);
-    for(let i=0;i<n(13,6,3);i++){
+    if(!high)for(let i=0;i<n(13,6,3);i++){
       const a=i*2.4,r=.352*(.45+(i%4)*.18);
       horn(fan,i%6?blue:dark,[[0,0,0],[0,.321,-.216],[r*sin(a),.51+r*cos(a),-.905],
         [r*sin(a*1.2)+.192,.272+r*cos(a),-1.509],[r*sin(a)+.279,-.248+.461*cos(a),-2.147],
@@ -92,7 +87,18 @@ export function helmet(g,F){
     if(high)thread(crown,gold,range(90,(_,v)=>hoodPoint(.049+.024*sin(127*v),v)),.011,93);
     shell(crown,cloak,[[-.18,.612,.413,-.113],[-.06,.601,.351,-.118],[.064,.545,.29,-.17]],n(24,12,7));
     orb(crown,cloak,[0,.517,-.463],.578,.635,.395);
-    if(mid)thread(crown,brass,[[-.597,.192,-.116],[-.543,.063,.186],[0,-.056,.41],[.551,.068,.194],[.594,.167,-.102]],.02);
+    if(mid){
+      const fold=(u,v)=>{
+        const a=u*2-1;
+        return [.577*a,.252*a*a-.057-v*.205+.026*cos(13*a)*v,.395-.481*a*a+.051*sin(pi*v)+.016*cos(22*a)*v];
+      };
+      cloth(crown,cloak,fold,n(37,11),n(6,3),null);
+      thread(crown,brass,range(29,(_,u)=>fold(u,0)),.016,28);
+      if(high){
+        thread(crown,light,range(72,(_,u)=>fold(u,.146+.068*sin(102*u))),.006,73);
+        seal(crown,[0,-.161,.454],.058);
+      }
+    }
   }
   if(sage||shade||id==='K05'){
     // Distinct forehead ornaments sit above the eyes instead of over them.
@@ -153,6 +159,15 @@ function openHelm(crown,F,base){
     return [r*sin(a),.012+.729*v,r*cos(a)-.053];
   }));
   strip(crown,dark,liner);
+  if(high){
+    // The padded liner ends under a stitched leather welt at the nape.
+    thread(crown,F.leather,liner[0],.025,35);
+    for(let j=0;j<16;j++){
+      const a=j*2;
+      thread(crown,F.leather,range(7,i=>liner[i][a]),.009,8);
+      F.rod(crown,brass,liner[0][a],liner[1][a],.009,.007,5);
+    }
+  }
   // Shadow under the bill and the fine luminous strip along its raised edge.
   const brim=range(n(28,12,5),(_,u)=>{
     const a=1.561*(2*u-1);
@@ -198,4 +213,51 @@ function openHelm(crown,F,base){
     }
     thread(h,brass,[[.333,.308,.239],[.433,.431,.164],[.433,.617,.145]],.023);
   }
+}
+
+// Comb a single fan of tapered locks out of the gold socket. The outer
+// locks are narrow and travel farther. Their ridges and the subtle twist
+// between strands break up the specular band as the plume swings.
+function horsehair(crest,F){
+  const T=globalThis.THREE;
+  const positions=[],colors=[],indices=[];
+  const count=138, steps=25;
+  const pigment=F.mat(0x112467,.057,.479);
+  for(let i=0;i<count;i++){
+    const a=i*2.39996,r=Math.sqrt((i+.5)/count);
+    const x=r*sin(a),y=r*cos(a),fly=.173*sin(i*93.5);
+    const curve=new T.CatmullRomCurve3([
+      [x*.117,.014,-.061+y*.084],
+      [x*.162,.407+y*.109,-.304+y*.093],
+      [x*.267,.602+y*.284,-.909],
+      [.098+x*.321,.375+y*.352,-1.52-.104*y],
+      [.302+x*.328,-.112+.396*y+fly*.41,-2.047-.171*y],
+      [.423+x*.442+fly,-.366+.413*y+.171*sin(a*4.9),-2.344-.231*x-.311*y+fly]
+    ].map(v=>new T.Vector3(...v)));
+    const transverse=.91*a+.21*cos(i*397);
+    const luster=.806+.317*sin(i*93)+.158*cos(i*327);
+    const radius=.051*(1-r**4)+.007;
+    for(let j=0;j<=steps;j++){
+      const u=j/steps,p=curve.getPoint(u),t=curve.getTangent(u);
+      const w=radius*(1+.25*sin(u*4))*(1-.986*u**4);
+      const q=transverse+.72*u;
+      const axis=new T.Vector3(cos(q),sin(q),0).cross(t).normalize();
+      const n=axis.clone().cross(t);
+      const color=(.517+.62*sin(u*2.754))*luster;
+      const base=positions.length/3;
+      for(const k of [-1,0,1]){
+        const height=1-Math.abs(k);
+        positions.push(...p.clone().addScaledVector(axis,k*w).addScaledVector(n,(height*.44+.17)*w).toArray());
+        const c=(height?.98:.69)*color;
+        colors.push(c*.81,c,c*1.121);
+      }
+      if(j)for(let b=base;b<base+2;b++)indices.push(b-3,b-2,b,b-2,b+1,b);
+    }
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  F.mesh(crest,pigment,geo);
 }

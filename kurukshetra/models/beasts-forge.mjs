@@ -1,5 +1,6 @@
 // Ring lofts and surface patches share the same sampling rules. Positions on a
 // patch also locate raised seams, repoussé, straps and pendants on that shell.
+import {finishes,burnish} from './armor-patina.mjs'
 const T=globalThis.THREE
 export const {PI,sin,cos,abs,sqrt,pow,max,min}=Math, tau=PI*2, sides=[-1,1], O=[0,0,0], X=[1,0,0], Y=[0,1,0], Z=[0,0,1]
 export const add=([a,b,c],[x,y,z])=>[a+x,b+y,c+z], sub=([a,b,c],[x,y,z])=>[a-x,b-y,c-z],
@@ -67,8 +68,12 @@ function palette(p){
 export function forge(id,detail){
   const p=id[0]==='P', full=detail===2, mid=detail>0, pick=(a,b,c)=>full?a:mid?b:c
   const root=node(), m=palette(p), motion=[], body=joint(root,O,'Barrel')
+  if(full)finishes({gold:[m.gold,m.trim,m.old],plate:[m.plate,m.under,m.steel,m.dark,m.black],
+    enamel:[m.shell,m.edge],hide:[m.hide],stone:[m.glass],silk:[m.cloth,m.silk,m.fold]})
+  let serial=0
   function mesh(g,geo,mat,pt=O) {
     const o=new T.Mesh(geo,mat)
+    if(full&&mat.userData.craft)o.userData.temper=(serial+=103)&255
     g.add(o)
     o.position.set(...pt)
     return o
@@ -101,10 +106,12 @@ export function forge(id,detail){
   // Stations are [height, half-width, half-depth, depth offset, lateral
   // offset]. On horizontal hulls height and depth trade places.
   function loft(g,mat,rows,n=pick(16,9,6),e=1,horizontal=false,cap=true){
-    return skin(g,mat,rows.map(([t,w,h=w,z=0,x=0])=>span(n-1,(_,i)=>{
+    const o=skin(g,mat,rows.map(([t,w,h=w,z=0,x=0])=>span(n-1,(_,i)=>{
       const a=tau*i/n, dx=x+w*sp(sin(a),e), dz=z+h*sp(cos(a),e)
       return horizontal?[dx,dz,t]:[dx,t,dz]
     })),{reverse:horizontal,cap})
+    if(full&&mat.userData.craft)burnish(o,rows,n)
+    return o
   }
   function shell(g,mat,rows,n,e){return loft(g,mat,rows,n,e,true)}
   function rod(g,mat,a,b,r,s=r,n=pick(10,6,4),open=false){
@@ -149,7 +156,14 @@ export function forge(id,detail){
     disk(g,m.gold,at(.34),axis,r*.79,r*.17,undefined,r*.73)
     if(full)disk(g,m.old,at(.43),axis,r*.63,r*.07)
     disk(g,light?m.glass:m.dark,at(.47),axis,r*.55,r*.13)
-    if(mid)disk(g,light?m.light:m.trim,at(.56),axis,r*.33,r*.09,light?undefined:6,r*.26)
+    if(full&&light){
+      // Seat a cut jewel inside a low gold bezel on the rider's collar
+      // and cheek hinges.
+      disk(g,m.trim,at(.55),axis,r*.426,r*.112,14,r*.378)
+      const gem=mesh(g,new T.IcosahedronGeometry(1,1),m.glass,at(.602))
+      gem.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(...unit(axis)))
+      gem.scale.set(r*.357,r*.217,r*.357)
+    }else if(mid)disk(g,light?m.light:m.trim,at(.56),axis,r*.33,r*.09,light?undefined:6,r*.26)
     if(full&&r>.09){
       const u=unit(cross(axis,abs(axis[1])>.9?Z:Y)), v=cross(u,axis)
       for(let i=0;i<6;i++)rivet(g,add(at(.35),add(mul(u,r*.86*sin(i*PI/3)),mul(v,r*.86*cos(i*PI/3)))),axis,r*.059)

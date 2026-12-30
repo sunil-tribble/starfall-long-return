@@ -1,3 +1,4 @@
+import { earthVertex, earthFragment, fireVertex, fireFragment } from './field-astra-earth.mjs';
 import {
   flowFragment,
   sparksGeometry,
@@ -65,16 +66,13 @@ class Layer {
 }
 
 const noise = `
-  float hash(vec2 p){
-    vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
-    q+=dot(q,q.yzx+33.33);
-    return fract((q.x+q.y)*q.z);
-  }
+  // Sample the sky's seeded noise tile. One bilinear fetch replaces
+  // four procedural hashes per octave of each overlapping flame.
+  uniform sampler2D turbulence;
   float grain(vec2 p){
-    vec2 d=floor(p), t=fract(p);
+    vec2 t=fract(p);
     t=t*t*(3.-2.*t);
-    return mix(mix(hash(d),hash(d+vec2(1.,0.)),t.x),
-               mix(hash(d+vec2(0.,1.)),hash(d+1.),t.x),t.y);
+    return texture2D(turbulence,(floor(p)+t+.5)/256.).r;
   }
   float wisp(vec2 p){
     mat2 m=mat2(1.72,1.23,-1.23,1.72);
@@ -116,11 +114,13 @@ const lineFragment = `
   varying float seed;
   void main(){
     float u=q.x, v=abs(q.y);
-    float drift=sin((u*15.+seed-clock*3.5)*3.14159)*.12+.83;
+    float drift=sin((u*8.+seed-clock*3.5)*3.14)*.13+.69;
+    float streak=.72+.28*sin(u*39.+seed*.21-clock*3.3);
+    drift*=streak;
     float core=1.-smoothstep(.015,.18,v);
     float glow=(1.-v)*(1.-v);
     float caps=smoothstep(0.,.042,min(u,1.-u));
-    gl_FragColor=vec4(paint.rgb*drift+core*.71,paint.a*faceClearance()*caps*(glow*.72+core*.42));
+    gl_FragColor=vec4(paint.rgb*drift+core*.49,paint.a*faceClearance()*caps*(glow*.72+core*.42));
   }
 `;
 
@@ -155,7 +155,7 @@ const glowFragment = `
     float f=1.-r;
     float core=exp(-15.*r);
     float streak=detail.x*pow(max(0.,1.-abs(q.y)),50.)*f*f;
-    gl_FragColor=vec4(paint.rgb+core*.83,paint.a*faceClearance()*(core+f*f*f*.63+streak));
+    gl_FragColor=vec4(paint.rgb+core*.51,paint.a*faceClearance()*(core+f*f*f*.63+streak));
   }
 `;
 
@@ -168,10 +168,17 @@ const dustFragment =
   void main() {
     float r=length(q);
     if(r>1.) discard;
-    vec2 p=q*3.19+detail.y;
-    float soot=wisp(p+1.12*grain(p*1.36));
-    float a=1.-smoothstep(.04,.94,r+(.55-soot)*.54);
-    gl_FragColor=vec4(paint.rgb*(1.37+.33*q.y-.78*soot),paint.a*faceClearance()*a*(.53+.65*soot));
+    // Roll filaments inside the shell. Sunlight grazes the broken
+    // edge, while dense pockets scatter less light toward the lens.
+    vec2 p=q*3.37+detail.y;
+    float fold=grain(p*1.36);
+    float soot=wisp(p+fold);
+    float vapor=grain(p*4.71+soot);
+    float depth=r+(.51-soot)*.76+.11*(.53-vapor);
+    float a=1.-smoothstep(.16,.99,depth);
+    float fringe=exp(-17.*abs(depth-.74))*.21;
+    float shade=.43+.39*fold+.24*vapor+.28*q.y;
+    gl_FragColor=vec4(paint.rgb*(shade+fringe),paint.a*faceClearance()*a*(.47+.74*soot));
   }
 `;
 
@@ -348,10 +355,13 @@ const solidVertex = `
   #endif
   #ifdef FLETCHED
   attribute vec4 pigment;
+  varying vec3 rayView;
   #endif
   varying vec4 paint;
   varying vec3 n;
+  varying vec3 surfacePos;
   void main(){
+    surfacePos=position;
     vec3 forward=normalize(axis.xyz);
     #ifdef SABER
     vec3 guide=vec3(0.,1.,0.);
@@ -368,7 +378,8 @@ const solidVertex = `
     #endif
     paint=colorFade;
     #ifdef FLETCHED
-    vec3 v=normalize(cameraPosition-p);
+    rayView=cameraPosition-p;
+    vec3 v=normalize(rayView);
     vec3 key=normalize(vec3(-.61,.77,-.31));
     float spec=pow(abs(dot(n,normalize(v+key))),29.);
     paint.rgb=mix(pigment.rgb,colorFade.rgb,pigment.w)+vec3(.98,.82,.53)*spec;
@@ -376,13 +387,46 @@ const solidVertex = `
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
   }
 `;
-const solidFragment = `
+const solidFragment =
+  noise +
+  `
   varying vec4 paint;
   varying vec3 n;
+  varying vec3 surfacePos;
+  #ifdef FLETCHED
+  varying vec3 rayView;
+  #endif
   void main(){
     float k=dot(normalize(n),normalize(vec3(-.61,.77,-.31)));
-    float light=.39+.75*abs(k)+.42*max(k,0.);
-    gl_FragColor=vec4(paint.rgb*light+max(0.,light-1.)*.17,paint.a);
+    float light=.28+.48*abs(k)+.44*max(k,0.);
+    vec2 plane=surfacePos.xy+surfacePos.z*vec2(.46,.73);
+    float veins=grain(plane*61.);
+    float detail=grain(plane*183.);
+    float scratches=grain(vec2(plane.x*141.,plane.y*4.));
+    float patina=.59+.26*veins+.11*detail+.12*scratches;
+    vec3 rgb=paint.rgb*light*patina+max(.0,light-.91)*.24;
+    #ifdef FLETCHED
+      // The engraved ridge and hammered metal catch the horizon as the
+      // lens overtakes a bolt. Filter the grooves on distant projectiles.
+      vec3 V=normalize(rayView);
+      vec3 N=normalize(n);
+      vec3 env=reflect(-V,N);
+      float z=-surfacePos.z;
+      float detailMask=1.-smoothstep(.0007,.0041,fwidth(z));
+      float cut=abs(surfacePos.x)+abs(surfacePos.y);
+      float groove=abs(fract(83.*z-31.*cut)-.5);
+      float carving=1.-smoothstep(.016,.124,groove);
+      float leaf=abs(cut-.021-.008*cos(z*138.));
+      float inlay=exp(-761.*leaf);
+      float mask=detailMask*smoothstep(.017,.052,z)*(1.-smoothstep(.112,.147,z));
+      float rim=pow(max(.0,1.-abs(dot(V,N))),3.);
+      vec3 bounce=mix(vec3(.17,.064,.024),vec3(.24,.39,.61),smoothstep(-.13,.29,env.y));
+      float horizon=exp(-9.*abs(env.y-.11+.16*(veins-.5)));
+      vec3 glint=vec3(1.,.62,.22)*(horizon*.73+inlay*mask);
+      rgb=rgb*(.91-.55*carving*mask)+glint+bounce*(.38+rim);
+      rgb*=.84+.31*grain(plane*528.);
+    #endif
+    gl_FragColor=vec4(rgb,paint.a);
   }
 `;
 
@@ -395,11 +439,12 @@ const cragFragment =
     vec2 q=stone.xy+stone.z*vec2(.47,-.72);
     float detail=wisp(q*18.);
     float seam=wisp(q*2.47+.19*detail);
-    float heat=exp(-81.*abs(seam-.53));
+    float heat=exp(-111.*abs(seam-.53))*(.51+detail);
     float shade=max(.0,dot(normalize(n),normalize(vec3(-.48,.69,-.43))));
-    vec3 basalt=vec3(.071,.048,.068)*(.41+1.42*shade)*(.41+detail);
+    vec3 basalt=vec3(.094,.061,.052)*(.31+1.84*shade)*(.25+detail);
+    basalt+=vec3(.14,.09,.068)*pow(grain(q*39.),4.);
     vec3 lava=(paint.rgb*1.26+vec3(.26,.11,.75))*heat;
-    gl_FragColor=vec4(basalt+lava+paint.rgb*.17*seam,paint.a);
+    gl_FragColor=vec4(basalt+lava+paint.rgb*.061*seam,paint.a);
   }
 `;
 
@@ -471,8 +516,8 @@ const sealFragment =
       float grit=grain(q*61.+plume);
       float heat=plume+.49*(grit-.5);
       float lip=abs(r-.93+.032*(heat-.5));
-      float ridge=exp(-lip*49.)*smoothstep(.29,.64,heat);
-      float shine=exp(-lip*12.)*(.13+.62*heat);
+      float ridge=exp(-lip*49.)*smoothstep(.47,.73,heat);
+      float shine=exp(-lip*8.)*(.091+.41*heat);
       float fronts=exp(-12.*abs(r-dial.z*.93+.11*(plume-.5)))*step(.001,dial.z);
       float rays=grain(tangent*21.+cos(clock*.71))*grain(tangent*53.+sin(clock*.64));
       float creases=pow(max(0.,cos(a*n+plume*3.)),7.)*step(3.,n)*.43;
@@ -538,7 +583,17 @@ const domeVertex = `
       p.y=origin.y+params.x*h*crest;
       local.xz=rim;
     }
-    vec3 normalWS=normalize(position/vec3(origin.w,params.x,origin.w));
+    if(params.w>.5){
+      // The suspended cloth dips between the ribs and billows at the hem.
+      float phi=atan(position.x,position.z+.000001)+params.y;
+      float w=length(position.xz);
+      float pleat=sin(8.*phi);
+      float dip=.16*pleat*pleat;
+      float lift=.041*sin(13.*phi+position.y*7.-params.z*3.1);
+      p.y+=params.x*w*(lift-dip+(.19+.051*cos(16.*phi))*(1.-position.y));
+      p.xz+=position.xz*origin.w*(.016*sin(32.*phi+params.z*2.)+.082*lift);
+    }
+    vec3 normalWS=normalize(position/vec3(origin.w,max(.001,params.x),origin.w));
     fresnel=pow(1.-abs(dot(normalWS,normalize(cameraPosition-p))),2.);
     paint=colorFade;
     dial=params;
@@ -580,11 +635,20 @@ const domeFragment =
       return;
     }
     if(dial.w>.5) {
-      float fabric=wisp(local.xz*9.+vec2(t*.47,y*6.44));
+      vec2 weave=local.xz*8.+vec2(.38*t,6.*y-.41*t);
+      float fabric=wisp(weave+grain(2.37*weave));
+      float grainLight=grain(local.xz*63.+y*12.);
+      float veins=pow(.5+.5*cos(112.*a+fabric*4.17),8.);
       float gilt=stroke(abs(sin(a*8.))-.74*cos(12.*y),.013,aa);
-      highlight=min(1.,rib+scallop+petal+.74*crown+.39*gilt)*(.38+.72*fabric);
-      glint*=.71+fabric;
-      opacity=(.056+.055*fold+.055*glint)*(.45+.84*fabric);
+      highlight=min(1.,.91*rib+.57*scallop+.19*petal+.43*crown+.29*gilt)*(.17+.66*fabric);
+      float thread=(.19+.21*fold+.28*grainLight+.22*veins);
+      edgeLight*=.24+.38*fabric;
+      opacity=thread*(.29+.48*fabric);
+      vec3 sky=mix(vec3(.011,.026,.087),paint.rgb,.16+.55*fold+.31*fabric);
+      vec3 gold=vec3(1.,.68,.27)*(.56+grainLight);
+      vec3 color=sky*(.21+.52*thread+edgeLight)+gold*(highlight+.13*veins);
+      gl_FragColor=vec4(color,paint.a*min(.89,opacity+highlight+.37*edgeLight));
+      return;
     } else {
       float fog=wisp(local.xz*6.+vec2(t*.19,y*9.-t*1.7));
       highlight=glint*.21+.81*smoothstep(.56,.82,fog);
@@ -602,7 +666,7 @@ const domeFragment =
 const dieVertex = `
   attribute vec4 origin,colorFade,params;
   varying vec4 paint;
-  varying vec3 n,local;
+  varying vec3 n,local,eye;
   varying float face;
   mat2 rot(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
   void main(){
@@ -611,10 +675,16 @@ const dieVertex = `
     vec3 inset=clamp(local,-.79,.79);
     n=normalize(local-inset);
     vec3 p=inset+n*.21;
+    // Carved knucklebones have a narrow waist and raised metal cuffs.
+    float end=abs(local.x);
+    float cuff=.082*smoothstep(.66,.73,end)*(1.-smoothstep(.86,.94,end));
+    vec3 size=vec3(params.w,vec2(.88+.12*end*end+cuff));
+    p*=size;n=normalize(n/size);
     p.yz=rot(params.x)*p.yz; n.yz=rot(params.x)*n.yz;
     p.xy=rot(params.y)*p.xy; n.xy=rot(params.y)*n.xy;
     p.xz=rot(params.z)*p.xz; n.xz=rot(params.z)*n.xz;
     paint=colorFade;
+    eye=cameraPosition-origin.xyz-p*origin.w;
     gl_Position=projectionMatrix*viewMatrix*vec4(origin.xyz+p*origin.w,1.);
   }
 `;
@@ -622,25 +692,40 @@ const dieFragment =
   noise +
   `
   varying vec4 paint;
-  varying vec3 n,local;
+  varying vec3 n,local,eye;
   varying float face;
   void main(){
     vec2 p=abs(face)<1.5?local.yz:(abs(face)<2.5?local.xz:local.xy);
     float num=face>0.?face:7.+face;
-    float shade=max(.0,dot(n,normalize(vec3(-.6,.9,-.4))));
-    float d=abs(mod(num,2.)-1.)<.1?length(p):2.;
+    bool end=abs(face)<1.5;
+    vec2 span=vec2(end?1.:2.28,1.);
+    float d=abs(mod(num,2.)-1.)<.1?length(p*span):2.;
     if(num>1.5){
-      d=min(d,num>3.5?length(abs(p)-.46):length(p-sign(p.x)*.46));
-      if(num>5.5)d=min(d,length(abs(p)-vec2(.46,0.)));
+      d=min(d,num>3.5?length((abs(p)-.42)*span):length((p-sign(p.x)*.42)*span));
+      if(num>5.5)d=min(d,length((abs(p)-vec2(.42,0.))*span));
     }
-    float edge=max(abs(p.x),abs(p.y));
-    float trim=stroke(edge-.79,.021,.017)+stroke(edge-.71,.007,.014);
-    float pip=1.-smoothstep(.139,.165,d);
-    float ivory=wisp(p*vec2(8.,18.))*.33+.45;
-    vec3 bone=ivory*vec3(1.,.77,.52)*(.27+.58*shade);
-    vec3 lacquer=mix(vec3(.063,.008,.103),bone,1.-smoothstep(.77,.82,edge));
-    vec3 inlay=vec3(.012,.003,.024)+paint.rgb*.51*exp(-22.*d);
-    vec3 c=mix(lacquer,inlay,pip)+vec3(.91,.56,.24)*(trim+.64*stroke(d-.177,.012,.014));
+    float edge=end?max(abs(p.x),abs(p.y)):abs(p.x);
+    float rim=abs(edge-.761);
+    float cuff=1.-smoothstep(.091,.107,rim);
+    vec2 q=p*span;
+    float pores=wisp(q*vec2(4.,27.));
+    float vein=wisp(q*vec2(2.,9.)+pores*.73);
+    float scratch=grain(q*117.);
+    float etch=stroke(rim-.08,.013,.012)+stroke(rim-.061,.005,.009);
+    float braid=stroke(edge-.765-.031*sin(41.*p.y),.009,.011);
+    float faceLight=.27+.74*max(.0,dot(normalize(n),normalize(vec3(-.6,.9,-.4))));
+    float shine=pow(max(.0,dot(normalize(n),normalize(normalize(eye)+normalize(vec3(-.6,.9,-.4))))),19.);
+    vec3 bone=vec3(.97,.73,.46)*(.28+.56*vein+.24*pores+.085*scratch);
+    bone*=1.-.62*exp(-17.*abs(rim-.108));
+    vec3 bronze=vec3(.58,.25,.079)*(.19+.51*pores+.26*scratch+shine*2.);
+    bronze+=vec3(1.,.72,.31)*(.73*etch+.51*braid);
+    vec3 inlay=vec3(.026,.006,.002)*(.73+scratch)+paint.rgb*.53*exp(-19.*d);
+    vec3 c=mix(bone,bronze,cuff);
+    c=mix(c,inlay,1.-smoothstep(.156,.169,d));
+    c*=1.-.81*stroke(d-.214,.006,.013);
+    c+=vec3(.87,.48,.12)*(.93*stroke(d-.183,.011,.017)+shine*.23);
+    c*=faceLight;
+    c+=paint.rgb*.21*pow(1.-abs(dot(normalize(n),normalize(eye))),3.);
     gl_FragColor=vec4(c,paint.a);
   }
 `;
@@ -678,9 +763,10 @@ const riderFragment = `
 `;
 
 export class AstraBatches {
-  constructor(scene, cavalry) {
+  constructor(scene, cavalry, noiseMap) {
     this.floor = scene.userData.surfaceHeight;
     this.uniforms = {
+      turbulence: noiseMap,
       clock: { value: 0 },
       portrait: { value: new T.Vector3() },
       focal: { value: 0 },
@@ -696,6 +782,25 @@ export class AstraBatches {
     // during a power cut would recompile every affected surface shader.
     this.bounce = new T.PointLight(0xffffff, 0, 2, 2);
     scene.add(this.bounce);
+    this.earth = layer(
+      new T.PlaneGeometry(2, 2, 9, 9),
+      1536,
+      source,
+      scene.userData.surfaceShader + earthVertex,
+      noise + earthFragment,
+      4,
+      false
+    );
+    this.earth.mesh.material.side = T.BackSide;
+    this.fires = layer(
+      new T.CylinderGeometry(1, 1, 1, 26, 10, true),
+      448,
+      source,
+      fireVertex,
+      noise + fireFragment,
+      8,
+      false
+    );
     this.marks = layer(
       new T.PlaneGeometry(2, 2, 24, 24),
       480,
@@ -722,7 +827,7 @@ export class AstraBatches {
         saber ? 16 : 256,
         body,
         (saber ? '#define SABER\n' : '') + '#define FLETCHED\n' + solidVertex,
-        solidFragment,
+        '#define FLETCHED\n' + solidFragment,
         7,
         false
       );
@@ -783,6 +888,9 @@ export class AstraBatches {
       true
     );
     this.glows = layer(new T.PlaneGeometry(2, 2), 13312, sprites, spriteVertex, glowFragment, 11, true);
+    // These quads stay oriented to the lens. Avoid submitting a second
+    // transparent pass for the side that cannot face the camera.
+    this.glows.mesh.material.side = this.dust.mesh.material.side = T.FrontSide;
     this.dice = layer(new T.BoxGeometry(2, 2, 2, 10, 10, 10), 20, source, dieVertex, dieFragment, 7, false);
     // Share the ground cavalry's vertex and joint streams where the
     // army includes them. A small scenario may omit cavalry altogether.
@@ -811,6 +919,8 @@ export class AstraBatches {
       this.spray,
       this.vanes,
       this.links,
+      this.earth,
+      this.fires,
     ];
   }
   time(t, focal) {
@@ -908,6 +1018,16 @@ export class AstraBatches {
   }
   light(p, r, c, a, aspect = 1, angle = 0, flare = 0) {
     this.put(this.glows, p, r, c, a, angle, aspect, flare, 0);
+  }
+  shadow(p, radius, opacity, angle = 0, width = 1) {
+    this.put(this.earth, p, radius, [0, 0, 0], opacity, angle, width, 0, -1);
+  }
+  crater(p, radius, color, time, opacity, angle = 0, width = 1) {
+    if (time < 0) return;
+    this.put(this.earth, p, radius, color, opacity, angle, width, time, Math.abs(p.x * 0.161 + p.z * 0.281));
+  }
+  fire(p, radius, height, color, age, opacity, bendX = 0, bendZ = 0) {
+    if (height > 0.001) this.put(this.fires, p, radius, color, opacity, height, bendX, bendZ, age);
   }
   smoke(p, r, c, a, seed) {
     this.put(this.dust, p, r, c, a, seed, 0.86, 0, seed);

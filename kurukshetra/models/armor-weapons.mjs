@@ -7,6 +7,7 @@ export function shield(g,F){
     ring,orb,stud,shell,leaf,lotus,thread,rod,seal}=F;
   const royal=id==='P15';
   const d=group(g,[0,0,.371]);
+  if(!royal)d.userData.rankShield=true;
   const bowl=group(d,[0,0,0],[pi/2,0,0]);
   shell(bowl,brass,[[-.16,1.428],[-.151,1.485],[-.095,1.527],[.099,1.527],[.137,1.47],[.108,1.294]],n(64,28,12));
   shell(bowl,blue,[[.067,1.36],[.114,1.349],[.176,1.16],[.249,.753],[.285,.394],[.302,.01]],n(64,28,12));
@@ -196,6 +197,7 @@ export function sword(g,F){
   orb(g,gold,[0,-.419,0],.132,.11,.123);
   if(high)for(let i=0;i<7;i++)rod(g,brass,[0,-.333+i*.091,0],[0,-.319+i*.091,0],.094);
   const blade=group(g,[0,.31,0],[0,K&&!shade?-.065:-.59,0]);
+  blade.userData.rankBlade=true;
   const cleaver=K&&!shade;
   const path=cleaver?
     [[-.224,0],[-.302,.452],[-.309,1.252],[-.208,2.371],[.32,2.082],[.203,1.856],[.137,.321],[.208,.072]]:
@@ -366,6 +368,15 @@ export function bow(g,F,reach,sockets){
     // Saddle for the arrow, one shaft radius below the line of aim.
     thread(g,brass,[[0,.116,0],[-.094,.214,0],[-.152,.254,0],[-.199,.253,0]],.023);
     rod(g,F.ivory,[-.151,.261,-.047],[-.151,.261,.057],.013,.014);
+    // Pin the horn shelf to the riser just under the arrow line.
+    const saddle=group(g,[0,0,-.013]);
+    panel(saddle,brass,[[-.079,.08],[-.165,.191],[-.192,.252],[-.104,.227],[-.044,.194]],.022,.014);
+    panel(saddle,iron,[[-.087,.122,.013],[-.145,.204,.018],[-.16,.238,.012],[-.08,.19,.018]],.009,.011);
+    rod(saddle,light,[-.129,.206,-.031],[-.129,.206,.047],.014,.014,9);
+    for(const y of [-.391,.368]){
+      F.ring(g,F.ivory,[0,y,0],.097,.008,[pi/2,0,0],16);
+      F.ring(g,light,[0,y+.022,0],.096,.009,[pi/2,0,0],16);
+    }
   }
   const limbs=[];
   for(const s of sides){
@@ -391,8 +402,18 @@ export function bow(g,F,reach,sockets){
       if(mid){
         panel(d,armor,[[-.124,.79,.111],[.129,.956,.124],[.033,1.825,.147],[-.158,1.569,.146]],.065);
         panel(d,armor,[[-.41,2.36,.083],[-.494,2.706,.099],[-.927,3.431,.11],[-1.062,3.157,.096],[-.799,2.736,.137]],.059);
-        thread(d,lens,[[-.229,1.864,.103],[-.61,2.338,.15],[-.945,2.905,.16]],.049);
-        thread(d,energy,[[-.251,1.9,.14],[-.61,2.338,.179],[-.939,2.905,.19]],.016);
+        // A narrow luminous inlay held between raised bronze rails.
+        thread(d,high?brass:lens,[[-.229,1.864,.103],[-.61,2.338,.15],[-.945,2.905,.16]],.049);
+        if(high){
+          thread(d,lens,[[-.243,1.887,.129],[-.61,2.338,.176],[-.942,2.905,.186]],.032);
+          for(let i=0;i<4;i++){
+            const u=i/3;
+            const x=-.376-.459*u-.04*sin(pi*u),y=2.057+.666*u,z=.136+.022*u;
+            thread(d,gold,[[x-.037,y-.031,z],[x-.031,y-.022,z+.061],
+              [x+.031,y+.022,z+.071],[x+.058,y+.041,z-.006]],.009,7);
+          }
+        }
+        thread(d,energy,[[-.251,1.9,.144],[-.61,2.338,.199],[-.939,2.905,.208]],.012);
         leaf(d,brass,[-.792,3.032,.073],.752,.104,.146,-.067,true);
         if(high){
           thread(d,brass,[[.039,.688,.141],[.16,1.32,.192],[.026,1.792,.158],[-.21,2.154,.123]],.023);
@@ -424,8 +445,21 @@ export function arrow(g,F){
   const {hero,mid,high,energy,gold,steel,rod}=F;
   const a=group(g,[0,0,0],[pi/2,0,0]);
   a.scale.y=1.226;
-  rod(a,hero?gold:steel,[0,0,0],[0,3.319,0],.029);
-  if(mid)rod(a,energy,[-.021,.441,0],[-.021,3.325,0],.014);
+  const cane=high?F.mat(F.solar?0x8e3913:0x9f6029,.084,.405):null;
+  rod(a,cane??(hero?gold:steel),[0,0,0],[0,3.319,0],.029);
+  if(mid)rod(a,energy,[-.021,.441,0],[-.021,3.325,0],high?.011:.014);
+  if(high){
+    // Lash the fletching at both ends and reinforce the socket. Fine
+    // brass lines run in the grain, framing the inlaid strip.
+    for(const z of [.067,.533,2.798]){
+      const binding=F.range(34,(_,u)=>[.031*sin(24*u),z+.057*u,.031*cos(24*u)]);
+      F.thread(a,z<.5?F.brass:F.ivory,binding,.005,35);
+    }
+    for(const s of sides)rod(a,gold,[-.026,.585,s*.013],[-.026,2.798,s*.013],.004,.005,5);
+    for(const y of [.615,.637,.685,2.681,2.744]){
+      rod(a,y<.625||y>2.73?F.accent:F.light,[0,y,0],[0,y+.014,0],.034,.034,9);
+    }
+  }
   broadhead(group(a,[0,3.184,0],[0,.34,0]),F,.139,.464);
   if(mid){
     // The split nock straddles the string. The broad trailing edges of
@@ -557,6 +591,15 @@ export function crossbow(g,F){
     rod(rail,steel,[0,0,-.391],[0,0,1.51],.082);
     rod(rail,brass,[0,0,.751],[0,0,1.147],.097);
     rod(rail,energy,[0,0,.196],[0,0,1.59],.043);
+    if(F.high){
+      const muzzle=group(rail,[0,0,1.359],[pi/2,0,0]);
+      F.shell(muzzle,iron,[[-.234,.104],[-.159,.116],[-.11,.107],[.082,.098],[.094,.116],[.117,.087]],14);
+      for(const y of [-.148,-.116,.054,.089])F.ring(muzzle,y<0?brass:gold,[0,y,0],.108,.01,[pi/2,0,0],14);
+      for(let j=0;j<9;j++){
+        const tooth=group(muzzle,[0,0,0],[0,j*tau/9,0]);
+        panel(tooth,j%3?brass:F.light,[[0,-.111,.107],[-.023,.019,.099],[0,.046,.106],[.023,.018,.101]],.008,.015);
+      }
+    }
     const bolt=group(rail,[0,0,1.476],undefined,true);
     bolts.push(bolt);
     broadhead(group(bolt,undefined,[pi/2,0,0]),F,.117,.423);
@@ -612,7 +655,7 @@ export function mystic(g,F){
 // Inlaid feathers for Gandiva, flames for Vijaya and pale crescent blades
 // for Bhishma. Each motif climbs out of the limb at a different angle.
 function bowInlay(d,F){
-  const {high,energy,light,brass,blue,ivory,gold,lens,thread,leaf,panel,orb,horn}=F;
+  const {high,light,brass,blue,ivory,gold,lens,thread,leaf,panel,orb,horn}=F;
   const nock=group(d,[-.835,3.597,.088]);
   if(F.device==='beads'){
     // Drona's bow has a sandalwood belly and a file of dark seed beads.
@@ -697,14 +740,18 @@ function bowInlay(d,F){
     for(let i=0;i<(high?5:3);i++){
       const q=i/(high?4:2);
       leaf(d,i%2?brass:gold,[.16-.233*q,.911+.976*q,.072],.761-.213*q,.118,-.453-.387*q,.018);
-      if(high)leaf(d,energy,[.209-.234*q,1.051+.946*q,.131],.519-.201*q,.031,-.419-.388*q,.034);
+      if(high){
+        const flame=leaf(d,lens,[.209-.234*q,1.051+.946*q,.131],.519-.201*q,.043,-.419-.388*q,.034);
+        const L=.519-.201*q;
+        thread(flame,light,[[0,0,.011],[0,L*.48,.035],[0,L,.037]],.007,6);
+      }
     }
     horn(nock,gold,[[-.139,-.175,0],[.052,-.03,0],[.152,.341,.014],[.019,.664,0]],[.116,.096,.063,.001],12,7);
     horn(nock,lens,[[.056,-.043,.044],[.109,.253,.071],[.029,.603,.012]],[.05,.043,.002],9,5);
     if(high){
       const sun=group(d,[-.284,2.058,.152]);
       F.seal(sun,[0,0,.04],.119,'sun');
-      F.ring(d,light,[.002,.717,.231],.235,.011);
+      F.ring(d,light,[.002,.717,.196],.221,.011);
       for(let i=0;i<10;i++){
         const a=i*.487;
         leaf(d,gold,[.17*cos(a),.708+.17*sin(a),.139],.212,.053,a-pi*.5,.03);
@@ -729,7 +776,10 @@ function bowInlay(d,F){
       leaf(plume,i%2?ivory:blue,[0,.018,.017],length*.898,.088,0,.018);
       if(high){
         thread(plume,light,[[0,.072,.079],[.021,length*.51,.085],[0,length*.863,.053]],.008);
-        orb(plume,energy,[.017,length*.62,.096],.027,.057,.018,7);
+        const bezel=group(plume,[.012,length*.59,.065]);
+        bezel.scale.y=1.689;
+        orb(bezel,brass,[0,0,0],.041,.044,.024,8);
+        F.rosette(bezel,[0,0,.019],.033);
       }
     }
     const wing=group(nock,[0,-.312,0],[0,0,-.291]);

@@ -27,6 +27,7 @@ export class CinemaLens {
       titles: { value: this.credits.texture },
       label: { value: new T.Vector4() },
       pitch: { value: new T.Vector2() },
+      cone: { value: 0 },
     });
     const material = new T.ShaderMaterial({
       uniforms,
@@ -71,6 +72,7 @@ export class CinemaLens {
     if (!this.target) return renderer.render(scene, camera);
     this.resize(renderer);
     const { width, height } = renderer.domElement;
+    this.uniforms.cone.value = 2 / (720 * camera.projectionMatrix.elements[5]);
     this.uniforms.lens.value.set(camera.near, camera.far, distance, Math.min(1, 6 / distance));
     const scale = Math.min(height / 1080, width / 790);
     this.credits.update(title);
@@ -117,6 +119,27 @@ uniform vec2 pitch;
 float viewRange(vec2 p) {
   return (lens.x * lens.y) / (lens.y - texture2D(depth, p).r * (lens.y - lens.x));
 }
+// Estimate occlusion in opposing pairs. A plane seen at a grazing angle
+// contributes opposite slopes that cancel. Reject far silhouettes so the
+// foreground bow cannot darken the character or the sky behind it.
+uniform float cone;
+float rise(vec2 offset, float z, float radius) {
+  float delta = (z-viewRange(v + offset)) / radius;
+  return clamp(delta,-1.,1.)*(1.-smoothstep(2.,6.,abs(delta)));
+}
+float cavity(float z) {
+  vec2 axis = vec2(.93,.367);
+  float result = 0.;
+  for (int i=0; i<5; ++i) {
+    float r = 1.75 + float(i) * 1.38;
+    float radius = max(.00001, z*r*cone);
+    vec2 shift = pitch*axis*r;
+    float bend = rise(shift,z,radius) + rise(-shift,z,radius);
+    result += smoothstep(.12,1.46,bend);
+    axis = mat2(-.73737,.67549,-.67549,-.73737)*axis;
+  }
+  return result * .2;
+}
 void main() {
   vec3 rgb = texture2D(frame, v).rgb;
   // The depth discontinuity at an archer's profile must stay sharp. Reject
@@ -141,17 +164,21 @@ void main() {
     }
     rgb = light / weight;
   }
+  if (distanceToLens < 9. && coc < .22) {
+    float strength = (1.-smoothstep(4.,9.,distanceToLens))*(1.-smoothstep(.025,.22,coc));
+    rgb *= 1. - strength * cavity(distanceToLens) * vec3(.49,.59,.66);
+  }
   vec2 p = v * 2. - 1.;
   vec3 fringe = texture2D(halo, v, 1.).rgb * .115 + texture2D(halo, v, 2.7).rgb * .14;
   rgb += fringe * vec3(1.,.83,.62) * (1. - .81 * rgb);
   float luma = dot(rgb, vec3(.2126,.7152,.0722));
-  vec3 grade = mix(vec3(.82,.954,1.108), vec3(1.042,1.014,.96), smoothstep(.015,.65,luma));
+  vec3 grade = mix(vec3(.81,.959,1.15), vec3(1.08,1.025,.954), smoothstep(.015,.47,luma));
   rgb = mix(vec3(luma), rgb, .863) * grade;
   // Compress the shoulder above diffuse white and keep detail in steel and hair.
-  rgb *= .895 + .224*smoothstep(.048, .45, luma);
+  rgb *= .862 + .234*smoothstep(.044, .46, luma);
   rgb /= 1. + .24 * max(vec3(0.), rgb - .56);
   rgb *= 1. - .31 * smoothstep(.28, 1.94, dot(p,p));
-  rgb += vec3(.002,.004,.007) * (1. - luma);
+  rgb += vec3(.002,.003,.005) * (1. - luma);
   gl_FragColor = vec4(rgb, 1.);
   #include <encodings_fragment>
   vec2 uv = v * label.xy;

@@ -36,51 +36,64 @@ function sections(path,steps,scale){
   return result;
 }
 
-function layer(h,tone,points,angle,spread,depth,twist,flatten,full){
-  const steps=points.length-1;
-  const offset=h.rand(),invert=h.rand()<.5;
-  const light=(full?.72:.83)+.24*h.rand();
-  let a,b,swirl,margin,wave;
-  h.grid(h.hair,tone,full?5:2,steps,(u,v,j,i)=>{
+// Interleaved curved sheets give each curl a dense core from which
+// individual groups peel away along its full length.
+// Torsion and offset are continuous in the transported section frame.
+function layer(h,tone,points,angle,spread,depth,twist,flatten,phase,core=false){
+  const rows=points.length-1,columns=spread>.71?2:1;
+  const offset=.5+.5*cos(phase*4.752);
+  const light=(core?.59:.83)+.403*offset;
+  const start=h.hair.position.length;
+  let a,b,margin,acrossShift,bow,shade;
+  h.grid(h.hair,tone,columns,rows,(u,v,j,i)=>{
     const {x,y,z,across,normal,r}=points[i];
     if(!j) {
-      const phase=v*PI*2;
-      swirl=angle+twist*(v-.54)+.221*sin(phase+offset*tau);
+      const f=sin(PI*v),arc=tau*v;
+      const swirl=angle+twist*(v-.54)+.318*sin(arc+phase)+.144*cos(arc*1.61-phase);
       a=cos(swirl);b=sin(swirl);
-      wave=.091*sin(phase*2.24+offset*tau)*sin(PI*v);
-      margin=full?1:.58+.42*sin(PI*v);
+      const ripple=sin(arc*1.87+phase)+.416*sin(arc*3.36-phase);
+      acrossShift=(core?.16:.39)*ripple*f;
+      margin=depth*(.77+.18*f+.18*cos(arc*1.265+phase)+.104*sin(arc*2.44-phase));
+      bow=(.23+.087*sin(arc+phase))*spread;
+      shade=light*(.61+.39*min(1,v*4.8))*(.916+.084*cos(phase+v*8));
     }
     const q=u*2-1;
-    const du=full?cos(tau*u):q*spread;
-    const dv=full?sin(tau*u):depth*margin-.34*q*q+wave;
+    const du=q*spread+acrossShift,dv=margin-bow*q*q;
     const dx=r*(a*du-b*dv),dy=flatten*r*(b*du+a*dv);
-    const shade=light*(.58+.42*min(1,v*5))*(.94+.06*cos(offset*tau+v*9));
-    const s=invert?1-u:u;
-    // Negative U marks the sparse half of the atlas until all unmodified
-    // solid meshes (cap and knot) have been packed next to it.
-    const uv=full?.09+u*.71+.15*offset:-.022-.953*s;
-    return [x+dx*across.x+dy*normal.x,y+dx*across.y+dy*normal.y,z+dx*across.z+dy*normal.z,shade,uv,.01+.979*v];
-  },full,full);
+    const s=offset<.5?u:1-u;
+    // Negative U goes to the perforated half of the atlas at bake time.
+    const uv=core?-.19-.62*s:-.009-.982*s;
+    const travel=v*(.892+.099*offset)+.041*(1-offset);
+    return [x+dx*across.x+dy*normal.x,y+dx*across.y+dy*normal.y,
+      z+dx*across.z+dy*normal.z,shade,uv,travel];
+  },false);
+  h.streams.push([start,h.hair.position.length,phase,core?.18:.35+.55*offset]);
 }
 
-// Mesh the dense inner volume only where it carries the silhouette. Around
-// it grow two curved, offset fans whose tips thin out independently.
 function lock(h,tone,path,scale,segments,flatten){
-  const width=max(...scale);
-  const thick=width>=.028;
-  const steps=max(11,Math.ceil(segments*(thick?1.24:1.05)));
-  const sectionsAt=sections(path,steps,scale);
-  const turn=(h.rand()-.5)*1.51;
-  const depth=.67+.27*flatten;
-  if(thick)layer(h,tone,sectionsAt,.02,1,0,turn*.51,.83*depth,true);
-  layer(h,tone,sectionsAt,.21*turn,thick?1.42:1.51,thick?.977:.478,turn,depth,false);
-  if(width>.009)layer(h,tone,sectionsAt,(h.rand()<.5?1:-1)*1.41,1.24,thick?.86:.12,-turn,depth,false);
+  const width=max(...scale),thick=width>=.028;
+  const steps=max(10,Math.ceil(segments*(thick?1.21:1.04)));
+  const at=sections(path,steps,scale);
+  const turn=(h.rand()-.5)*1.97,phase=h.rand()*tau;
+  const spread=.91+.21*h.rand(),depth=.67+.27*flatten;
+  if(thick){
+    layer(h,tone,at,.1,1.02,0,turn*.38,depth,phase,true);
+    layer(h,tone,at,1.58,.84,.09,-turn*.35,depth,phase+1.8,true);
+    for(let k=0;k<4;k++){
+      layer(h,tone,at,k*PI*.5+.37*turn,spread*(k%2?.65:.823),.817,turn,depth,phase+2.366*k);
+    }
+  }else{
+    layer(h,tone,at,.12*turn,1.19,.32,turn,depth,phase);
+    if(width>.006)layer(h,tone,at,1.49,.962,.061,-turn,depth,phase+1.77);
+    if(width>.013)layer(h,tone,at,2.69,.68,.762,.67*turn,depth,phase+4.074);
+  }
 }
 
 // All hair, including free strands and beard, stays in a single draw.
 // Metal cuffs and other ornaments keep the standard solid sweep.
 export function groom(h) {
   hairMaterial(h.hair);
+  h.streams=[];
   const sweep=h.sweep;
   h.sweep=(batch,tone,path,scale,segments,width,flatten=1,striated=false)=>{
     if(batch===h.hair&&striated)lock(h,tone,path,scale,segments,flatten);

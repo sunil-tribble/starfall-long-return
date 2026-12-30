@@ -82,6 +82,7 @@ function ripple(f, p, time, radius, sparks = 8) {
   if (time < 0 || time > 0.79) return;
   const fade = 1 - smooth(0.049, 0.79, time);
   f.flash(p, radius * 1.53, time, f.tint);
+  f.crater(p, radius * 0.71, f.tint, time, fade);
   f.debris(p, time, radius, 0.73, sparks, f.tint, true);
   f.smoke(f.above(p, radius * time * 0.24), radius * (0.43 + time), soil, fade * 0.51, p.x);
   const spin = p.x + p.z;
@@ -110,23 +111,24 @@ function wheel(f, t, u, fade, beat) {
   f.illuminate(base, c, 5.31 * fade, 1.23 * r);
   if (!p.regular) f.shock(target, t, p.radius, 0.87, c, 21);
   else f.dome(target, r, 0.33 * r, c, 0.51 * fade, spin, f.age, true);
-  f.seal(base, inner, gold, 0.9 * fade, -spin, 0, 0, 2);
-  for (let j = 0; j < 24; j++) {
-    const a = (j * PI) / 12 + spin;
+  f.shadow(base, r * 1.18, fade * 0.51 * u);
+  for (let i = 0; i < 13; i++) {
+    const a = (i * tau) / 13 + spin;
+    const hub = f.radial(base, a, inner);
+    const end = f.radial(base, a + 0.46, inner);
+    f.plume(hub, end, r * 0.081, c, fade * 0.61, r * 0.067, sin(a) * 1.27, 0.11, cos(a) * 1.27, i);
+    f.solid(f.links, hub, r * 0.127, gold, fade, cos(a), 0.13, -sin(a), 1.38);
+  }
+  for (let j = 0; j < 15; j++) {
+    const a = (j * tau) / 15 + spin;
     const edge = f.radial(base, a, r);
-    const tip = f.radial(base, a + 0.3, r * 1.039);
-    f.ray(
-      f.radial(base, a - 0.046, inner),
-      tip,
-      r * 0.024,
-      c,
-      0.82 * fade,
-      r * 0.06,
-      cos(a) * r * 0.12,
-      1.6,
-      -sin(a) * r * 0.12
-    );
-    f.put(f.vanes, f.radial(base, a, r * 0.47), r * 0.56, c, fade, a, direction, 0.03 * cos(2 * a + spin), 1);
+    const slant = 0.15 * cos(2 * a + spin);
+    const root = f.radial(base, a, inner);
+    const tip = f.radial(base, a + direction * 0.24, r * (j % 2 ? 0.87 : 1), r * slant * 0.64);
+    f.ray(root, tip, r * 0.009, c, 0.51 * fade, r * 0.039, cos(a) * r * 0.067, 1.62, -sin(a) * r * 0.067);
+    f.put(f.vanes, root, (j % 2 ? 0.61 : 0.74) * r, c, fade, a, direction, slant, 1);
+    f.crater(sample(f, a - spin, r), r * 0.126, c, t, fade * 0.67, a - spin, 1.56);
+    if (j % 2) f.smoke(edge, r * 0.18, soil, 0.49 * fade * u, j);
     const trail = f.radial(base, a - 0.71 * direction, r * 0.91, 0.24);
     f.plume(
       trail,
@@ -152,7 +154,7 @@ function wheel(f, t, u, fade, beat) {
         -sin(a) * direction * r * 0.52,
         4.12
       );
-    f.light(edge, r * 0.21, c, 0.91 * fade);
+    f.light(tip, r * 0.18, c, 0.69 * fade);
     if (j % 2 === 0) ripple(f, sample(f, a - spin, r * 0.73), t, 7, 6);
   }
 }
@@ -167,10 +169,21 @@ function stones(f, t, u, fade, beat) {
     const body = f.radial(center, a, 17 * (1 - k), size * 0.68 + 57 * (1 - k * k));
     const spin = k * 3 + seed * 12;
     const age = t - seed * 0.083;
+    f.shadow(body, size * 2.11, fade * k * k);
     if (age < 0.16) {
       const alpha = fade * (1 - smooth(0, 0.16, age));
       f.solid(f.crags, body, size, c, alpha, sin(spin), 0.4, cos(spin), 1.24);
       f.light(body, size * 2.71, c, alpha * 0.88);
+      f.fire(
+        f.above(body, size * 0.16),
+        size * 0.83,
+        size * (2.16 + seed),
+        c,
+        f.age + seed,
+        0.63 * alpha,
+        sin(a),
+        cos(a)
+      );
       if (i === 0) f.illuminate(body, c, 6.21 * alpha, 34);
       const trail = f.radial(body, a, 8 + 7 * k, 20 + 11 * k);
       f.plume(body, trail, size * 1.62, c, alpha * 0.93, size * 0.69, 0, 4, 0, i);
@@ -195,6 +208,29 @@ function stones(f, t, u, fade, beat) {
     ripple(f, center, age, size * 2.2, 25);
     if (age >= 0) {
       f.rift(center, size * 2, a, iron, 0.89 * fade);
+      f.crater(center, size * 2.36, c, age, fade, a, 0.87);
+      const rise = smooth(0, 0.31, age);
+      f.fire(center, size * 1.22, size * (1.1 + 2 * rise), c, age + seed, fade, 1.31 * sin(a), 1.31 * cos(a));
+      for (let j = 0; j < 5; j++) {
+        const launch = a + turn * j;
+        const point = f.radial(
+          center,
+          launch,
+          size * (0.56 + rise * 1.21),
+          size * 0.81 * 4 * rise * (1 - rise)
+        );
+        f.solid(
+          f.shards,
+          point,
+          size * (0.17 + 0.32 * random(j + i)),
+          iron,
+          fade,
+          sin(launch),
+          0.58,
+          cos(launch),
+          0.86
+        );
+      }
       if (!i) f.shock(center, age, size * 2.84, 0.84, c, 28);
       f.debris(center, age, size * 2.5, 0.87, 18, ash, true);
     }
@@ -230,7 +266,8 @@ function snare(f, t, u, fade) {
         f.light(link, 1.7, c, 0.84 * fade);
       }
     } else {
-      f.put(f.dice, foot, 1.34 * rise, c, fade, i + t, i * 0.18, t * 0.41, 0);
+      f.put(f.dice, f.above(foot, 1.24 * rise), 1.34 * rise, c, fade, i + t, i * 0.18, t * 0.41, 1.79);
+      f.shadow(foot, 2.32, fade, -t * 0.41, 2.13);
       f.sparks(crown, (f.age * 1.3 + i * 0.17) % 1, 3.7, c, fade, 0, 2, 0, 7.1);
       f.solid(f.arrows, crown, 7 * rise, pearl, fade, -sin(a), 0.75, -cos(a), 1.37);
     }
@@ -242,13 +279,13 @@ function torrent(f, t, u, fade) {
   const hook = f.visual === 'hook';
   const drain = smooth(-0.06, 0.77, t);
   const count = hook ? 9 : 49;
+  const hand = hook ? f.launch(1.4) : f.launch(1.4).lerp(f.hand, drain);
   for (let i = 0; i < count; i++) {
     const seed = random(i),
       r = reach * (0.24 + 0.76 * seed);
     const foot = hook
       ? f.along(r, p.width * sin(7 * i))
       : sample(f, bearing + (random(i + 42) - 0.5) * 2 * p.angle, r, 0, 0.44, start);
-    const hand = f.launch(1.4);
     const h = hook ? 3 : 7 + seed * 16;
     const front = clamp(u - drain ** (0.53 + 0.57 * seed)),
       back = clamp(front + (t < 0 ? -0.18 : 0.22));
@@ -256,6 +293,19 @@ function torrent(f, t, u, fade) {
       b = f.above(hand, 0).lerp(foot, back);
     a.y += h * 4 * front * (1 - front);
     b.y += h * 4 * back * (1 - back);
+    if (!hook) {
+      const coil = seed * tau + f.age * 6;
+      for (const [point, q] of [
+        [a, front],
+        [b, back],
+      ]) {
+        const swing = sin(PI * q) * 5;
+        point.x += swing * sin(coil + q * 4);
+        point.z += swing * cos(coil + q * 4);
+      }
+      f.smoke(b, 1.9 + seed, c, 0.41 * fade, i * 0.46);
+      if (i % 5 === 0) f.fire(foot, 2.31, 9 * drain, c, f.age + seed, fade, -f.dx, -f.dz);
+    }
     f.ray(b, a, 0.09, c, 0.72 * fade, 0.58, 0, h * (front - back) ** 2);
     f.plume(b, a, 0.49, c, fade, 1.76, 0, h * (front - back) ** 2, 0, i);
     if (i % 2 === 0) {
@@ -309,6 +359,8 @@ function charge(f, t, u, fade) {
     if (distance < 0) continue;
     const horse = sample(f, yaw, distance, p.width * k * 0.82, 0.07, f.start);
     const visibility = fade * (1 - smooth(0, 0.38, t));
+    f.shadow(horse, size * 0.91, 0.93 * visibility, yaw, 0.47);
+    f.shadow(f.radial(horse, yaw + 0.91, size * 0.34), size * 1.17, 0.54 * visibility, yaw + 0.37, 0.41);
     f.put(f.riders, horse, size, c, 0.97 * visibility, yaw, poseRow(age * 1.65 + random(i), 1, 0), t * 6, 0);
     const head = f.radial(horse, yaw, size * 0.27, size * 0.49);
     f.light(head, size * 0.29, c, visibility * 0.46);
@@ -343,6 +395,7 @@ function charge(f, t, u, fade) {
       if (d <= 0) continue;
       const foot = sample(f, yaw, d, p.width * k * 0.82, 0.08, f.start);
       ripple(f, foot, t - hit, size * 0.48, 11);
+      f.crater(foot, size * 0.45, c, t - hit, fade, yaw, 0.46);
     }
   }
 }
@@ -359,24 +412,42 @@ function cross(f, t, u, fade, beat) {
       const a = (i / 7) * tau + 1.17 * beat;
       const top = f.radial(crown, a, 21, 3 * cos(a * 3));
       const next = f.radial(crown, a + (tau * 3) / 7, 21, 3 * cos((a + (tau * 3) / 7) * 3));
-      f.ray(top, next, 0.59, lunar, fade);
+      f.plume(top, next, 0.94, lunar, 0.54 * fade, 0.68, 0, 3 * sin(a), 0, i);
       f.light(top, 14, c, fade, 1, 0.12, 1);
       const end = f.above(top, 0).lerp(target, u);
-      f.ray(top, end, 0.27, c, 0.77 * fade, 0.71);
+      // Individual forks follow the leader and split toward the ground.
+      let point = top;
+      for (let k = 1; k <= 14; k++) {
+        const s = k / 14;
+        const branch = f.above(top, 0).lerp(end, s);
+        const n = sin(PI * s) * u;
+        const yaw = 5.1 * random(i * 19 + k) + 0.49 * cos(t * 26 + k);
+        branch.x += sin(yaw) * 2.8 * n;
+        branch.z += cos(yaw) * 2.8 * n;
+        f.ray(point, branch, 0.31, c, 0.96 * fade, 0.47);
+        if (k % 3 === 1) {
+          const fork = f.radial(branch, yaw, 6.71 * n, -3.91 * n);
+          f.ray(branch, fork, 0.29, c, fade, 0.06, 0, 1.44);
+          f.ray(fork, f.radial(fork, yaw + 0.77, 2.41 * n, -3.87 * n), 0.11, lunar, fade, 0.017);
+        }
+        point = branch;
+      }
       f.plume(top, end, 2.87, c, 0.81 * fade, 4.79, 0, 0, 0, i);
       f.sparks(top, (f.age + i * 0.18) % 1, 4.37, c, fade, 0, -8, 0, 8);
     }
   } else {
     const hilt = f.above(rod, high * 0.91);
-    f.ray(hilt, rod, 1.09, c, fade, 1.68);
-    f.ray(hilt, rod, 4.29, c, 0.31 * fade, 5.86);
+    f.shadow(rod, high * 0.23, 0.71 * u * fade);
+    f.ray(hilt, rod, 0.59, c, fade, 1.38);
+    f.ray(hilt, rod, 4.29, c, 0.17 * fade, 5.86);
     f.solid(f.shafts, rod, high * 0.97, c, fade, 0, -1, 0, 1.46);
     for (let j = 0; j < 8; j++) {
       const a = t * 1.14 + (j * tau) / 8;
       const throat = f.above(hilt, -high * 0.34);
       const peak = f.radial(hilt, a, high * 0.22, -0.073 * high);
       f.put(f.vanes, throat, high * 0.27, gold, fade, a, 0.86, 0.88, 1);
-      f.plume(peak, rod, 1.96, c, 0.89 * fade, 4.03, 0, 0, 0, j);
+      f.plume(peak, rod, 1.36, c, 0.67 * fade, 2.03, cos(a) * 5, 0, -sin(a) * 5, j);
+      f.fire(target, high * 0.048, high * 0.31 * u, c, t + j, fade, 1.3 * sin(a), 1.3 * cos(a));
       f.sparks(peak, (f.age + j * 0.18) % 1, high * 0.09, c, fade, 0, -high * 0.24, 0, high * 0.24);
     }
   }
@@ -400,7 +471,7 @@ function cross(f, t, u, fade, beat) {
     );
     if (!star) f.rift(target, p.radius * u, a, iron, 0.63 * fade);
     for (let i = 1; i <= 6; i++) {
-      const foot = sample(f, a, (i * p.radius) / 6);
+      const foot = sample(f, a, (i * p.radius) / 6, p.width * (random(i + j * 17) - 0.5));
       const pulse = t - 0.024 * i;
       const ext = p.width * (0.86 + 0.69 * random(i + j));
       const up = f.above(foot, ext * smooth(-0.14, 0, pulse));
@@ -417,7 +488,8 @@ function cross(f, t, u, fade, beat) {
         cos(a) * 4,
         ext * 0.76
       );
-      if (fire) f.crest(foot, p.width * 0.86, ext, c, 0.87 * fade, t);
+      if (fire) f.fire(foot, p.width * 0.47, ext * 1.18, c, t + i, 0.91 * fade, sin(a), cos(a));
+      f.crater(foot, ext * 0.72, c, pulse, fade * 0.92, a, 0.56);
       if (i % 2 === 0) ripple(f, foot, pulse, ext * 0.77);
     }
   }
@@ -442,25 +514,40 @@ function dial(f, t, u, fade) {
 }
 
 function dice(f, t, u, fade, beat) {
-  const { target, p, tint: c } = f;
+  const { p, tint: c } = f;
   for (let j = 0; j < 5; j++) {
-    const a = (j * tau) / 5 + beat * 0.61;
-    const at = (p.innerRadius + p.radius) * 0.5;
+    const seed = random(j + beat * 5),
+      a = (j * tau) / 5 + beat * 0.61;
+    const at = (p.innerRadius + p.radius) * 0.5 + (j ? 7 * (seed - 0.5) : 0);
     const contact = sample(f, a, at),
-      size = 4.6 + random(j) * 1.7;
-    const hop = clamp(t / 0.41);
-    const y = 35 * (1 - u * u) + size + 19 * hop * (1 - hop);
-    const body = f.radial(target, a, at - 11 * (1 - u) + hop * 4, y);
-    const spin = 11 * (u - 1) + PI * 0.5 * hop;
-    f.put(f.dice, body, size, c, fade, spin + PI * 0.5 * (j % 4), 0.58 * spin + PI * 0.5 * (j % 3), a, 0);
-    f.light(body, 11, c, 0.71 * fade);
+      size = 2.71 + seed * 0.89;
+    const reboundAt = j ? 0.29 + 0.17 * seed : 0.37;
+    const hop = clamp(t / reboundAt),
+      rebound = clamp((t - reboundAt) / 0.21);
+    const y = 35 * (1 - u * u) + size * 0.92 + 19 * hop * (1 - hop) + 3.4 * rebound * (1 - rebound);
+    const body = sample(f, a, at - 11 * (1 - u) + hop * 4 + rebound * 1.2, 0, y);
+    const spin = (8 + 5 * seed) * (u - 1) + PI * 0.5 * hop + PI * rebound * 0.5;
+    const yaw = -a + 0.49 * seed + 0.19 * hop;
+    const pitch = (j ? 4 + 6 * seed : 6) * (u - 1) + 0.21 * sin(PI * hop);
+    f.shadow(body, size * 2.11, fade * (0.24 + 0.66 * u), -yaw, 2.34);
+    f.put(f.dice, body, size, c, fade, spin + PI * 0.5 * (j % 4), pitch, yaw, 2.28);
+    f.light(body, 9, c, 0.51 * fade);
     const tail = f.above(body, 18 * (1 - u));
-    f.ray(tail, body, 0.11, c, 0.68 * fade, 2.96);
     f.plume(tail, body, 2.68, c, 0.82 * fade, size, 0, 0, 0, j);
-    f.sparks(body, (f.age * 2 + j * 0.21) % 1, size, c, 0.74 * fade, 0, size, 0, 3.17);
+    for (const side of [-1, 1]) {
+      const end = f.radial(
+        body,
+        -yaw + PI / 2,
+        side * size * 2.25 * cos(pitch),
+        side * size * 2.25 * sin(pitch)
+      );
+      f.sparks(end, (f.age * 2 + j * 0.21) % 1, size, c, 0.74 * fade, 0, size, 0, 3.17);
+      f.smoke(f.above(end, 4 * (1 - u)), size, indigo, 0.71 * fade * (1 - u), j);
+    }
     if (!j) f.illuminate(body, c, 5.24 * fade, 31);
     ripple(f, contact, t, 12.7, 19);
-    ripple(f, contact, t - 0.41, 6, 12);
+    ripple(f, sample(f, a, at + 4), t - reboundAt, 6, 12);
+    f.crater(contact, 6.41, c, t, fade, -yaw, 1.74);
     if (t >= 0) f.shock(contact, t, 11.71, 0.67, c, 12);
   }
 }
@@ -472,12 +559,13 @@ function lotus(f, t, u, fade, beat) {
   const foot = f.above(target, (1 - u) * r * 0.91);
   f.ray(apex, foot, 0.38, lunar, fade, 1.81);
   for (let j = 0; j < 12; j++) {
-    const a = (j * PI) / 6 + beat * 0.17;
+    const a = (j * PI) / 6 + beat * 0.17 + 0.15 * sin(f.age * 2.74 + beat);
     const petal = f.radial(target, a, r * 0.87 * opening, r * (0.64 - 0.36 * opening));
     const base = f.radial(target, a, r * 0.11, 0.28);
     const end = sample(f, a, r * 0.86);
     const w = r * 0.07;
     f.put(f.vanes, target, r, c, 0.88 * fade, a, opening, 0, 0);
+    f.put(f.vanes, f.above(target, r * 0.08), r * 0.61, c, 0.81 * fade, a + 0.27, opening * 0.73, 0, 0);
     f.plume(base, petal, r * 0.083, c, 0.54 * fade, r * 0.11, 0, r * 0.34, 0, j);
     f.sparks(petal, (f.age * 0.68 + j * 0.139) % 1, r * 0.079, c, fade, 0, r * 0.128, 0, r * 0.061);
     for (const side of [1, -1]) {
@@ -497,7 +585,7 @@ function lotus(f, t, u, fade, beat) {
     f.ray(end, petal, 0.97, sky, 0.72 * fade, 0.17);
     f.light(petal, r * 0.24, c, fade, 1, 0, 0.34);
     if (t > 0) {
-      f.seal(end, r * 0.139, c, 0.91 * fade, -t * 0.89, 6);
+      f.smoke(end, r * 0.14, c, 0.51 * fade, a);
       for (let i = 0; i < 5; i++) {
         const k = (random(i + j * 4) + t) % 1;
         const spark = f.radial(end, i * turn, r * 0.11, k * r * 0.31);
@@ -517,9 +605,13 @@ function heal(f, t, u, fade, beat) {
   f.seal(crown, r * 0.28, c, 0.91 * fade, age, petals, 0, 2);
   f.light(crown, r * 0.59, c, fade, 0.67, 0, 0.8);
   for (let i = 0; i < petals; i++) {
-    const a = (i * tau) / petals + beat * 0.28;
+    const a = (i * tau) / petals + beat * 0.28 + 0.31 * sin(age * 1.9);
     const base = sample(f, a, r * 0.81);
     const bend = sin(a) * r * 0.21;
+    const drift = (age * 0.81 + random(i)) % 1;
+    const leaf = f.radial(base, a + drift * 2.3, 4 * drift, r * 0.41 * drift);
+    f.put(f.vanes, leaf, r * 0.133, c, fade * sin(PI * drift), a + drift * 4, 1, 0, 0);
+    f.smoke(base, r * 0.14, c, 0.46 * fade, i);
     const k = f.above(crown, 0).lerp(base, u);
     f.ray(crown, k, 0.31, c, 0.87 * fade, 1.41, bend, r * 0.41, cos(a) * r * 0.21);
     const ring = sample(f, a + tau / petals, r * 0.81);
@@ -528,7 +620,7 @@ function heal(f, t, u, fade, beat) {
     f.plume(crown, k, r * 0.031, c, 0.74 * fade, r * 0.121, bend, r * 0.41, cos(a) * r * 0.21, i);
     f.sparks(base, (age * 0.74 + i * 0.27) % 1, r * 0.092, c, fade, 0, r * 0.24, 0, r * 0.046);
     f.plume(base, f.above(base, r * 0.36), r * 0.11, c, fade * 0.57, r * 0.046, 0, 0, 0, i);
-    if (t > 0) f.seal(base, 0.12 * r, c, 0.72 * fade, -t, 6);
+    if (t > 0) f.light(f.above(base, r * 0.091), r * 0.41, c, 0.52 * fade);
   }
 
   for (let i = 0; i < 64; i++) {
@@ -554,7 +646,9 @@ function pyre(f, t, u, fade, beat) {
     const foot = sample(f, a, r * 0.71);
     const high = f.above(foot, 0.49 * r * u);
     f.ray(foot, high, 2.71, c, fade, 1.6);
-    f.crest(foot, 7, r * 0.42 * u, c, 0.92 * fade, t);
+    f.fire(foot, 5.61, r * 0.73 * u, c, f.age + j, 0.92 * fade, -sin(a), -cos(a));
+    f.smoke(high, r * 0.19, ash, 0.67 * fade, j);
+    f.shadow(foot, r * 0.27, fade);
     f.ray(high, crown, 1.42, gold, fade, 0.17, 0, r * 0.28);
     f.light(high, 11, c, fade);
     f.debris(foot, t, r * 0.52, 1, 28, c);
@@ -566,12 +660,17 @@ function pyre(f, t, u, fade, beat) {
         d = r * (0.84 - 0.094 * i);
       const ledge = f.radial(target, a, d, h),
         end = f.radial(target, a + PI / 2, d, h);
-      f.ray(ledge, end, 1.26, c, fade);
-      f.ray(f.above(ledge, -1), f.above(end, -1), 0.68, ember, 0.64 * fade);
+      f.plume(ledge, end, 1.24, c, fade * 0.82, 1.84, 0, 0.78, 0, i);
+      if (i === 0)
+        for (let k = 0; k < 6; k++) {
+          const step = f.above(ledge, -1).lerp(end, k / 6);
+          f.fire(step, 3.21, u * (4 + 8 * random(k + 6 * j)), ember, f.age + k, 0.79 * fade);
+        }
       f.light(ledge, 6.2, c, fade);
     }
   }
-  f.crest(target, r * 0.29, r * 0.94 * u, c, 0.96 * fade, t * 1.53);
+  f.fire(target, r * 0.19, r * 1.19 * u, c, f.age, 0.94 * fade);
+  f.shadow(target, r * 0.87, fade * 0.61);
   f.plume(target, crown, 13.27, ember, 0.86 * fade, 5.91, 1.07, 0, 0.47, beat);
   f.illuminate(f.above(target, r * 0.19), ember, 6.91 * fade, 1.34 * r);
   f.seal(crown, r * 0.16, c, 0.87 * fade, t * 0.68, 8, 0, 1);
@@ -583,8 +682,8 @@ function firestorm(f, t, u, fade, beat) {
 
   const r = p.radius;
   const front = r * (0.13 + 0.87 * sqrt(u));
-  f.crest(target, front, r * 0.58 * fade, c, 0.87 * fade, t + beat);
-  f.crest(target, p.innerRadius || front * 0.47, r * 1.16 * fade, ember, 0.91 * fade, t + beat * 0.5);
+  f.fire(target, front * 0.38, r * 1.71 * fade, ember, t + beat * 0.5, 0.96 * fade);
+  f.crater(target, front, c, t, fade);
   f.flash(target, r, t, c);
   for (let j = 0; j < 11; j++) {
     const a = (tau * j) / 11 + beat;
@@ -592,7 +691,18 @@ function firestorm(f, t, u, fade, beat) {
     const b = sample(f, a, radius);
     const top = f.radial(target, a + 1.1, radius * 0.66, r * (0.49 + 0.78 * random(j + 34)));
     const end = f.above(b, 0).lerp(top, u);
-    f.ray(b, end, 2.87, c, 0.64 * fade, 0.16, r * 0.18 * cos(a), r * 0.17, -r * 0.18 * sin(a));
+    f.fire(
+      b,
+      r * (0.14 + 0.09 * random(j)),
+      (end.y - b.y) * 1.51,
+      c,
+      f.age + j,
+      0.93 * fade,
+      1.83 * cos(a),
+      -1.83 * sin(a)
+    );
+    f.shadow(b, r * 0.29, fade * 0.81);
+    f.smoke(f.above(end, 4.61), r * 0.38, iron, 0.67 * fade, j * 0.83);
     f.light(b, 14, c, 0.88 * fade);
     f.smoke(end, 11, ash, 0.71 * fade, a);
     f.plume(b, end, r * 0.15, c, fade, r * 0.24, r * 0.18 * cos(a), r * 0.17, -r * 0.18 * sin(a), j + beat);
@@ -624,18 +734,51 @@ function gate(f, t, u, fade) {
       f.plume(foot, column, 2.94, ember, 0.91 * opacity, 2.71, 0, 0, 0, j);
       f.sparks(column, (f.age * 0.97 + j * 0.41) % 1, p.width * 0.36, c, opacity, 0, -3.17, 0, h);
       f.ray(foot, column, 3.14, ember, opacity * 0.37, 2.38);
-      f.solid(f.arrows, column, h, pearl, opacity, 0, 1, 0, 1.23);
+      f.fire(foot, p.width * 0.24, h * 1.18, ember, f.age + j, opacity * 0.84);
+      f.shadow(foot, p.width * 0.59, opacity);
+      for (let slab = 0; slab < 6; slab++) {
+        const angle = slab * turn;
+        const point = f.radial(foot, angle, p.width * 0.074, (h * (slab + 0.16)) / 5.91);
+        f.solid(
+          f.shards,
+          point,
+          p.width * (0.28 + 0.12 * random(slab)),
+          slab % 2 ? ash : iron,
+          opacity,
+          0.11 * sin(angle),
+          1,
+          0.14 * cos(angle),
+          1.1 - 0.11 * slab
+        );
+      }
       f.light(column, p.width * 0.63, c, opacity);
       ripple(f, foot, t, p.width, 12);
     }
-    for (let k = 0; k < 3; k++) f.ray(top, crown, 1.08, c, opacity, 1.08, 0, h * (0.12 + 0.11 * k));
+    for (let k = 0; k < 3; k++) {
+      f.plume(top, crown, 1.33, c, opacity, 1.08, 0, h * (0.12 + 0.11 * k), 0, k);
+    }
     // Cascading molten portcullis under the curved lintel.
     for (let k = -4; k <= 4; k++) {
       const x = k * 0.177 * p.width;
       const base = f.radial(center, a + PI / 2, x);
       const tip = f.above(base, h * (1.16 - 0.207 * (k / 4) ** 2));
       const contact = f.above(base, h * 0.47 * (1 + cos(3.42 * f.age + 0.89 * k)));
-      f.plume(tip, base, p.width * 0.097, c, opacity * 0.72, p.width * 0.23, 0, 0, 0, k);
+      const bend = p.width * 0.13 * sin(f.age * 4.3 + k);
+      f.plume(
+        tip,
+        base,
+        p.width * 0.11,
+        c,
+        opacity * 0.68,
+        p.width * 0.24,
+        bend * cos(a),
+        0,
+        -bend * sin(a),
+        k
+      );
+      f.smoke(tip, p.width * 0.36, iron, opacity * 0.53, k * 0.39);
+      if (k % 2 === 0)
+        f.fire(base, p.width * 0.16, h * (0.27 + 0.21 * sin(k + f.age * 6)), c, f.age + k, opacity * 0.91);
       f.ray(tip, contact, p.width * 0.023, c, opacity * 0.72, p.width * 0.079);
       f.light(contact, p.width * 0.29, gold, opacity * 0.81);
     }
@@ -655,16 +798,38 @@ function blade(f, t, u, fade, beat) {
   const h = arc ? 8 : twin ? 11 : 34;
   const w = p.width || reach * sin(p.angle);
   const d = arc ? reach * u : reach * 0.58;
-  const tip = f.along(d, 0, 1 + h * (1 - u));
+  const bladeFall = u * u;
+  const tip = f.along(
+    d,
+    0,
+    h * (1 - bladeFall) - 0.48 + 0.58 * sin(t * 27) * Math.exp(-9 * Math.max(t, 0)) * u
+  );
   const side = beat ? -1 : 1;
-  const cant = (arc ? PI / 2 : 0.94) * side * (1 - u * 0.92);
+  const ring = t > 0 ? 0.047 * sin(29 * t) * Math.exp(-7 * t) : 0;
+  const cant = (arc ? PI / 2 : 1.18) * side * (1 - bladeFall * 0.84 + ring);
   const axis = f.point(cos(bearing) * sin(cant), -cos(cant), -sin(bearing) * sin(cant));
   const root = f.above(tip, 0).addScaledVector(axis, -h * 1.28);
   if (!arc) {
     const haft = f.above(root, 0).addScaledVector(axis, -h * 0.29);
     const l = f.radial(root, bearing + PI / 2, -h * 0.28),
       r = f.radial(root, bearing + PI / 2, h * 0.28);
-    f.ray(l, r, 1.96, gold, fade, 1.96, 0, -1);
+    f.ray(l, r, 0.49, gold, fade, 0.63, 0, -1);
+    f.shadow(tip, h * 0.49, fade * u, bearing, 0.58);
+    for (const side of [-1, 1]) {
+      const edge = f.radial(root, bearing, side * h * 0.286);
+      f.light(edge, h * 0.13, gold, fade);
+      f.sparks(
+        edge,
+        (f.age * 2.13 + 0.17 * side) % 1,
+        h * 0.091,
+        c,
+        fade,
+        -side * h * 0.09,
+        h * 0.13,
+        -h * 0.21,
+        h * 0.31
+      );
+    }
     f.ray(root, haft, 1.02, c, fade, 1.31);
     f.ray(root, tip, h * 0.069, c, 0.69 * fade, 0.42);
     const wake = f.radial(tip, bearing + PI / 2, -side * (1 - u) * h * 0.71);
@@ -698,6 +863,22 @@ function blade(f, t, u, fade, beat) {
     const age = t + 0.12 * (1 - at);
     if (age < 0) continue;
     ripple(f, foot, age, w * 0.58, 8);
+    f.crater(foot, reach * 0.11, c, age, fade, bearing, 0.48);
+    if (!arc) {
+      const radial = (i % 2 ? 1 : -1) * 1.62;
+      const surge = w * (0.48 + random(i));
+      f.fire(
+        foot,
+        w * 0.19,
+        surge * smooth(0, 0.21, age),
+        c,
+        f.age + i,
+        fade,
+        radial * cos(bearing),
+        -radial * sin(bearing)
+      );
+      f.smoke(f.above(foot, w * age * 0.42), w * (0.19 + 0.61 * age), ash, 0.84 * fade, i);
+    }
     f.sparks(
       foot,
       age * 1.19,
@@ -712,7 +893,8 @@ function blade(f, t, u, fade, beat) {
     if (!arc && i === 7) f.shock(foot, age, w * 1.33, 0.82, c, 18);
     for (const sign of [-1, 1]) {
       const s = sign * (arc ? at : 1);
-      f.ray(foot, f.along(reach * at, w * s, 4 + 8 * sin(PI * at)), 1.44, c, 0.82 * fade, 0.07, 0, 1);
+      const end = f.along(reach * at, w * s, 2 + 7 * random(i + sign));
+      f.plume(foot, end, 2.11, c, 0.71 * fade, 0.28, 0, 1.21, 0, i);
     }
   }
   f.illuminate(tip, c, 5.86 * fade, w * 2.12);
@@ -734,7 +916,7 @@ function volley(f, t, u, fade, beat) {
     const a = bearing + p.angle * (2 * random(77 + i) - 1);
     const r = reach * (i % 3 === 0 ? 0.99 : 0.23 + 0.77 * sqrt(seed));
     const b = sample(f, a, r, 0, night && i % 4 === 1 ? 4.8 : 0.13, start);
-    const age = t - (i ? 0.08 * random(i + 46) : 0);
+    const age = t - (i ? 0.173 * random(i + 46) : 0);
     const length = hunt && r > 72 ? 9.7 : night ? 7.3 : 5.4;
     f.arrow(
       hand,
@@ -744,9 +926,23 @@ function volley(f, t, u, fade, beat) {
       length,
       c,
       fade,
-      night ? 0.51 : 0.37,
+      night ? 0.41 : 0.29,
       i === 0
     );
+    if (b.y < f.floor(b.x, b.z) + 0.41) {
+      f.crater(b, length * 0.79, c, age, fade, a, 0.36);
+      if (i % 4 === 0)
+        f.fire(
+          b,
+          length * 0.19,
+          length * (0.61 + seed) * smooth(0, 0.14, age),
+          c,
+          f.age + i,
+          0.73 * fade,
+          sin(a),
+          cos(a)
+        );
+    }
     if (i % 3 === 0) {
       ripple(f, b, age, length * 0.78, 7);
       f.sparks(
@@ -775,17 +971,39 @@ function pierce(f, t, u, fade) {
     const age = t + f.flight * (1 - d / reach);
     const alpha = fade * smooth(-0.13, 0, age);
     const shatter = smooth(0, 0.41, age);
-    f.buckler(apex, p.width * 0.78, bearing, c, alpha * (1 - shatter), shatter);
+    // Split the physical shield into the same flying fragments on impact.
+    f.shadow(base, p.width * 0.91, alpha, bearing, 1.23);
+    f.buckler(apex, p.width * 0.71, bearing, c, 0.41 * alpha * (1 - shatter), shatter);
+    for (let i = 0; i < 13; i++) {
+      const a = i * turn;
+      const size = p.width * (0.26 + 0.087 * random(i));
+      const panel = f.along(d, sin(a) * p.width * 0.47, p.width * (0.63 + 0.48 * cos(a)));
+      f.solid(
+        f.shards,
+        panel,
+        size,
+        lunar,
+        alpha * (1 - shatter),
+        cos(bearing) * sin(a),
+        cos(a),
+        -sin(bearing) * sin(a),
+        0.62
+      );
+    }
     if (age > 0) {
       for (let k = 0; k < 11; k++) {
         const a = k * turn,
           r = p.width * (0.33 + shatter * (0.36 + random(k)));
-        const shard = f.along(d + shatter * (4 + 13 * random(k)), sin(a) * r, p.width * 0.73 + cos(a) * r);
+        const shard = f.along(
+          d + shatter * (4 + 13 * random(k)),
+          sin(a) * r,
+          p.width * 0.73 + cos(a) * r - 17 * age * age
+        );
         if (shard.y <= f.floor(shard.x, shard.z)) continue;
         f.solid(
           f.shards,
           shard,
-          p.width * 0.201,
+          p.width * 0.267,
           lunar,
           alpha * (1 - 0.61 * shatter),
           sin(a + age * 3),
@@ -831,6 +1049,7 @@ function needles(f, t, u, fade) {
     f.arrow(start, b, 1 + k / f.flight, 1.84, spear ? 12 : 5, c, fade, 0.41, spear && i % 6 === 0);
     if (i % 3 === 0) {
       ripple(f, b, k, spear ? 7 : 4.7, 5);
+      f.crater(b, spear ? 5.1 : 3.21, c, k, fade, bearing, 0.54);
       f.sparks(b, k * 1.41, 3.76, c, fade, 0, 2.8, 0, 6.1);
     }
   }
@@ -885,7 +1104,7 @@ export function drawTechnique(f, spec, archetype) {
     } else f.charge(p.side, +archetype.slice(1) - 13, c);
   }
   const last = (tick - p.pulses.at(-1)) * DT;
-  outline(f, spec, last);
+  if (!f.field.filming) outline(f, spec, last);
   if (spec.shield && p.shape !== 'cross' && f.after >= 0 && f.remaining > 0) {
     const r = p.radius;
     const u = smooth(0, 0.44, f.after);

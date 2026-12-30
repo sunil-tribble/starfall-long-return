@@ -8,7 +8,7 @@ export const summons = {
   P20: ['shards', .29, 1.32, 'ember', .92, .17],
   K20: ['herd', .31, .71, 'ranks', 1.13, .31],
   P21: ['glass', .21, .66, 'flight', .86, .14],
-  K21: ['dice', .48, .77, 'vortex', 1.71, .19],
+  K21: ['dice', .48, .77, 'vortex', 1.17, .15],
   P22: ['tension', .41, .91, 'flight', .74, .19],
   K22: ['cut', .39, .71, 'drive', .91, .26],
   P23: ['flame', .38, .96, 'ember', 1.37, .31],
@@ -74,9 +74,12 @@ export function technique(visual, count, fire, across) {
       fire('plate', .34, -.22 * side, .94 + side * .13, .086);
       break;
     case 'stampede':
-      sweep('herd', .57, 1.11);
-      fire('shock', .432, 0, 1.36);
-      fire('rubble', .44, 0, .78, .18);
+      sweep('herd', .47, 1.11);
+      fire('concussion', .412, 0, 1.36);
+      // Place the front pair before the hooves of the rest of the file.
+      for (const [i, delay] of [0, .067, .181, .229, .32, .393, .495, .552].entries())
+        fire('hoof', .39 - i * .019, across * (1 - i * .29), .94 + .146 * Math.sin(i * 2.1), delay);
+      fire('rubble', .37, 0, .78, .18);
       break;
     case 'hooves':
       for (const [i, delay] of [0, .074, .185, .231].entries())
@@ -94,9 +97,9 @@ export function technique(visual, count, fire, across) {
       fire('plate', .32, .22, 1.27, .132);
       break;
     case 'dice':
-      sweep('dice', .61, 1.04, -.4 * side);
-      fire('shock', .298, -.18 * side, 1.36, .136);
-      fire('glass', .18, .31 * side, .78 + side * .09, .224);
+      fire('knuckle', .632, -.41 * side, .706);
+      fire('concussion', .371, -.18 * side, 1.27, .012);
+      sweep('dice', .48, .93, -.35 * side, .57 * side, .051);
       break;
     case 'snare':
       fire('chains', .34, 0, 1.23);
@@ -112,13 +115,15 @@ export function technique(visual, count, fire, across) {
       if (wide) fire('pierce', .41, -.17, .83, .172);
       break;
     }
-    case 'saber': case 'crescent':
-      sweep('cut', .53, visual === 'saber' ? .74 : 1.14);
+    case 'saber':
+      fire('plate', .56, 0, .74);
+      fire('maul', .424, -.09, .81, .017);
+      sweep('ricochet', .217, .72, 0, -across, .113);
+      fire('rubble', .37, .14, .92, .149);
+      break;
+    case 'crescent':
+      sweep('cut', .53, 1.14);
       fire('strike', .37, 0, .82, .082, 'steel');
-      if (visual === 'saber') {
-        fire('maul', .42, -.09, .81, .12);
-        sweep('ricochet', .217, .72, 0, -across, .175);
-      }
       break;
     case 'blaze':
       if (count === 1) fire('blast', .44, 0, .83, 0, 'ordnance');

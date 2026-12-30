@@ -115,9 +115,11 @@ function chanfron(k){
       for(const t of [.13,.34,.55,.76])rivet(skull,crown(.5+dir*.435,t,.012),Y,.01)
     }
   }
-  motion.push(({breath,phase,move,attack})=>{
+  motion.push(({breath,phase,move,attack,style})=>{
+    const glance=(style===1?-.181:style===2?.108:style===3?.042:0)*(1-attack)*(1-.64*move)
     skull.rotation.x=.722+.029*sin(breath)+.078*move*sin(phase*tau+.541)+.139*attack
-    skull.rotation.y=.045*cos(.64*breath)
+    skull.rotation.y=.045*cos(.64*breath)+glance
+    skull.rotation.z=-.29*glance+.014*move*sin(phase*tau)
   })
   return skull
 }
@@ -381,9 +383,10 @@ function helm(k,g){
   }
   const plume=locks(k,h,[0,.185,-.021],[[0,0,0,1],[0,.079,-.116,1.37],[.017,.059,-.232,1.1],[.026,-.066,-.391,1],[.031,-.073,-.579,.64]],p?.044:.056,16,1.25)
   plume.userData.rankRole='plume'
-  k.motion.push(({breath,time,move,phase,attack})=>{
+  k.motion.push(({breath,time,move,phase,attack,style})=>{
     const gaze=.213*sin(.91*breath)**7*(1-attack), ride=move*sin(phase*tau-.772)
-    h.rotation.y=(p?.077:.063)+.061*sin(.71*breath)+gaze+.113*attack
+    const watch=(style===1?-.30:style===2?.25:style===3?-.13:0)*(1-attack)*(1-.37*move)
+    h.rotation.y=watch+(p?.077:.063)+.061*sin(.71*breath)+gaze+.113*attack
     h.rotation.x=.032-.173*move-.171*attack-.034*ride+.031*sin(1.316*breath)
     h.rotation.z=.028*sin(1.448*breath)+.038*ride
     plume.rotation.x+=.062*sin(1.763*breath)+.088*ride+.127*attack
@@ -636,25 +639,29 @@ function rider(k,skull){
       const weapon=joint(part,c,p?'Sun lance':'Hook')
       if(full)glove(weapon,s)
       spear(k,weapon)
-      motion.push(({breath,phase,move,attack})=>{
+      motion.push(({breath,phase,move,attack,style})=>{
+        // Upright on the parade line, couched on the charge. Roll the
+        // shaft outward so the pommel stays clear of the saddle.
+        const carry=(style===1?-.988:style===2?.235:style===3?-.474:0)*(1-attack)**2*(1-.49*move)
         const after=sin(PI*attack)*attack,ride=move*sin(phase*tau+.174)
         const tilt=(p?-.653:1.725)*attack+(p?.119:.251)*after+.043*ride
-        limb.rotation.x=tilt
+        limb.rotation.x=tilt-.21*carry
         limb.rotation.y=-.144*attack-.137*after+.033*cos(.841*breath)
-        limb.rotation.z=.037*ride+(p?.042:-.165)*after
-        weapon.rotation.x=(p?-.371:-.229)+.024*cos(breath)-move*(.16+.048*sin(phase*tau))-tilt+(p?.213:.192)*attack+.153*after
-        weapon.rotation.y=-.025+.104*attack+.166*after
-        weapon.rotation.z=.069*ride+(p?.129:-.263)*after
+        limb.rotation.z=.19*carry+.037*ride+(p?.042:-.165)*after
+        weapon.rotation.x=1.21*carry+(p?-.371:-.229)+.024*cos(breath)-move*(.16+.048*sin(phase*tau))-tilt+(p?.213:.192)*attack+.153*after
+        weapon.rotation.y=.114*carry-.025+.104*attack+.166*after
+        weapon.rotation.z=-.29*carry+.069*ride+(p?.129:-.263)*after
       })
     }
   }
   helm(k,g)
   banner(k,g,[0,.536,-.09],p?1.541:1.818,.457,false,.78)
   if(mid)banner(k,g,[.123,.582,-.113],1.227,.224,false,2.69)
-  motion.push(({phase,breath,move,attack})=>{
+  motion.push(({phase,breath,move,attack,style})=>{
+    const lean=(style===1?-.11:style===2?.128:style===3?.046:0)*(1-attack)
     const bounce=tau*phase,stop=sin(PI*attack),brace=p?1:-1
-    g.rotation.x=.067+.029*cos(breath)+move*(.164+.077*sin(bounce-.39))+.217*attack+.081*stop
-    g.rotation.y=-.062-.221*attack+.044*sin(.738*breath)-.052*move*cos(bounce)
+    g.rotation.x=lean+.067+.029*cos(breath)+move*(.164+.077*sin(bounce-.39))+.217*attack+.081*stop
+    g.rotation.y=.72*lean-.062-.221*attack+.044*sin(.738*breath)-.052*move*cos(bounce)
     g.rotation.z=brace*(.024*sin(1.176*breath)+.063*attack+.041*move*sin(bounce+.193))
     g.position.y=move*.04*(1-cos(bounce))-.018*attack+.007*sin(breath)
   })

@@ -24,6 +24,7 @@ export function blade(g,F,knife=false){
     mat,range,strip,leaf,panel,horn,orb,rod,thread,stud,seal,shell,ring}=F;
   const length=knife?1.39:id==='P23'?3.94:id==='P21'?3.331:id==='K22'?3.888:3.581;
   const edge=mat(0xe4e5df,.922,.203),field=mat(F.K?0x75767e:0xa3acbb,.847,.335);
+  if(high)edge.userData.craft=field.userData.craft=steel.userData.craft;
   const grip=group(g);
   shell(grip,leather,[[-.578,.107],[-.418,.118],[-.156,.09],[.126,.092],[.349,.136]]);
   for(const y of [-.492,-.334,.256]){
@@ -48,7 +49,24 @@ export function blade(g,F,knife=false){
   const steps=n(64,19,8);
   for(const s of sides){
     const h=group(base);h.scale.z=s;
-    const surface=(m,section)=>strip(h,m,range(steps+1,(_,t)=>section.map(([x,z])=>at(t,x,z))));
+    const surface=(m,section)=>{
+      const blade=strip(h,m,range(steps+1,(_,t)=>section.map(([x,z])=>at(t,x,z))));
+      if(high){
+        // Keep the cutting edge bright where it breaks into the fuller.
+        // Uneven polish follows the grind along each side of the blade.
+        const exposure=m===edge?[248,208]:m===steel?[189,248]:[208,168,42,76,218,107,141,190];
+        const colors=[];
+        for(let j=0;j<=steps;j++){
+          for(let i=0;i<section.length;i++){
+            const v=.923+.072*sin(.718*j+.516*i)+.037*cos(.281*j-1.39*i);
+            colors.push(v,v,v);
+          }
+        }
+        blade.geometry.setAttribute('color',new globalThis.THREE.Float32BufferAttribute(colors,3));
+        blade.userData.rims=exposure;
+        blade.userData.course=section.length;
+      }
+    };
     const sweep=id==='P23'||id==='K22';
     surface(edge,[[-1,0],[-.727,.049]]);
     surface(field,mid?[[-.727,.049],[-.612,.053],[-.439,.034],[-.29,.04],[0,.078],[.338,.048],[.621,.052],[.819,.027]]:[[-.727,.049],[0,.078],[.819,.027]]);

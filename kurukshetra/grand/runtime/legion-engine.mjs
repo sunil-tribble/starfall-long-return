@@ -103,14 +103,30 @@ export function legionEngine(player, factions) {
   };
 }
 
+// Positions, combat details and the ID index share one backing store.
+// The producer keeps its rollback state. Transfer only the outgoing copy,
+// reusing retired storage while the checkpoint capacity stays the same.
+export function copyRanks(frame, spare) {
+  const { coords, details } = frame;
+  const source = coords.buffer;
+  const reuse = spare?.byteLength === source.byteLength;
+  const buffer = reuse ? spare : source.slice(0);
+  if (reuse) new Uint8Array(buffer).set(new Uint8Array(source));
+  frame.coords = new Float64Array(buffer, coords.byteOffset, coords.length);
+  frame.details = new Uint32Array(buffer, details.byteOffset, details.length);
+  return buffer;
+}
+
 export function legionPoses(player, factions) {
-  const feed = new LiveFeed(createLegions(player, factions), { worker: true });
+  const feed = new LiveFeed({ ...createLegions(player, factions), events: [] }, { worker: true });
   const nextId = feed.get(feed.latest).live.order.length;
   return (result, { buffer, endpoints }) => {
     const { frame, changes } = result;
+    const retired = feed.get(frame.t - feed.history.length)?.live.coords.buffer;
     feed.receive(frame, { mode: 'legions', nextId, shots: frame.shotIds }, changes);
     const current = feed.get(frame.t);
     const packed = result.frame = feed.pack();
+    copyRanks(packed, retired);
     packed.powers = frame.powers;
     packed.abilities = frame.abilities;
     packed.skills = frame.skills;

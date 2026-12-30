@@ -1,3 +1,4 @@
+import {browMotion} from './faces-hair-brows.mjs';
 import {comb,growth} from './faces-hair-guides.mjs';
 import {sides,tau} from './faces-atelier.mjs';
 
@@ -13,10 +14,10 @@ export function strands(h) {
   const elder=h.hairTone>0x6f5050;
   const palette=elder?
     [0xe2cab4,0xbaa998,0xf5e4d0,0x8e796f,0xa99b8d]:
-    [0x351e1a,0x24181b,0x57332a,0x493325,0x25161a,0x23181a,0x6c4130];
+    [0x351e1a,0x24181b,0x432a24,0x40332c,0x25161a,0x23181a,0x534036];
   function fiber(controls,radius,steps=12,pigment,arc=0){
     const tone=pigment??palette[Math.floor(rand()*palette.length)];
-    const path=comb(controls,.57);
+    const path=comb(controls,.57),start=hair.position.length;
     const p=new T.Vector3(),tangent=new T.Vector3(),normal=new T.Vector3(),across=new T.Vector3();
     const shift=rand(),variation=.77+rand()*.37;
     grid(hair,tone,1,steps,(u,v,j)=>{
@@ -33,6 +34,7 @@ export function strands(h) {
       return [p.x+w*across.x+normal.x*wrinkle,p.y+w*across.y+normal.y*wrinkle,
         p.z+w*across.z+normal.z*wrinkle,variation*(.64+.47*sin(PI*v)),shift+.007*u,v];
     },false);
+    if(steps>8)h.streams.push([start,hair.position.length,shift*tau,1.31]);
   }
   return fiber;
 }
@@ -41,7 +43,8 @@ export function hairlineY(id,a) {
   if(id==='P19')return 1.1;
   if(id==='P13'||id==='K13'){
     const part=id==='K13'?-.226:.056;
-    return .708+.047*limit(abs(a-part)*2.76)-.141*limit(abs(a)*.836)**2
+    return .709+.042*limit(abs(a-part)*2.76)-.147*limit(abs(a)*.836)**2
+      +.006*sin(15*a)+.004*sin(39*a+.83)
       -.159*limit((abs(a)-.981)*2)-.296*limit(abs(a)-1.57);
   }
   if(id==='K23')return 1.1-.55*limit((abs(a)-.983)*3);
@@ -119,32 +122,49 @@ export function stubble(h){
 // The attachment at the scalp is static. The free ends lag behind head
 // motion, with wind moving the longer locks more than the short curls.
 export function wind(h) {
-  const p=h.hair.position,shape=new Float32Array(p.length),flutter=new Float32Array(p.length);
+  const p=h.hair.position,uv=h.hair.uv;
+  const shape=Float32Array.from(p),flutter=Float32Array.from(p),wave=Float32Array.from(p);
   const [start,end]=h.beard||[-1,-1];
-  const breeze=h.id==='K13'||h.id==='P16'?1.18:.93;
-  for(let j=0;j<p.length;j+=3){
-    const x=p[j],y=p[j+1],z=p[j+2];
-    const jaw=j>=start&&j<end;
-    const fall=limit((.619-y)*1.16)*limit((.17-z)*2.47);
-    const plume=h.id==='P13'?limit((-z-.496)*.99)*limit((y-.31)*1.9):0;
-    const trail=max(plume,limit((-z-.39)*1.54)*limit((.71-y)*2.1));
-    const w=jaw?limit(-y*1.75)*.32:max(fall,trail)*breeze;
-    const lift=jaw?0:limit((y-.9)*2)*limit((-z-.118)*3.1);
-    const side=jaw?0:limit((abs(x)-.229)*6)*limit((.55-y)*4)*limit((z+.128)*4);
-    const phase=7*y+6*x+3*z;
-    shape[j]=x+w*(.163+.052*sin(phase))+.015*lift+.036*side;
-    shape[j+1]=y+w*(.064+.025*cos(x*7))+.009*side;
-    shape[j+2]=z-w*(.115+.032*cos(7*y-5*x))-.017*lift-.021*side;
-    // Trailing locks bend first around the ear then peel away from the
-    // nape. A second spatial phase lets them settle after turns and blows.
-    const loose=.79*w+.46*side+.09*lift;
-    flutter[j]=x+loose*(.057*cos(phase)+.031*sin(y*14+2*z));
-    flutter[j+1]=y+loose*(.043*sin(phase)+.024*cos(11*x));
-    flutter[j+2]=z+loose*.053*cos(1.34*phase);
+  const breeze=h.id==='K13'||h.id==='P16'?1.15:.92;
+  // Only guided strands bend. The solid cap and jewellery stay fixed.
+  // Give each tuft its own small lag over the larger travelling wave.
+  for(const [first,last,offset,flex] of h.streams){
+    const jaw=first>=start&&first<end;
+    const lag=.941*flex*sin(offset);
+    for(let j=first;j<last;j+=3){
+      const x=p[j],y=p[j+1],z=p[j+2];
+      const v=uv[j/3*2+1];
+      const fall=limit((.626-y)*1.16)*limit((.17-z)*2.47);
+      const plume=h.id==='P13'?limit((-z-.496)*1.16)*limit((y-.31)*1.9):0;
+      const trail=max(plume,limit((-z-.375)*1.56)*limit((.75-y)*2.23));
+      const side=limit((abs(x)-.326)*4.87)*limit((.896-y)*2.29);
+      const cheek=limit((abs(x)-.129)*9)*limit((.724-y)*3.11)*limit((z-.133)*9);
+      const lift=limit((y-.96)*2.7)*limit((-z-.118)*3.1);
+      const w=jaw?limit(-y*1.86)*.32:max(fall,trail,.57*side,.279*cheek,.13*lift)*breeze;
+      if(!w)continue;
+      const sway=w*limit((v-.08)*2.3);
+      const drift=7*y+4.9*x+3*z;
+      const curl=sin(8.34*v+offset);
+      shape[j]+=sway*(.18+.051*sin(drift)+.024*flex*curl);
+      shape[j+1]+=sway*(.074+.033*cos(x*7)+.034*flex*curl);
+      shape[j+2]-=sway*(.126+.033*cos(7*y-5*x)-.03*flex*curl);
+      const phase=drift-3.52*v+lag;
+      const phase2=phase-3.7*v+offset;
+      const loose=sway*(.58+.52*flex);
+      const c=cos(phase),s=sin(phase),e=cos(phase2),f=sin(phase2);
+      flutter[j]+=loose*(.079*c+.026*f);
+      flutter[j+1]+=loose*(.054*s-.038*e);
+      flutter[j+2]+=loose*(.042*c+.027*e);
+      wave[j]+=loose*(.079*s-.026*e);
+      wave[j+1]-=loose*(.054*c+.038*f);
+      wave[j+2]+=loose*(.042*s+.027*f);
+    }
   }
   h.hair.shaft=growth(h.hair);
   h.hair.morph=shape;
   h.hair.flutter=flutter;
+  h.hair.wave=wave;
+  browMotion(h);
 }
 // Fine roots are staggered along the skin, including at the small
 // recessions above the temples. Short growth follows the local normal
@@ -152,24 +172,36 @@ export function wind(h) {
 export function roots(h) {
   const {id,rand,surface,hairTone,fiber}=h;
   const sun=id==='K13',archer=id==='P13',elder=id==='K15'||id==='K18';
-  const count=archer||sun?196:elder?142:74;
+  const count=archer||sun?221:elder?173:81;
   const part=sun?-.226:archer?.056:.015;
   for(let i=0;i<count;i++){
     const a=2.68*((i+rand())/count-.5);
-    const y=hairlineY(id,a)-.013-.018*rand()+.006*cos(65*a);
+    const y=hairlineY(id,a)-.007-.019*rand()**2+.004*cos(65*a);
     const side=a>part?1:-1;
     const f=sin(a),g=cos(a);
     const [x,,z]=surface(a,y);
-    const fan=.016*side+.021*f+.012*sin(19*a)+.017*(rand()-.5);
+    const fan=.017*side+.025*f+.017*sin(19*a)+.025*(rand()-.5);
     const length=.71+.29*rand();
     const control=[
       [x-.002*f,y,z-.004*g],
-      [x+.006*f+fan*.145,y+.017,z+.006*g],
-      [x+.017*f+fan*.44,y+.035*length,z+.017*g],
+      [x+.006*f+fan*.173,y+.017,z+.0037*g],
+      [x+.012*f+fan*.49,y+.035*length,z+.013*g],
       [x+.032*f+fan*.68,y+.072*length,z+.024*g],
       [x+.047*f+fan,y+.096*length,z+.036*g-.027],
       [x+.047*f+fan*1.4,y+.112*length,z+.018*g-.049],
     ];
-    fiber(control,.00087+rand()*.00155,8,i%5?hairTone:undefined,.0024);
+    fiber(control,.00067+rand()*.00141,8,i%3?hairTone:undefined,.0024);
   }
+}
+
+// Evaluate both quadratures from the same animation clock. A replay
+// can change direction without leaving the tips in a future pose.
+export function updateHair(wind,targets,t,seed,move,attack,cast,effort,lift,wince,hit) {
+  if(targets.brow!==undefined)wind[targets.brow]=effort-.76*lift-.24*wince;
+  if(targets.flutter===undefined)return;
+  const phase=4.2*t+.65*sin(1.9*t+seed);
+  const surge=Math.exp(-(((cast-.763)/.094)**2));
+  const force=.44+.17*move+.31*attack+.27*surge+.22*hit;
+  wind[targets.flutter]=sin(phase)*force+.12*sin(7.69*t)-.22*hit;
+  wind[targets.wave]=cos(phase)*force+.11*cos(7.69*t)+.16*surge;
 }

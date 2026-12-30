@@ -24,7 +24,8 @@ export function atelier(id,detail) {
   }
   function bake() {
     for(const batch of batches) {
-      const {position,color,index,uv,material,batchColor,morph}=batch;
+      const {position,color,index,uv,material,batchColor}=batch;
+      const morph=batch.morph||batch.brow;
       if(!index.length)continue;
       const geo=new T.BufferGeometry();
       for(const [name,attr,size] of [['position',position,3],['color',color,3],['uv',uv,2]]) {
@@ -36,7 +37,7 @@ export function atelier(id,detail) {
         // The hair, portrait and eyelid rigs each use a subset of these
         // actions. Retain names so a beardless character can omit the jaw.
         geo.morphAttributes.position=[];
-        for(const key of ['morph','jaw','wince','lift','flutter']){
+        for(const key of ['morph','jaw','wince','lift','flutter','wave','brow']){
           if(!batch[key])continue;
           const pose=new T.Float32BufferAttribute(batch[key],3);
           pose.name=key;

@@ -112,6 +112,67 @@ export function performance(F,u,body,hip,chest,head,R,L,motion){
   }
 }
 
+// Slide the shoulder girdle in chest space before solving either elbow.
+// Measurements for the bow's reach sphere and the upper arm must share
+// the same pivot, including the recoil and the turn of the torso.
+export function clavicle(F,s,socket,u,motion){
+  const left=s>0,fall=motion?.fall??0,hit=motion?.shock??0;
+  const parry=(motion?.block??0)-(motion?.recoil??0)*.74;
+  const rest=ease(.364,.035,fall);
+  const brace=(motion?.watch??0)*.027+.118*hit;
+  const high=ease(.213,.454,u)*ease(.822,.673,u)*rest;
+  let out=0,lift=0,swing=0;
+  if(F.archer){
+    const pull=ease(.314,.546,u)*ease(.795,.651,u)*rest;
+    const loose=ease(.616,.674,u)*ease(.808,.697,u)*rest;
+    out=left?.128*high+.052*loose:-.156*pull+.129*loose;
+    lift=left?-.035*pull-.069*loose:.059*high-.242*pull+.082*loose;
+    swing=left?-.083*high:-.122*pull-.031*loose;
+  }else{
+    const strike=ease(.429,.6,u)*ease(.839,.698,u)*rest;
+    const push=left&&!F.heavy?.6*high-.33*strike:strike;
+    out=.046*push;
+    lift=(F.heavy?.084:.055)*high-.069*strike;
+    swing=.124*push;
+  }
+  socket.set(s*(1.082*F.bulk+out),2.326+lift+brace+.067*parry,swing+.073*parry-.106*hit);
+}
+
+// Keep the pelvis above the supporting foot. Chest, head and carried
+// weapon respond a fraction of a stride later. Authored cast poses take
+// this weight back before the attacking foot leaves the ground.
+export function carry(F,t,phase,move,attack,weight,body,hip,chest,head,R,L){
+  const free=(1-weight)*(1-attack);
+  if(!free)return;
+  const walk=move*free,stand=(1-move)*free;
+  const breath=t*(F.heavy?1.77:F.elder?1.48:2.031);
+  const shift=stand*(.064*sin(breath*.506)+.043*sin(breath*.937));
+  const lift=stand*(.624*sin(breath)+.376*sin(1.73*breath));
+  const plant=walk*cos(phase),trail=walk*cos(phase-.719);
+  const counter=walk*sin(phase-.434);
+  body.position.x+=shift-(F.heavy?.173:.132)*plant;
+  body.position.z+=.036*lift+.057*trail;
+  body.position.y+=.027*lift+.025*walk*cos(2*phase-.974);
+  hip.rotation.z+=.069*plant-.194*shift;
+  hip.rotation.y+=.074*counter+.211*shift;
+  chest.rotation.x+=.021*lift+.058*walk+.032*counter;
+  chest.rotation.z-=.043*trail-.128*shift;
+  chest.rotation.y-=.172*shift+.037*counter;
+  head.rotation.x-=.012*lift+.027*walk;
+  head.rotation.y-=.037*counter-.128*shift;
+  head.rotation.z+=.028*trail-.105*shift;
+  // A two-handed gada rises with the trunk. A free arm swings past the
+  // leading hip, then folds inward before the next heel strike.
+  if(!F.archer){
+    R.position.x-=.084*plant+.038*lift;
+    R.position.z+=(F.heavy?.096:.251)*counter;
+    R.rotation.z+=.061*trail-.024*lift;
+    L.position.z-=.338*counter;
+    L.position.y+=.139*plant+.047*lift;
+    L.rotation.x-=.116*counter;
+  }
+}
+
 function roll(foot,a){
   foot.rotation.x+=a;
   const r=a>0?.818:.421;
@@ -134,25 +195,32 @@ export function plant(F,s,foot,knee,hip,cast,step,fall,motion){
   const shift=power?0:(plant-back)*(1-sink);
   const transfer=power?0:(sin(plant*Math.PI)+sin(back*Math.PI))*(1-sink);
   const drive=ease(.411,.608,u)*ease(.834,.711,u)*(1-sink);
-  const unload=motion?.victory?ease(.131,.372,motion.victory)*ease(.993,.831,motion.victory):0;
+  const victory=motion?.victory??0;
+  const unload=ease(.131,.372,victory)*ease(.993,.831,victory);
+  const guard=motion?.block??0,shock=motion?.recoil??0;
   if(lead){
     p.z+=shift*(archer?(F.solar?.386:.221):weight?.632:.517)-.274*unload;
     p.x+=shift*(archer?.117:.169);
-    p.y+=transfer*(archer?.142:.225);
+    p.y+=transfer*(archer?.142:.225)+.118*sin(unload*Math.PI);
     foot.rotation.y-=(archer?.271:.23)*shift;
     roll(foot,transfer*(plant<1?-.108:.181));
   }else{
-    const rake=(archer?.042:weight?.208:.157)*drive;
+    // Pivot on the toe and settle backward onto the heel under load.
+    // Merely rotating around the ankle scrubs the toe across the dirt.
+    const turn=foot.rotation.y;
+    const load=drive*(1-.85*hit);
+    foot.rotation.y+=.155*load-.104*guard;
+    p.x+=.79*(sin(turn)-sin(foot.rotation.y));
+    p.z+=.79*(cos(turn)-cos(foot.rotation.y));
+    const rake=(archer?.063:weight?.209:.157)*load+.08*guard-.066*shock;
     roll(foot,rake);
-    foot.rotation.y+=.177*drive;
   }
   const leadSlip=dodge*s>0;
   if(leadSlip){
     p.x+=.37*dodge;
     p.y+=.157*sin(Math.PI*abs(dodge));
   }
-  if(hit&&!lead)p.z-=.172*hit*(1-sink);
-  if(!power)knee.x+=s*(.097*shift+.13*hit+.11*abs(dodge));
+  if(!power)knee.x+=s*(.097*shift+.13*hit+.11*abs(dodge)+.125*guard);
   if(fall){
     // Spread the knees as the pelvis falls, letting the trailing foot
     // turn out first. The braced foot then rolls back onto its heel.

@@ -1,4 +1,5 @@
 import {expression} from './faces-likeness.mjs';
+import {updateHair} from './faces-strands.mjs';
 
 const {sin,cos,abs,min,max,exp}=Math;
 export const clamp=t=>min(1,max(0,t));
@@ -18,12 +19,16 @@ export function beardMotion(h) {
   const [start,end]=h.beard;
   if(end<=start)return;
   const p=hair.position,angle=expression(id)[5];
-  const shape=hair.jaw=Float32Array.from(p);
+  // A moustache above the lip can be pinned without a jaw target.
+  let shape;
   for(let i=start;i<end;i+=3){
     const x=p[i],y=p[i+1],z=p[i+2];
     const fixed=smooth((y-.066)/.118);
     const weight=(1-fixed)*smooth((z+.009)/.153);
-    if(weight)shape.set(mandible(x,y,z,angle,weight),i);
+    if(weight){
+      if(!shape)shape=hair.jaw=Float32Array.from(p);
+      shape.set(mandible(x,y,z,angle,weight),i);
+    }
   }
 }
 
@@ -66,9 +71,9 @@ export function expressions(h,skin) {
     if(high){
       // A strike pulls the cheek upward and flares the nostril. An
       // uneven lift of the lip breaks the mirror symmetry of the sneer.
-      const a=.78+.22*side;
+      const a=.79+.21*side;
       skin.wince.push(x+side*(.009*ala+.007*corner+.004*cheek),
-        y+a*(.013*cheek+.008*nose+.014*snarl)-.011*corner+.008*brow,
+        y+a*(.014*cheek+.007*nose+.01*snarl)-.008*corner+.008*brow,
         z+.009*cheek+.005*ala-.007*corner+.005*snarl-.004*brow-.008*fold);
       const proud=corner*(.88-.12*side);
       skin.lift.push(x+side*(.006*proud+.002*brow),
@@ -88,7 +93,7 @@ export function expressions(h,skin) {
     jaw[1]-=.008*corner;
     jaw[2]+=(.004+age*.004)*ala;
     skin.jaw.push(...jaw);
-    const seam=1-smooth((abs(v-.181)-.0012)/.0047);
+    const seam=1-smooth((abs(v-.181)-.0011)/.0038);
     const interior=high?seam*lip:id==='P14'?0:bell(v,.181,.00116)*lip*.91;
     return 1-.971*interior;
   };
@@ -117,7 +122,7 @@ export function performance(h,look) {
     const hit=motion?.hit??0,block=motion?.block??0,dodge=abs(motion?.dodge??0);
     const victory=motion?.victory??0,fall=motion?.fall??0;
     const shock=max(hit,motion?.shock??0),brace=max(block,motion?.brace??0);
-    const release=bell(cast,.662,.068);
+    const release=bell(cast,.65,.059);
     const pull=smooth(cast/.397)*(1-smooth((cast-.692)/.269));
     const breath=bell(victory,.58,.151)*smooth(victory/.157);
     const exhale=max(breath,motion?.exhale??0);
@@ -127,8 +132,11 @@ export function performance(h,look) {
     const tic=((t%cycle)+cycle)%cycle;
     const blink=max(blinkAt(tic,.792,blinkSpeed),blinkAt(tic,secondBlink,1.19*blinkSpeed),
       blinkAt(tic,secondBlink+.337,.826*blinkSpeed)*smooth(.4+.6*sin(seedOffset)));
-    const closed=max(blink*(1-smooth(focus/.696)),smooth((hit-.181)/.62),
-      bell(victory,.545,.032),smooth(fall/.31));
+    // A strike closes the lids before the head recoils. Reopen only
+    // after the eyes have begun tracking the opponent again.
+    const reflex=max(smooth((hit-.046)/.367),smooth((shock-.053)/.586));
+    const closed=max(blink*(1-smooth(focus/.696)),reflex,
+      bell(victory,.545,.032),smooth(fall/.231));
     const watch=motion?.duel?.118*(1-victory)+.035*(motion.watch??0):0;
     const squint=clamp(watch+.26*focus+.08*move+.375*shock+.13*brace+(id==='P14'?.135:0));
     const calm=.068+.084*inhale+.119*move;
@@ -136,8 +144,11 @@ export function performance(h,look) {
     const wince=clamp(intensity*(.158*attack+.303*release+.779*shock+.25*brace+.136*dodge))*(1-fall);
     const lift=clamp(.064+.041*sin(t*1.13)+.235*shock+.579*exhale+.2*victory)*(1-.84*focus)*(1-fall);
     const rest=(.0003+.002*inhale+.079*move)*(1-focus)+(id==='P14'?.349:0);
-    const air=.144*smooth((exhale-.281)/.712)+.091*breath;
-    const open=clamp(rest+intensity*(.726*attack+.874*release+.847*shock)+air)*(1-fall)+.174*fall;
+    // The same mandible carries a sharp breath, a shout and a grimace.
+    // Overlapping impacts and releases must not sum their excursions.
+    const air=.113*smooth((exhale-.23)/.77)+.063*breath;
+    const action=max(.592*attack,.594*release,.638*shock**1.24);
+    const open=clamp(rest+max(intensity*action,air))*(1-fall)+.116*fall;
     const weight=skin.morphTargetInfluences;
     weight[0]=effort;
     weight[1]=open;
@@ -151,11 +162,10 @@ export function performance(h,look) {
     if(orbit)orbit.rotation.y=.24*sin(.87*phase)+.15*time;
     if(hairTargets){
       const wind=hair.morphTargetInfluences;
-      wind[0]=clamp(.27+.24*sin(phase*2.4)+.14*move+.27*attack+
+      if(hairTargets.morph!==undefined)wind[hairTargets.morph]=clamp(.27+.24*sin(phase*2.4)+.14*move+.27*attack+
         .084*focus+.47*release+.31*hit+.53*dodge);
       if(hairTargets.jaw!==undefined)wind[hairTargets.jaw]=open;
-      if(hairTargets.flutter!==undefined)wind[hairTargets.flutter]=sin(phase*4.91+.76)*
-        (.38+.16*move+.32*attack)+.23*sin(phase*8.03)-.3*hit;
+      updateHair(wind,hairTargets,t,seed,move,attack,cast,effort,lift,wince,hit);
     }
   };
 }

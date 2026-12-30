@@ -3,6 +3,8 @@ import { modelGeometry } from '../models/index.mjs';
 const T = globalThis.THREE;
 const frames = 20;
 export const stride = frames + 1;
+export const clipRows = 4 * stride;
+export const rankStyles = 4;
 const tau = Math.PI * 2;
 const breathe = (f) => 0.48 * (1 - Math.cos(tau * f));
 
@@ -66,22 +68,37 @@ function driveSockets(root) {
 
 // Retain the moving regions on the flattened infantry model. The first
 // byte selects legs, torso, head, crest, streamer, hem or grip. The second is
-// distance from the fabric pin, so stitches and trim follow the same fold.
+// distance from the fabric pin. The last two identify gear and livery.
 function infantryRegions(geo, root, meshes, id) {
   const head = root.userData.sockets?.head;
   if (head?.userData.rankRole !== 'head') return;
   const guard = id.endsWith('02');
   const { left, right } = root.userData.sockets;
   const { position } = geo.attributes;
-  const flex = new Uint8Array(position.count * 2);
+  const flex = new Uint8Array(position.count * 4);
+  const paint = {
+    'Astra blue': 1,
+    'Astra armor': 2,
+    'Astra ivory': 2,
+    'Astra accent': 1,
+    'Astra cloak': 4,
+    'Astra gold': 5,
+    'Astra brass': 5,
+    'Astra light': 5,
+    'Astra skin': 6,
+  };
   const pivot = new T.Vector3(),
     v = new T.Vector3();
   let i = 0;
   for (const mesh of meshes) {
-    let role = 0,
+    let gear = 0,
+      role = 0,
       fabric;
     for (let node = mesh; node !== root; node = node.parent) {
-      const part = node.userData.rankRole;
+      const { rankRole: part, rankHelm, rankShield, rankBlade } = node.userData;
+      if (rankShield) gear = 1;
+      if (rankBlade) gear = 2;
+      if (rankHelm) gear = 3;
       if (part === 'plume' || part === 'skirt') fabric = node;
       if (node === head) role = fabric ? 3 : 2;
       if (guard && (node === left || node === right)) role = node === left ? 6 : 7;
@@ -91,22 +108,25 @@ function infantryRegions(geo, root, meshes, id) {
       }
     }
     if (fabric) pivot.setFromMatrixPosition(fabric.matrixWorld);
+    const material = role === 2 && !gear ? 6 : (paint[mesh.material.name] ?? 0);
     const end = i + mesh.geometry.attributes.position.count;
     for (; i < end; i++) {
-      flex[2 * i] = role;
+      flex[4 * i] = role;
+      flex[4 * i + 2] = gear;
+      flex[4 * i + 3] = material;
       if (fabric)
-        flex[2 * i + 1] = Math.min(
+        flex[4 * i + 1] = Math.min(
           255,
           Math.round(255 * v.fromBufferAttribute(position, i).distanceTo(pivot))
         );
     }
   }
-  geo.setAttribute('flex', new T.BufferAttribute(flex, 2));
+  geo.setAttribute('flex', new T.BufferAttribute(flex, 4));
   const pin = (node) => new T.Vector3().setFromMatrixPosition(node.matrixWorld);
   return { neck: pin(head), leftGrip: pin(left), rightGrip: pin(right) };
 }
 
-export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0) {
+export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0, ranks = false) {
   let root, meshes;
   const geo = modelGeometry(id, detail, side, (group, parts) => {
     root = group;
@@ -114,31 +134,61 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0) {
   });
   geo.userData.drives = driveSockets(root);
   const landmarks = infantryRegions(geo, root, meshes, id);
+  const horse = id.endsWith('04');
+  const styles = ranks && (landmarks || horse || id.endsWith('09')) ? rankStyles : 1;
   // The batch's concatenation order is also the joint stream ordering. Keep
   // one transform per animated ancestor, regardless of the number of rivets.
   const joint = new Float32Array(geo.attributes.position.count),
     slots = new Map();
-  let start = 0;
+  const portraits = [];
+  let uv, start = 0;
   for (const mesh of meshes) {
     let node = mesh;
     while (node !== root && !node.userData.joint) node = node.parent;
     if (!slots.has(node)) slots.set(node, slots.size);
     const n = mesh.geometry.attributes.position.count;
+    // Keep the painted skin on mounted units too. A war elephant has
+    // several guards on a single mesh, each with its own texture slot.
+    const { map, userData } = mesh.material;
+    if (ranks && liveSlots && userData.portrait && map) {
+      if (!portraits.includes(map)) portraits.push(map);
+      const slot = portraits.indexOf(map) + 1;
+      if (slot > 4) throw new RangeError('Too many distinct crew portraits on ' + id);
+      uv ??= new T.BufferAttribute(new Uint16Array(joint.length * 3), 3, true);
+      const a = mesh.geometry.attributes;
+      for (let j = 0; j < n; j++) {
+        uv.setXYZ(start + j, a.uv.getX(j), a.uv.getY(j), slot / 4);
+        geo.attributes.color.copyAt(start + j, a.color, j);
+      }
+    }
     joint.fill(slots.get(node), start, start + n);
     start += n;
   }
   geo.setAttribute('joint', new T.BufferAttribute(joint, 1));
   const joints = [...slots.keys()];
+  // Read planted boot centers once in normalized model space. Weapons
+  // change the center of the hull, particularly on wide bow silhouettes.
+  let soles;
+  if (styles > 1 && liveSlots) {
+    soles = landmarks
+      ? joints.filter((node) => node.userData.sole).sort((a, b) => b.position.x - a.position.x)
+      : [
+          root.getObjectByName('Hind right sole'),
+          root.getObjectByName(horse ? 'Fore left sole' : 'Hind left sole'),
+        ];
+    geo.userData.steps = new Float32Array(12 * styles);
+  }
   const inverse = joints.map((node) => node.matrixWorld.clone().invert());
   const width = 3 * joints.length,
-    height = 4 * stride + liveSlots;
+    height = clipRows * styles + liveSlots;
   const data = new Float32Array(width * height * 4);
   const delta = new T.Matrix4();
   // The batch owns the vertices. Retain just the animation pivots for
   // live Cinema shots, avoiding another full model per portrait.
   for (const mesh of meshes) if (!mesh.userData.joint && !mesh.children.length) mesh.removeFromParent();
-  function sample(row, time, move, attack, seed) {
-    root.userData.animate(time, move, attack, seed);
+  const choices = Array.from({ length: styles }, (_, rankStyle) => ({ rankStyle }));
+  function sample(row, time, move, attack, seed, style = 0) {
+    root.userData.animate(time, move, attack, seed, 0, styles > 1 ? choices[style] : undefined);
     root.updateMatrixWorld(true);
     let offset = row * width * 4;
     for (let i = 0; i < joints.length; i++) {
@@ -155,18 +205,27 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0) {
   }
   const duration = period(id);
   geo.userData.duration = duration;
-  for (let lane = 0; lane < 4; lane++) {
-    for (let frame = 0; frame <= frames; frame++) {
-      const row = lane * stride + frame;
-      if (frame === frames && lane !== 3) {
-        data.copyWithin(4 * width * row, 4 * width * lane * stride, 4 * width * (lane * stride + 1));
-        continue;
+  for (let style = styles - 1; style >= 0; style--)
+    for (let lane = 0; lane < 4; lane++) {
+      for (let frame = 0; frame <= frames; frame++) {
+        const start = style * clipRows + lane * stride,
+          row = start + frame;
+        if (frame === frames && lane !== 3) {
+          data.copyWithin(4 * width * row, 4 * width * start, 4 * width * (start + 1));
+          continue;
+        }
+        const f = frame / frames;
+        const time = lane === 0 ? breathe(f) : lane === 3 ? 0 : f * duration;
+        sample(row, time, lane === 1 ? 0.5 : lane === 2 ? 1 : 0, lane === 3 ? f : 0, 0, style);
+        if (soles && lane < 3 && frame % (frames / 2) === (landmarks ? frames / 4 : 0)) {
+          const leg = frame < frames / 2 ? 0 : 1;
+          const anchor = soles[leg].matrixWorld.elements;
+          const k = style * 12 + lane * 4 + leg * 2;
+          geo.userData.steps[k] = anchor[12];
+          geo.userData.steps[k + 1] = anchor[14];
+        }
       }
-      const f = frame / frames;
-      const time = lane === 0 ? breathe(f) : lane === 3 ? 0 : f * duration;
-      sample(row, time, lane === 1 ? 0.5 : lane === 2 ? 1 : 0, lane === 3 ? f : 0, 0);
     }
-  }
   // The last sample is the fully extended release. Capture the socket here
   // before a live portrait overwrites the bone transforms.
   if (id.endsWith('03')) {
@@ -177,12 +236,16 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0) {
   }
   const palette = new T.DataTexture(data, width, height, T.RGBAFormat, T.FloatType);
   if (landmarks) palette.userData.landmarks = landmarks;
+  if (uv) {
+    geo.setAttribute('rankUV', uv);
+    geo.userData.portraits = palette.userData.portraits = portraits;
+  }
   palette.needsUpdate = true;
   geo.userData.palette = palette;
   if (liveSlots)
-    geo.userData.portrait = (slot, time, move, attack, seed) => {
-      const row = 4 * stride + slot;
-      sample(row, time, move, attack, seed);
+    geo.userData.portrait = (slot, time, move, attack, seed, style = 0) => {
+      const row = clipRows * styles + slot;
+      sample(row, time, move, attack, seed, style);
       palette.needsUpdate = true;
       return row;
     };

@@ -93,14 +93,19 @@ export function leg(root,s,F){
     hip.x=s*(heavy?.504:.453)+(offset?.x??0);
     hip.z=offset?.z??0;
     if(!F.hero){
-      march(F,s,foot,front,phase,move,attack,motion?.prepare??0);
+      march(F,s,foot,front,phase,move,attack,motion?.prepare??0,motion?.rankStyle);
       pose(hip,foot.position,front);
       return;
     }
-    const swing=s*sin(phase), lift=Math.max(0,s*cos(phase));
-    const stride=move*1.241*swing, rest=(1-move)*(shade?1.245:F.archer?1.137:heavy?.81:.669)*s;
-    foot.position.set(s*((heavy?1.189:shade?1.076:F.archer?.768:.94)-move*.227+.19*step),.314+move*lift*.714,rest+stride+.324*s*attack+s*step*.413);
-    foot.rotation.set(move*lift*.527,.199*s+(F.archer&&s<0?-.931:.163*s)*(1-move),0);
+    const swing=s*sin(phase),advance=s*cos(phase),lift=Math.max(0,advance);
+    // Even speed through the stance portion of the stride. The heel
+    // tucks under the knee, then the ankle unfolds just before contact.
+    const gait=advance<0?.41*swing+.59*Math.asin(swing)*2/pi:swing;
+    const stride=move*(heavy?1.246:1.364)*gait;
+    const rest=(1-move)*(F.archer?1.137:heavy?.81:.669)*s;
+    const stepHeight=move*lift*(.706-.183*swing);
+    foot.position.set(s*((heavy?1.189:F.archer?.768:.94)-move*.269+.19*step),.314+stepHeight,rest+stride+.324*s*attack+s*step*.413);
+    foot.rotation.set(move*lift*(.403-.531*swing),.199*s+(F.archer&&s<0?-.931:.163*s)*(1-move),0);
     const fold=ease(.328,.838,fall);
     front.set(s*(F.archer?.83:.594),fold*(s<0?1.481:.512),1);
     if(fold){
@@ -115,30 +120,62 @@ export function leg(root,s,F){
 }
 
 function glove(g,s,open,F){
-  const {hero,K,n,mid,high,heavy,armor,skin,dark,iron,steel,brass,energy,
+  const {hero,K,n,mid,high,heavy,armor,skin,dark,iron,steel,brass,gold,energy,
     orb,rod,panel,horn,thread,stud}=F;
   const h=group(g);
   h.scale.x=s;
   const bare=heavy&&!K, knuckle=bare?skin:armor, base=bare?skin:dark;
+  const grip=high&&hero&&F.archer&&s>0;
+  let index,thumb;
   if(!open){
     orb(h,base,[.075,-.018,-.063],.199,.266,.214);
     if(mid){
       for(let i=0;i<4;i++){
         const y=.172-i*.121;
         const line=[[.196,y,.026],[.142,y,.151],[-.03,y,.176],[-.153,y,.117],[-.142,y,-.013]];
-        horn(h,base,line,[.081,.077,.066,.059,.051],n(9,5,3),n(7,5,3));
+        let finger=h;
+        if(grip&&i===0){
+          index=group(h,line[0],undefined,true);
+          finger=group(index,[-.196,-y,-.026]);
+        }
+        horn(finger,base,line,[.081,.077,.066,.059,.051],n(9,5,3),n(7,5,3));
         if(!bare){
-          rod(h,knuckle,[.161,y,.181],[-.031,y,.203],.072,.065,n(8,5,3));
+          rod(finger,knuckle,[.161,y,.181],[-.031,y,.203],.072,.065,n(8,5,3));
           if(high){
-            const phalanx=group(h,[.058,y,.227]);
+            const phalanx=group(finger,[.058,y,.227]);
             panel(phalanx,armor,[[-.082,-.04],[.067,-.048],[.112,-.018],[.097,.043],[-.081,.047],[-.11,.009]],.032,.027);
             rod(phalanx,brass,[-.087,-.028,.031],[-.087,.03,.031],.011);
             stud(phalanx,brass,[.077,.009,.036],.018);
-            rod(h,steel,[-.044,y,.171],[-.141,y,.12],.061,.057,6);
+            rod(finger,steel,[-.044,y,.171],[-.141,y,.12],.061,.057,6);
+            if(hero){
+              // The plate turns inward to protect the bend of the knuckle.
+              const joint=group(finger,[-.175,y+.003,.112],[0,-1.108,0]);
+              panel(joint,brass,[[-.1,-.03],[-.067,-.052],[.073,-.052],[.111,-.026],[.08,.053],[-.082,.053]],.063,.038);
+              panel(joint,armor,[[-.087,-.027,.034],[-.034,-.043,.041],[.069,-.041,.029],[.098,-.021,.023],[.071,.039,.037],[-.063,.041,.037]],.031,.023);
+              stud(joint,brass,[.051,0,.066],.012);
+              const bridge=group(finger,[.204,y,.102],[0,1.218,0]);
+              panel(bridge,armor,[[-.079,-.046],[.066,-.047],[.088,-.024],[.069,.047],[-.034,.049],[-.083,.024]],.049,.043);
+              stud(bridge,brass,[.041,-.006,.041],.017);
+            }
           }
+        }else if(high){
+          const pad=group(finger,[-.177,y,.067],[0,-1.49,0]);
+          orb(pad,skin,[0,0,0],.066,.056,.049,8);
+          orb(pad,F.mat(0xb67a5a,.062,.483),[-.014,.008,.042],.043,.034,.012,8);
         }
       }
-      horn(h,base,[[-.042,.164,-.174],[-.164,.18,-.079],[-.191,.091,.022],[-.112,.053,.117]],[.099,.087,.078,.06],8,7);
+      let rest=h;
+      if(grip){
+        thumb=group(h,[-.042,.164,-.174],undefined,true);
+        rest=group(thumb,[.042,-.164,.174]);
+      }
+      horn(rest,base,[[-.042,.164,-.174],[-.164,.18,-.079],[-.191,.091,.022],[-.112,.053,.117]],[.099,.087,.078,.06],8,7);
+      if(hero&&high&&!bare){
+        const cap=group(rest,[-.224,.151,-.034],[-.17,-1.408,.314]);
+        panel(cap,brass,[[-.106,-.063],[.039,-.078],[.116,-.032],[.101,.053],[-.084,.063]],.061,.04);
+        panel(cap,armor,[[-.092,-.043,.039],[.033,-.066,.042],[.098,-.03,.032],[.083,.047,.034],[-.072,.042,.031]],.039,.024);
+        stud(cap,gold,[.048,.009,.071],.018);
+      }
     }else orb(h,knuckle,[0,0,.118],.203,.221,.106);
     if(!bare){
       const plate=group(h,[.21,.029,-.041],[0,pi/2,0]);
@@ -161,6 +198,11 @@ function glove(g,s,open,F){
     horn(h,knuckle,[[-.117,0,-.132],[-.29,.049,.014],[-.327,.214,.106],[-.263,.299,.107]],[.096,.082,.061,.036],n(9,6,3),n(7,5,4));
     orb(h,energy,[0,.101,.041],.085,.019,.085);
   }
+  // The index knuckle yields to the bow's forward roll after release.
+  if(grip)return (easeGrip,pull)=>{
+    index.rotation.set(-.034*easeGrip,.233*easeGrip-.054*pull,0);
+    thumb.rotation.set(.137*easeGrip-.057*pull,.08*easeGrip,-.081*pull);
+  };
 }
 
 export function arm(body,s,open,F){
@@ -170,8 +212,7 @@ export function arm(body,s,open,F){
   const plate=id==='P05'?F.mat(0x94b7a7,.45,.34):armor;
   const hand=group(body,undefined,undefined,true);
   const express=high&&(id==='K16'||open||(F.archer&&id!=='K03'&&s<0)||id==='P16'&&F.dark!==F.skin);
-  const flex=express?fingers(hand,s,open,F):null;
-  if(!flex)glove(hand,s,open,F);
+  const flex=express?fingers(hand,s,open,F):glove(hand,s,open,F);
   const bare=heavy||type===13||!F.hero&&(id==='K02'||type===3||shade)||F.device&&['spokes','beads','tiger','fire','star','bull','arrow','wolf'].includes(F.device);
   const girth=F.device?F.bulk:heavy?1.229:shade?.897:1;
   // Rotate the bracer's ridge outwards, away from the inside of the elbow.

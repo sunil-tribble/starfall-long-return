@@ -1,5 +1,5 @@
 import { DT } from '../src/mission/state.mjs';
-import { duelPoint } from './field-duel-effects.mjs';
+import { decisiveArrow, duelPoint } from './field-duel-effects.mjs';
 import { champions } from './champions.mjs';
 
 const mix = (a, b, t) => a + (b - a) * t;
@@ -38,6 +38,7 @@ export function duelCamera(s, tick, aspect, feed, field) {
   const center = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
   const h = (cast[0].high + cast[1].high) / 2;
   const scale = Math.max(1, 1.45 / aspect);
+  const archers = cast.every((unit) => unit.weapon === 'bow');
   // Stay on one side of the axis even when cutting from shooter to target.
   function shot(mark, i, angle, pitch, d, lift, fov = 37) {
     return {
@@ -69,25 +70,40 @@ export function duelCamera(s, tick, aspect, feed, field) {
   function both(angle, pitch, d, level = 0.55) {
     return shot(center, side, angle, pitch, d, level * h, 44);
   }
+  function portrait(i, angle, d, pitch, face, lead = 0.1, level = 0.77) {
+    const frame = single(i, angle, d, level, pitch, lead);
+    frame.face = face;
+    frame.fov = 31;
+    return frame;
+  }
   if (end && after >= 0) {
     if (winner == null) return both(1.5, 0.31 + 0.12 * after, span + 5 + after * 7);
     if (after < 1.24) {
-      const fall = ease(after / 0.97);
-      return single(
+      const fall = ease((after - 0.08) / 1.04);
+      const frame = single(
         1 - winner,
-        1.29 + 0.34 * after,
-        1.21 + 1.13 * fall,
-        0.61 - 0.4 * fall,
-        0.085 + 0.08 * fall,
+        1.18 + 0.48 * fall,
+        1.32 + 0.99 * fall,
+        0.72 - 0.52 * fall,
+        0.031 + 0.43 * fall,
+        0.21 - 0.24 * fall,
       );
+      frame.fov = 34 + 4 * fall;
+      return frame;
     }
     const u = after - 1.24;
     // Cut back to the hosts before the victor brings the bow back across the lens.
     const pull = (u - 1.78) / (4.6 - 1.24 - 1.78);
     const frame =
       pull < 0
-        ? close(winner, 0.74 - 0.215 * u, 1.06 - 0.58 * ease(u / 1.66), -0.051, 0.38 + 0.62 * ease(u / 1.69))
-        : both(1.38 + 0.26 * pull, 0.37 + 0.36 * pull, 31 + 85 * pull, 1.4);
+        ? close(
+            winner,
+            0.85 - 0.43 * ease(u / 1.88),
+            1.24 - 0.8 * ease(u / 1.68),
+            -0.124 + 0.13 * ease(u / 1.83),
+            0.22 + 0.78 * ease(u / 1.69),
+          )
+        : both(1.18 + 0.41 * pull, 0.192 + 0.362 * pull, 34 * 4.8 ** pull, 1.04);
     frame.title = {
       army: 'Duel decided',
       name: cast[winner].name,
@@ -98,11 +114,25 @@ export function duelCamera(s, tick, aspect, feed, field) {
     return frame;
   }
   if (!contact || tick < contact) {
-    const k = ease(t / 1.77);
-    const frame =
-      t < 1.45 && start === 1
-        ? both(0.99 + 0.39 * k, 0.47 - 0.32 * k, 152 - 109 * k, 1.75)
-        : both(1.49 + 0.28 * Math.sin(0.64 * t), 0.09, Math.max(6, span * 1.13 + 2));
+    // Descend over the ranks and settle alongside the advancing archer.
+    // Interpolate distance exponentially so the last two meters take
+    // as much screen time as the first forty.
+    const k = ease(t / 2.18);
+    const frame = both(1.49 + 0.28 * Math.sin(0.64 * t), 0.09, Math.max(6, span * 1.13 + 2));
+    if (start === 1 && archers && !slots[0] && !slots[1]) {
+      const mark = pair[side],
+        rival = pair[1 - side];
+      const lead = mix(0.5, (0.22 * h) / Math.max(1, span), ease(t / 1.82));
+      frame.x = mix(mark.x, rival.x, lead);
+      frame.z = mix(mark.z, rival.z, lead);
+      frame.pitch = 0.326 - 0.356 * k;
+      frame.yaw = axis + (side ? 0.41 + 1.03 * k : Math.PI - 0.41 - 1.03 * k);
+      frame.d = scale * h * 1.52 * 34 ** (1 - k);
+      frame.lift = h * (0.69 + 1.19 * (1 - k));
+      frame.fov = 46 - 15 * k;
+    } else if (start === 1 && t < 1.45) {
+      Object.assign(frame, both(0.99 + 0.39 * k, 0.47 - 0.32 * k, 152 - 109 * k, 1.75));
+    }
     if (t < 2.15)
       frame.title = {
         army: 'Kurukshetra',
@@ -134,9 +164,7 @@ export function duelCamera(s, tick, aspect, feed, field) {
   }
   // Travel alongside the first arrow capable of ending the duel. The defense
   // and damage are still unresolved. Only the shot clock changes tempo.
-  const last = events.find(
-    (v) => v.decisive && !v.melee && v.kind !== 'cancelled' && tick >= v.tick && tick < v.impact,
-  );
+  const last = decisiveArrow(events, tick);
   if (last && field?.actors[last.from].launchTick === last.tick) {
     const u = (tick - last.tick) / (last.impact - last.tick);
     const target = 1 - last.side;
@@ -148,113 +176,127 @@ export function duelCamera(s, tick, aspect, feed, field) {
       const arc = ease(u / cut);
       // Hold the arrow tip on the leading third as the lens swings from
       // profile toward the target. Don't mutate the ballistic trajectory.
-      const angle = 1.32 - 0.89 * arc;
+      const angle = 1.72 - 1.26 * arc;
       const yaw = (last.side ? Math.PI : 0) + (last.side ? -angle : angle);
       const direction = Math.atan2(last.tx - last.x, last.tz - last.z);
       const mark = {
         x: point.x - 0.19 * Math.sin(direction),
         z: point.z - 0.19 * Math.cos(direction),
       };
-      frame = shot(mark, last.side, yaw, 0.12 - 0.17 * Math.sin(Math.PI * arc), 1.19 + 0.49 * arc, level, 39);
+      frame = shot(mark, last.side, yaw, 0.14 - 0.21 * Math.sin(Math.PI * arc), 1.64 + 0.51 * arc, level, 38);
     } else {
-      frame = single(target, 1.17 + 0.42 * (u - cut), 1.11, 0.73, 0.045);
+      frame = single(target, 1.18, 1.32, 0.72, 0.031, 0.21);
+      frame.fov = 34;
     }
     frame.pace = 1 - 0.64 * ease(u / 0.19) * ease((1 - u) / 0.24);
     return frame;
   }
-  // Meet the crossing volley edge-on. Cut only when two opposing
-  // arrows are in flight together so the center is never an empty shot.
-  if (
-    beat === 5 &&
-    flight > 0 &&
-    flight < 0.96 &&
-    !e.melee &&
-    events.some(
-      (other) => other.side === rival && !other.melee && other.kind !== 'cancelled' && other.tick === e.tick,
-    )
-  ) {
-    const mid = 4 * flight * (1 - flight);
-    return both(1.34 + 0.47 * flight, 0.088, span * (1.25 - 0.94 * mid), 0.76 + 0.185 * mid);
-  }
-  const parry = events.findLast(
-    (other) =>
-      other.defense === 'block' &&
-      other.kind !== 'cancelled' &&
-      tick >= other.impact - 5 &&
-      tick < other.impact + 10,
-  );
-  if (parry) return single(1 - parry.side, 1.19 - 0.27 * (tick - parry.impact) * DT, 1.54, 0.71, 0.04);
-  // The two archers face opposite ways. Their inside arms and arrow
-  // shafts occupy different halves of the frame on the reverse angle.
-  if (cast[side].weapon === 'bow' && beat === 2 && e.sequence < 10) {
-    const draw = ease(elapsed / 1.26);
-    return close(side, 0.72 - 0.335 * draw, 0.69 - 0.351 * draw, 0.081 - 0.076 * draw, 0.77 + 0.23 * draw);
-  }
-  if (cast[rival].weapon === 'bow' && beat === 1 && e.sequence < 10) {
-    const draw = ease((elapsed + 0.11) / 1.33);
-    return close(rival, 0.27 + 0.18 * draw, 0.445 + 0.312 * draw, 0.052 + recoil, 1 - 0.3 * draw);
-  }
-  if (e.sequence === 7 && !e.melee) {
-    const k = ease(elapsed / 1.6);
-    return both(1.9 - 0.46 * k, 0.087 + 0.22 * k, span * 0.98 + 2, 0.67);
-  }
-  if (e.sequence >= 10 && !e.melee) {
-    // Compress the distance for the last exchanges. Track the real return
-    // shot through impact so a fatal arrow is visible before the fall.
-    const incoming = events.findLast((e) => e.side === rival && tick >= e.tick && tick <= e.impact + 7);
-    if (incoming) return single(side, 1.31, 0.99 + 0.027 * (tick - incoming.tick), 0.743, 0.043);
-    if (e.sequence % 2 === 0)
-      return close(rival, 0.58 + 0.224 * elapsed, 0.62 + 0.41 * elapsed, -0.044, 0.85);
-    if (e.charged) return close(side, 0.39 + 0.3 * elapsed, 0.55 + 0.45 * elapsed, 0.014, 0.93);
-    return single(side, 2.76 - 0.28 * elapsed, 1.12, 0.76, 0.06, 0.6);
-  }
-  if (beat === 6) {
-    // Watch the attack arrive from behind the defender, then cut to the parry.
-    const k = ease(elapsed / 1.6);
-    return single(rival, 2.9 - 0.48 * k, 1.5 + 0.68 * k, 0.7, 0.074, 0.59);
-  }
-  if (beat === 1 || beat === 5) {
-    // Reverse on the rival's answer. Hold the reaction through the impact.
-    return single(
-      rival,
-      (beat === 1 ? 0.47 : 1.63) + elapsed * (beat === 1 ? 0.29 : -0.36),
-      1.54 - 0.41 * ease(elapsed / 1.7),
-      0.72 + 0.044 * elapsed,
-      0.03 + recoil,
-    );
-  }
-  if (beat === 3)
-    return both(
-      1.32 + 0.29 * elapsed,
-      0.04 + 0.035 * elapsed + recoil,
-      span * 1.1 + 2 - elapsed * 0.83,
-      0.61,
-    );
-  if (beat === 4)
-    return single(side, 2.67 - 0.22 * elapsed, 1.74 + 0.36 * elapsed, 0.755, 0.019 + 0.047 * elapsed, 0.398);
-
-  if (flight <= 0 || e.melee) {
-    const k = ease(elapsed);
-    return single(
-      side,
-      beat === 0 ? 1.24 - 0.54 * k : 0.37 + 0.16 * k,
-      beat === 0 ? 1.45 - 0.69 * k : 1.03 - 0.22 * k,
-      0.69 + 0.127 * k,
-      0.07 - 0.11 * k,
-      0.14,
-    );
-  }
-  if (flight < 0.9 && beat === 0) {
-    // Follow just behind the arrow on its physical 550ms arc.
-    const rig = field?.actors[e.from];
-    if (rig?.launchTick === e.tick) {
-      const point = duelPoint(field.arrow, field, e, tick);
-      const level = point.y - field.scene.userData.surfaceHeight(point.x, point.z);
-      return shot(point, side, (side ? Math.PI : 0) + dir * 0.65, 0.035, 1.49, level, 42);
+  if (archers) {
+    // After the opening exchange, follow the Pandava draw clock so
+    // the two shield reversals stay in frame whichever side initiated.
+    const cue =
+      side && e.sequence >= 2
+        ? (events.findLast((v) => !v.side && v.kind !== 'cancelled' && v.start <= tick) ?? e)
+        : e;
+    const ready = duel.ready?.[cue.side] ?? cue.impact;
+    const cycle = cue.sequence + Math.min(1, (tick - cue.start) / Math.max(1, ready - cue.start));
+    const between = (from, to) => ease((cycle - from) / (to - from));
+    if (!e.sequence && flight < 0.9) {
+      const k = ease(elapsed / 1.39);
+      return portrait(
+        side,
+        1.44 - 0.55 * k,
+        1.52 - 0.6 * k,
+        -0.03 + 0.068 * k,
+        0.23 * k,
+        0.22 - 0.051 * k,
+        0.69 + 0.07 * k,
+      );
     }
-    // The rig is updated after the camera. Keep the draw until the exact
-    // release socket has been frozen, even if we entered Cinema mid-flight.
-    return single(side, 0.7, 0.97, 0.817, -0.04, 0.14);
+    // The countershot starts just before contact. Hold through the hit,
+    // the answering draw and the shift of weight toward the second shot.
+    if (cycle < 2) {
+      const k = between(0.87, 2);
+      return portrait(
+        rival,
+        side ? 0.46 + 0.38 * k : 0.71 + 0.17 * k,
+        0.69 + 0.64 * k,
+        -0.062 + 0.144 * k + recoil,
+        0.85 - 0.73 * k,
+        0.19,
+      );
+    }
+    if (cycle < 3) {
+      const k = between(2, 2.94);
+      // Karna lifts his inside pauldron at recovery. Drift around it
+      // while Arjuna's reverse needs space for the returning bow.
+      return close(
+        side,
+        side ? 0.61 + 0.28 * k : 0.72 - 0.063 * k,
+        0.68 - 0.27 * k,
+        0.07 - 0.058 * k,
+        0.69 + 0.31 * k,
+      );
+    }
+    if (cycle < 4.4) {
+      const k = between(3, 4.4);
+      return single(side, 2.74 - 0.52 * k, 1.38 + 1.31 * k, 0.69, 0.043 + 0.098 * k, 0.64);
+    }
+    if (cycle < 6) {
+      const k = between(4.4, 6);
+      const frame = both(1.97 - 0.84 * k, 0.49 - 0.49 * k, span * (1.35 - 0.52 * k) + 1, 0.72);
+      // Slow just the shared flight. Keep the screen direction and the
+      // camera move uninterrupted while the arrows pass one another.
+      if (
+        flight > 0 &&
+        flight < 1 &&
+        events.some((v) => v.side !== side && v.tick === e.tick && v.kind !== 'cancelled')
+      )
+        frame.pace = 1 - 0.47 * ease(flight / 0.31) * ease((1 - flight) / 0.31);
+      return frame;
+    }
+    // Give each shield its own angle. Keep both combatants on the
+    // established axis as the reverse volley skims the ground.
+    if (cycle < 7.4) {
+      const k = between(6, 7.4);
+      return single(1, 0.69 + 0.13 * k, 1.29 + 0.92 * k, 0.668, -0.083 + 0.231 * k, 0.21);
+    }
+    if (cycle < 8.61) {
+      const k = between(7.4, 8.61);
+      return single(0, 2.48 - 0.59 * k, 2.11 - 0.42 * k, 0.63, 0.04 + 0.085 * k, 0.62);
+    }
+    if (cycle < 9.68) {
+      const k = between(8.61, 9.68);
+      return single(0, 0.88 - 0.21 * k, 2.25 - 0.23 * k, 0.655 + 0.04 * k, -0.088 + 0.166 * k, 0.24);
+    }
+    // Hold the wide angle until the high guard drops on the countershot.
+    const reveal = side ? 10.75 : 11.15;
+    if (cycle < reveal) {
+      const k = between(9.68, reveal);
+      return both(1.13 + 0.69 * k, 0.063 + 0.19 * k, span * (1 + 0.38 * k), 0.73);
+    }
+    // Let the draw hand settle in the foreground before following the
+    // missile. The live event chooses the shooter even for a reversal.
+    const charge =
+      events.find((v) => v.decisive && v.kind !== 'cancelled' && v.start <= tick) ??
+      events.find((v) => v.charged && v.kind !== 'cancelled' && v.start <= tick);
+    const shooter = charge?.side ?? 1;
+    const k = between(reveal, 12.14);
+    return portrait(
+      shooter,
+      shooter ? 0.82 + 0.12 * k : 0.57 + 0.37 * k,
+      0.55 + 0.82 * k,
+      0.016 - 0.103 * k + (shooter ? 0.257 * (1 - k) ** 3 : 0),
+      0.97 - 0.86 * k,
+      0.28,
+      0.74,
+    );
   }
-  return single(rival, 1.37 - 0.16 * elapsed, 1.77 - 0.28 * elapsed, 0.69, 0.035 + recoil);
+
+  // Spears and ranged implements pivot across a different line of
+  // action. A two-shot keeps both weapons visible on the approach.
+  const k = ease(elapsed / 1.61);
+  if (beat % 3 === 0) return both(1.22 + 0.36 * k, 0.061 + 0.17 * k, span * 1.12 + 2);
+  const i = beat % 3 === 1 ? rival : side;
+  return single(i, 1.51 - 0.62 * k, 1.88 - 0.58 * k, 0.64 + 0.08 * k, 0.05 + recoil, 0.24);
 }

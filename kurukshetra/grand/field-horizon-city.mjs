@@ -112,7 +112,7 @@ export function skyline(uniforms, half, display) {
         vec3 p = (instanceMatrix*vec4(position,1.)).xyz;
         vec3 n = normalize(mat3(instanceMatrix)*normal);
         float light = max(0.,dot(n,normalize(sun+vec3(0.,.4,0.))));
-        vec3 rock = vec3(.255,.175,.19)+vec3(.28,.23,.15)*light;
+        vec3 rock = vec3(.103,.101,.129)+vec3(.225,.153,.11)*light;
         rock += max(0.,surface)*vec3(.26,.21,.12)*(.4+light);
         if (surface<0.) {
           float u = (-surface-1.)/14.;
@@ -125,11 +125,11 @@ export function skyline(uniforms, half, display) {
         float sunward = exp(-4.7*length(normalize(ray)-sun));
         float mist = smoothstep(8.,42.,p.y);
         float distanceFade = smoothstep(90.,790.,length(ray));
-        float contrast = (.44+.28*mist)*(1.-.56*distanceFade);
+        float contrast = (.52+.29*mist)*(1.-.37*distanceFade);
         float veil = smoothstep(.26,1.14,length(ray)*density);
         contrast = mix(.96,contrast,veil);
         contrast += (1.-smoothstep(72.,225.,length(ray)))*.24;
-        vec3 scatter = haze + vec3(.32,.135,.049)*sunward;
+        vec3 scatter = haze + vec3(.44,.195,.062)*sunward;
         tone = mix(scatter,rock,min(1.,contrast));
         altitude = vec2(p.y,smoothstep(.7,4.,length(ray)*density));
         gl_Position = projectionMatrix*viewMatrix*vec4(p,1.);

@@ -4,6 +4,7 @@ import { transients } from '../sound.mjs';
 import { foley } from './sound-foley.mjs';
 
 export const limit = (value, min = 0, max = 1) => Math.min(max, Math.max(min, value));
+export const outputGain = .472;
 const pan = x => limit(x, -.96, .96);
 const { exp, sin, cos, abs, PI } = Math;
 
@@ -45,8 +46,9 @@ export function forge(ctx) {
   render('bow', .529, (t, sub, body, mid, air) => {
     const cycles = 2 * PI * (114 * t + 1.19 * (1 - exp(-104 * t)));
     const cord = sin(cycles + .24 * body) + .58 * sin(2.08 * cycles) + .47 * sin(4.11 * cycles);
-    return .63 * cord * exp(-23 * t) + (body + mid * 3 + air * 4) * exp(-97 * t)
-      + .54 * ring(332, t, 18) + .28 * ring(690, t, 21);
+    return .46 * cord * exp(-32 * t) + (body + mid * 3 + air * 4) * exp(-97 * t)
+      + .24 * ring(332, t, 25) + .15 * ring(690, t, 27)
+      + (body * 1.5 + mid + air * .67) * exp(-abs(t - .033) * 89);
   });
   render('nock', .246, (t, sub, body, mid, air) =>
     (1.8 * body + mid * 2.8 + air * .8) * exp(-126 * t)
@@ -215,16 +217,18 @@ export function studio(ctx) {
   };
   // One destination, also used by the game recorder. Catch fast impacts
   // that get through the compressor, reserving headroom for dialogue.
-  const main = gain(ctx.destination, .412);
+  const main = gain(ctx.destination, outputGain);
   const ceiling = ctx.createWaveShaper();
-  ceiling.curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh(1.7 * (i / 1024 - 1)));
+  ceiling.curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh(1.36 * (i / 1024 - 1)));
   ceiling.connect(main);
   const compressor = ctx.createDynamicsCompressor();
-  compressor.threshold.value = -17;
-  compressor.knee.value = 9;
-  compressor.ratio.value = 5;
-  compressor.attack.value = .002;
-  compressor.release.value = .165;
+  // Let the first few milliseconds of string, wood and armor through.
+  // The slower tails then release before the next exchange.
+  compressor.threshold.value = -13;
+  compressor.knee.value = 8;
+  compressor.ratio.value = 3.6;
+  compressor.attack.value = .006;
+  compressor.release.value = .121;
   compressor.connect(ceiling);
   // Dialogue plays through the adviser's video. Open a space in the
   // battle's presence band for its consonants without losing the bass.
@@ -232,7 +236,14 @@ export function studio(ctx) {
   presence.type = 'peaking';
   presence.frequency.value = 1920;
   presence.Q.value = .62;
-  presence.connect(compressor);
+  // Inaudible pressure from distant formations must not trigger a gain
+  // reduction just before the foreground archer releases.
+  const rumble = ctx.createBiquadFilter();
+  rumble.type = 'highpass';
+  rumble.frequency.value = 27;
+  rumble.Q.value = -3;
+  presence.connect(rumble);
+  rumble.connect(compressor);
   const world = gain(presence, 0);
   const convolver = ctx.createConvolver();
   convolver.buffer = echoes(ctx);
@@ -318,7 +329,7 @@ export function studio(ctx) {
   }
   return {
     ctx, main, ranks, powers, world, far, stop, duel, clash: bus(duel, pools.duel),
-    detail, horizon, presence, touch: bus(detail, pools.foley),
+    detail, horizon, sky, presence, touch: bus(detail, pools.foley),
     command: bus(commands, pools.orders), hero: bus(skirmish, pools.heroes),
     skirmish, skill: bus(skirmish, pools.skills), divine: bus(powers, pools.divine),
     close: bus(ranks, pools.ranks), distant: bus(far, pools.ranks),

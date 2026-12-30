@@ -7,6 +7,7 @@ import {helmet} from './armor-helmets.mjs';
 import {cuirass,pauldron,backRig} from './armor-body.mjs';
 import {regalia} from './armor-drapery.mjs';
 import {arm,leg} from './armor-limbs.mjs';
+import {carry,clavicle} from './armor-motion.mjs';
 import {troopMotion} from './troop-motion.mjs';
 import {blade as talwar,buckler,sceptre} from './armor-arsenal.mjs';
 import {crossbow,gada,mystic,shield,spear,sword} from './armor-weapons.mjs';
@@ -129,7 +130,7 @@ export function build(id,detail=2){
     chest.rotation.set((shade?.457:heavy?.114:id==='K03'?.191:.058)+.072*move+.094*attack,yaw,.019*rest+.05*sway+(drawn?-.081:shade?.116:0),'YXZ');
     head.rotation.set((shade?.107:-.013)+.017*rest-.066*attack,.133*yaw+.061*sin(t*1.953),-.035*rest);
     if(rankPose){
-      rankPose(t,phase,move,attack,seed,motion?.prepare);
+      rankPose(t,phase,move,attack,seed,motion?.prepare,motion?.rankStyle);
       support?.(L,attack);
     }else if(drawn){
       const dip=.696*move+.064*rest;
@@ -170,7 +171,9 @@ export function build(id,detail=2){
       }else w.rotation.set(t*.463+i,t*1.71+i,.465*sin(t)+t*.616);
     }
     const weight=castPose?.(cast,body,hip,chest,head,R,L,motion)??0;
+    if(hero)carry(F,t,phase,move,attack,weight,body,hip,chest,head,R,L);
     if(hero&&motion)reaction(F,body,chest,hip,head,R,L,motion,cast,t,sockets.tip,delta);
+    if(hero)for(const {s,socket} of arms)clavicle(F,s,socket,cast,motion);
     if(drawn){
       head.position.set(0,2.781,.154).applyQuaternion(chest.quaternion);
       left.shoulder.position.copy(left.socket).applyQuaternion(chest.quaternion);
@@ -206,7 +209,7 @@ export function build(id,detail=2){
       sockets.tip.rotation.set(.461+t*.618,t*1.27+cast*6.28,.733-.148*sin(t*2.2));
       left.flex?.(ease(.294,.64,cast)*ease(.976,.738,cast));
     }else if(id==='P23')left.flex?.(.7-.4*attack-.418*weight);
-    for(const {s,shoulder,guide,hand,pose} of arms){
+    for(const {s,shoulder,guide,hand,pose,lower} of arms){
       if(!heavy) {
         const reach=2.654;
         guide.copy(hand.position).sub(shoulder.position).clampLength(0,reach);
@@ -233,6 +236,15 @@ export function build(id,detail=2){
         guide.set(s*1.679,-1.31+1.437*reach,(id==='P14'?.04:-.638)-.216*reach);
       }else guide.set(s*1.24,-1,-.871);
       pose(shoulder.position,hand.position,guide);
+      if(hero&&drawn){
+        // Pronation rolls the forearm guard about the radius. Rotation
+        // around the local bone axis leaves both elbow and wrist fixed.
+        const set=ease(.172,.49,cast)*ease(.826,.693,cast);
+        const loose=ease(.617,.706,cast)*ease(.861,.721,cast);
+        const guard=motion?.block??0;
+        const twist=s>0?-.137*set-.171*loose+.228*guard:.248*set-.361*loose-.176*guard;
+        lower.rotateY(twist*(1-fall));
+      }
       shoulder.quaternion.copy(chest.quaternion);
       shoulder.rotateZ(s*(drawn?.224:heavy?.149:.083)+s*.088*attack);
     }

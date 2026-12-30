@@ -11,8 +11,35 @@ const pose =
   `
   attribute vec4 home,motion;
   attribute vec4 variant;
-  uniform float span;
+  uniform float span,side;
+  #ifdef FOOT_SOLDIER
+    attribute vec4 flex;
+  #endif
+  #ifdef RANK_PORTRAIT
+    attribute vec3 rankUV;
+    varying vec3 vPortrait;
+  #endif
   vec3 weathered(vec3 pigment,float height){
+    #ifdef FOOT_SOLDIER
+      float enamel=fract(variant.x*(31.821+variant.x*127.23));
+      if(flex.z==1.) {
+        // Each shield keeps its raised border and lotus relief, with
+        // interchangeable blue, ivory and old gold inlays.
+        if(flex.w==1.) {
+          if(enamel<.22) pigment=vec3(.62,.49,.31);
+          else if(enamel<.47) pigment=vec3(.017,.033,.067);
+        } else if(flex.w==2.) {
+          if(enamel<.22) pigment=vec3(.012,.033,.133);
+          else if(enamel<.47) pigment=vec3(.65,.275,.044);
+        }
+      } else if(flex.x==3.&&flex.w==1.){
+        if(enamel<.24) pigment=side>.5?vec3(.08,.01,.006):vec3(.60,.47,.30);
+        else if(enamel<.51) pigment*=.37;
+      } else if(flex.w==6.) pigment*=.76+.39*fract(variant.x*19.);
+      else if(flex.w==2.&&side>.5) pigment*=mix(vec3(.54,.58,.61),vec3(1.19,.94,.89),enamel);
+      else if(flex.w==5.) pigment*=mix(vec3(.75,.51,.34),vec3(1.06,1.09,1.23),fract(variant.x*8.));
+      else if(flex.w==4.||flex.w==1.) pigment*=.63+.65*fract(variant.x*16.);
+    #endif
     float grit=(1.-smoothstep(.025,.54,height))*(.07+.20*fract(variant.x*27.));
     float exposure=.82+.26*fract(variant.x*11.);
     vec3 base=pigment*mix(vec3(.91,.94,1.01),vec3(1.07,.99,.85),variant.x)*exposure;
@@ -20,7 +47,6 @@ const pose =
   }
 
   #ifdef FOOT_SOLDIER
-    attribute vec2 flex;
     uniform vec3 neck,leftGrip,rightGrip;
     void gesture(inout vec3 p,inout vec3 n) {
       float part=flex.x;
@@ -30,12 +56,14 @@ const pose =
         // Only the guards carry independent weapons. Transform the whole
         // gauntlet and blade around the wrist, leaving bows untouched.
         vec3 grip=part==6.?leftGrip:rightGrip;
+        if(flex.z==1.||flex.z==2.) p=grip+(p-grip)*(.936+.128*fract(variant.x*23.));
         float angle=(.22*(fract(variant.x*part)-.5)+variant.z*.19)*(1.-motion.w);
         mat2 tilt=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
         p.yz=grip.yz+tilt*(p.yz-grip.yz);
         n.yz=tilt*n.yz;
       }else if(part>=3.){
         float reach=flex.y/255.;
+        if(part==3.) p.y+=reach*(fract(variant.x*17.)-.52)*.27;
         float wave=variant.w-reach*11.+p.x*3.2;
         float bend=part==4.?.112:.078;
         p.x+=sin(wave)*reach*bend;
@@ -44,6 +72,12 @@ const pose =
       }
       if(part==2.||part==3.){
         // A turn about the rest neck is inherited by the plume and visor.
+        if(flex.z==3.) {
+          // Lengthen horns and wings only beyond the edge of the brow.
+          float edge=smoothstep(.062,.178,abs(p.x-neck.x));
+          p.x+=(p.x-neck.x)*edge*(fract(variant.x*7.)-.5)*.53;
+          p.y+=edge*(fract(variant.x*5.)-.5)*.046;
+        }
         float a=variant.z;
         mat2 turn=mat2(cos(a),-sin(a),sin(a),cos(a));
         p.xz=neck.xz+turn*(p.xz-neck.xz);
@@ -73,6 +107,11 @@ const pose =
       p=mix(p,next,blend);
       posedNormal=normalize(mix(posedNormal,otherNormal,blend));
     }
+    #ifdef FOOT_SOLDIER
+      float build=1.+(.16*fract(variant.x*9.)-.08)*(1.-motion.w);
+      p.x*=build;
+      posedNormal.x/=build;
+    #endif
     mat3 basis;
     if(motion.x==0.&&motion.y==0.){
       float s=sin(home.w),c=cos(home.w);
@@ -90,7 +129,7 @@ const pose =
   }
 `;
 
-export function material(rig, air, haze, palette) {
+export function material(rig, air, haze, palette, faces) {
   const uniforms = {
     ...air,
     palette: { value: palette },
@@ -105,7 +144,6 @@ export function material(rig, air, haze, palette) {
       haze +
       `
       attribute vec3 surface;
-      uniform float side;
       uniform vec3 sun;
       varying vec3 paint;
       void main(){
@@ -158,7 +196,14 @@ export function material(rig, air, haze, palette) {
         .replace(
           '#include <color_vertex>',
           `#include <color_vertex>
-          vColor.rgb=weathered(vColor.rgb,position.y);`
+          vColor.rgb=weathered(vColor.rgb,position.y);
+          #ifdef RANK_PORTRAIT
+            vPortrait=vec3(rankUV.xy,4.*rankUV.z);
+            #ifdef FOOT_SOLDIER
+              if(rankUV.z>0.) vPortrait.z=1.+floor(4.*fract(variant.x*(12.69+variant.x*47.4)));
+            #endif
+          #endif
+`
         )
         .replace(
           '#include <beginnormal_vertex>',
@@ -169,7 +214,31 @@ export function material(rig, air, haze, palette) {
       `
         )
         .replace('#include <begin_vertex>', 'vec3 transformed=world;');
+    if (palette.userData.portraits) {
+      shader.fragmentShader =
+        `uniform sampler2D rankFaces[4];
+        varying vec3 vPortrait;
+        ` +
+        shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `
+          #include <color_fragment>
+          if(vPortrait.z>.5){
+            vec3 skinTone;
+            if(vPortrait.z<1.5) skinTone=texture2D(rankFaces[0],vPortrait.xy).rgb;
+            else if(vPortrait.z<2.5) skinTone=texture2D(rankFaces[1],vPortrait.xy).rgb;
+            else if(vPortrait.z<3.5) skinTone=texture2D(rankFaces[2],vPortrait.xy).rgb;
+            else skinTone=texture2D(rankFaces[3],vPortrait.xy).rgb;
+            diffuseColor.rgb*=skinTone;
+          }
+        `
+        );
+    }
   };
+  if (palette.userData.portraits) {
+    metal.defines = { ...metal.defines, RANK_PORTRAIT: 1 };
+    uniforms.rankFaces = { value: faces };
+  }
   const { landmarks } = palette.userData;
   if (landmarks) {
     for (const [name, value] of Object.entries(landmarks)) uniforms[name] = { value };

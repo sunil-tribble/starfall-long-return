@@ -12,7 +12,7 @@ export function build(id,detail=2){
   if(elephant)howdah(k)
   else cavalry(k)
   const sample={}
-  root.userData.animate=(time,move=0,attack=0,seed=0)=>{
+  root.userData.animate=(time,move=0,attack=0,seed=0,cast=0,pose)=>{
     const phase=time*(elephant?.852:1.648)+seed
     const beat=tau*phase, breath=time*(elephant?1.52:2.03)+tau*seed
     const pivot=elephant?1.963:1.37
@@ -21,7 +21,8 @@ export function build(id,detail=2){
     body.position.y=.012*sin(breath)+move*(elephant?.028*cos(beat*2):.036*cos(beat-2.46)-.033*cos(beat*2-1.433))
     body.position.z=attack*(elephant?.157:.079)-pivot*sin(body.rotation.x)
     sample.phase=phase
-    sample.breath=breath
+    sample.style=pose?.rankStyle??0
+    sample.breath=breath+1.54*sample.style*(1-attack)
     sample.time=time
     sample.move=move
     sample.attack=attack

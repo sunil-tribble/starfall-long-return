@@ -10,7 +10,7 @@ self.onmessage = ({ data }) => {
   const { buffer, endpoints, ...request } = data;
   revision = request.revision;
   pending.push({ buffer, endpoints });
-  simulation.postMessage(request);
+  simulation.postMessage(request, request.ranks ? [request.ranks] : []);
   pose ??= legionPoses(data.player, data.factions);
 };
 simulation.onmessage = ({ data }) => {
@@ -20,7 +20,7 @@ simulation.onmessage = ({ data }) => {
   if (!data || data.revision !== revision) return;
   const result = pose(data, storage);
   const { steering, endpoints } = result.frame;
-  self.postMessage(result, [steering.data.buffer, endpoints.buffer]);
+  self.postMessage(result, [steering.data.buffer, endpoints.buffer, result.frame.coords.buffer]);
 };
 simulation.onerror = simulation.onmessageerror = (event) => {
   simulation.terminate();
