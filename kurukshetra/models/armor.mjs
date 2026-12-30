@@ -1,5 +1,6 @@
 import {ready,reaction,fallPose,recover} from './armor-duel.mjs';
 import {heroHead,soldierHead} from './faces.mjs';
+import {maceGesture} from './faces-expression.mjs';
 import {bowRig} from './armor-archery.mjs';
 import {ease,performanceFor} from './armor-casts.mjs';
 import {forge,group,sides,vec,pi,sin,cos} from './armor-forge.mjs';
@@ -123,7 +124,7 @@ export function build(id,detail=2){
     }
   }
 
-  function animate(time,move=0,attack=0,seed=0,cast=0,motion,stepPhase,sighting=false){
+  function animate(time,move=0,attack=0,seed=0,cast=0,motion,stepPhase,sighting=false,strikeAge){
     const fall=motion?.fall??0;
     if(fall){
       const stop=ease(.207,0,fall);
@@ -191,6 +192,14 @@ export function build(id,detail=2){
     }
     const weight=castPose?.(cast,body,hip,chest,head,R,L,motion)??0;
     if(hero)carry(F,t,phase,move,attack,weight,body,hip,chest,head,R,L);
+    const boast=heavy?maceGesture(id,attack,motion,strikeAge):0;
+    if(boast){
+      // Carry the laugh or raised chin through the neck pivot before
+      // the reaction and throat solve, leaving both weapon grips fixed.
+      head.rotation.x-=(K?.321:.418)*boast;
+      head.rotation.y+=(K?.206:.572)*boast;
+      head.rotation.z+=(K?-.073:.102)*boast;
+    }
     if(hero&&motion)reaction(F,body,chest,hip,head,R,L,motion,cast,t,sockets.tip,delta);
     if(hero)for(const {s,socket} of arms)clavicle(F,s,socket,cast,motion);
     if(drawn){
@@ -207,7 +216,7 @@ export function build(id,detail=2){
     if(!aimOnly){
       neck?.(head,chest,t,cast,motion,hip);
       crest?.(t,move,attack);
-      face.userData.animate?.(time,move,attack,seed,cast,motion);
+      face.userData.animate?.(time,move,attack,seed,cast,motion,boast);
       const step=(F.type===16&&F.K===false?0:weight)*ease(.094,.285,cast)*ease(.936,.796,cast);
       for(const pose of legs)pose(body.position.y,phase,move,attack,body.position,step,fall,cast,motion);
     }
@@ -296,8 +305,17 @@ export function build(id,detail=2){
     if(drawn){
       bowPose.loose(attack,cast,fall||victor,motion?.duel,motion?.victory??0,aimOnly);
       if(aimOnly)return;
-    }else if(hero&&type===16){
-      const opening=K?ease(.512,.629,cast)*ease(.902,.73,cast):ease(.215,.493,cast)*ease(.933,.802,cast);
+    }else if(hero&&conjurer){
+      // Cup the orbs together overhead, then lead the throw with the
+      // right palm. The left stays open a beat longer on the follow-through.
+      const cup=ease(.148,.253,cast)*ease(.582,.481,cast);
+      const hold=(1-cup)*(1-fall);
+      const lead=ease(.49,.613,cast)*ease(.874,.692,cast);
+      const trail=ease(.533,.642,cast)*ease(.921,.733,cast);
+      right.flex?.(Math.max(lead,(.279+.078*rest+.557*attack)*hold));
+      left.flex?.(Math.max(.929*trail,(.232-.071*rest+.483*attack)*hold));
+    }else if(reins){
+      const opening=ease(.215,.493,cast)*ease(.933,.802,cast);
       right.flex?.(opening);
       left.flex?.(opening*.878);
     }

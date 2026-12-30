@@ -37,7 +37,7 @@ const skull=[
   [.994,.059,-.001,-.115],[.998,.034,-.025,-.092],[.9996,.015,-.043,-.074],[1,.0001,-.0584,-.0586],
 ];
 const nose=[
-  [0,0],[.239,0],[.257,.013],[.274,.047],[.292,.084],[.308,.098],
+  [0,0],[.242,0],[.26,.01],[.277,.024],[.295,.067],[.313,.094],
   [.325,.097],[.352,.081],[.39,.062],[.431,.045],[.469,.03],[.512,.016],[.558,0],[1,0],
 ];
 function section(table,y,column) {
@@ -117,6 +117,7 @@ function headSurface(id,high) {
   const [jaw,brow,bridge]=cranium(id);
   const [bone,masseter,width,reach,lip,chin,recess]=planes[sitter(id)];
   const [span,turn,skew,dorsum,drop,,age]=expression(id);
+  const length=bridge*reach;
   const smile=id==='P14';
   // The soft cheek bridges a narrower jaw to the zygoma. Scaling all
   // of it with the bone creates a hollow just below the cheekbone.
@@ -167,6 +168,11 @@ function headSurface(id,high) {
       const crease=width+.019+.534*(.285-y)+.009*sin((y-.168)*28)+asym;
       const fold=bell(y,.255,.053)*bell(u,crease,.022+.005*(1-age));
       const eyeSocket=bell(u,.143,.078);
+      // The cornea and both lids sample this same surface. Turn the
+      // socket toward the gaze axis, moving the inner corner back and
+      // supporting the lateral canthus over the zygomatic rim.
+      const r=(u-.137)/.066;
+      const orbit=smooth((1.88-abs(r))/.98)*bell(y,eyeLine,.05);
       const lipEdge=bell(u,span,.016)*bell(y,.179,.019);
       z+=.565*bone*cheek-(.249+.22*age)*recess*bell(u,.229,.082)*bell(y,.251,.088)
         +(.006-.003*age)*pad+.003*jawline+.63*asym*cheek
@@ -175,20 +181,21 @@ function headSurface(id,high) {
         +.005*bell(u,.245,.05)*bell(y,.407,.039)
         +.026*bell(y,browLine,.034)*bell(u,.144,.115)
         -.039*bell(y,.465,.054)*bell(u,.137,.097)
+        +orbit*(.005+.029*r-.004*r*r)
         +.017*lid*bell(y,eyeLine,.032)-.006*lid*bell(y,eyeLine+.033-d*.083,.011)
         +.0065*lid*bell(y,eyeLine-.036,.023)
-        +bridge*reach*section(nose,y,1)*bell(x,.21*skew*tip,noseWidth)
+        +(length+(1-length)*.53*tip)*section(nose,y,1)*bell(x,.21*skew*tip,noseWidth)
         +dorsum*bell(y,.391,.045)*bell(u,0,.039)
         +.032*ala-.0057*flared+.007*bell(y,.306,.027)*bell(x,.002,.035)
         -.011*bell(u,width*.706,.016)*bell(y,.281+.156*(u-width*.71),.009)
-        +.016*bell(y,.271,.018)*bell(u,0,.018)
+        +.008*bell(y,.273,.02)*bell(u,0,.021)
         -.0045*bell(y,.326,.035)*bell(u,width+.022,.019)
         -(.0011+.0041*age)*fold+.004*bell(y,.269,.021)*bell(u,.052,.026)
         +(.0015+.004*age)*bell(y,.254,.068)*bell(u,crease+.034,.044)
         +.0027*bell(u,.018+.181*(.236-y)+asym*.54,.015)*bell(y,.232,.028)
         -.0019*bell(x,.35*asym,.017)*bell(y,.229,.023)
         +.008*bell(u,.038,.073)*bell(y,.203,.056);
-      dy-=(drop+.001)*tip*bell(u,.006,.041)+.001*ala;
+      dy-=(drop*.71+.001)*tip*bell(u,.006,.043)+.001*ala;
       const q=u/span;
       if(high&&y<.424){
         // The cheek has two planes. The malar fat pad sits forward of
@@ -224,6 +231,14 @@ function headSurface(id,high) {
             +.0018*rim-.0079*cavity);
           dy+=start*(.0063*cavity-.0011*rim-.0031*alar-.0031*septum+.0017*cartilage);
         }
+      }
+      // Bring the whole dental arch forward with the lip rolls. The
+      // scan carries the support under the philtrum but has no mouth
+      // interior, so keep the depth of the seal relative to this arch.
+      if(y<.275){
+        const arch=smooth((.186-u)/.151)*smooth((.275-y)/.032);
+        z+=arch*(.0105*smooth((y-.02)/.051)+.005*smooth((y-.085)/.049)
+          +.004*smooth((y-.19)/.049));
       }
       if(y<.305&&q<1.8){
         // The upper lip rolls into a central tubercle and two wings.
@@ -436,7 +451,7 @@ function portrait(h) {
       // The sill shades the nasal vestibule even looking up at the face.
       // Use the same ellipse as the hollow, before atlas registration.
       const cavity=nostril(width,abs(p[0]),v,skew*sin(3*a+.38));
-      level*=.083+.917*smooth((cavity-.464)/1.656);
+      level*=.118+.882*smooth((cavity-.326)/1.443);
     }
     if(samples) {
       const k=((2*angles.length-1)*y+angles.length-1+x)*3;

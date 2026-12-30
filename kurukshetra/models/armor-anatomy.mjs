@@ -222,8 +222,8 @@ function contraction(mesh,s){
   };
 }
 
-// The grip is the rig origin. Draw and casting hands need three moving
-// joints per finger. A fist can carry its bent phalanges on one pivot.
+// The wrist and nock share an origin. The free hand opens from the
+// knuckle row while the weapon hand keeps its proximal pads planted.
 export function fingers(g,s,open,F){
   const palm=group(g);
   palm.scale.x=s;
@@ -267,23 +267,35 @@ export function fingers(g,s,open,F){
     const hinge=[-1.252,-.98,-.996,-1.43][i];
     const hook=[-1.287,-1.176,-1.178,-1.267][i];
     const raise=[-.223,-.151,-.221][i],cant=[-.028,-.148,-.172][i];
-    const close=[-2.845,-2.736,-2.197][i],unwind=[.967,.901,.551][i];
+    const close=[-2.784,-2.85,-2.268][i],unwind=[.906,1.015,.622][i];
     const recoil=[.276,.289,.304][i];
-    const pinch=[.103,-.09,-.015][i];
+    const pinch=[-.034,.009,.024][i];
     const rollIn=[-.121,.155,.011][i];
-    const closeRow=[-.019,.043,.026,.023][i];
-    moves.push((amount,load,strings,peel,bearing,slipOff)=>{
+    const closeRow=[-.036,.061,.038,.027][i];
+    const relax=[.29,.43,.52,.61][i]*(F.solar?1.21:1);
+    const pressure=[.082,.109,.071,0][i];
+    const gather=[.182,-.126,-.05,0][i];
+    moves.push((amount,load,strings,peel,bearing,slipOff,settle)=>{
       if(draw){
         const t=Math.max(0,Math.min(1,(amount-.097*i)/(1-.097*i)));
+        // The string straightens the tip first. After the hand has
+        // passed the ear the knuckles droop back into a loose hook.
         const free=t*t*(3-2*t),spread=free*releaseFan[i];
+        const drift=relax*spread*settle;
         const hold=(1-free)*load,slip=1-(1-spread)**2;
         const curl=(rake+(i===0?.066:i===1?-.049:0)*hold)*(1-spread);
         const roll=(i===1?-.194:i===2?-.096:i===3?-.117:.023)*(1-spread);
-        a.rotation.set(f*.107*spread+curl,base*(1-spread)+.032*spread-.032*hold,roll,'XYZ');
-        b.rotation.set(.039*f*spread,hinge*(1-spread)-.183*spread-.071*hold,0);
-        c.rotation.y=hook*(1-slip)-.095*slip-.092*hold;
+        // The space needed by the nock closes once the arrow is gone.
+        const pitch=(f*.107+gather)*spread+curl;
+        a.rotation.set(pitch,base*(1-spread)+.032*spread-.032*hold-.46*drift,roll,'XYZ');
+        b.rotation.set(.039*f*spread,hinge*(1-spread)-.183*spread-.071*hold-drift,0);
+        c.rotation.y=hook*(1-slip)-.095*slip-.092*hold-.64*drift*settle;
         const squeeze=load*(1-peel)**2;
-        a.position.y=y[i]+closeRow*squeeze*bearing;
+        // Flatten the pad across the string, leaving the length between
+        // hinges untouched. The IK seat below uses the same loaded radius.
+        const flatten=pressure*squeeze*bearing;
+        c.scale.set(1-flatten,1+.57*flatten,1);
+        a.position.y=y[i]+closeRow*(squeeze*bearing+.42*spread*(1-bearing));
         if(i===3||!bearing)return;
 
         // Work in the plane of the finger. Tilt the hinge row so the
@@ -301,7 +313,7 @@ export function fingers(g,s,open,F){
         const angle=close+unwind*peel+.272*(1-load)*(1-peel);
         const u=sin(angle),v=cos(angle);
         const slope=(axis.x*v-axis.z*u)/across;
-        const seat=.86*r+.0098+.0028*peel,offset=seat*Math.sqrt(1+slope*slope);
+        const seat=.86*r*(1-flatten)+.0098+.0028*peel,offset=seat*Math.sqrt(1+slope*slope);
         const along=spans[2]*length*(.56+.172*peel);
         const dx=point.x+offset*v-along*u,dz=point.z-offset*u-along*v;
         // The two remaining lengths close the triangle from knuckle
@@ -314,20 +326,23 @@ export function fingers(g,s,open,F){
         b.rotation.set(b.rotation.x*(1-bearing),blend(b.rotation.y,bend,-.814+.013*i),0);
         c.rotation.y=blend(c.rotation.y,Math.min(-.081,angle-pivot-bend),-.128-.041*i);
       }else if(open){
-        const fan=amount*(1-.056*i);
-        a.rotation.set(-.24-.064*i+.422*fan,.101*f+.169*f*fan,0);
-        b.rotation.x=-.497-.09*i+.541*fan;
-        c.rotation.x=-.518-.056*i+.455*fan;
+        // Reach with the index, then fan out from the palm. The last
+        // joint trails the middle joint instead of snapping straight.
+        const t=Math.max(0,Math.min(1,(amount-.088*i)/(1-.088*i)));
+        const fan=t*(2-t)*(1-.056*i);
+        a.rotation.set(-.24-.064*i+.422*fan,.101*f+.169*f*fan,.042*f*fan);
+        b.rotation.x=-.497-.09*i+.541*t*(1-.056*i);
+        c.rotation.x=-.518-.056*i+.455*t*t*(1-.056*i);
       }else{
-        const spread=amount*(1-.081*i);
+        const spread=Math.max(0,amount-.075*i)*(1-.081*i)/(1-.075*i);
         a.rotation.set(f*.157*spread,-.267+.276*spread,0);
         b.rotation.y=-1.115+.826*spread;
         c.rotation.y=-1.071+.789*spread;
       }
     });
   }
-  moves.push(opposedThumb(palm,open,draw,F));
-  return (amount,load=0,strings,peel=0,bearing=0)=>{
+  const thumb=opposedThumb(palm,open,draw,F);
+  return (amount,load=0,strings,peel=0,bearing=0,settle=0)=>{
     let slipOff=0;
     if(bearing){
       // Only follow the first few millimetres of travel. The string
@@ -337,6 +352,7 @@ export function fingers(g,s,open,F){
       slipOff=Math.min(1,Math.max(0,(travel.length()-.008)/.067));
       travel.clampLength(0,.016).applyQuaternion(inv).divide(palm.scale);
     }
-    for(const move of moves)move(amount,load,strings,peel,bearing,slipOff);
+    for(const move of moves)move(amount,load,strings,peel,bearing,slipOff,settle);
+    thumb(amount,load,settle);
   };
 }

@@ -142,7 +142,8 @@ export class HeroRigs {
     this.recoil(pose, rig, id);
     hero.position.set(pose.x, pose.base, pose.z);
     hero.rotation.set(pose.pitch, pose.yaw, pose.roll, 'YXZ');
-    const attack = rig.duelist || rig.cast ? 0 : strikeWeight(pose.fireAge);
+    const ordinary = !rig.duelist && !rig.cast;
+    const attack = ordinary ? strikeWeight(pose.fireAge) : 0;
     hero.userData.animate(
       (tick - 1) * DT,
       pose.speed,
@@ -150,7 +151,9 @@ export class HeroRigs {
       rig.seed,
       phase,
       rig.duelist ? rig.motion : undefined,
-      rig.stepPhase
+      rig.stepPhase,
+      false,
+      ordinary ? pose.fireAge * DT : undefined
     );
     hero.updateMatrixWorld(true);
     for (const name of rig.joints)

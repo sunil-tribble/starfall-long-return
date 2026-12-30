@@ -122,8 +122,10 @@ export function troopMotion(F,body,hip,chest,head,right,left){
       L.position.set(width-.146*turn+.261*attack,high-.246*turn-.237+.613*follow,1.621-.276*lift+.426*attack);
       R.rotation.set(-.178+.153*turn+.247*attack,.383-.178*attack,-.124*prayer-.187*follow);
       L.rotation.set(-.176-.158*turn+.195*follow,-.372+.218*attack,.183*prayer+.147*attack);
-      right.flex?.(.41+.188*turn+.398*attack);
-      left.flex?.(.41-.177*turn+.359*follow);
+      // Cup the seals in prayer. The leading hand opens on contact,
+      // the lower hand only as it follows the departing wave.
+      right.flex?.(.41+.188*turn+.398*attack-.201*prepare);
+      left.flex?.(.41-.177*turn+.359*follow-.152*prepare);
       chest.rotation.y-=.267*attack+.134*turn;
     }else if(id==='K08'){
       // A reverse low cut with the left blade. The right dagger guards

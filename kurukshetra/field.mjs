@@ -329,7 +329,7 @@ export function battlefield(s, canvas, overlay) {
         actor.scale.setScalar(size);
         const stride = u.form ? 0 : (rec.stride ??= strideLength(code, actor.children[0].scale.x * size));
         const gait = stride ? 2 * Math.PI * (seed + travel / stride) : undefined;
-        actor.userData.animate(t, rec.move, strikeWeight(elapsed / DT), seed, 0, undefined, gait);
+        actor.userData.animate(t, rec.move, strikeWeight(elapsed / DT), seed, 0, undefined, gait, false, elapsed);
       } else {
         const detail = extent > 98 || u.code === "Citadel" ? 1 : 0;
         const key = code + detail + (u.structure ? u.side : "");

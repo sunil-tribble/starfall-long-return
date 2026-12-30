@@ -9,6 +9,19 @@ export const smooth=t=>clamp(t)**2*(3-2*clamp(t));
 export const bell=(x,c,w)=>exp(-(((x-c)/w)**2));
 // Stop separating the lips where their lining rejoins the cheek.
 export const lipDepth=q=>smooth((.925-q)/.348);
+export const shoots=id=>byId[id]?.weapon==='bow'||id.slice(1)==='03';
+
+// The moment the gada returns across the shoulder. The neck and face
+// sample the same gesture so a parry or a hit cancels both together.
+export function maceGesture(id,attack,motion,strikeAge) {
+  if(id!=='P14'&&id!=='K14')return 0;
+  // An ordinary strike reaches peak weight in one tick. Follow elapsed
+  // recovery instead, or the head snaps twice through the same gesture.
+  const rise=strikeAge!==undefined?smooth((strikeAge-.03)/.219)*(1-smooth((strikeAge-.302)/.337)):
+    id==='P14'?6.75*attack*(1-attack)**2:9.48*attack*(1-attack)**3;
+  const stop=max(motion?.shock??0,motion?.hit??0,motion?.block??0,motion?.fall??0,motion?.victory??0);
+  return rise*(1-smooth(stop/.38));
+}
 
 // The lower lip and attached follicles follow the same pivot. A separate
 // beard falloff would push the whiskers through the lip as the jaw opens.
@@ -45,7 +58,7 @@ export function expressions(h,skin) {
   const [span,,,,,angle,age]=expression(id);
   // The archers hold their breath through aim. Keep the contraction
   // around the eyes and the back of the jaw, clear of the mouth corners.
-  const archer=id==='P13'||id==='K13',pull=archer?.24:1;
+  const archer=shoots(id),pull=archer?.24:.56;
   skin.morph=[];
   skin.jaw=[];
   skin.wince=[];
@@ -64,8 +77,8 @@ export function expressions(h,skin) {
     // inverts the two innermost columns of the glabella at full effort.
     const u=abs(x),side=Math.sign(x)*smooth(u/.024);
     const lip=high?lipDepth(u/span):smooth((span-u)/(.45*span));
-    const corner=pull*bell(u,span*.88,.035)*bell(y,.187,.039);
-    const cheek=(archer?.65:1)*bell(u,.176,.082)*bell(y,.372,.048);
+    const corner=pull*bell(u,span*.88,.044)*bell(v,.187,.047);
+    const cheek=bell(u,.176,.082)*bell(y,.372,.048);
     const fore=bell(u,.082,.087)*bell(y,.548,.042);
     // The glabella buckles between the two medial brow heads. The fine
     // folds at the temple fan out as the cheek pushes against the orbit.
@@ -78,26 +91,24 @@ export function expressions(h,skin) {
     const crease=high?fan*(.41+age)*(.69*bell(y,.464+turn,.0057)
       +bell(y,.458-turn,.0053)+.47*bell(y,.452-2*turn,.0061)):0;
     const fold=high?pull*bell(u,.088+.389*(.284-y),.014)*bell(y,.222,.068):0;
-    const ala=(archer?.46:1)*bell(u,.064,.021)*bell(y,.304,.026);
+    const ala=bell(u,.064,.021)*bell(y,.304,.026);
     const brow=bell(u,.106,.089)*bell(y,.546,.051);
     const nose=pull*bell(u,.061,.051)*bell(y,.264,.066);
     const snarl=pull*bell(u,.071,.059)*bell(y,.221,.029);
-    // articulate() carries the masseter across the side profile.
-    const muscle=archer&&high?0:bell(y,.213,.081)*bell(u,.231,.051);
     // At field scale the painted eye contracts with the brow. The
     // separate wince pose below closes it without a second material.
     const orbit=high?0:bell(u,.142,.097)*(1-smooth((abs(v-.466)-.018)/.019));
     const narrow=orbit*(v-.464)*(.254+.048*side);
-    // Corrugator and masseter engage together during a held draw.
-    skin.morph.push(x+side*(.007*muscle-.009*fore+.003*ala),
-      y-narrow-(.024-.002*side)*fore-.006*root+.005*cheek+.002*ala-.005*corner,
-      z+.009*fore-.008*line+.005*root-.0026*fold+
-      .007*cheek+.008*muscle-.004*corner+.003*ala-.0022*crease);
+    // The nasal root gathers under a held draw while the cheek rises.
+    skin.morph.push(x+side*(-.009*fore+.003*ala),
+      y-narrow-(.024-.002*side)*fore-.008*root+.007*cheek+.003*ala-.005*corner,
+      z+.009*fore-.008*line+.006*root-.0034*fold+
+      .007*cheek-.004*corner+.003*ala-.0022*crease);
     if(high){
       // A strike pulls the cheek upward and flares the nostril. An
       // uneven lift of the lip breaks the mirror symmetry of the sneer.
       const a=.79+.21*side;
-      skin.wince.push(x+side*(.009*ala+.007*corner+.004*cheek),
+      skin.wince.push(x+side*(.009*ala+.0022*corner+.004*cheek),
         y+a*(.014*cheek+.007*nose+.01*snarl)-.008*corner+.008*brow,
         z+.009*cheek+.005*ala-.007*corner+.005*snarl-.004*brow-.0053*fold-.0024*crease+.0041*root);
       const proud=corner*(.88-.12*side);
@@ -109,7 +120,6 @@ export function expressions(h,skin) {
       skin.wince.push(x,y-(v-.464)*.988*orbit-.004*orbit,z-.001*orbit);
     }
     const jaw=mandible(x,y,z,high?angle:angle*.771,jawWeight(y,z,lip,v));
-    jaw[0]-=side*.0045*corner;
     jaw[1]-=.008*corner;
     jaw[2]+=(.004+age*.004)*ala;
     skin.jaw.push(...jaw);
@@ -135,12 +145,12 @@ export function performance(h,look) {
   const stress=h.stress,lidStress=h.lidStress,earStress=h.earStress;
   const seedOffset=(id[0]==='K'?1.39:0)+Number(id.slice(1))*.871;
   const cycle=9.12+.413*sin(seedOffset);
-  const [,turn,,,,angle,age]=expression(id);
+  const [,turn,skew,,,angle,age]=expression(id);
   const blinkSpeed=.899+.29*age;
   const secondBlink=4.11+.47*cos(seedOffset);
   const intensity=.893+angle*.691-turn*2.03;
   const weapon=byId[id]?.weapon;
-  const archer=weapon==='bow'||id.slice(1)==='03';
+  const archer=shoots(id);
   const solar=id==='K13',focused=id==='P13',heavy=weapon==='mace';
   const bhima=id==='P14',king=id==='K14';
   const shout=(archer?.493:heavy?.754:.639)+.059*sin(seedOffset);
@@ -148,7 +158,7 @@ export function performance(h,look) {
   const pressure=focused?.112:solar?-.067:.014;
   const high=h.high;
   const hairTargets=hair?.morphTargetDictionary;
-  return (time,move=0,attack=0,seed=0,cast=0,motion)=>{
+  return (time,move=0,attack=0,seed=0,cast=0,motion,gestureWeight)=>{
     const phase=time+seed*2.417;
     const t=phase+seedOffset;
     const hit=motion?.hit??0,block=motion?.block??0,dodge=abs(motion?.dodge??0);
@@ -176,8 +186,8 @@ export function performance(h,look) {
     // A mace comes back over the shoulder on recovery and in the salute.
     // Let the expression crest with the raised chin, then fade to guard.
     const salute=(bhima||king)?smooth((victory-.341)/.239)*(1-smooth((victory-.752)/.219)):0;
-    const swagger=king?max(salute,5*attack*(1-attack)**3)*(1-shock):0;
-    const grin=bhima?max(salute,3.3*attack*(1-attack)**2)*(1-shock):0;
+    const gesture=max(salute*(1-shock),gestureWeight??maceGesture(id,attack,motion));
+    const swagger=king?gesture:0,grin=bhima?gesture:0;
     const strain=max(pull,hold,(archer?.882:.66)*prepare);
     const anchor=archer?max(pull,hold,prepare):0;
     // A brief orienting response precedes the guard. The eye opens and
@@ -189,19 +199,33 @@ export function performance(h,look) {
     const restAfter=cast?bell(loose,.165,.074)*(1-shock):0;
     const tremor=hold?hold*(.011+.012*charged+.021*fatigue)*sin(t*33.19+.56*sin(t*17.1)):0;
     const focus=clamp(max(.935*strain,.738*follow)+.769*brace+.513*dodge+.809*attack);
-    const inhale=.5+.5*sin(t*2.386+.163*sin(.941*t));
-    const tic=((t%cycle)+cycle)%cycle;
+    // Follow the neck's inspiratory rise. The cheeks relax a fraction
+    // later as air passes the teeth. Keep each soldier on his own clock.
+    const chest=(time+seed*6.089)*2.29+cast;
+    const inhale=.5+.5*sin(chest),vent=.5+.5*sin(chest-.48);
+    const beat=Math.floor(t/cycle),tic=t-cycle*beat;
     const span=blinkSpeed*(1+.227*fatigue);
-    const blink=max(blinkAt(tic,.792,span),blinkAt(tic,secondBlink,1.19*span),
-      blinkAt(tic,secondBlink+.337,.826*span)*smooth(.4+.6*sin(seedOffset)));
-    // A strike closes the lids before the head recoils. Reopen only
-    // after the eyes have begun tracking the opponent again.
-    const reflex=max(smooth((hit-.046)/.367),smooth((shock-.053)/.586));
+    const jitter=sin(beat*2.38+seedOffset);
+    const second=secondBlink+.36*jitter;
+    const blink=max(blinkAt(tic,.792+.21*cos(beat*1.83),span),
+      blinkAt(tic,second,1.16*span),
+      blinkAt(tic,second+.337,.831*span)*smooth(.4+.6*jitter));
+    const contact=motion?.impactAge;
+    // Hit and block share an age. Only a real hit starts the protective
+    // blink. Other rigs supply a strength instead of elapsed seconds.
+    const struck=contact<1&&shock>0;
+    const reflex=struck?smooth(contact/.049)*(1-smooth((contact-.106)/(.153+.036*fatigue))):
+      max(smooth((hit-.046)/.367),smooth((shock-.053)/.586));
+    // Blink on the way back to guard, once the arrow clears the line
+    // of sight. An incoming attack immediately takes priority.
+    const reset=archer?blinkAt(loose,solar?.212:.18,.56*span)*
+      clamp(.26+.49*charged+.27*fatigue+17*skew+.21*sin((motion?.exchange??0)*2.19)):0;
     // Only Bhima throws his head back in laughter. The other fighters
     // blink once as they lift their chin and regain their guard.
     const saluteBlink=victory?(bhima?bell(victory,.631,.071):bell(victory,.545,.032)):0;
-    const closed=max(blink*(1-smooth(max(focus,notice,release,prepare)/.696)),reflex,
-      saluteBlink,smooth(fall/.231));
+    const watchful=max(focus,notice,release,prepare,shock,recovery);
+    const closed=max(max(blink,reset)*(1-smooth(watchful/.696))*(1-swagger),reflex,
+      .96*smooth((grin-.43)/.54),saluteBlink,smooth(fall/.231));
     // A beat of compression follows the bowstring. Let the brow
     // release before the lower eyelid relaxes and the gaze settles.
     const aftershot=cast?bell(loose,.087,.052):0;
@@ -211,24 +235,30 @@ export function performance(h,look) {
       (bhima?.118+.335*grin:solar?-.047*anchor:.089*swagger));
     // Arjuna bears down on the line of sight. Karna holds his chin
     // forward with a higher brow and the faint set of one lip corner.
-    const calm=.057+.084*inhale+.119*move+.041*notice;
-    const set=pressure*anchor+.061*charged*hold+.694*swagger+.387*grin;
-    const effort=clamp(calm+.807*focus+set+.903*shock-.118*exhale-.043*fatigue-.166*alert+
-      .102*release+.091*aftershot+tremor)*(1-fall);
+    const tighten=bell(tic,second+.064,.11)*(1-focus);
+    const settle=hold*bell(cast,solar?.515:.559,.037);
+    const calm=.054+.074*inhale+.119*move+.041*notice+.094*tighten+.073*settle;
+    const set=pressure*anchor+.061*charged*hold+.522*swagger-.126*grin;
+    const effort=clamp(calm+.775*focus+set+.903*shock-.118*exhale-.043*fatigue-.166*alert+
+      .059*release+.068*aftershot+tremor)*(1-fall);
     const recoil=(motion?.recoil??0)*(1-follow);
+    const flinch=struck?shock*(1-.63*smooth((contact-.091)/.22)):shock;
     const wince=clamp(intensity*((heavy?.295:.174)*attack+(solar?.121:focused?.159:archer?.28:.366)*release+
-      .779*shock+.195*brace+.191*recoil+.136*dodge+.087*recovery+.087*fatigue*hold))*(1-fall);
-    const lift=clamp((.064+.041*sin(t*1.13)+.131*shock+.2*victory)*(1-.84*focus)+
-      .455*alert+.148*recovery+.066*restAfter+.339*grin+.164*swagger+(solar?.153*anchor:0)+
+      .80*flinch+.195*brace+.191*recoil+.136*dodge+.087*recovery+.087*fatigue*hold+.034*inhale*(1-anchor)))*(1-fall);
+    const lift=clamp((.064+.041*sin(t*1.13)+.131*shock+.2*victory+.069*closed)*(1-.84*focus)+
+      .455*alert+.148*recovery+.066*restAfter+.736*grin+.523*swagger+(solar?.132*anchor:0)+
       exhale*(.579-.268*release)*(1-.732*focus))*(1-fall);
     // Let the jaw release before the long exhalation. A tired fighter
     // needs more air and takes longer to regain a resting mouth.
-    const gasp=inhale**4,unclench=(1-focus)*(1-anchor);
+    const gasp=vent**4,unclench=(1-focus)*(1-anchor);
     const rest=(.0003+.014*gasp+(.046+.067*inhale)*move+(.033+.084*gasp)*fatigue)*unclench+
-      (bhima?.349-.061*focus+.393*grin:0);
+      (bhima?(.349-.061*focus+.393*grin)*(1-.92*shock):0);
     const air=(.132+.084*fatigue)*smooth((exhale-.23)/.77)+.057*breath+
       .116*restAfter+.107*recovery+.083*alert;
-    const action=max(shout*attack,(gaspOut+.044*charged)*release+.081*aftershot,.726*shock**1.28);
+    // The masseter resists the initial blow, then the jaw drops as
+    // the chest yields. Let it settle after the eyes have reopened.
+    const recoilBreath=struck?hit*smooth((contact-.027)/.091):shock**1.28;
+    const action=max(shout*attack,(gaspOut+.044*charged)*release+.081*aftershot,.726*recoilBreath);
     const open=clamp((rest+max(intensity*action,air))*(1-swagger))*(1-fall)+.142*fall;
     const weight=skin.morphTargetInfluences;
     weight[0]=effort;
@@ -242,9 +272,9 @@ export function performance(h,look) {
       features.morphTargetInfluences[0]=open;
       // The archers breathe through a narrow slit. Even a rim light
       // reaches very little enamel until the lips part on a gasp.
-      if(solar||focused)features.material.color.setScalar(.058+.54*smooth(open*1.25));
+      if(!bhima)features.material.color.setScalar(.058+(archer?.54:.76)*smooth(open*1.25));
     }
-    if(look)look(t,focus,closed,squint,wince,age,motion,alert,release,recovery,fatigue);
+    if(look)look(t,focus,closed,squint,wince,age,motion,alert,release,recovery,fatigue,swagger);
     swing?.(phase,move,attack,cast,release,shock,recovery);
     if(orbit)orbit.rotation.y=.24*sin(.87*phase)+.15*time;
     if(hairTargets){

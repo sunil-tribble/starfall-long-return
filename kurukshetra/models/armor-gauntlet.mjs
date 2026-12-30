@@ -66,7 +66,7 @@ export function palmShell(parent,open,draw,bare,F,bore=0){
     const x=back+(depth+arch+lift-bed)*square(v);
     // Reach forward only on the outer web. The nock slides past the palm
     // on its inside, leaving the two string fingers free to peel apart.
-    const web=draw?.166*bump(u-.203,.565)*Math.max(0,v)*t**1.79:0;
+    const web=draw?.219*bump(u-.177,.544)*Math.max(0,v)*t**1.89:0;
     const z=(open?-.216:-.268)+(open?.403:draw?.251:.344)*t-.042*edge*t+.013*u*t+web;
     const contact=bore-.004;
     const inner=bore&&Math.abs(z)<contact?Math.sqrt(contact*contact-z*z):x;
@@ -103,8 +103,8 @@ export function palmShell(parent,open,draw,bare,F,bore=0){
       // Carry the middle tongue over the outer leather web, leaving
       // the back of the nock clear on the other side.
       if(draw&&i===2){
-        p[2]+=.061*bump(t-.918,.19);
-        p[0]+=.013*bump(t-.88,.141);
+        p[2]+=.084*bump(t-.918,.19);
+        p[0]+=.028*bump(t-.88,.141);
       }
       return p;
     };
@@ -116,6 +116,20 @@ export function palmShell(parent,open,draw,bare,F,bore=0){
     F.thread(h,F.gold,seam,.005,11);
     F.orb(h,F.gold,point(.152,side*.747,.027),.012,.012,.012,8);
   }
+  if(draw){
+    // The first two fingers close around a folded gusset of hide.
+    // It stops on the back of the hand, short of the moving nock.
+    const paint=[];
+    const gusset=F.range(23,(_,u)=>F.range(11,(_,v)=>{
+      const y=.124*u-.063,arc=.028*(1-(2*u-1)**2);
+      const rib=cos(23*u-2*v)*sin(pi*v),fold=.008*rib;
+      const shade=1.17+.72*rib;
+      paint.push(shade,shade*.85,shade*.68);
+      return [.114+.104*v+fold,y+.019*v,.071+.069*v+arc+fold-.057*(2*v-1)**4];
+    }));
+    const insert=F.strip(h,F.leather,gusset);
+    insert.geometry.setAttribute('color',new globalThis.THREE.Float32BufferAttribute(paint,3));
+  }
   if(open)F.seal(group(parent,[0,.104,.012],[-pi/2,0,0]),[0,0,0],.103);
 }
 
@@ -124,23 +138,26 @@ export function palmShell(parent,open,draw,bare,F,bore=0){
 export function phalanx(node,r,length,k,roll,F,draw=false){
   const h=roll?group(node,undefined,[0,0,roll]):node;
   const tip=k===2;
+  const pleat=u=>draw&&!tip?cos(39*u)*bump(u-.812,.19):0;
   const point=(u,a,lift=0)=>{
     const v=cos(a),s=sin(a);
     const z=u<0?u*r:u*length;
     const cap=u<0?Math.sqrt(1-u*u):tip?Math.sqrt(1-Math.max(0,(u-.683)/.317)**2):1;
     const fold=bump(u-.221,.069)+.59*bump(u-.758,.055);
-    const waist=draw?.066*bump(u-.568,.246):0;
-    const w=r*cap*(1-.114*Math.max(0,u)-.083*fold+.106*bump(u,.17)-waist);
+    const waist=draw?.031*bump(u-.568,.246):0;
+    const w=r*cap*(1-.114*Math.max(0,u)-.083*fold+.106*bump(u,.17)-waist+.055*pleat(u));
     const edge=bump(u-.117+.07*s,.046)+.73*bump(u-.772+.049*s,.056);
     const depth=w*(v<0?1.077-.116*fold:.97)+lift+(draw&&tip?0:.004*edge*s*s);
-    return [depth*square(v)-.006*u*u,(w*.935+lift)*square(s),z];
+    const web=draw&&!k?.011*bump(u-.427,.517):0;
+    return [depth*square(v)-.006*u*u,(w*.935+lift+web)*square(s),z];
   };
-  const steps=[-.983,-.879,-.644,-.31,0,.116,.22,.321,.502,.676,.776,.86,.927,.976,.999];
+  const crease=draw&&!tip?[.628,.711,.796,.879,.94]:[.676,.776,.86,.927];
+  const steps=[-.983,-.879,-.644,-.31,0,.116,.22,.321,.502,...crease,.976,.999];
   const leather=F.strip(h,F.leather,steps.map(u=>F.range(12,j=>point(u,j*tau/12))),true,true);
   const shade=leather.geometry.attributes.color;
   for(const [row,u] of steps.entries()){
     const fold=bump(u-.22,.055)+.72*bump(u-.776,.053);
-    const wear=1.13-.69*fold-.39*bump(u,.113)+.31*bump(u-.116,.057);
+    const wear=1.13-.69*fold-.39*bump(u,.113)+.31*bump(u-.116,.057)+.474*pleat(u);
     for(let j=0;j<12;j++)shade.setXYZ(row*12+j,wear,wear*.93,wear*.863);
   }
   const metal=F.type===5||F.id==='K16'?F.iron:F.armor;
@@ -148,11 +165,12 @@ export function phalanx(node,r,length,k,roll,F,draw=false){
   // folds. Keep the distal pad free to seat against the string.
   const shell=(u,a,lift)=>{
     const flare=bump(u+.22,.382);
-    const wrap=draw?1.046-.073*u:1.035;
+    const wrap=draw?(tip?1.291:1.046)-.073*u:1.035;
     const p=point(u,a*(wrap+.212*flare),lift+.008*flare);
     // Flare the first lame laterally over the leather web. The underside
     // at the string stays open so the arrow can pass between the pads.
-    if(draw&&!k)p[1]*=1+.083*bump(u-.18,.536);
+    if(draw&&!k)p[1]*=1+.131*bump(u-.57,.42);
+    if(draw&&k===1)p[1]*=1+.214*bump(u+.076,.493)*Math.max(0,cos(a));
     return p;
   };
   lame(h,shell,k?-.882:-.476,tip?.884:1.023,1.048,F,
@@ -181,15 +199,19 @@ export function opposedThumb(parent,open,draw,F){
   }
   const end=group(h,joint,undefined,true);
   phalanx(end,.064,draw?.133:.146,2,draw?1.958:pi,F);
-  return (amount,load)=>{
-    // The fleshy base seats first. Roll the tip against the index and
-    // let the thumb spring up as the fingertips straighten.
-    const press=load*(1-amount);
-    h.rotation.z=(open?.412:draw?-.183:-.378)*amount;
-    h.rotation.y=draw?.119-.137*amount:0;
-    h.rotation.x=draw?.087*press-.405*amount:0;
-    if(draw)end.rotation.set(.302+.232*press-.516*amount,1.24+.145*press-.53*amount,.157*press);
-    else end.rotation.set(open?-1.141+.34*amount:.566,open?.306-.438*amount:.313,0);
+  return (amount,load,settle=0)=>{
+    // Seat the thumb against the base of the index, behind the cord.
+    // The tip lags the heel as the wrist carries past the ear.
+    const fan=draw?amount*(1-.39*settle):amount;
+    const press=load*(1-fan);
+    h.rotation.z=(open?.412:draw?-.183:-.378)*fan;
+    h.rotation.y=draw?.119-.137*fan+.207*press:0;
+    h.rotation.x=draw?.087*press-.405*fan:0;
+    if(draw){
+      h.position.x=start[0]+.032*press;
+      h.position.z=start[2]+.029*press;
+      end.rotation.set(.302+.232*press-.516*fan,1.24-.205*press-.53*fan*fan,.157*press);
+    }else end.rotation.set(open?-1.141+.34*amount:.566,open?.306-.438*amount:.313,0);
   };
 }
 
@@ -280,16 +302,27 @@ function flexed(parent,i,bore,bare,F){
   const pivot=group(parent,origin,undefined,true);
   pivot.name=['Index','Middle','Ring','Little','Thumb'][i];
   const h=group(pivot,origin.map(x=>-x));
-  const paint=[],slices=bare?20:12;
+  // Fold the last two scales about the actual knuckle. Underlap the
+  // swept skin at the hinge so bending never opens a crack in the glove.
+  const hinge=thumb?5.54:5;
+  const center=path(hinge).slice(0,3);
+  const distal=group(h,center,undefined,true);
+  const tip=group(distal,center.map(x=>-x));
+  const slices=bare?20:12;
   const levels=bare?[...F.range(12,(_,v)=>v*2.644),...F.range(15,(_,v)=>2.684+v*.657),
     ...F.range(7,(_,v)=>3.447+v*1.199),...F.range(23,(_,v)=>4.69+.547*v),
     ...F.range(12,(_,v)=>5.308+1.609*v),7.083,7.222,7.369,7.475,7.568,7.664,7.738,7.803,7.878,7.954,8]:
     [0,.59,1.14,1.55,1.92,2.28,2.409,2.531,2.654,2.757,2.85,2.97,3.093,3.21,3.35,3.51,3.86,4.31,4.56,
       4.711,4.84,4.955,5.071,5.181,5.32,5.46,5.86,6.28,6.74,7.03,7.27,7.54,7.74,7.903,8];
-  const rows=levels.map(t=>F.range(slices,j=>sample(t,j*tau/slices,0,paint)));
-  const skin=F.strip(h,bare?F.skinDetail:F.leather,rows,true,true);
-  const color=skin.geometry.attributes.color;
-  color.array.set(paint);
+  for(const [node,section] of [[h,levels.filter(t=>t<hinge)],[tip,levels.filter(t=>t>=hinge)]]){
+    const paint=[];
+    const lip=node===tip?hinge-.21:hinge+.21;
+    if(node===tip)section.unshift(lip);
+    else section.push(lip);
+    const rows=section.map(t=>F.range(slices,j=>sample(t,j*tau/slices,t===lip?-.009:0,paint)));
+    const skin=F.strip(node,bare?F.skinDetail:F.leather,rows,true,true);
+    skin.geometry.attributes.color.array.set(paint);
+  }
   if(bare){
     const nail=F.skin.clone();
     nail.color.lerp(F.ivory.color,.159);
@@ -303,7 +336,7 @@ function flexed(parent,i,bore,bare,F){
       pigment.push(shade,shade*.877,shade*.861);
       return sample(t,a*(.553+.035*sin(u*pi)),.0037-.0029*edge);
     }));
-    const plate=F.strip(h,nail,bed);
+    const plate=F.strip(tip,nail,bed);
     plate.geometry.setAttribute('color',new globalThis.THREE.Float32BufferAttribute(pigment,3));
   }else{
     // The proximal shell crowns the large joint. Leave a narrow strip
@@ -311,14 +344,14 @@ function flexed(parent,i,bore,bare,F){
     const sections=thumb?[[.39,2.67],[2.53,4.174],[4.03,5.571],[5.51,7.634]]:
       [[.38,2.586],[2.414,3.838],[3.664,5.014],[5.031,6.403],[6.29,7.66]];
     for(const [index,[from,to]] of sections.entries()){
-      const hinge=index===1||thumb&&index===2;
-      const tip=index===sections.length-1;
-      const width=hinge?.923:tip?.917:1.034;
-      lame(h,sample,from,to,width,F,{knuckle:hinge,pin:index===1||thumb&&tip,
-        sweep:(thumb?-.054:(i-1.5)*.034)*(index%2?1:-1),rise:hinge?.012:tip?.008:.01});
+      const knuckle=index===1||thumb&&index===2;
+      const end=index===sections.length-1;
+      const width=knuckle?.923:end?.917:1.034;
+      lame(index>=3?tip:h,sample,from,to,width,F,{knuckle,pin:index===1||thumb&&end,
+        sweep:(thumb?-.054:(i-1.5)*.034)*(index%2?1:-1),rise:knuckle?.012:end?.008:.01});
     }
   }
-  return pivot;
+  return {pivot,distal};
 }
 
 export function powerGrip(palm,s,F){
@@ -334,16 +367,24 @@ export function powerGrip(palm,s,F){
   }
   palmShell(palm,false,false,bare,F,bore);
   const joints=F.range(5,i=>flexed(palm,i,bore,bare,F));
-  const loosen=[.211,.081,.117,.257],compression=[.034,.05,.043,.031],curl=[.062,.113,.096,.079];
+  const loosen=[.127,.061,.086,.149],compression=[.034,.05,.043,.031],curl=[.062,.113,.096,.079];
+  // With the palm still bearing on the riser the little finger lifts
+  // first. On a haft the middle pair continue to secure the handle.
+  const lift=F.archer&&!crossbow?[.164,.217,.391,.486]:[.218,.104,.147,.314];
   return (amount,load=0)=>{
     for(let i=0;i<4;i++){
+      const {pivot,distal}=joints[i];
       const press=i===1||i===2?load*(2-load):load*load;
       // Flatten the pads radially under load. Displace the leather
       // sideways between adjacent fingers without sliding off the shaft.
       const squeeze=compression[i]*press;
-      joints[i].scale.set(1-squeeze,1+.54*squeeze,1-squeeze);
-      joints[i].rotation.set((i-1.5)*(.054*amount-.028*press),loosen[i]*amount-curl[i]*press,0);
+      pivot.scale.set(1-squeeze,1+.54*squeeze,1-squeeze);
+      pivot.rotation.set((i-1.5)*(.054*amount-.028*press),loosen[i]*amount-curl[i]*press,0);
+      const release=i===3?amount*(2-amount):amount*(1+.29*(i-1)*(1-amount));
+      distal.rotation.y=lift[i]*release+.051*(1-press);
     }
-    joints[4].rotation.set(-.084*amount+.071*load,-.123*amount+.098*load,.025*load);
+    const {pivot,distal}=joints[4];
+    pivot.rotation.set(-.084*amount+.071*load,-.123*amount+.098*load,.025*load);
+    distal.rotation.set(-.117*amount,.14*load-.129*amount,.096*amount-.093*load);
   };
 }

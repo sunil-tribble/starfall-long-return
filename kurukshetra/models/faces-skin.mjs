@@ -139,9 +139,11 @@ const face = `
             /vec2(.79*skinShape.y+.009,.029);
   float wing=exp(-dot(nose,nose))*smoothstep(.26,.331,skinRest.z);
   float dark=1.-smoothstep(.047,.69,relative);
-  float cavity=wing*(1.-smoothstep(.017,.235,relative));
+  // A painted opening can miss the physical nostril as the wing lifts.
+  // Recover the alar pigment here. Only the moving recess occludes light.
+  float cavity=0.;
   diffuseColor.rgb+=skinPigment.rgb*dark*
-    (.364*socket+brow*(.132+.28*(grain.r-.51))+wing*vec3(.215,.239,.205));
+    (.364*socket+brow*(.132+.28*(grain.r-.51))+smoothstep(.089,.651,wing)*vec3(.475,.437,.425));
   vec3 templeSkin=mix(broad,skinPigment.rgb,.17)*mix(1.,gain,.57);
   float lift=1.-smoothstep(.04,1.,value/(.015+avg));
   diffuseColor.rgb=mix(diffuseColor.rgb,templeSkin,.84*temple*lift);
@@ -164,7 +166,7 @@ const face = `
     // Let the nearby septum and upper lip tint the occluded tissue.
     float recess=wing*(1.-smoothstep(.027,.31,occlusion.r));
     diffuseColor.rgb+=skinPigment.rgb*vec3(.052,.029,.021)*recess;
-    cavity=max(cavity,recess);
+    cavity=recess;
   #endif
   // The inner seam faces into the mouth when the lower lip curls. Mask
   // the reflected sky here, preserving the glint along the exposed crest.
