@@ -1,8 +1,10 @@
 import {PI,tau,sin,cos,abs,min,max,sides,X,Y,mul,offset,node,joint,span,cat} from './beasts-forge.mjs'
+import {livery} from './armor-cloth-weave.mjs'
 
 export function bell(k,g,p,r){
   const {loft,wire,disk,m,pick,mid,full}=k
-  const n=pick(13,6,5), brass=node(g,p)
+  const swinging=full&&r>.096
+  const n=pick(13,6,5), brass=swinging?joint(g,p,'Pendent bell'):node(g,p)
   brass.scale.setScalar(r)
   loft(brass,m.gold,[[-2.15,1],[-1.89,.97],[-1.6,.79],[-.74,.63],[-.4,.44],[-.3,.21]],n)
   if(!mid)return
@@ -11,6 +13,14 @@ export function bell(k,g,p,r){
   disk(brass,m.old,[0,-2.22,0],Y,.214,.27,n)
   wire(brass,m.gold,[[-.12,-.34,0],[-.19,.02,0],[0,.22,0],[.19,.02,0],[.12,-.34,0]],.093)
   if(full)for(const y of [-1.6,-.78,-.58])disk(brass,m.trim,[0,y,0],Y,.57+(-y-.56)*.26,.088,n)
+  if(swinging){
+    const phase=p[0]*1.53+p[2]*.79
+    k.oval(brass,m.old,[0,-2.37,0],[.276,.273,.272],8)
+    k.motion.push(({phase:step,breath,move,attack})=>{
+      brass.rotation.x=.142*sin(breath*1.18+phase)+.39*move*cos(step*tau+phase*.49)-.21*attack
+      brass.rotation.z=.083*cos(breath+phase)+.218*move*sin(step*tau+phase)
+    })
+  }
 }
 export function barding(k,g,s,origin,w,h,elephant){
   const {p,m,pick,patch,full,mid,wire,sweep,lotus}=k
@@ -23,7 +33,8 @@ export function barding(k,g,s,origin,w,h,elephant){
     return [s*x,y0-h*v*drop,z0+w*(.5-u-(p?.044:.113)*v*v)+.012*sin(u*PI*5)]
   }
   const cols=pick(24,10,5), rows=pick(12,5,2)
-  patch(g,m.cloth,point,cols,rows,s===1)
+  const blanket=patch(g,m.cloth,point,cols,rows,s===1)
+  if(full)livery(blanket,cols,rows,!p)
   const path=(u,v,d=.006)=>point(u,v,d*w)
   if(mid){
     for(const i of [0,1]){
@@ -62,7 +73,7 @@ export function barding(k,g,s,origin,w,h,elephant){
 export function banner(k,g,origin,l,h,flag=false,phase=0){
   const {p,m,pick,patch,wire,mid,full,motion}=k
   const n=joint(g,origin,flag?'Standard':'Mantle')
-  const uCount=pick(30,10,5), vCount=pick(9,3,2)
+  const uCount=pick(37,10,5), vCount=pick(12,3,2)
   const surface=(u,v,d=0)=>{
     const a=u*PI*3.77+phase, f=sin(a), t=(v-.5)*2
     const x=(flag?.15:.235)*l*(.44*sin(a+t*.69)+.28*sin(a*1.8+t*.48))*u+(flag?0:.09*l*t*(1-u))+d
@@ -72,15 +83,10 @@ export function banner(k,g,origin,l,h,flag=false,phase=0){
     if(flag)return [x,(v-.5)*h+(y-(v-.5)*h)*min(1,u*4),z+u**3*l*(p?0:.194*(1-abs(t)))]
     return [x,y,z]
   }
-  patch(n,m.silk,surface,uCount,vCount,false)
-  if(mid)for(const i of [0,1]){
-    const rim=t=>surface(t,i)
-    wire(n,p?m.gold:m.old,span(uCount,rim),h*.018)
-    if(full){
-      for(const s of sides)patch(n,m.gold,(u,v)=>surface(u,i+(i?-.09:.09)*(.82+.41*v),s*h*.011),uCount,1,false)
-    }
-  }
-  if(!p&&mid){
+  const silk=patch(n,m.silk,surface,uCount,vCount,false)
+  const flutter=full&&livery(silk,uCount,vCount,!p,flag?'standard':'mantle',.136*l,phase)
+  if(mid&&!full)for(const i of [0,1])wire(n,p?m.gold:m.old,span(uCount,t=>surface(t,i)),h*.018)
+  if(!p&&mid&&!full){
     for(const s of sides){
       const at=(u,v)=>surface(.262+.091*u,.49+.23*v,.061*h*s)
       for(let j=0;j<8;j++){
@@ -92,10 +98,11 @@ export function banner(k,g,origin,l,h,flag=false,phase=0){
       }
     }
   }
-  motion.push(({breath,move,time})=>{
+  motion.push(({breath,move,time,attack})=>{
     n.rotation.y=(flag?.069:.145)*sin(1.8*breath+phase)+phase*.043
     n.rotation.x=.059*cos(time*4+phase)+move*.14
     n.rotation.z=.061*sin(1.41*breath+phase)
+    if(full)flutter(time,move,attack)
   })
   return n
 }
@@ -105,25 +112,43 @@ export function banner(k,g,origin,l,h,flag=false,phase=0){
 export function locks(k,g,origin,path,w,count,phase=0){
   const {pick,full,mid,m,sweep,motion}=k
   const o=joint(g,origin,'Crest')
+  const flyaways=full?joint(o,[0,0,0],'Loose strands'):null
   const c=pick(count,Math.ceil(count*.347),max(2,Math.ceil(count*.121)))
   const n=pick(12,7,4)
   for(let i=0;i<c;i++){
     const a=i*2.39996+phase, r=Math.sqrt(i/c)
+    const tip=full?.738+.288*(.5+.5*sin(i*11.5+.84)):.89+.11*sin(i*11.5+.84)
     const strand=span(n,t=>{
-      const tip=.78+.22*(.5+.5*sin(i*11.5+.84))
       const [x,y,z,d]=cat(path,t*tip)
       const bend=sin(PI*t*.88)
-      const xOff=r*w*(sin(a)*(.59+bend)+sin(t*6.1+a)*.29)
-      const yOff=w*r*(cos(a)*(.71+bend)+sin(t*9.4+a*.38)*.41+sin(t*13.1+a)*.204)
-      const taper=(1-t**2)*w*d*((full?.274:.585)+.61*(1-r))*(mid?1:1.35)+.0006
+      const spread=full?1+.23*t:1
+      const xOff=spread*r*w*(sin(a)*(.59+bend)+sin(t*6.1+a)*.29)
+      const yOff=spread*w*r*(cos(a)*(.71+bend)+sin(t*9.4+a*.38)*.41+sin(t*13.1+a)*.204)
+      const taper=(1-t**2)*w*d*((full?.161:.585)+.61*(1-r))*(mid?1:1.35)+.0006
       return [x+xOff,y+yOff,z,taper*.71,taper]
     })
-    sweep(o,i%4===3?m.gleam:i%3?m.hair:m.fold,strand,pick(7,4,3))
-    if(full)sweep(o,i%4===0?m.trim:m.gleam,strand.map(([x,y,z,r,q])=>[x+r*.971,y+q*.312,z,q*.107+.0004]),4)
+    const group=full&&r>.84?flyaways:o
+    sweep(group,i%4===3?m.gleam:i%3?m.hair:m.fold,strand,pick(7,4,3))
+    if(full){
+      const glint=i%4===0?m.trim:m.gleam
+      const side=sin(a)<0?-1:1
+      sweep(group,glint,strand.map(([x,y,z,r,q])=>[x+side*r*.971,y+q*.312,z,q*.117+.0004]),4)
+      // A thinning ribbon parts from each lock at a different point,
+      // catches the light and trails slightly beyond its parent clump.
+      k.patch(group,i%3?glint:m.hair,(u,v)=>{
+        const [x,y,z,r,q]=strand[Math.round(v*n)]
+        const fan=.342*w*v*sin(v*6.1+a)
+        return [x+r*side+fan,y+u*q*.61+w*.46*v*cos(a+v*6.13),z-w*v*v*.89]
+      },1,n)
+    }
   }
-  motion.push(({breath,phase:run,move})=>{
+  motion.push(({breath,phase:run,move,attack})=>{
     o.rotation.x=.065*sin(breath+phase)+.121*move*cos(run*tau+phase)
     o.rotation.y=.15*sin(breath*.81+phase)
+    if(full){
+      flyaways.rotation.y=.078*cos(breath*1.19+phase)+.074*move*sin(run*tau+phase)
+      flyaways.rotation.x=.041*sin(breath*1.72-.53*phase)+.06*move*cos(run*tau-.79)+.085*attack
+    }
   })
   return o
 }

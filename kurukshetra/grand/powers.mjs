@@ -1,5 +1,7 @@
 import { stats } from '../src/mission/state.mjs';
 import { catalog } from '../data.mjs';
+import { count } from './champions.mjs';
+import { footprint, strikeDamage } from './power-techniques.mjs';
 import { active, d2, inner, powerState, powerSpec, ticks } from './power-rules.mjs';
 import { actor, automaticCommand, cast } from './power-orders.mjs';
 
@@ -27,7 +29,7 @@ export function weaponBonus(s, u, hp) {
 function block(s, u, hp) {
   if (!s.shields?.[u.id] || s.shieldExpiry[u.id] <= s.tick + 1) return hp;
   const source = s.shieldSource[u.id];
-  const spell = source === 1 ? s.powers[0] : powerState(s, 0, 2, source === 3);
+  const spell = powerState(s, u.side, source % count, source >= count);
   const amount = Math.min(hp, s.shields[u.id]);
   s.shields[u.id] -= amount;
   spell.absorbed += amount;
@@ -51,10 +53,10 @@ export function damage(s, u, hp, attacker) {
   if (!u.hp) s.armies[1 - u.side].kills++;
 }
 
-function hit(s, p, u, amount, stun = 0) {
+function hit(s, p, u, amount, stun = 0, champion) {
   if (!u.hp) return;
   const hp = u.hp;
-  damage(s, u, !p.regular && u.hero ? amount / 2 : amount);
+  damage(s, u, u.hero ? champion ?? (p.regular ? amount : amount / 2) : amount);
   p.hits++;
   p.damage += hp - u.hp;
   if (!u.hp) p.kills++;
@@ -77,7 +79,9 @@ function protect(s, p, u, hp) {
   if (s.shieldExpiry[u.id] > s.tick + 1 && s.shields[u.id] > hp) return;
   s.shields[u.id] = hp;
   s.shieldExpiry[u.id] = p.shieldUntil = s.tick + 1 + ticks(shield.duration_s);
-  s.shieldSource[u.id] = p.kind === 'P17' ? 1 : p.regular ? 3 : 2;
+  // Shields only cover allies. Encode the caster slot and skill row
+  // together to credit the correct charge after a worker rewind.
+  s.shieldSource[u.id] = p.slot + (p.regular ? count : 0);
   p.shielded++;
 }
 
@@ -96,7 +100,31 @@ function relocate(s, p, u) {
   u.z = p.z = clamp(s, p.z);
 }
 
+function heal(p, u, amount) {
+  const restored = Math.min(amount, u.max - u.hp);
+  p.healed += restored;
+  u.hp += restored;
+}
+
+function technique(s, p) {
+  const spec = powerSpec(p.side, p.slot, p.regular);
+  const contains = footprint(p), before = p.damage;
+  const stun = p.count === p.pulses.length ? spec.stun : 0;
+  for (const u of s.units) {
+    if (!u.hp || !contains(u)) continue;
+    if (u.side === p.side) {
+      if (spec.heal) heal(p, u, spec.heal);
+      if (spec.shield && p.count === 1) protect(s, p, u, spec.shield);
+    } else if (spec.damage[p.count - 1]) {
+      const air = stats(u).air;
+      if (!air || !spec.ground) hit(s, p, u, strikeDamage(p, spec, u, air), stun, spec.champion);
+    }
+  }
+  if (spec.drain) heal(p, s.heroes[p.side][p.slot], Math.floor((p.damage - before) / spec.drain));
+}
+
 function impact(s, p) {
+  if (p.shape) return technique(s, p);
   const { kind, regular } = p;
   if (regular && p.targets) {
     for (const { id } of p.targets) {
@@ -174,7 +202,7 @@ export function preparePowers(s) {
   }
   if (s.stuns && now >= s.stunEnd) s.stuns = null;
   if (s.shields) {
-    const owners = [s.powers[0], s.abilities[0][2], s.skills[0][2]];
+    const owners = s.powers.concat(...s.abilities, ...s.skills);
     if (!owners.some(p => p?.shieldUntil > now)) s.shields = s.shieldExpiry = s.shieldSource = null;
     else if (owners.some(p => p?.shieldUntil === now)) {
       // Only scan when one shield expires while a later pulse is still live.
@@ -191,7 +219,7 @@ export function preparePowers(s) {
 export function resolvePowers(s) {
   const now = s.tick + 1;
   for (let side = 0; side < 2; side++) {
-    for (let slot = 0; slot < 4; slot++) {
+    for (let slot = 0; slot < count; slot++) {
       advance(s, powerState(s, side, slot), now);
       advance(s, s.skills[side][slot], now);
     }

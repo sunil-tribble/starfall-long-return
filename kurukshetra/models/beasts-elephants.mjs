@@ -1,6 +1,19 @@
 import {PI,tau,sin,cos,abs,max,sides,X,Y,sub,add,mul,unit,cross,mix,node,joint,frame,span,cat} from './beasts-forge.mjs'
 import {bell,barding} from './beasts-textiles.mjs'
+import {blade} from './beasts-inlay.mjs'
 import {fort} from './beasts-fort.mjs'
+
+// Pigment darkens in the recesses of the chased plate. The volume bake
+// adds contact shadow after the articulated armor is assembled.
+function enamel(mesh,cols,attenuation){
+  const {geometry}=mesh,n=geometry.attributes.position.count,rows=n/cols-1
+  const rgb=new Float32Array(n*3)
+  for(let i=0;i<n;i++){
+    const shade=attenuation(i%cols/(cols-1),Math.floor(i/cols)/rows)
+    rgb[3*i]=shade;rgb[3*i+1]=shade*.978;rgb[3*i+2]=shade*.941
+  }
+  geometry.setAttribute('color',new globalThis.THREE.BufferAttribute(rgb,3))
+}
 
 // Cache a moving cross-section along each tusk or trunk. Shells, collars
 // and engraving then meet precisely, even through the return at the tip.
@@ -29,7 +42,8 @@ function tusk(k,g,s,lower=false){
   }))
   const base=at(.139)
   oval(g,p?m.shell:m.dark,base.point,[base.r*1.02,base.r*1.044,base.r*1.1],pick(15,7,5),[.527,0,0])
-  band(0,1,0,p?m.ivory:m.gold,pick(28,13,7))
+  if(full)blade(k,g,at,n)
+  else band(0,1,0,p?m.ivory:m.gold,pick(28,13,7))
   band(.005,.241,.027,p?m.shell:m.plate,mid?4:2)
   if(full){
     for(const u of [0,1,2,3,4,5,6,7]){
@@ -48,22 +62,14 @@ function tusk(k,g,s,lower=false){
       if(full)wire(g,m.old,span(n,u=>at(t+.01).ring(u*tau,.024)),.006)
     }
   }
-  if(full){
-    // Paired hooked leaves running the length of each bronze blade.
-    const start=p?.601:.342, end=p?.657:.873, repeats=p?1:6, width=(end-start)/repeats
-    for(let row=0;row<(p?6:4);row++){
-      const angle=row*(p?PI/3:PI/2)
-      for(let j=0;j<repeats;j++){
-        for(const dir of sides){
-          const leaf=span(8,u=>{
-            const section=at(start+width*(j+u))
-            const a=angle+dir*(.41*sin(PI*u)+.103*sin(PI*u*2))
-            return section.ring(a,p?.016:.001)
-          })
-          wire(g,dir===1?m.trim:m.old,leaf,p?.006:.0037,4)
-        }
+  if(full&&p){
+    for(let row=0;row<6;row++){
+      const angle=row*PI/3
+      for(const dir of sides){
+        const leaf=span(8,u=>at(.601+.056*u).ring(angle+dir*(.41*sin(PI*u)+.103*sin(PI*u*2)),.016))
+        wire(g,dir===1?m.trim:m.old,leaf,.006,4)
       }
-      wire(g,m.old,span(23,u=>at(start+(end-start)*u).ring(angle+.58,p?.016:.001)),.004,4)
+      wire(g,m.old,span(8,u=>at(.601+.056*u).ring(angle+.58,.016)),.004,4)
     }
   }
 }
@@ -89,7 +95,8 @@ function trunk(k,head){
       const pos=v=>(i+v)/segments
       const outer=mid?[layer(pos(.051),-.041),layer(pos(.122),.072),layer(pos(.762),.047),layer(pos(.89),.029),layer(pos(.92),-.065)]:
         [layer(pos(.04),.04),layer(pos(.83),.04)]
-      skin(g,p?(i>segments*.71?m.plate:m.shell):i%3?m.plate:m.dark,outer)
+      const armor=skin(g,p?(i>segments*.71?m.plate:m.shell):i%3?m.plate:m.dark,outer)
+      if(full)enamel(armor,n,(u,v)=>.594+.321*sin(PI*v)+.083*cos(tau*6*u))
       skin(g,p?m.gold:m.old,[layer(pos(.754),.05),layer(pos(.883),.061)])
       if(mid){
         const q=at(pos(.981))
@@ -105,6 +112,17 @@ function trunk(k,head){
           const d=unit(sub(q.ring(a+.114),q.point))
           rivet(g,q.ring(a+.114,q.r*.048),d,q.r*.046,p?m.old:m.gold)
         }
+        if(full&&i<segments*.74){
+          for(const s of sides){
+            const slot=(u,v)=>{
+              const q=at(pos(.164+.413*v))
+              const angle=PI*.5+s*(.109+.148*u+.337*v)
+              return q.ring(angle,q.r*(.083-v*.014))
+            }
+            k.patch(g,p?m.gold:m.black,slot,2,4,s<0)
+            wire(g,p?m.trim:m.old,span(6,v=>slot(0,v)),.004,4)
+          }
+        }
       }
     }
     motion.push(({time,phase,breath,move,attack})=>{
@@ -116,7 +134,16 @@ function trunk(k,head){
   const tip=at(1)
   disk(g,m.plate,tip.point,tip.axis,tip.r*1.085,.061,n)
   disk(g,m.pit,add(tip.point,mul(tip.axis,.031)),tip.axis,tip.r*.784,.009,n)
-  if(full)wire(g,p?m.old:m.gold,span(n,u=>add(tip.ring(u*tau,-.009),mul(tip.axis,.034))),.005)
+  if(full){
+    const end=(a,r,d)=>add(tip.ring(a,tip.r*(r-1)),mul(tip.axis,d))
+    for(const r of [.61,.83,1])wire(g,r===.83?m.old:m.gold,span(n,u=>end(u*tau,r,.035)),.005,4)
+    for(let i=0;i<8;i++){
+      const angle=tau*i/8
+      rivet(g,end(angle,.918,.038),tip.axis,.006)
+      wire(g,i%2?m.trim:m.glass,span(3,u=>end(angle+.55*u,.698,.037)),.007,4)
+    }
+    for(const s of sides)disk(g,m.dark,end(s>0?0:PI,.326,.037),tip.axis,tip.r*.227,.004,9)
+  }
 }
 
 function ear(k,head,s){
@@ -133,7 +160,8 @@ function ear(k,head,s){
     return [s*(x+ridge+d),y+(.183-.144*u)*sin(v*PI),z+ridge*.43+d]
   }
   const seg=pick(28,12,6)
-  patch(g,m.shell,face,seg,pick(10,4,2),s===-1)
+  const shell=patch(g,m.shell,face,seg,pick(10,4,2),s===-1)
+  if(full)enamel(shell,seg+1,(u,v)=>.68+.24*sin(PI*v)-.091*cos(tau*subdivisions*u))
   wire(g,m.gold,span(seg,u=>face(u,1,.004)),p?.034:.025)
   if(!mid){
     if(p)lotus(g,face(.596,.716,.069),.173,unit([s,.078,.308]))
@@ -175,6 +203,12 @@ function ear(k,head,s){
       if(full&&j<subdivisions){
         const motif=span(16,u=>face((j+.5-.41*cos(u*tau))/subdivisions,.916+.03*sin(u*tau),.023))
         wire(g,p?m.old:m.trim,motif,.006,4)
+        if(!p||j!==2){
+          const crest=(u,v)=>face((j+.5+.25*(2*u-1)*sin(PI*v))/subdivisions,.62+.209*v,.011)
+          patch(g,p?m.plate:m.old,crest,2,7,s<0)
+          for(const f of [0,1])wire(g,m.gold,span(7,t=>crest(f,t)),.004,4)
+          wire(g,p?m.gold:m.trim,span(6,t=>crest(.5,.066+.647*t)),.005,4)
+        }
       }
     }
     if(full)wire(g,p?m.plate:m.under,span(seg,u=>face(u,.984,-.028)),.039)
@@ -195,7 +229,8 @@ function crown(k,g){
     return [radius*sin(a),.233+(.463+d)*cos(theta)-point,radius*cos(a)+.027]
   }
   const seg=pick(34,16,8)
-  patch(g,p?m.cloth:m.shell,dome,seg,pick(12,6,3),true)
+  const helmet=patch(g,p?m.cloth:m.shell,dome,seg,pick(12,6,3),true)
+  if(full)enamel(helmet,seg+1,(u,v)=>.406+.287*sin(v*PI)+.106*cos((u-.5)*25))
   wire(g,m.gold,span(seg,u=>dome(u,1,.007)),.027)
   if(mid){
     wire(g,m.trim,span(seg,u=>dome(u,.926,.008)),.012)
@@ -212,6 +247,21 @@ function crown(k,g){
           wire(g,m.gold,span(pick(23,8),v=>surface(...cat(curve,v))),.021)
           if(full)wire(g,m.trim,span(23,v=>surface(...cat(curve,v),.038)),.006)
         }
+        if(full){
+          for(const [x,y,a,h] of [[.251,.487,.58,.211],[.262,.56,.06,.23],[.696,.702,-2.79,.257],[.623,.434,-2.61,.216]]){
+            const frond=(u,v)=>{
+              const width=.046*(u*2-1)*sin(PI*v)
+              return surface(x+sin(a)*h*v+width*cos(a),y-cos(a)*h*v+width*sin(a),.019+.013*sin(PI*u)*sin(PI*v))
+            }
+            patch(g,m.gold,frond,2,7,s<0)
+            wire(g,m.trim,span(7,t=>frond(.5,t)),.005,4)
+          }
+          for(let j=0;j<9;j++){
+            const x=.106+j*.098
+            const bud=span(10,t=>surface(x+.036*sin(t*tau),.858+.039*cos(t*tau)))
+            wire(g,m.gold,bud,.006,4)
+          }
+        }
       }else{
         for(let j=0;j<3;j++){
           const edge=j*.211+.268
@@ -225,6 +275,10 @@ function crown(k,g){
             }
             wire(g,m.dark,span(9,v=>shield(.272,v)),.008)
             wire(g,m.dark,span(9,v=>shield(.731,v)),.008)
+            for(let i=0;i<4;i++){
+              const x=.334+i*.105
+              wire(g,m.gold,span(4,t=>shield(x+.048*t,.525+.201*t)),.006,4)
+            }
           }
         }
       }
@@ -265,6 +319,13 @@ function face(k,head) {
         bell(k,head,[s*.681,-.079,.222],.102)
       }
       if(full){
+        wire(eye,m.old,[[s*-.132,.014,.094],[s*-.076,-.047,.091],[s*.038,-.074,.084],[s*.143,-.03,.078]],.009)
+        for(const t of [-1,0,1])k.rivet(eye,[s*(.047+t*.065),.109+t*.011,.143],[0,0,1],.012,m.trim)
+        if(!p){
+          const root=[s*.409,.363,.212],tip=[s*.581,.847,.103],axis=unit(sub(tip,root))
+          for(const u of [.13,.3,.38])k.disk(head,u===.3?m.old:m.gold,mix(root,tip,u),axis,.143*(1-u),.024,11)
+          sweep(head,m.dark,[[s*.227,-.013,.534,.036],[s*.273,-.129,.511,.056],[s*.354,-.174,.477,.015]])
+        }
         for(let j=0;j<3;j++)wire(head,m.old,span(11,t=>cat([[s*.267,-.388,.077],[s*.389,-.623,-.161],[s*.401,-.648,-.375],[s*.43,-.454,-.611]],t).map((v,i)=>v+(i===0?j*s*.04:0))),.018)
       }
     }

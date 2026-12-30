@@ -1,4 +1,6 @@
 import { mute, say } from '../voice.mjs';
+import { byId } from './champions.mjs';
+import { exchanges } from './sound-duel.mjs';
 import { studio, limit } from './sound-studio.mjs';
 import { manifestations } from './sound-powers.mjs';
 
@@ -36,7 +38,12 @@ function volley(mix, unit, shot, locate, tick) {
     strike(sample, space * gain, to.pan, pitch * rate, delay, take);
   const shoot = (sample, gain, rate, take) =>
     strike(sample, space * gain, from.pan, pitch * rate, 0, take);
-  if (contact(kind) || hero?.endsWith('14')) {
+  const weapon = hero && byId[hero].weapon;
+  if (weapon === 'sword') {
+    shoot('cut', .28, 1.16)?.bend(to.pan, .81, .15);
+    hit('plate', .217, .94, .104);
+    hit('mail', .18, .88, .133);
+  } else if (contact(kind) || weapon === 'mace') {
     const heavy = hero || kind === 8;
     shoot('rush', heavy ? .222 : .125, heavy ? .81 : 1.51)?.bend(to.pan, .85, .137);
     hit(heavy ? 'maul' : 'stone', heavy ? .327 : .193, heavy ? .74 : 1.14, .08);
@@ -182,11 +189,28 @@ function command(mix, key) {
   }
 }
 
-export function battleSounds(s) {
+export function battleSounds(s, openingDuel = false) {
   // Capture identities before the first casualty. Sound can be enabled far
   // into a battle, after the simulation has already compacted its army.
   const roster = [null, ...s.units];
-  let mix, powers, army, speaker, enabled = true, playing = false, last = 0, sleep;
+  let mix, powers, army, duels, speaker, enabled = true, playing = false, last = 0, sleep;
+  let priorityUntil = 0, follow;
+  const speaking = () => speaker && !speaker.paused && !speaker.ended;
+  function speak(key, duringDuel = false) {
+    const now = mix.ctx.currentTime;
+    if (duringDuel) priorityUntil = now + 4;
+    else if (now < priorityUntil && key !== 'victory' && key !== 'defeat') return;
+    follow = null;
+    say(key, s.player);
+    speaker ??= document.querySelector('#saarthi video');
+  }
+  function callPower(key) {
+    // At normal speed the first divine cast begins before the last word
+    // of the general charge. Drop a late report on accelerated playback.
+    if (speaking() && speaker.src.endsWith('/charge.mp4')) {
+      follow = { key, expires: mix.ctx.currentTime + 1.5 };
+    } else speak(key);
+  }
   function unlock() {
     if (!enabled || document.hidden) return;
     if (!mix) {
@@ -195,7 +219,8 @@ export function battleSounds(s) {
       let ctx;
       try { ctx = new Audio({ latencyHint: 'interactive' }); } catch { return; }
       mix = studio(ctx);
-      powers = manifestations(mix, s.player);
+      powers = manifestations(mix, s.player, callPower);
+      duels = exchanges(mix, roster, key => speak(key, true));
       army = front(mix, roster);
     }
     if (mix.ctx.state !== 'running') mix.ctx.resume().catch(() => {});
@@ -208,6 +233,8 @@ export function battleSounds(s) {
     const { ctx, main } = mix;
     main.gain.setTargetAtTime(on ? .412 : 0, ctx.currentTime, .015);
     if (!on) {
+      follow = null;
+      priorityUntil = 0;
       mix.stop();
       sleep = setTimeout(() => ctx.suspend().catch(() => {}), 166);
     }
@@ -223,9 +250,12 @@ export function battleSounds(s) {
   function cue(event) {
     if (!enabled || !mix) return;
     const key = event === 'assault' ? 'attack' : event;
+    // Starting and charging can both precede the worker's first snapshot.
+    // Give an opening challenge its own conch and a full line of dialogue.
+    if ((key === 'charge' || key === 'start') && ((openingDuel && !last) || (s.duel && !s.duel.end))) return;
     command(mix, key);
     if (['start', 'charge', 'move', 'hold', 'rally', 'attack', 'victory', 'defeat'].includes(key))
-      say(key, s.player);
+      speak(key);
   }
   function update(feed, tick, field, running) {
     const t = Math.floor(tick);
@@ -245,13 +275,16 @@ export function battleSounds(s) {
     const frame = feed.get(t);
     if (!frame) return;
     const locate = listener(field);
-    const weight = powers(frame, tick, locate);
+    const focus = duels(frame.duel, tick, locate, field);
+    const weight = Math.max(focus, powers(frame, tick, locate));
     if (last !== t) army(feed, frame, last, field, locate);
     last = t;
-    speaker ??= document.querySelector('#saarthi video');
-    const speaking = speaker && !speaker.paused && !speaker.ended;
-    ranks.gain.setTargetAtTime((1 - .72 * weight) * (speaking ? .43 : .86), now, .067);
-    divine.gain.setTargetAtTime(speaking ? .714 : 1, now, .032);
+    if (follow && now > follow.expires) follow = null;
+    if (follow && !speaking()) speak(follow.key);
+    const voice = speaking();
+    ranks.gain.setTargetAtTime((1 - .72 * weight) * (voice ? .43 : .86), now, .067);
+    divine.gain.setTargetAtTime((1 - .66 * focus) * (voice ? .714 : 1), now, .032);
+    mix.duel.gain.setTargetAtTime(voice ? .58 : 1, now, .035);
   }
   return { unlock, set, cue, update, get enabled() { return enabled; } };
 }

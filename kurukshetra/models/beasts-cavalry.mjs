@@ -6,7 +6,18 @@ function chanfron(k){
   const skull=joint(body,[0,2.381,1.482],'Poll')
   const rows=[[-.255,.087,.119,.016],[-.194,.184,.187,.004],[.002,.222,.252,.01],[.17,.203,.213,.038],[.341,.137,.156,.026],[.466,.12,.121,.011],[.563,.111,.093,-.001],[.616,.067,.078,-.021]]
   shell(skull,m.black,rows,pick(22,12,7),.84)
-  shell(skull,p?m.plate:m.dark,[[.323,.088,.065,-.116],[.49,.115,.105,-.093],[.58,.106,.091,-.078],[.609,.075,.051,-.066]],pick(12,6,4),.79)
+  const jaw=full?joint(skull,[0,-.109,.213],'Curb'):null
+  const jawPlate=full?node(jaw,[0,.109,-.213]):skull
+  shell(jawPlate,p?m.plate:m.dark,[[.323,.088,.065,-.116],[.49,.115,.105,-.093],[.58,.106,.091,-.078],[.609,.075,.051,-.066]],pick(14,6,4),.79)
+  if(full){
+    const lip=span(16,t=>[(2*t-1)*.099,-.091-.018*sin(t*PI),.573+.043*sin(t*PI)])
+    wire(jawPlate,m.hide,lip,.015)
+    wire(jawPlate,m.trim,lip.map(pt=>offset(pt,0,-.018,0)),.004)
+    k.rod(skull,m.steel,[-.136,-.082,.489],[.136,-.082,.489],.014)
+    motion.push(({breath,move,attack,phase})=>{
+      jaw.rotation.x=.018+.021*sin(3.16*breath)**4+.055*move*sin(phase*PI)**2+.074*attack
+    })
+  }
   // Raised axial spine and the changing cross-section of the chamfron.
   const face=(u,v,d=0)=>{
     const [z,w,y,h]=cat([[-.171,.153,.136,.123],[-.07,.214,.195,.113],[.059,.229,.213,.081],[.18,.138,.219,.069],[.295,.145,.165,.087],[.414,.137,.114,.092],[.512,.111,.101,.066],[.568,.075,.09,.05]],v)
@@ -59,12 +70,34 @@ function chanfron(k){
       if(full) {
         wire(skull,m.gold,[[s*.124,.003,.441],[s*.109,.007,.546],[s*.055,-.014,.611],[0,-.02,.625]],.008)
         for(const v of [.14,.34,.58,.83])rivet(skull,face(.5+s*.384,v,.006),Y,.009,m.old)
+        const rim=span(18,t=>[s*(.001+.028*cos(t*tau)+.006*sin(t*tau)),.045*sin(t*tau),.025])
+        wire(nostril,m.under,rim,.006)
+        for(let j=0;j<4;j++)wire(nostril,m.dark,[[s*-.017,.022-.013*j,.025],[s*.016,.018-.013*j,.025]],.002)
+        const curb=span(24,t=>[s*.158,-.103+.047*sin(t*tau),.473+.052*cos(t*tau)])
+        wire(skull,m.old,curb,.012)
+        wire(skull,m.trim,curb.map(pt=>offset(pt,s*.009,0,0)),.003)
+        wire(skull,m.trim,span(10,t=>[s*(.225-.089*t),-.019-.076*t,.082+.354*t]),.004)
+        sweep(skull,m.hide,[[s*.188,.11,-.216,.022],[s*.245,-.012,-.084,.029],[s*.243,-.149,.038,.025],[s*.187,-.2,.148,.014]])
+        for(let j=0;j<4;j++)wire(cheek,m.gold,[[s*(-.15+.041*j),.002+.023*j,.07],[s*(-.101+.041*j),.033+.023*j,.072]],.005)
       }
     }
-    sweep(skull,m.dark,[[s*.131,.117,-.074,.067,.065],[s*.157,.221,-.096,.072,.064],[s*.193,.328,-.146,.049,.037],[s*.202,.425,-.184,.004,.004]],pick(10,6,4),X,true)
+    const base=[s*.135,.135,-.087]
+    const pivot=full?joint(skull,base,'Pinna'):null
+    const ear=full?node(pivot,mul(base,-1)):skull
+    sweep(ear,m.dark,[[s*.131,.117,-.074,.067,.065],[s*.157,.221,-.096,.072,.064],[s*.193,.328,-.146,.049,.037],[s*.202,.425,-.184,.004,.004]],pick(10,6,4),X,true)
     if(mid) {
-      wire(skull,p?m.gold:m.steel,[[s*.115,.205,-.055],[s*.155,.282,-.089],[s*.202,.425,-.184]],.008)
-      sweep(skull,m.under,[[s*.151,.214,-.033,.019,.012],[s*.172,.299,-.085,.033,.013],[s*.201,.41,-.17,.002,.002]])
+      wire(ear,p?m.gold:m.steel,[[s*.115,.205,-.055],[s*.155,.282,-.089],[s*.202,.425,-.184]],.008)
+      sweep(ear,m.under,[[s*.151,.214,-.033,.019,.012],[s*.172,.299,-.085,.033,.013],[s*.201,.41,-.17,.002,.002]])
+      if(full){
+        wire(ear,m.old,[[s*.185,.204,-.041],[s*.207,.292,-.086],[s*.202,.425,-.184]],.006)
+        wire(ear,m.light,[[s*.163,.243,-.046],[s*.171,.295,-.07],[s*.185,.34,-.107]],.003)
+        motion.push(({breath,attack,move,phase})=>{
+          const flick=(.5+.5*cos(breath*1.66+2*s))**19
+          pivot.rotation.x=-.28*flick-.067*move*sin(tau*phase+.11*s)-.3*attack
+          pivot.rotation.z=s*(.085*sin(breath+.61*s)-.151*flick)
+          pivot.rotation.y=s*(.069*cos(.81*breath)+.35*flick)
+        })
+      }
     }
     if(p&&mid)sweep(skull,m.gold,[[s*.013,.307,.048,.018],[s*.056,.367,-.038,.019],[s*.084,.425,-.144,.003]])
   }
@@ -73,6 +106,11 @@ function chanfron(k){
       wire(skull,m.gold,span(9,t=>face(.5+dir*.367,.431+t*.557,.004)),.004)
       wire(skull,m.gold,span(9,t=>face(.5+dir*(.193*abs(sin(t*PI))),.626+t*.341,.004)),.003)
       wire(skull,m.old,span(12,t=>crown(.5+dir*.308+.041*sin(PI*t*3),t,.004)),.005)
+      for(let j=0;j<3;j++)wire(skull,p?m.gold:m.old,span(10,t=>face(.5+dir*(.012+.256*t),.462+.054*j-.09*t*t,.004)),.004)
+      const tiara=span(18,t=>crown(.5+dir*(.099+.182*sin(PI*t)),.09+.71*t,.011))
+      sweep(skull,m.gold,tiara.map((pt,j)=>[...pt,.004+.009*sin(j*PI/18)]))
+      wire(skull,m.trim,tiara.map(pt=>offset(pt,0,.009,0)),.003)
+      for(const t of [.13,.34,.55,.76])rivet(skull,crown(.5+dir*.435,t,.012),Y,.01)
     }
   }
   motion.push(({breath,phase,move,attack})=>{
@@ -97,19 +135,60 @@ function mount(k) {
   const segments=pick(7,5,3)
   for(let i=0;i<segments;i++){
     const cuff=(u,v,d=0)=>scale(u,(i+.056+.94*v)/segments,.028*(1-v)+.029+d)
-    patch(body,p?m.shell:m.plate,cuff,pick(24,12,6),mid?2:1)
-    if(mid){
-      patch(body,m.under,(u,v)=>cuff(u,v*.111,.004),pick(24,12),1)
-      if(full) {
-        wire(body,m.gold,span(24,u=>cuff(u,0)),.007)
-        for(const f of [.262,.738])rivet(body,cuff(f,.332,.002),mul(X,f>.5?1:-1),.009)
+    // Expose the throat between paired neck lames. The edges tuck into
+    // one another as they climb from the shoulder toward the bit.
+    if(full){
+      for(const s of sides){
+        const plate=(u,v,d=0)=>cuff(.5+s*(.047+.453*u-.008*sin(PI*v)),v*.86+.067*cos(u*6.4)+.06,d)
+        patch(body,p?m.shell:m.plate,plate,16,4,s<0)
+        patch(body,m.under,(u,v)=>plate(u,v*.094,.003),16,1,s<0)
+        wire(body,m.gold,span(16,u=>plate(u,.104,.006)),.006)
+        wire(body,m.old,span(6,v=>plate(0,v,.005)),.007)
+        for(const u of [.031,.331,.565]){
+          const a=s*(.047+.453*u)*tau
+          rivet(body,plate(u,.283,.005),[sin(a),0,cos(a)],.011,m.old)
+        }
+        const edge=span(16,t=>plate(.155+.038*sin(t*tau),.467+.257*cos(t*tau),.004))
+        wire(body,m.old,edge,.004,4)
+        patch(body,m.gold,(u,v)=>plate(.155+(u-.5)*.051*sin(PI*v),.262+.413*v,.007),2,6,s<0)
       }
+    }else{
+      patch(body,p?m.shell:m.plate,cuff,pick(24,12,6),mid?2:1)
+      if(mid)patch(body,m.under,(u,v)=>cuff(u,v*.111,.004),pick(24,12),1)
     }
   }
-  const front=frame(body,[0,1.279,1.094],X,[0,1,.176])
+  if(full)for(const s of sides){
+    const tendon=span(21,t=>scale(.5+s*.029,.133+t*.717,.023))
+    wire(body,m.steel,tendon,.023,7)
+    wire(body,m.old,tendon.map(pt=>offset(pt,s*.009,0,.015)),.009)
+    for(let j=0;j<9;j++){
+      const t=.206+j*.071
+      k.rod(body,m.dark,scale(.5+s*.029,t,.023),scale(.5+s*.029,t+.019,.023),.026,.029,7,true)
+    }
+    const collar=span(22,t=>scale(.5+s*(.196-.059*sin(PI*t)+.099*t),.109+.727*t,.065))
+    wire(body,m.hide,collar,.025,7)
+    wire(body,m.gold,collar.map(pt=>offset(pt,.018*s,0,.016)),.004)
+    wire(body,m.old,collar.map(pt=>offset(pt,.019*s,0,-.017)),.004)
+    for(const j of [5,13,21]){
+      const o=collar[j]
+      k.disk(body,m.dark,o,mul(X,s),.039,.057,10)
+      k.disk(body,m.gold,offset(o,s*.034,0,0),mul(X,s),.031,.009,9,.026)
+      rivet(body,offset(o,s*.04,0,0),mul(X,s),.011,m.trim)
+    }
+  }
+  const front=frame(body,[0,1.279,full?1.161:1.094],X,[0,1,.176])
   relief(front,p?m.cloth:m.shell,[[-.269,.131],[-.217,-.116],[0,-.353],[.217,-.116],[.269,.131],[0,.071]],.031,.104)
   if(mid)lotus(front,[0,-.125,.037],.105)
   hub(front,[0,.125,.043],Z,.123,p)
+  if(full)for(const s of sides){
+    const hem=[[s*.249,.103,.04],[s*.201,-.115,.04],[0,-.336,.04]]
+    wire(front,m.trim,hem,.007)
+    for(let j=0;j<9;j++){
+      const pt=mix(hem[1],hem[2],j/9)
+      k.sweep(front,m.gold,[[...pt,.009],[...offset(pt,0,-.029,-.003),.006],[...offset(pt,.003*s,-.062,-.02),.012]],4)
+    }
+    wire(front,m.old,[[s*.203,.104,.048],[s*.029,.007,.048],[0,-.021,.048]],.008)
+  }
   if(mid)for(const t of [-.451,-.326,.31]){
     const [,w,h,y]=cat(contours,t<-.4?.425:t<0?.516:.68)
     patch(body,m.hide,(u,v)=>[(w+.028)*sin(u*tau),y+(h+.029)*cos(u*tau),t+v*.095],pick(18,9),1,true)
@@ -141,12 +220,25 @@ function mount(k) {
       wire(body,m.gold,[[s*.521,1.49,.909],[s*.458,1.506,1.023],[s*.214,1.467,1.129],[0,1.395,1.152]],.036)
       hub(body,[s*.571,1.295,.706],outward,.083,p)
       if(full){
+        for(let j=0;j<5;j++){
+          const q=.095+j*.187
+          const arch=span(12,t=>shoulder(q+.161*t,.492+.112*sin(t*PI),.013))
+          wire(body,m.old,arch,.007)
+          wire(body,m.gold,arch.map(pt=>offset(pt,s*.005,.01,0)),.004)
+        }
         for(let j=0;j<9;j++){
           const t=.082+j*.102
           const studs=span(11,v=>mantle(t+.032*cos(tau*v),.273+.122*sin(tau*v),.011))
           wire(body,p?m.gold:m.old,studs,.009)
         }
         for(const t of [.283,.67])wire(body,m.gold,span(9,u=>mantle(t,.784*u,.007)),.009)
+        for(const dir of sides){
+          const u=.485+.181*dir
+          const curl=span(17,t=>shoulder(u+.056*dir*sin(t*tau),.278+.206*cos(t*tau),.006))
+          wire(body,m.old,curl,.005)
+          for(const f of sides)patch(body,m.gold,(x,y)=>shoulder(u+f*(.053*sin(PI*y)*(.24+x*.661)),.068+.427*y,.013),2,7,s===1)
+          rivet(body,shoulder(u,.28,.011),outward,.019)
+        }
       }
       if(full)for(let j=0;j<7;j++){
         const u=.126+j*.122
@@ -239,6 +331,32 @@ function helm(k,g){
       const brow=node(h,[0,.084,.169],[-.471,0,0])
       relief(brow,p?m.cloth:m.shell,[[0,-.016],[.018,.018],[0,.081],[-.018,.018]],.014,.187)
       oval(brow,m.light,[0,.017,.017],[.009,.012,.005],8)
+      const beak=node(h,[0,-.013,.146],[-.136,0,0])
+      relief(beak,p?m.plate:m.dark,[[-.024,.057],[.023,.057],[.021,-.018],[0,-.061],[-.021,-.018]],.022,.172)
+      wire(beak,m.trim,[[0,-.061,.013],[0,-.011,.025],[0,.052,.026]],.003)
+      for(const s of sides){
+        const cheek=frame(h,[.076*s,-.021,.121],[.788,0,-.616*s],Y)
+        relief(cheek,m.shell,[[s*-.048,.012],[s*.061,.048],[s*.074,-.036],[s*-.021,-.091],[s*-.066,-.06]],.019,.139)
+        for(let j=0;j<3;j++){
+          const y=-j*.015
+          wire(cheek,m.pit,[[-.036*s,y-.014,.022],[.026*s,y+.003,.023]],.004)
+          wire(cheek,m.gold,[[-.036*s,y-.021,.022],[.026*s,y-.003,.023]],.0022)
+        }
+        wire(cheek,m.trim,[[.054*s,.031,.021],[.059*s,-.035,.022],[-.014*s,-.073,.021]],.003)
+        // Fitted brows and overlapping lamellae turn down to the neck.
+        wire(h,m.old,[[s*.022,.041,.163],[s*.088,.056,.153],[s*.137,.037,.097]],.005)
+        for(let j=0;j<3;j++){
+          const neck=frame(h,[s*(.079+j*.009),-.041-j*.026,-.108],[.82,0,s*.57],Y)
+          relief(neck,j===1?m.dark:m.plate,[[-.05,-.034],[-.056,.007],[.065,.011],[.055,-.028],[0,-.041]],.017,.117)
+        }
+        for(let i=0;i<5;i++){
+          const t=i/4
+          const at=[s*(.028+.098*t),.118-.031*t+.008*sin(PI*t),.148-.069*t*t]
+          rivet(h,at,[s*t,.673,1-t*t],.006)
+        }
+        sweep(h,m.old,[[s*.049,.09,.159,.006],[s*.079,.14,.103,.008],[s*.064,.178,.013,.006],[s*.049,.166,-.061,.003]],6)
+        sweep(h,m.trim,[[s*.049,.09,.166,.002],[s*.079,.14,.112,.003],[s*.064,.185,.014,.003],[s*.049,.173,-.061,.001]],5)
+      }
     }
   }
   locks(k,h,[0,.185,-.021],[[0,0,0,1],[0,.079,-.116,1.37],[.017,.059,-.232,1.1],[.026,-.066,-.391,1],[.031,-.073,-.579,.64]],p?.044:.056,16,1.25)
@@ -259,6 +377,18 @@ function spear(k,g){
     if(full)for(const a of [-.031,.01])rod(pole,m.trim,[0,t+a,0],[0,t+a+.007,0],.03,.03,9,true)
   }
   loft(pole,m.gold,[[start-.172,.001],[start-.026,.051],[start,.035],[start+.012,.023]],pick(9,5,4),.65)
+  if(full){
+    rod(pole,m.hide,[0,-.126,0],[0,.139,0],.029,.029,10)
+    wire(pole,m.old,span(102,t=>[.029*sin(t*6*tau),-.128+.269*t,.029*cos(t*6*tau)]),.004,5)
+    for(const y of [-.122,.133])k.disk(pole,m.gold,[0,y,0],Y,.032,.016,12)
+    for(const s of sides){
+      for(const t of [.299,1.08]){
+        wire(pole,p?m.steel:m.old,span(64,v=>[s*.022*cos(v*tau*2),t+.641*v,s*.022*sin(v*tau*2)]),.002,4)
+      }
+      const butt=node(pole,[0,start-.043,0],[0,s*.68,0])
+      k.relief(butt,m.plate,[[0,-.118],[.035,.019],[0,.076],[-.035,.019]],.022,.124)
+    }
+  }
   const head=node(pole,[0,end-.662,0])
   loft(head,m.gold,[[-.065,.035],[-.041,.049],[.04,.052],[.058,.037],[.125,.022]],pick(10,6,4),.78)
   // Opposed edges run from the swept barbs to a single luminous tip.
@@ -283,6 +413,17 @@ function spear(k,g){
     if(full){
       wire(head,m.trim,[[0,.085,s*.034],[s*.068,.182,s*.048],[0,.356,s*.049],[0,.608,s*.009]],.006)
       wire(head,m.glass,[[0,.149,s*.035],[s*.023,.223,s*.056],[0,.379,s*.051]],.008)
+      const collar=node(head,[0,.051,s*.031],[0,s<0?PI:0,0])
+      k.relief(collar,m.plate,[[0,-.072],[.041,.022],[0,.136],[-.041,.022]],.028,.148)
+      k.oval(collar,m.light,[0,.023,.03],[.011,.023,.009],8)
+      for(const t of sides){
+        wire(collar,m.trim,[[0,.024,.023],[t*.066,.073,.006],[t*.041,.147,.019],[0,.228,.041]],.006)
+        sweep(collar,m.gold,[[t*.043,.014,-.023,.012],[t*.093,.064,-.021,.009],[t*.082,.127,-.019,.001]],6)
+      }
+      for(let j=0;j<4;j++){
+        const v=.144+.039*j
+        wire(head,m.old,[[s*(.088-.009*j),v,.008],[s*(.058-.008*j),v+.067,.041],[0,v+.108,.064]],.003)
+      }
     }
   }
 }
@@ -306,6 +447,17 @@ function arm(k,g,a,b,r,s,leg=false){
         for(const t of [.26,.694])rivet(o,ridge(theta,t),[sin(theta),0,cos(theta)],r*.056)
       }
       loft(o,m.under,[[l*.859,r*.86],[l*.897,r*.838]],10,.78,false,false)
+      for(const side of sides){
+        const a=frame(o,[r*.96*side,l*.438,0],[0,0,-side],Y)
+        const panel=[[-.529*r,-.201*l],[.531*r,-.202*l],[.633*r,-.061*l],[0,.279*l],[-.639*r,-.059*l]]
+        k.relief(a,leg?m.cloth:m.shell,panel,.119*r,.144)
+        wire(a,m.trim,[[0,-.172*l,r*.129],[.331*r,-.081*l,r*.133],[0,.147*l,r*.145],[-.331*r,-.081*l,r*.133],[0,-.172*l,r*.129]],.032*r)
+        rivet(a,[0,-.061*l,r*.141],Z,r*.079)
+      }
+      for(const t of [.214,.727,.887]){
+        const w=t>.8?.862:1.258-.401*t
+        wire(o,t>.8?m.trim:m.old,span(14,u=>[w*r*cos(tau*u),l*t,w*r*sin(tau*u)]),.028*r)
+      }
     }
   }
 }
@@ -333,6 +485,28 @@ function reins(k,seat,rider,skull,grip){
 }
 function rider(k,skull){
   const {p,m,pick,body,mid,full,loft,oval,wire,relief,lotus,hub,rivet,motion}=k
+  // The lance hand rotates about the haft. The other closes around the
+  // origin of the two reins, so the straps emerge between the fingers.
+  function glove(base,s){
+    const hand=node(base,O,[0,0,s<0?.081:.29])
+    oval(hand,m.hide,[s*.027,.003,-.014],[.041,.061,.064],11)
+    for(let i=0;i<4;i++){
+      const z=(i-1.5)*.029, y=1-.072*abs(i-1.4)
+      const finger=node(hand,[0,0,z],[0,0,s*(.21-i*.074)])
+      finger.scale.set(1,y,1)
+      k.sweep(finger,m.hide,[[s*.046,-.011,0,.019],[s*.039,-.034,0,.017],[s*.018,-.052,0,.016],[-s*.017,-.049,0,.015],[-s*.035,-.028,0,.014],[-s*.037,.004,0,.012]],8,Z,true)
+      k.sweep(finger,m.plate,[[s*.051,.019,0,.017],[s*.059,-.015,0,.018],[s*.045,-.044,0,.018],[s*.029,-.051,0,.014]],8,Z,true)
+      k.sweep(finger,m.gold,[[s*.028,-.05,0,.016],[s*.009,-.055,0,.016],[-s*.014,-.054,0,.013]],7,Z,true)
+      rivet(finger,[s*.073,-.012,0],mul(X,s),.009)
+      wire(finger,m.old,[[s*.061,-.02,.009],[s*.049,-.048,.01],[s*.03,-.055,.006]],.002)
+    }
+    k.sweep(hand,m.plate,[[s*.023,.038,-.041,.027],[0,.056,-.039,.026],[-s*.036,.039,-.026,.024],[-s*.049,.014,.006,.021],[-s*.046,.002,.029,.013]],9,Z,true)
+    k.sweep(hand,m.old,[[-s*.028,.05,-.028,.022],[-s*.042,.036,-.016,.023]],8,Z)
+    wire(hand,m.trim,[[-s*.046,.043,-.023],[-s*.067,.025,-.002],[-s*.066,.006,.023]],.004)
+    const back=frame(hand,[s*.061,.021,-.008],[0,0,-s],Y)
+    relief(back,p?m.shell:m.dark,[[-.054,.029],[.041,.028],[.051,-.017],[0,-.031],[-.053,-.018]],.012,.143)
+    rivet(back,[0,0,.015],Z,.009)
+  }
   const seat=node(body,[0,1.805,-.147])
   const g=joint(seat,O,'Rider'), grip=[.186,.326,.501]
   oval(seat,m.cloth,[0,0,0],[.228,.167,.211],pick(13,8,5))
@@ -347,6 +521,22 @@ function rider(k,skull){
     if(mid){
       wire(seat,m.gold,[offset(boot,-.076,.08,0),offset(boot,-.079,-.111,.037),offset(boot,.078,-.111,.04),offset(boot,.078,.087,0)],.016)
       wire(seat,m.hide,[[s*.346,-.018,-.072],[s*.422,-.219,.028],offset(boot,0,.082,0)],.017)
+      if(full){
+        wire(shin,m.old,[[-.06,.054,.063],[-.052,-.023,.064],[0,-.094,.064],[.056,-.027,.064],[.049,.053,.064]],.005)
+        for(const v of sides)rivet(shin,[v*.061,-.029,.067],Z,.011)
+        k.sweep(shin,m.trim,[[0,-.123,.066,.004],[0,-.024,.062,.018],[0,.078,.062,.009]],6)
+        const shoe=node(seat,boot)
+        loft(shoe,m.hide,[[-.117,.071,.149,.062],[-.108,.076,.161,.066],[-.081,.082,.154,.062]],11,.611)
+        for(let i=0;i<3;i++){
+          const t=i*.033
+          k.shell(shoe,p?m.plate:m.shell,[[.066+t,.081-.12*t,.096-.241*t,-.031],[.113+t,.077-.106*t,.082-.191*t,-.033],[.127+t,.067-.133*t,.071-.142*t,-.036]],10,.787)
+          wire(shoe,m.gold,span(8,u=>[(.077-.106*t)*cos(PI*u),-.027+(.084-.177*t)*sin(PI*u),.113+t]),.004)
+        }
+        const flank=frame(seat,[s*.433,-.206,.178],[0,0,-s],Y)
+        relief(flank,p?m.shell:m.dark,[[-.08,.062],[.056,.105],[.093,.036],[.043,-.068],[-.07,-.102]],.038,.111)
+        k.disk(flank,m.gold,[0,.015,.039],Z,.032,.011,8)
+        k.disk(flank,m.cloth,[0,.015,.045],Z,.024,.009,8)
+      }
     }
   }
   if(mid)for(const s of sides) {
@@ -378,6 +568,22 @@ function rider(k,skull){
   if(mid){
     lotus(breast,[0,.491,.083],.087)
     hub(g,[0,.104,.15],Z,.056,p)
+    if(full)for(const s of sides){
+      const band=node(breast);band.scale.x=s
+      wire(band,m.old,[[.016,.385,.083],[.137,.455,.083],[.22,.533,.083]],.006)
+      for(let i=0;i<3;i++){
+        const q=node(band,[.091+i*.015,.47+.035*i,.082-.003*i],[0,0,-.731])
+        relief(q,i===1?m.cloth:m.gold,[[-.013,0],[.013,0],[.016,.049],[0,.089],[-.016,.05]],.008,.138)
+        rivet(band,[.046+.049*i,.393+.028*i,.089],Z,.006)
+      }
+      for(let i=0;i<2;i++){
+        const plate=node(g,[.072*s,.217+.089*i,.137],[0,s*.426,0])
+        relief(plate,i===1?m.shell:m.plate,[[-.066,-.031],[.065,-.03],[.079,.039],[-.076,.039]],.015,.145)
+        rivet(plate,[.046*s,.011,.017],Z,.006)
+        wire(plate,m.old,[[-.052,-.014,.017],[.052,-.013,.017]],.003)
+      }
+      wire(g,m.gold,[[.186*s,.403,.096],[.173*s,.443,.13],[.148*s,.472,.163]],.009)
+    }
   }
   for(const s of sides){
     const a=[s*.22,.563,0]
@@ -387,21 +593,22 @@ function rider(k,skull){
     const part=s===1?g:node(limb,mul(a,-1))
     arm(k,part,a,b,.09,s)
     arm(k,part,b,c,.078,s)
-    oval(part,m.black,c,[.067,.064,.075],pick(11,6,4))
+    if(!full)oval(part,m.black,c,[.067,.064,.075],pick(11,6,4))
+    else if(s===1)glove(node(part,c),s)
     loft(part,m.shell,[[.477,.123,.16,0,s*.256],[.578,.136,.181,0,s*.261],[.654,.091,.121,0,s*.238],[.677,.032,.063,0,s*.203]],pick(13,7,5),.81)
     if(mid){
       const epaulet=frame(part,offset(a,.127*s,.012,0),[0,0,-s],Y)
       relief(epaulet,m.shell,[[-.134,-.046],[-.117,.042],[0,.088],[.117,.042],[.134,-.046],[0,-.094]],.034,.119)
       if(full)lotus(epaulet,[0,.001,.041],.058)
       loft(part,m.gold,[[.479,.129,.161,0,s*.256],[.505,.133,.171,0,s*.257]],pick(14,7),.814,false,false)
-      if(full)for(let i=0;i<4;i++){
-        const finger=offset(c,s*.038,.015,(i-1.5)*.029)
-        oval(part,m.plate,finger,[.033,.051,.016],8,[0,0,s*.26])
-        oval(part,m.gold,offset(finger,s*.026,.009,0),[.014,.019,.011],6)
+      if(full)for(const side of sides){
+        wire(epaulet,m.old,[[0,-.073,.036],[.091*side,-.042,.034],[.091*side,.024,.036],[.043*side,.058,.035]],.004)
+        for(let i=0;i<3;i++)rivet(epaulet,[.105*side,-.029+i*.028,.036],Z,.007)
       }
     }
     if(s===-1) {
       const weapon=joint(part,c,p?'Sun lance':'Hook')
+      if(full)glove(weapon,s)
       spear(k,weapon)
       motion.push(({breath,phase,move,attack})=>{
         const tilt=p?-.653*attack:1.725*attack

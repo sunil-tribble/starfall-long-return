@@ -67,17 +67,17 @@ function sunset(uniforms) {
         float h = max(.0, d.y);
         float r = length(d - sun);
         float glow = exp(-3.2*r);
-        vec3 sky = mix(vec3(.98,.66,.39), vec3(.21,.34,.48), smoothstep(.01,.43,h));
+        vec3 sky = mix(vec3(.89,.52,.32), vec3(.12,.21,.31), smoothstep(.01,.35,h));
         sky += vec3(.19,.16,.13)*glow;
-        vec2 p = d.xz * (2.4/(h+.065));
+        vec2 p = d.xz * (1.62/(h+.088));
         vec2 wind = vec2(.036,.013)*t;
         float vapor = bank(p-wind+.35*grain(p*2.8-wind));
         float cirrus = bank(p*.51 + 14.6 - wind*.36);
         float edge = smoothstep(.36,.56,vapor);
-        float thick = smoothstep(.48,.84,vapor);
+        float thick = smoothstep(.43,.74,vapor);
         float streak = smoothstep(.4,.72,cirrus);
-        vec3 rim = mix(vec3(1.,.81,.56),vec3(1.,.97,.71),glow);
-        vec3 shadow = mix(vec3(.42,.34,.32),vec3(.18,.22,.31),smoothstep(.07,.42,h));
+        vec3 rim = mix(vec3(.78,.53,.37),vec3(1.,.92,.68),glow);
+        vec3 shadow = mix(vec3(.36,.30,.29),vec3(.135,.16,.21),smoothstep(.04,.27,h));
         vec3 clouds = mix(rim,shadow,thick);
         sky = mix(sky,rim,.58*streak);
         sky = mix(sky,clouds,edge*.91);
@@ -114,6 +114,11 @@ function dust(uniforms, size) {
     seeds.push(i % 2 ? edge : x, random() * 12 + 3, i % 2 ? x : edge, 41 + 47 * random());
   }
   for (let i = 0; i < 320; i++) seeds.push(random() * size, random() * 2, random() * size, 8 + 19 * random());
+  // Low dust strings cross the clearing from the advancing ranks.
+  for (let i = 0; i < 38; i++) {
+    const a = i * 2.4, r = 10 + random()*28;
+    seeds.push(size*.5 + r*Math.sin(a), .15 + random()*.76, size*.5 + r*Math.cos(a), 3+8*random());
+  }
   const banks = seeds.length / 4;
   for (let i = 0; i < 824; i++) seeds.push(16 * random(), .2 + random() * 2.8, 16 * random(), -random());
   geometry.setAttribute('origin', new T.InstancedBufferAttribute(new Float32Array(seeds), 4));
@@ -141,7 +146,7 @@ function dust(uniforms, size) {
           float bank = step(36.,scale);
           float amount = smoothstep(.85*scale,2.4*scale,d);
           amount *= 1.-smoothstep(59.,128.,cameraPosition.y);
-          float strength = mix(.085,.47,bank);
+          float strength = mix(.17,.47,bank);
           tone = vec4(haze+vec3(.235,.095,.049)*(.53+backlight), strength*amount);
           corner = position.xy*vec2(scale, scale*mix(.18,.29,bank));
         } else {

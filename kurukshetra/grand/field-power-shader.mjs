@@ -94,7 +94,7 @@ export function mandala(scene, u) {
       float strength=fill+seal+border+timer+pulse;
       gl_FragColor=vec4(rgb,min(1.,strength)*alpha);
     }`,
-    { side: T.DoubleSide }
+    { side: T.DoubleSide, extensions: { derivatives: true } }
   );
   mesh.renderOrder = 5;
   return mesh;

@@ -1,5 +1,9 @@
 const captions = {
   start: "Welcome to Kurukshetra, Commander. The army awaits your orders.",
+  challenge: "Arjuna and Karna stand face to face.",
+  parried: "The arrow was cut down in midair!",
+  arjunaWins: "Karna has fallen. Arjuna wins the duel.",
+  karnaWins: "Arjuna has fallen. Karna wins the duel.",
   charge: "Sound the conch! All forces, advance!",
   move: "Orders received. The troops are on the move.",
   hold: "Stop here. Hold this position.",
@@ -22,6 +26,22 @@ const captions = {
   K14: "Duryodhana is striking back!",
   P15: "Get behind Yudhishthira’s shield!",
   K15: "Bhishma’s arrows! Shields up!",
+  P18: "Abhimanyu is breaking the ring!",
+  K18: "Drona has raised the Brahma Danda!",
+  P19: "Ghatotkacha has lifted the boulders!",
+  K19: "Dushasana is draining their strength!",
+  P20: "Nakula is tending the wounded.",
+  K20: "Shalya’s chariots charge!",
+  P21: "Sahadeva calls the Seventh Star!",
+  K21: "Shakuni has cast the dice!",
+  P22: "Satyaki’s arrows reach the rear ranks!",
+  K22: "Bhurishrava draws his blade!",
+  P23: "Dhrishtadyumna has set the field ablaze!",
+  K23: "Kripa has raised a circle of protection!",
+  P24: "Shikhandi takes aim at their champions!",
+  K24: "Jayadratha bars the way!",
+  P25: "Drupada has shielded our troops!",
+  K25: "Kritavarma’s archers are ready!",
   pandava: "The Pandavas stand ready. Send the builders to the mines.",
   kaurava: "The Kauravas are under your command. Defend the mines.",
   ending:
@@ -63,7 +83,7 @@ export function mute(flag) {
   if (flag) silence();
 }
 export function say(key, side = 0, brief = false) {
-  const urgent = /^[PK]1[345]$/.test(key) || ["victory", "defeat", "warning", "danger", "citadel", "vishva"].includes(key);
+  const urgent = /^[PK]1[345]$/.test(key) || ["challenge", "parried", "arjunaWins", "karnaWins", "victory", "defeat", "warning", "danger", "citadel", "vishva"].includes(key);
   if (muted || (!urgent && performance.now() < until && !brief)) return;
   if (!channel) install();
   silence();

@@ -1,6 +1,6 @@
 import {tau,sides} from './faces-atelier.mjs';
 
-const {sin,cos,abs,PI}=Math;
+const {sin,cos,PI}=Math;
 const bronze=0x8b4a1a,gold=0xe4ab4f,polish=0xffdb87;
 
 export function peacock(h){
@@ -159,8 +159,8 @@ export function tie(h){
   const {id,metal,stone,sweep,jewel}=h;
   const ash=id==='K16',bhima=id==='P14';
   const width=ash?.153:bhima?.184:.183;
-  const rise=ash?-.037:bhima?.02:.055;
-  const shift=ash?-.068:bhima?.081:-.027;
+  const rise=ash?-.037:bhima?.02:-.014;
+  const shift=ash?-.068:bhima?.081:-.095;
   const at=(a,y,r)=>[r*sin(a),1+rise+.051*cos(a)+y,-.264-.412*y+r*cos(a)+shift];
   for(let i=0;i<12;i++){
     const a=tau*i/12;

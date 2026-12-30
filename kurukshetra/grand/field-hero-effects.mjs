@@ -1,42 +1,41 @@
 import { DT } from '../src/mission/state.mjs';
 import { departure } from './field-heroes.mjs';
-import { powerState } from './power-rules.mjs';
+import { champions, count } from './champions.mjs';
+import { drawTechnique } from './field-technique-effects.mjs';
+import { powerState, powerSpec } from './power-rules.mjs';
+import {
+  tau,
+  turn,
+  gold,
+  pearl,
+  blue,
+  sky,
+  ember,
+  red,
+  rose,
+  amethyst,
+  indigo,
+  lunar,
+  soil,
+  ash,
+  iron,
+  clamp,
+  mix,
+  smooth,
+  random,
+} from './field-astra-math.mjs';
+import { drawDuel } from './field-duel-effects.mjs';
 import { AstraBatches } from './field-astra-batches.mjs';
 
 const T = globalThis.THREE;
 const { sin, cos, PI, abs, sqrt } = Math;
-const tau = PI * 2,
-  turn = PI * (3 - sqrt(5));
 const lingeringTicks = Math.ceil(2.4 / DT);
-const gold = [1, 0.68, 0.164],
-  pearl = [1, 0.918, 0.719],
-  blue = [0.073, 0.476, 1],
-  sky = [0.13, 0.811, 1];
-const ember = [1, 0.174, 0.025],
-  red = [1, 0.034, 0.097],
-  rose = [1, 0.315, 0.424];
-const amethyst = [0.576, 0.19, 1],
-  indigo = [0.172, 0.154, 0.513],
-  lunar = [0.463, 0.822, 1];
-const soil = [0.493, 0.324, 0.192],
-  ash = [0.218, 0.142, 0.108],
-  iron = [0.172, 0.12, 0.109];
-const clamp = (x) => Math.max(0, Math.min(1, x));
-const mix = (a, b, f) => a + (b - a) * f;
-function smooth(lo, hi, x) {
-  const t = clamp((x - lo) / (hi - lo));
-  return t * t * (3 - 2 * t);
-}
-function random(i) {
-  const x = sin(31.279 * i + 1.171) * 47132.55;
-  return x - Math.floor(x);
-}
 
 // Every effect is reconstructed from the presentation tick. There is no
 // particle history to drift during a pause or disappear after a camera cut.
 export class HeroEffects extends AstraBatches {
-  constructor(scene) {
-    super(scene);
+  constructor(scene, cavalry) {
+    super(scene, cavalry);
     this.points = [];
   }
   point(x, y, z) {
@@ -80,8 +79,9 @@ export class HeroEffects extends AstraBatches {
     this.to = b.endpoints;
     this.alpha = tick - Math.floor(tick);
     this.time(tick * DT, focal);
+    drawDuel(this, a.duel, tick);
     for (let side = 0; side < 2; side++)
-      for (let slot = 0; slot < 4; slot++) {
+      for (let slot = 0; slot < count; slot++) {
         for (let j = 0; j < 2; j++) {
           const regular = j === 1;
           const p = powerState(a, side, slot, regular);
@@ -105,14 +105,20 @@ export class HeroEffects extends AstraBatches {
           this.tick = tick;
           this.release = departure(p);
           this.flight = (p.pulses[0] - p.start) * DT - this.release;
-          if (regular) this.technique(side, slot);
+          if (slot >= 4) drawTechnique(this, powerSpec(side, slot, regular), champions[side][slot].archetype);
+          else if (regular) this.technique(side, slot);
           else {
             if (this.age < this.release + 0.5) this.charge(side, slot);
             // The two avatars have their own post-launch effects.
             if (slot === 3) continue;
-            if (slot === 0) side ? this.solarLance() : this.tempest();
-            else if (slot === 1) side ? this.countershock() : this.fissure();
-            else side ? this.rain(true) : this.canopy();
+            if (slot === 0) {
+              if (side) this.solarLance();
+              else this.tempest();
+            } else if (slot === 1) {
+              if (side) this.countershock();
+              else this.fissure();
+            } else if (side) this.rain(true);
+            else this.canopy();
           }
         }
       }
@@ -185,10 +191,10 @@ export class HeroEffects extends AstraBatches {
     this.light(head, len * 0.402, color, alpha * 0.93);
     return head;
   }
-  charge(side, slot) {
+  charge(side, slot, custom) {
     const t = this.age;
-    const c = side ? [ember, red, rose, ember][slot] : [sky, gold, blue, sky][slot];
-    const hue = slot === 2 && !side ? gold : c;
+    const c = custom ?? (side ? [ember, red, rose, ember][slot] : [sky, gold, blue, sky][slot]);
+    const hue = slot === 2 && !side && !custom ? gold : c;
     const rise = smooth(0, 0.46, t),
       power = smooth(0.21, this.release, t);
     const since = t - this.release,

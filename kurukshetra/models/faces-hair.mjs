@@ -1,3 +1,5 @@
+import {archerLocks} from './faces-archers.mjs';
+import {whiskers,braids,mohawk,tonsure} from './faces-beards.mjs';
 import {strands,hairlineY,hairline,stubble} from './faces-strands.mjs';
 import {sides,tau} from './faces-atelier.mjs';
 const {sin,cos,PI,abs,pow}=Math;
@@ -42,10 +44,11 @@ function cap(h) {
     const shade=.55+.17*cos(43*a-4*v)+.09*sin(3*v+a*13);
     return [x+sin(a)*depth,y+.065*t,z+cos(a)*depth,shade];
   });
-  if(!h.mid)return;
+  if(!h.mid||h.gear&&h.gear.hair!=='knot'&&h.gear.hair!=='flowing')return;
+  if(id==='P13'||id==='K13'){archerLocks(h);return;}
   const spread=n(16,5,0);
-  const loose=id==='K15'||id==='K13'||id==='K16';
-  const parting=id==='K13'?-.077:id==='K16'?.063:id==='P14'?-.041:.019;
+  const loose=id==='K15'||id==='K16';
+  const parting=id==='K16'?.063:id==='P14'?-.041:.019;
   for(const side of sides)for(let i=0;i<spread;i++) {
     const u=i/spread,a=u*1.47;
     const [x,y,z]=surface(side*a,line(a));
@@ -84,7 +87,7 @@ function cap(h) {
 function tail(h,tied) {
   const {id,n,mid,high,grid,sweep,hair,hairTone,brow,rand}=h;
   const elder=id==='K15',flowing=id==='K13'||id==='P16'||elder;
-  const bottom=elder?-.875:tied?-.338:flowing?-.713:-.533;
+  const bottom=elder?-.875:tied?-.338:flowing||h.gear?.hair==='flowing'?-.713:-.533;
   const wind=id==='K13'?.36:id==='P16'?-.308:elder?-.119:id==='P13'?.18:.017;
   const trail=id==='K13'?.818:id==='P16'?.57:elder?.428:tied?.269:.373;
   const angle=tied?1.88:1.54;
@@ -160,8 +163,8 @@ function tail(h,tied) {
       }
     }
   }
-  if(high&&(tied||id==='K13')) {
-    const strand=id==='P14'?.002:.006;
+  if(high&&tied) {
+    const strand=id==='P14'?.002:.004;
     for(const side of sides) {
       const drift=side===1?.042:-.027;
       const lock=[[.212,.837,.262],[.257,.754,.274],[.229,.649,.278],[.257,.539,.263],[.233,.395,.248],[.258,.324,.217],[.239,.237,.213]];
@@ -176,7 +179,7 @@ function flyaways(h) {
   const {id,hair,hairTone,sweep,rand}=h;
   const archer=id==='P13',sun=id==='K13',laugh=id==='P14',ash=id==='K16',elder=id==='K15';
   if(!archer&&!sun&&!laugh&&!ash&&!elder)return;
-  const count=elder?6:laugh?9:16;
+  const count=elder?6:laugh?9:archer||sun?9:16;
   for(let i=0;i<count;i++) {
     const side=i%2===0?1:-1;
     const t=i/count,phase=i*.667+rand();
@@ -213,8 +216,8 @@ function flyaways(h) {
 function knot(h) {
   const {id,grid,hair,metal,hairTone,n,mid,high,sweep,rand}=h;
   const width=id==='K16'?.153:id==='P14'?.184:.183;
-  const rise=id==='K16'?-.037:id==='P14'?.02:.055;
-  const shift=id==='K16'?-.068:id==='P14'?.081:-.027;
+  const rise=id==='K16'?-.037:id==='P14'?.02:id==='P24'?-.045:id==='P13'?-.014:.055;
+  const shift=id==='K16'?-.068:id==='P14'?.081:id==='P24'?.042:id==='P13'?-.095:-.027;
   const hoop=(a,v,r)=>[sin(a)*r,1+rise+.102*v+.051*cos(a),-.264-.042*v+cos(a)*r+shift];
   h.jewel(hair,hairTone,[0,.977+rise,-.256+shift],width*.62,.139,width*.64,n(14,8,5),n(7,4,3));
   grid(metal,honey,n(24,12,7),2,(u,v)=>hoop(tau*u,v,width*(.75+.05*cos(v*tau))));
@@ -320,16 +323,75 @@ function beard(h) {
     sweep(hair,hairTone,style.map(([x,y,z])=>[side*x,y,z]),king?[.009,.017,.018,.012,.001]:[.009,.017,.016,.011,.001],n(11,5,3),n(9,4,3),.75,true);
   }
 }
+// Follow radial comb guides over the scalp, preserving the natural part
+// at the temple under low coronets and the braid attachments.
+function cropped(h) {
+  const {n,id,hair,hairTone,sweep,high,rand,brow}=h;
+  const loose=id==='P18'||id==='P24';
+  const swept=id==='K19'||id==='K20';
+  const sidePart=id==='P18'?-.081:id==='K19'?.052:id==='P24'?.087:-.023;
+  const count=n(28,12,0);
+  for(let j=0;j<count;j++) {
+    const q=j/(count-1)*2-1;
+    const a=q*1.43, s=sin(a), c=cos(a);
+    const [x,y,z]=h.surface(a,hairlineY(id,a)+.037);
+    const peaks=loose?.091:swept?.046:.021;
+    const height=peaks*(.639+rand()*.508);
+    const slope=(swept?.13:.057)*sin(7*a)+.084*rand();
+    const lift=(sh,m=0)=>sh*(.73+.27*c)+m;
+    const angle=.356*s*brow;
+    const path=[
+      [x,y,z-.013],
+      [x+.021*s,y+.091,z+.043*c],
+      [.338*s+sidePart*c+height*slope,lift(.869,.065*c),.217*c],
+      [angle+sidePart*.766,lift(.986,height),.088*c-.045],
+      [angle+sidePart*.397,lift(.959,height*.7),-.208],
+      [.287*s+sidePart*.266,.609+.207*c,-.328-.086*c],
+      [.243*s+.032*slope,.477+.174*c,-.29-.162*c],
+      [.164*s,.392,-.36],
+    ];
+    const w=n(.035,.061,.02)+rand()*.008;
+    sweep(hair,hairTone,path,[.002,.71*w,w,.92*w,.806*w,.002],n(15,6,3),n(6,3,3),.706,true);
+    if(high){
+      for(let k=0;k<5;k++){
+        const thread=path.map(([x,y,z],i)=>{
+          const arc=sin(i*.441);
+          const growth=rand()*.016;
+          return [x+.034*s+.006*k+.014*sin(k+2.31*i)*arc,y+(.024+growth)*arc,
+            z+.022*cos(i*.517)+.011*cos(i+k)];
+        });
+        h.fiber(thread,.0013+.0014*rand(),18,undefined,.011);
+      }
+    }
+  }
+  for(const side of sides){
+    const points=[[.288,.687,.108],[.362,.58,.072],[.344,.486,.109],[.346,.41,.116],[.327,.339,.139]];
+    const base=points.map(([x,y,z])=>[x*side*brow,y,z]);
+    sweep(hair,hairTone,base,[.003,.041,.037,.026,.001],n(10,5,2),n(6,3,3),.81,true);
+    if(high)for(let j=0;j<11;j++){
+      h.fiber(base.map(([x,y,z],k)=>[x+.018*sin(k+j),y+.029*sin(j*3.76),z+.031]),.0015,12);
+    }
+  }
+}
+
 export function locks(h) {
-  const tied=h.id==='P13'||h.id==='P14'||h.id==='K16';
+  const style=h.gear?.hair;
+  const tied=h.id==='P13'||h.id==='P14'||h.id==='K16'||style==='knot'||style==='braided';
   if(h.high)h.fiber=strands(h);
+  if(style==='crest'||style==='shaven'){
+    if(style==='shaven')tonsure(h);else mohawk(h);
+    whiskers(h);
+    return;
+  }
   cap(h);
-  tail(h,tied);
+  if(style==='cropped'||style==='short'||style==='braided')cropped(h);
+  if(style!=='cropped'&&style!=='short'&&h.id!=='K18')tail(h,tied);
+  if(style==='cropped'||style==='braided')braids(h);
   if(tied)knot(h);
-  beard(h);
+  if(h.gear)whiskers(h);else beard(h);
   if(h.high){
     flyaways(h);
-    hairline(h);
+    if((!style||tied||style==='flowing')&&h.id!=='P13'&&h.id!=='K13')hairline(h);
     stubble(h);
   }
 }

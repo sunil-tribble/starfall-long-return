@@ -2,8 +2,9 @@ import { modelGeometry } from '../models/index.mjs';
 
 const T = globalThis.THREE;
 const frames = 20;
-const stride = frames + 1;
+export const stride = frames + 1;
 const tau = Math.PI * 2;
+const breathe = (f) => 0.48 * (1 - Math.cos(tau * f));
 
 // Each loop ends on a duplicate first pose so interpolation stays inside its
 // own track. The last track is a single stroke, from recovery to full attack.
@@ -38,6 +39,13 @@ function period(id) {
     default:
       return tau / 9.58;
   }
+}
+
+// A portrait promoted from the ranks must keep the planted foot and
+// phase it inherited from the simulation, even midway through a charge.
+export function strideTime(phase, move, duration) {
+  const f = phase - Math.floor(phase);
+  return move > 0.15 ? f * duration : breathe(f);
 }
 
 // Normalize the sockets at each detail level. A longer mast or streamer
@@ -103,6 +111,7 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0) {
     }
   }
   const duration = period(id);
+  geo.userData.duration = duration;
   for (let lane = 0; lane < 4; lane++) {
     for (let frame = 0; frame <= frames; frame++) {
       const row = lane * stride + frame;
@@ -111,7 +120,7 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0) {
         continue;
       }
       const f = frame / frames;
-      const time = lane === 0 ? 0.48 * (1 - Math.cos(tau * f)) : lane === 3 ? 0 : f * duration;
+      const time = lane === 0 ? breathe(f) : lane === 3 ? 0 : f * duration;
       sample(row, time, lane === 1 ? 0.5 : lane === 2 ? 1 : 0, lane === 3 ? f : 0, 0);
     }
   }

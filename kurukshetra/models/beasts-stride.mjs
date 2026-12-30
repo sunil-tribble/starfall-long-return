@@ -1,4 +1,4 @@
-import {PI,tau,sin,cos,sqrt,abs,min,max,X,O,sides,joint,mul,mix,span} from './beasts-forge.mjs'
+import {PI,tau,sin,cos,sqrt,abs,min,max,X,O,sides,joint,node,mul,mix,span} from './beasts-forge.mjs'
 
 // Interleaved bell-shaped greaves. The apex at the front clears the
 // hinge on flexion, while the rear edge slots behind the return piston.
@@ -17,7 +17,7 @@ function greave(k,g,y,r,h,mat,flared=false,insignia=false){
       patch(g,e===1||flared?m.gold:m.under,edge,n,full?2:1,e===1)
       patch(g,m.under,(u,v)=>surface(u,e,-v*r*.28),n,1,e===0)
     }
-    if(insignia)lotus(g,[0,y,r*(flared?1.31:1.22)],min(r*.43,h*.36))
+    if(insignia)lotus(g,[0,y-(full?h*.07:0),r*(flared?1.31:1.22)],min(r*.43,h*.36))
     if(full)for(const s of sides){
       for(const a of [.06,.21,.37]){
         const u=.5+a*s
@@ -52,7 +52,8 @@ function strut(k,g,r,h,part,f,s,elephant){
   }
   if(elephant){
     const armor=knee&&!p?m.plate:m.shell
-    greave(k,g,-h*(knee?.538:.478),r*(knee?.91:1),h*(knee?.628:.507),armor,true,!shoulder&&p)
+    const skirt=full?(knee?.729:.674):(knee?.628:.507)
+    greave(k,g,-h*(knee?.538:.478),r*(full?1.026:knee?.91:1),h*skirt,armor,true,!shoulder&&p)
     if(mid){
       loft(g,m.black,[at(.939,.808),at(.816,.831),at(.768,.748)],n,.817,false,false)
       loft(g,m.steel,[at(.912,.822),at(.873,.843)],n,.81,false,false)
@@ -102,7 +103,18 @@ function sole(k,g,r,h,s,elephant){
     greave(k,g,-h*.292,r*.96,h*.596,p?m.shell:m.plate,true,false)
     if(mid)for(let i=-2;i<=2;i++) {
       const a=i*.49
-      oval(g,p?m.gold:m.steel,[r*sin(a),-h*.697,r*(1.145*cos(a)+.11)],[r*.215,h*.2,r*.125],pick(9,5),[.27,a,0])
+      if(full){
+        // Each toe cap follows the sloped front of the sabot and
+        // terminates a little above the tread. Outside plates are smaller.
+        const cap=node(g,[r*1.029*sin(a),0,r*(1.19*cos(a)+.066)],[0,a,0])
+        const scale=r*(1-.072*abs(i))
+        const row=(y,w,d,z)=>[-h*y,scale*w,r*d,r*z]
+        loft(cap,p?m.gold:m.steel,[
+          row(.848,.203,.097,.012),row(.777,.217,.12,.01),
+          row(.632,.18,.113,-.026),row(.477,.064,.035,-.113),
+        ],7,.709)
+        k.rivet(cap,[0,-h*.722,r*.122],[0,.21,1],r*.038,p?m.old:m.gold)
+      }else oval(g,p?m.gold:m.steel,[r*sin(a),-h*.697,r*(1.145*cos(a)+.11)],[r*.215,h*.2,r*.125],5,[.27,a,0])
     }
   }else{
     if(mid)greave(k,g,-h*.13,r*.77,h*.41,p?m.shell:m.plate,true)

@@ -1,5 +1,6 @@
 import { DT } from '../src/mission/state.mjs';
-import { catalog } from '../data.mjs';
+import { byId } from './champions.mjs';
+import { duelControls } from './duel-controls.mjs';
 import { active, powerError, powerSpec, powerState, powerTarget } from './powers.mjs';
 import { $, impact } from './ui.mjs';
 import { colors } from './roster.mjs';
@@ -11,10 +12,12 @@ const attr = (node, key, value) => {
 const seconds = (end, now) => (Math.max(0, end - now) * DT).toFixed(1) + 's';
 const cost = spec => spec.cooldown ? spec.cooldown + 's cooldown' : 'Once per battle';
 const target = spec => spec.input === 'point' ? 'Aim' : 'Self';
+const perPage = 4;
+const pageOf = slot => Math.floor(slot / perPage);
 
 // Project the same radii as the simulation. Clip the far arc when terrain
 // crosses the camera at command zoom.
-function ring(ctx, p, radius, project, tint, fill, heading = 0, arc = Math.PI) {
+function ring(ctx, p, radius, project, tint, fill, heading = 0, arc = Math.PI, hole = 0) {
   ctx.beginPath();
   let open = arc === Math.PI;
   if (!open) {
@@ -30,12 +33,20 @@ function ring(ctx, p, radius, project, tint, fill, heading = 0, arc = Math.PI) {
     open = false;
   }
   if (arc !== Math.PI) ctx.closePath();
+  if (hole) {
+    for (let i = 0; i <= 48; i++) {
+      const t = i * Math.PI / 24;
+      const [x, y] = project({ x: p.x + hole * Math.cos(t), z: p.z + hole * Math.sin(t) });
+      if (!i) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+  }
   ctx.lineWidth = 2;
   ctx.strokeStyle = tint;
   ctx.stroke();
   if (fill) {
     ctx.fillStyle = tint + '28';
-    ctx.fill();
+    ctx.fill('evenodd');
   }
 }
 
@@ -48,6 +59,21 @@ function preview(ctx, s, u, spec, point, project) {
   const tint = valid ? '#ff833d' : '#ad9f9f';
   const end = powerTarget(s, u, spec, point);
   const dx = end.x - u.x, dz = end.z - u.z, length = Math.hypot(dx, dz);
+  if (spec.shape === 'ring') return ring(ctx, end, spec.radius, project, tint, true, 0, Math.PI, spec.innerRadius);
+  if (spec.shape === 'cross') {
+    const r = spec.radius, w = spec.halfWidth;
+    ctx.beginPath();
+    for (const [i, j] of [[w, w], [r, w], [r, -w], [w, -w], [w, -r], [-w, -r],
+      [-w, -w], [-r, -w], [-r, w], [-w, w], [-w, r], [w, r]]) {
+      const [x, y] = project({ x: end.x + i, z: end.z + j });
+      ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.strokeStyle = tint;
+    ctx.fillStyle = tint + '38';
+    ctx.stroke(); ctx.fill();
+    return;
+  }
   if (spec.halfAngle) {
     const heading = Math.atan2(dz, dx);
     ring(ctx, u, length, project, tint, true, heading, spec.halfAngle);
@@ -65,7 +91,7 @@ function preview(ctx, s, u, spec, point, project) {
     ctx.strokeStyle = tint;
     ctx.fillStyle = tint + '38';
     ctx.stroke(); ctx.fill();
-    if (spec.code === 'P14') return;
+    if (spec.code === 'P14' || spec.shape === 'line') return;
   }
   if (spec.code === 'P16') {
     // Divine passage selects nearby companions at departure.
@@ -88,14 +114,16 @@ function preview(ctx, s, u, spec, point, project) {
 }
 
 function champion(u, slot, action) {
-  const button = document.createElement('button'), hero = catalog[u.hero];
-  const key = (slot + 7) % 10;
+  const button = document.createElement('button'), hero = byId[u.hero];
+  const key = (slot % perPage + 7) % 10;
   if (slot === 3) button.id = 'commander';
   button.dataset.command = 'hero' + slot;
+  button.dataset.hero = u.hero;
+  button.hidden = pageOf(slot) !== 0;
   button.setAttribute('aria-keyshortcuts', slot === 3 ? '0 E' : key);
   button.innerHTML = `<img alt="" draggable="false" src="../art/${u.hero}-thumb.webp">
-    <kbd>${slot === 3 ? '0 / E' : key}</kbd><b>${hero.name}</b><i></i>`;
-  button.onclick = () => action(button.dataset.command);
+    <kbd>${slot === 3 ? '0 / E' : key}</kbd><b class="${hero.name.length > 12 ? 'long' : ''}">${hero.name}</b><i></i>`;
+  button.onclick = () => action('hero' + (slot % perPage));
   $('champions').append(button);
   const bar = button.querySelector('i');
   return { button, bar, u, name: hero.name, key };
@@ -140,6 +168,9 @@ export function powerControls({ s, aim, mode, toast, select, project, order, go,
   const side = s.player, heroes = s.heroes[side], cards = heroes.map((u, i) => champion(u, i, action));
   const guide = $('guide'), insight = $('insight'), omen = $('omen');
   const markMap = mapRange(s);
+  const pages = Math.ceil(cards.length / perPage);
+  const duel = duelControls({ s, order, toast, start, ready, choose });
+  for (const name of ['pagePrev', 'pageNext', 'duel']) $(name).onclick = () => action(name);
   const spells = [true, false].map(regular => {
     const id = regular ? 'skill' : 'ultimate';
     const cast = $(id), cancel = $(regular ? 'cancelSkill' : 'cancelPower');
@@ -157,10 +188,13 @@ export function powerControls({ s, aim, mode, toast, select, project, order, go,
   let slot = 3, shown, previous, targeting, pinned = false;
   function focus(p) {
     const scale = Math.max(1, innerHeight / innerWidth);
-    if (p.hero) go(p.x, p.z, 8.5, .67, .44, p.id);
+    if (p.hero) {
+      const h = byId[p.hero].high;
+      go(p.x, p.z, Math.max(8.5, h * 4.05), h * .4, .44, p.id);
+    }
     else if (p.kind === 'P17') go(p.x, p.z, 171 * scale, 11, .47);
     else if (p.kind === 'K17') go(p.x, p.z, 242 * scale, 9, .73);
-    else if (p.angle || p.width) {
+    else if (p.angle || p.width && p.shape !== 'cross') {
       const length = Math.hypot(p.x - p.fromX, p.z - p.fromZ);
       go((p.x + p.fromX) / 2, (p.z + p.fromZ) / 2, Math.max(95, length * 2.75) * scale, .23);
     } else go(p.x, p.z, Math.max(16, (p.radius ?? 0) * 3.6) * scale, .23);
@@ -178,15 +212,32 @@ export function powerControls({ s, aim, mode, toast, select, project, order, go,
     toast(cards[slot].name + ' · ' + powerSpec(side, slot, targeting).name);
     if (ready()) start();
   }
+  function choose(index) {
+    slot = index;
+    select([heroes[slot]]);
+  }
   function action(id) {
     if (s.result) return;
     hideGuide();
+    if (id === 'duel') {
+      aim();
+      return duel.action(slot);
+    }
+    if (id === 'pageNext' || id === 'pagePrev') {
+      aim();
+      const page = (pageOf(slot) + (id === 'pageNext' ? 1 : -1) + pages) % pages;
+      const first = page * perPage;
+      const alive = heroes.slice(first, first + perPage).find(u => u.hp);
+      slot = alive?.slot ?? first;
+      if (previous?.length === 1 && previous[0].hero) select(alive ? [alive] : []);
+      toast('Champions ' + (page + 1) + ' / ' + pages + ' · ' + (alive ? cards[slot].name : 'All fallen'));
+      return;
+    }
     if (id === 'commander' || id.startsWith('hero')) {
-      const index = id === 'commander' ? 3 : Number(id.at(-1));
+      const index = id === 'commander' ? 3 : pageOf(slot) * perPage + Number(id.slice(4));
       const { u, name } = cards[index];
       if (!u.hp) return toast(name + ' has fallen');
-      slot = index;
-      select([u]);
+      choose(index);
       const live = active(s, side, slot);
       focus(live?.kind === 'P17' ? live : u);
       toast(name + ' · ' + Math.ceil(u.hp) + ' / ' + u.max + ' HP');
@@ -238,6 +289,9 @@ export function powerControls({ s, aim, mode, toast, select, project, order, go,
 
   function bind() {
     const { name, u } = cards[slot];
+    const page = pageOf(slot);
+    for (const card of cards) card.button.hidden = pageOf(card.u.slot) !== page;
+    set($('heroPage'), (page + 1) + '/' + pages);
     insight.innerHTML = `<h3><img alt="" src="../art/${u.hero}-thumb.webp">${name}<span></span></h3>`;
     for (const spell of spells) {
       const { cast, regular } = spell, spec = powerSpec(side, slot, regular);
@@ -262,7 +316,8 @@ export function powerControls({ s, aim, mode, toast, select, project, order, go,
     const status = aiming ? 'Choose target' : live ? seconds(p.end, tick) + ' active' :
       p && !regular ? p.cancelled ? 'Interrupted' : impact(p, true) :
       !heroes[slot].hp ? 'Fallen' : cooldown ? seconds(p.ready, tick) + ' left' :
-      error ? 'Unavailable' : target(spec) + ' · ' + (regular ? spec.cooldown + 's' : 'Once');
+      error ? s.duel && !s.duel.end && s.duel.slots[side] === slot ? 'Dueling' : 'Unavailable' :
+      target(spec) + ' · ' + (regular ? spec.cooldown + 's' : 'Once');
     set(label, status);
     set(result, p ? impact(p) : '');
     attr(cast, 'aria-pressed', aiming || !!live);
@@ -284,7 +339,7 @@ export function powerControls({ s, aim, mode, toast, select, project, order, go,
     const commander = active(s, 1) ?? active(s, 0);
     if (commander) return commander;
     for (const team of [1 - side, side]) {
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < heroes.length; i++) {
         const p = active(s, team, i);
         if (p) return p;
       }
@@ -298,9 +353,11 @@ export function powerControls({ s, aim, mode, toast, select, project, order, go,
     if (chosen !== previous && chosen.length === 1 && chosen[0].hero) slot = chosen[0].slot;
     previous = chosen;
     if (slot !== shown) bind();
+    duel.update();
     if (mode() === 'ultimate' && powerError(s, side, slot, targeting)) aim();
     const tick = s.tick + 1;
     for (const [i, { button, bar, u, name, key }] of cards.entries()) {
+      if (button.hidden) continue;
       const spent = !!powerState(s, side, i);
       const life = u.hp ? Math.ceil(u.hp) + ' / ' + u.max + ' HP' : 'Fallen';
       const use = spent ? 'Divine power used' : 'Divine power ready';
@@ -335,7 +392,7 @@ export function powerControls({ s, aim, mode, toast, select, project, order, go,
     ctx.shadowBlur = 4;
     ctx.shadowColor = '#000';
     for (const u of heroes) {
-      if (!u.hp || active(s, side, u.slot)) continue;
+      if (!u.hp || active(s, side, u.slot) || pageOf(u.slot) !== pageOf(slot)) continue;
       const [x, y, depth] = project(u, 2.4);
       if (Math.abs(depth) > 1) continue;
       const focused = slot === u.slot;

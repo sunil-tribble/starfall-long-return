@@ -1,10 +1,13 @@
+import { clipGeometry, skinShader } from './field-palette.mjs';
 // The grand field can contain several overlapping casts. These streams
 // are shared across both armies. No hero owns a per-particle scene graph.
 const T = globalThis.THREE;
 
 class Layer {
   constructor(scene, uniforms, source, capacity, attributes, vertex, fragment, order, additive) {
-    const geometry = new T.InstancedBufferGeometry().copy(source);
+    const geometry = new T.InstancedBufferGeometry();
+    geometry.index = source.index;
+    geometry.attributes = { ...source.attributes };
     const stride = attributes.length * 4;
     const rows = new T.InstancedInterleavedBuffer(new Float32Array(stride * capacity), stride);
     rows.setUsage(T.DynamicDrawUsage);
@@ -152,14 +155,16 @@ const dustFragment =
   }
 `;
 
-function fracturedStone() {
-  const geo = new T.IcosahedronGeometry(1);
+function fracturedStone(detail = 0) {
+  const geo = new T.IcosahedronGeometry(1, detail);
   const p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i),
       y = p.getY(i),
       z = p.getZ(i);
-    const cut = 0.8 + 0.24 * Math.sin(67 * x + 27 * y - 41 * z);
+    const cut = detail
+      ? 0.86 + 0.15 * Math.sin(2 * x + 7 * y + 3 * z) + 0.07 * Math.cos(15 * z - 13 * x + 8 * y)
+      : 0.8 + 0.24 * Math.sin(67 * x + 27 * y - 41 * z);
     p.setXYZ(i, (x + 0.24 * z) * cut, y * 0.82 * cut, z > 0 ? z * cut : z);
   }
   geo.computeVertexNormals();
@@ -189,19 +194,165 @@ function arrowhead() {
   return geo;
 }
 
+// The camera can travel alongside this arrow. The point is local +Z,
+// so its world position always coincides with the ballistic solution.
+function castSteel(saber = false) {
+  const g = new T.BufferGeometry(),
+    pos = [],
+    pigments = [];
+  const bronze = [0.82, 0.438, 0.117, 0],
+    steel = [0.81, 0.864, 0.93, 0],
+    dark = [0.071, 0.039, 0.021, 0];
+  const lacquer = [0.12, 0.092, 0.071, 0.27],
+    enameled = [0.49, 0.71, 1, 0.89];
+  const tri = (a, b, c, finish) => {
+    pos.push(...a, ...b, ...c);
+    pigments.push(...finish, ...finish, ...finish);
+  };
+  const ring = (i, r, z, n = 10) => [Math.cos((i * 6.2831853) / n) * r, Math.sin((i * 6.2831853) / n) * r, z];
+  const sleeve = (z0, z1, r0, r1, finish) => {
+    for (let i = 0; i < 10; i++) {
+      const a = ring(i, r0, z0),
+        b = ring(i + 1, r0, z0);
+      const c = ring(i, r1, z1),
+        d = ring(i + 1, r1, z1);
+      tri(a, b, c, finish);
+      if (r1) tri(c, b, d, finish);
+    }
+  };
+  if (saber) {
+    // The fuller, edge bevels and ridge follow the blade's shallow curve.
+    const profile = [
+      [0, 0.0023],
+      [0.58, 0.019],
+      [0.69, 0.022],
+      [1, 0.0028],
+      [1, -0.0028],
+      [0.69, -0.022],
+      [0.58, -0.019],
+      [0, -0.0023],
+    ];
+    const stations = [
+      [0, 0],
+      [-0.052, 0.058],
+      [-0.146, 0.083],
+      [-0.37, 0.079],
+      [-0.66, 0.071],
+      [-0.89, 0.082],
+      [-0.981, 0.103],
+    ];
+    for (const side of [-1, 1]) {
+      for (let i = 1; i < stations.length; i++) {
+        const at = (n, j) => {
+          const [z, w] = stations[n],
+            [x, y] = profile[j];
+          return [x * w * side + 0.153 * z * (1 + z), y, z];
+        };
+        for (let j = 0; j < profile.length - 1; j++) {
+          const a = at(i - 1, j),
+            b = at(i, j),
+            c = at(i, j + 1),
+            d = at(i - 1, j + 1);
+          const finish = j === 0 || j === 6 ? lacquer : j === 1 || j === 5 ? bronze : steel;
+          tri(a, b, c, finish);
+          tri(c, d, a, finish);
+        }
+      }
+      for (let i = 0; i < 10; i++) {
+        const at = (n, k) => {
+          const t = n / 10;
+          const a = (k * 6.2831853) / 8;
+          return [
+            side * 0.246 * t,
+            Math.cos(a) * 0.046 * (1 - 0.64 * t),
+            -0.98 + 0.083 * t * t + Math.sin(a) * 0.049 * (1 - 0.64 * t),
+          ];
+        };
+        for (let j = 0; j < 8; j++) {
+          tri(at(i, j), at(i, j + 1), at(i + 1, j), bronze);
+          tri(at(i + 1, j), at(i, j + 1), at(i + 1, j + 1), i > 7 ? enameled : bronze);
+        }
+      }
+    }
+    sleeve(-1.024, -0.956, 0.041, 0.063, bronze);
+    sleeve(-1.22, -1.024, 0.022, 0.027, dark);
+    for (let i = 0; i < 8; i++) sleeve(-1.22 + i * 0.023, -1.214 + i * 0.023, 0.028, 0.028, bronze);
+    sleeve(-1.26, -1.22, 0.049, 0.049, bronze);
+    sleeve(-1.32, -1.26, 0.003, 0.049, enameled);
+  } else {
+    sleeve(-0.987, -0.091, 0.008, 0.0071, lacquer);
+    sleeve(-1, -0.982, 0.0061, 0.0092, bronze);
+    sleeve(-0.982, -0.966, 0.0092, 0.0086, dark);
+    for (const z of [-0.96, -0.94, -0.747, -0.736, -0.171, -0.163, -0.156]) {
+      sleeve(z, z + 0.004, 0.0093, 0.0093, bronze);
+    }
+    sleeve(-0.136, -0.109, 0.009, 0.014, enameled);
+    sleeve(-0.109, -0.076, 0.014, 0.009, bronze);
+    sleeve(-0.076, 0, 0.009, 0, steel);
+    for (let i = 0; i < 4; i++) {
+      const point = [0, 0, 0],
+        edge = ring(i, 0.038, -0.107, 4);
+      const spur = ring(i, 0.014, -0.079, 4),
+        jewel = ring(i, 0.018, -0.067, 4);
+      for (const sign of [-1, 1]) {
+        const keel = ring(i + sign, 0.011, -0.084, 4);
+        tri(edge, point, jewel, steel);
+        tri(jewel, point, keel, enameled);
+        tri(jewel, keel, spur, bronze);
+        tri(jewel, spur, edge, bronze);
+      }
+      // Slight helical camber and individually cut vane tips.
+      for (let j = 0; j < 14; j++) {
+        const vane = (u, r) => ring(i + u * 0.128, r, -0.955 + 0.19 * u, 4);
+        const f = j / 14,
+          t = (j + 1) / 14,
+          r = 0.039 * (1 - f * f) + 0.006;
+        const a = vane(f, 0.007),
+          b = vane(t, 0.007),
+          c = vane(f - 0.074, r);
+        tri(a, b, c, enameled);
+        tri(b, vane(t - 0.079, r - 0.003), c, j % 4 ? steel : bronze);
+      }
+    }
+  }
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  g.setAttribute('pigment', new T.Float32BufferAttribute(pigments, 4));
+  g.computeVertexNormals();
+  return g;
+}
+
 const solidVertex = `
   attribute vec4 origin, axis, colorFade;
+  #ifdef VOLCANIC
+  varying vec3 stone;
+  #endif
+  #ifdef FLETCHED
+  attribute vec4 pigment;
+  #endif
   varying vec4 paint;
   varying vec3 n;
   void main(){
     vec3 forward=normalize(axis.xyz);
+    #ifdef SABER
+    vec3 guide=vec3(0.,1.,0.);
+    #else
     vec3 guide=abs(forward.y)>.96?vec3(0.,0.,1.):vec3(0.,1.,0.);
+    #endif
     vec3 side=normalize(cross(guide,forward));
     mat3 basis=mat3(side,cross(forward,side),forward);
     vec3 scale=vec3(axis.w,axis.w,1.);
     vec3 p=origin.xyz+basis*(position*scale)*origin.w;
     n=normalize(basis*(normal/scale));
+    #ifdef VOLCANIC
+    stone=position;
+    #endif
     paint=colorFade;
+    #ifdef FLETCHED
+    vec3 v=normalize(cameraPosition-p);
+    vec3 key=normalize(vec3(-.61,.77,-.31));
+    float spec=pow(abs(dot(n,normalize(v+key))),29.);
+    paint.rgb=mix(pigment.rgb,colorFade.rgb,pigment.w)+vec3(.98,.82,.53)*spec;
+    #endif
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
   }
 `;
@@ -215,6 +366,23 @@ const solidFragment = `
   }
 `;
 
+const cragFragment =
+  noise +
+  `
+  varying vec4 paint;
+  varying vec3 n,stone;
+  void main(){
+    vec2 q=stone.xy+stone.z*vec2(.47,-.72);
+    float detail=wisp(q*18.);
+    float seam=wisp(q*2.47+.19*detail);
+    float heat=exp(-81.*abs(seam-.53));
+    float shade=max(.0,dot(normalize(n),normalize(vec3(-.48,.69,-.43))));
+    vec3 basalt=vec3(.071,.048,.068)*(.41+1.42*shade)*(.41+detail);
+    vec3 lava=(paint.rgb*1.26+vec3(.26,.11,.75))*heat;
+    gl_FragColor=vec4(basalt+lava+paint.rgb*.17*seam,paint.a);
+  }
+`;
+
 // Faint outlines run over the surveyed ground. Only the near surface is
 // biased forward, never the aerial parts of the weapon or shield.
 const sealVertex = `
@@ -224,7 +392,11 @@ const sealVertex = `
   void main() {
     q=uv*2.-1.;
     vec3 p=position*origin.w;
-    if(params.w>2.5) {
+    if(params.w>3.5) {
+      float a=params.x;
+      float curve=dot(q,q)*origin.w*.236;
+      p=origin.xyz+vec3(cos(a)*p.x+sin(a)*curve,p.y,-sin(a)*p.x+cos(a)*curve);
+    } else if(params.w>2.5) {
       float a=params.x;
       q=vec2(q.x*params.y,(q.y+1.)*.5*origin.w);
       p=origin.xyz+vec3(mat2(cos(a),-sin(a),sin(a),cos(a))*q,0.).xzy;
@@ -239,7 +411,7 @@ const sealVertex = `
     if(params.w>.5&&params.w<1.5)
       eye=viewMatrix*vec4(origin.xyz,1.)+vec4(position.xy*origin.w,0.,0.);
     gl_Position=projectionMatrix*eye;
-    if(params.w<.5||params.w>2.5){
+    if(params.w<.5||(params.w>2.5&&params.w<3.5)){
       float lift=min(.048*origin.w,min(params.w>2.5?.45:2.,max(0.,gl_Position.w*.12)));
       gl_Position.z+=projectionMatrix[3][2]*lift/max(.03,gl_Position.w-lift);
     }
@@ -253,7 +425,7 @@ const sealFragment =
   varying vec2 q;
   varying vec4 paint, dial;
   void main(){
-    if(dial.w>2.5) {
+    if(dial.w>2.5&&dial.w<3.5) {
       float center=1.33*sin(q.y*.63)+1.03*sin(q.y*1.24+.31);
       float rough=wisp(q*.89);
       float edge=abs(q.x-center+rough*2.4-1.2)-(.72+rough*2.41);
@@ -284,6 +456,13 @@ const sealFragment =
     vec3 tint=paint.rgb;
     float ink=min(1.,edgeLine+filigree+.31*halo);
     vec3 rgb=tint*(.29+.64*ink+.41*halo)+vec3(.92,.76,.35)*(.71*ink+.23*pulse);
+    if(dial.w>3.5) {
+      float frame=stroke(r-.81,.009,aa)+stroke(r-.966,.004,aa);
+      float glint=pow(max(0.,cos(a*12.+dial.z*4.)),7.);
+      rgb+=tint*(.36*frame+.24*glint)+vec3(.97,.74,.28)*frame;
+      ink+=frame+.19*glint;
+      mist+=.19*(1.-smoothstep(.77,.97,r));
+    }
     gl_FragColor=vec4(rgb,paint.a*min(1.,ink+mist+pulse*.57));
   }
 `;
@@ -356,8 +535,82 @@ const domeFragment =
   }
 `;
 
+// The die is bone around a lacquer core. Retain flat-face coordinates
+// after rounding so the opposite pip counts can add up to seven.
+const dieVertex = `
+  attribute vec4 origin,colorFade,params;
+  varying vec4 paint;
+  varying vec3 n,local;
+  varying float face;
+  mat2 rot(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
+  void main(){
+    face=dot(normal,vec3(1.,2.,3.));
+    local=position;
+    vec3 inset=clamp(local,-.79,.79);
+    n=normalize(local-inset);
+    vec3 p=inset+n*.21;
+    p.yz=rot(params.x)*p.yz; n.yz=rot(params.x)*n.yz;
+    p.xy=rot(params.y)*p.xy; n.xy=rot(params.y)*n.xy;
+    p.xz=rot(params.z)*p.xz; n.xz=rot(params.z)*n.xz;
+    paint=colorFade;
+    gl_Position=projectionMatrix*viewMatrix*vec4(origin.xyz+p*origin.w,1.);
+  }
+`;
+const dieFragment =
+  noise +
+  `
+  varying vec4 paint;
+  varying vec3 n,local;
+  varying float face;
+  void main(){
+    vec2 p=abs(face)<1.5?local.yz:(abs(face)<2.5?local.xz:local.xy);
+    float num=face>0.?face:7.+face;
+    float shade=max(.0,dot(n,normalize(vec3(-.6,.9,-.4))));
+    float d=abs(mod(num,2.)-1.)<.1?length(p):2.;
+    if(num>1.5){
+      d=min(d,num>3.5?length(abs(p)-.46):length(p-sign(p.x)*.46));
+      if(num>5.5)d=min(d,length(abs(p)-vec2(.46,0.)));
+    }
+    float edge=max(abs(p.x),abs(p.y));
+    float trim=stroke(edge-.79,.021,.017)+stroke(edge-.71,.007,.014);
+    float pip=1.-smoothstep(.139,.165,d);
+    float ivory=wisp(p*vec2(8.,18.))*.33+.45;
+    vec3 bone=ivory*vec3(1.,.77,.52)*(.27+.58*shade);
+    vec3 lacquer=mix(vec3(.063,.008,.103),bone,1.-smoothstep(.77,.82,edge));
+    vec3 inlay=vec3(.012,.003,.024)+paint.rgb*.51*exp(-22.*d);
+    vec3 c=mix(lacquer,inlay,pip)+vec3(.91,.56,.24)*(trim+.64*stroke(d-.177,.012,.014));
+    gl_FragColor=vec4(c,paint.a);
+  }
+`;
+const riderVertex =
+  skinShader +
+  `
+  attribute vec4 origin,colorFade,params;
+  varying vec4 paint;
+  void main(){
+    vec3 p=position,n=normal;
+    skin(params.y,p,n);
+    float s=sin(params.x),c=cos(params.x);
+    mat3 basis=mat3(vec3(c,0.,-s),vec3(0.,1.,0.),vec3(s,0.,c));
+    p=origin.xyz+(basis*p)*origin.w;
+    n=basis*n;
+    vec3 v=normalize(cameraPosition-p);
+    float rim=pow(1.-abs(dot(v,n)),2.);
+    float sun=dot(n,normalize(vec3(-.41,.7,-.34)));
+    float glint=pow(abs(dot(n,normalize(v+vec3(-.48,.75,-.41)))),19.);
+    float band=smoothstep(.86,.99,sin(position.y*75.+params.z+position.z*6.));
+    vec3 rgb=mix(vec3(.14,.025,.041),colorFade.rgb,clamp(.25+.49*sun+.75*rim,0.,1.));
+    paint=vec4(rgb+vec3(1.,.84,.42)*(.84*glint+.61*rim+.18*band),colorFade.a);
+    gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+  }
+`;
+const riderFragment = `
+  varying vec4 paint;
+  void main(){gl_FragColor=paint;}
+`;
+
 export class AstraBatches {
-  constructor(scene) {
+  constructor(scene, cavalry) {
     this.floor = scene.userData.surfaceHeight;
     this.uniforms = {
       clock: { value: 0 },
@@ -372,36 +625,83 @@ export class AstraBatches {
     // shields. Layers upload only the prefix touched on this frame.
     this.marks = layer(
       new T.PlaneGeometry(2, 2, 24, 24),
-      160,
+      256,
       source,
       scene.userData.surfaceShader + sealVertex,
       sealFragment,
       5,
       false
     );
-    this.shards = layer(fracturedStone(), 1536, body, solidVertex, solidFragment, 6, false);
-    this.arrows = layer(arrowhead(), 768, body, solidVertex, solidFragment, 7, false);
+    this.shards = layer(fracturedStone(), 2048, body, solidVertex, solidFragment, 6, false);
+    this.crags = layer(
+      fracturedStone(5),
+      20,
+      body,
+      '#define VOLCANIC\n' + solidVertex,
+      cragFragment,
+      6,
+      false
+    );
+    this.arrows = layer(arrowhead(), 1280, body, solidVertex, solidFragment, 7, false);
+    const forged = (saber) =>
+      layer(
+        castSteel(saber),
+        32,
+        body,
+        (saber ? '#define SABER\n' : '') + '#define FLETCHED\n' + solidVertex,
+        solidFragment,
+        7,
+        false
+      );
+    this.shafts = forged(false);
+    this.sabers = forged(true);
+    // Keep the actual metal in the lens depth buffer. The surrounding
+    // light and wake can still soften behind the focal plane.
+    this.shafts.mesh.material.depthWrite = this.sabers.mesh.material.depthWrite = true;
     this.domes = layer(
       new T.SphereGeometry(1, 64, 24, 0, Math.PI * 2, 0, Math.PI / 2),
-      28,
+      64,
       source,
       domeVertex,
       domeFragment,
       8,
       false
     );
-    this.dust = layer(new T.PlaneGeometry(2, 2), 768, sprites, spriteVertex, dustFragment, 9, false);
+    this.dust = layer(new T.PlaneGeometry(2, 2), 1152, sprites, spriteVertex, dustFragment, 9, false);
     this.lines = layer(
       new T.PlaneGeometry(1, 1, 12, 1),
-      7168,
+      9216,
       ['startPoint', 'endPoint', 'colorFade', 'bend'],
       lineVertex,
       lineFragment,
       10,
       true
     );
-    this.glows = layer(new T.PlaneGeometry(2, 2), 7168, sprites, spriteVertex, glowFragment, 11, true);
-    this.layers = [this.marks, this.shards, this.arrows, this.domes, this.dust, this.lines, this.glows];
+    this.glows = layer(new T.PlaneGeometry(2, 2), 11264, sprites, spriteVertex, glowFragment, 11, true);
+    this.dice = layer(new T.BoxGeometry(2, 2, 2, 10, 10, 10), 20, source, dieVertex, dieFragment, 7, false);
+    // Share the ground cavalry's vertex and joint streams where the
+    // army includes them. A small scenario may omit cavalry altogether.
+    const mount = cavalry?.geometry ?? clipGeometry('K04', 0, 1);
+    this.riders = layer(mount, 24, source, riderVertex, riderFragment, 7, false);
+    const palette = cavalry?.material.userData.palette ?? { value: mount.userData.palette };
+    this.riders.mesh.material.uniforms = { ...this.uniforms, palette };
+    if (!cavalry) this.riders.mesh.geometry.addEventListener('dispose', () => mount.dispose());
+    this.dice.mesh.material.side = this.riders.mesh.material.side = T.FrontSide;
+    this.dice.mesh.material.depthWrite = this.crags.mesh.material.depthWrite = true;
+    this.layers = [
+      this.sabers,
+      this.dice,
+      this.riders,
+      this.marks,
+      this.shards,
+      this.crags,
+      this.arrows,
+      this.shafts,
+      this.domes,
+      this.dust,
+      this.lines,
+      this.glows,
+    ];
   }
   time(t, focal) {
     this.uniforms.clock.value = t;
@@ -463,6 +763,9 @@ export class AstraBatches {
   }
   seal(p, r, c, a, spin, petals = 0, wave = 0, mode = 0) {
     this.put(this.marks, p, r / 0.93, c, a, spin, petals, wave, mode);
+  }
+  buckler(p, r, bearing, c, a, t) {
+    this.put(this.marks, p, r / 0.93, c, a, bearing, 10, t, 4);
   }
   rift(p, length, angle, c, a) {
     this.put(this.marks, p, length, c, a, angle, 8, 0, 3);

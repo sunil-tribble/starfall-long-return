@@ -9,16 +9,24 @@ function wheel(f,root,x,z,r,axle) {
   // folds the rim inward as the final pose blends back to the initial one.
   tick((time,move,attack,seed)=>{g.rotation.x=seed+(move>.01?time*(2*pi/1.92):0);});
   // Turn the rim as a hollow ring so both the road and the opposite wheel
-  // are visible between the spokes in profile.
+  // are visible between the spokes in profile. Choose segment counts
+  // divisible by four after decimation so every tire starts on the road.
   lathe(g,O,axis,mid?[[.814,-.138],[.948,-.138],[.999,-.11],[1,.094],[.968,.14],[.822,.14],[.813,.126],[.814,-.138]]
-    :[[.8,-.125],[1,-.125],[1,.125],[.8,.125],[.8,-.125]],k?p.iron:p.dark,hi?68:40);
+    :[[.8,-.125],[1,-.125],[1,.125],[.8,.125],[.8,-.125]],k?p.iron:p.dark,hi?68:mid?42:48);
   lathe(g,O,axis,[[.804,.125],[.949,.14],[.931,.17],[.806,.17],[.804,.125]],k?p.steel:p.trim,hi?60:40);
   if(mid) {
     ring(g,[s*.171,0,0],axis,.843,.018,p.glint,44);
     if(hi) {
       ring(g,[s*.162,0,0],axis,.939,.01,p.bronze,64);
       ring(g,[-s*.136,0,0],axis,.841,.021,p.bronze,60);
-      for(const t of [-.09,-.065,.068,.092]) ring(g,[s*t,0,0],axis,1,.008,p.steel,60);
+      for(const t of [-.093,.091]) ring(g,[s*t,0,0],axis,1,.008,p.steel,60);
+      if(!k) for(let j=0;j<56;j++) {
+        const cleat=group(g,O,[j*pi/28,0,0]);
+        // Herringbone grooves run in pairs between the two steel tires.
+        for(const d of sides) {
+          block(cleat,[d*.042,0,.996],[.09,.018,.021],p.iron,0,[0,0,d*.38]);
+        }
+      }
     }
   }
   const n=k?10:14;
@@ -33,7 +41,7 @@ function wheel(f,root,x,z,r,axle) {
         block(spoke,[s*.036,0,.788],[.139,.134,.067],p.bronze,.15);
       }
     }
-    if(k) for(const phase of mid?[0,.5]:[0]) {
+    if(k) for(const phase of mid?[0,.5]:[.5]) {
       const tooth=group(spoke,O,[phase*2*pi/n,0,0]);
       loft(tooth,[[.992,0,.269,.075],[1.038,-.013,.223,.038],[1.061,-.023,.09,.017]],p.bronze,.13);
       if(hi) block(tooth,[s*.15,0,.977],[.03,.066,.101],p.steel,.11);
@@ -91,14 +99,16 @@ function standard(f,b) {
       flutter.rotation.x=.068*Math.sin(3.7*t+seed+s)+.114*m;
       flutter.rotation.y=s*(.09*Math.cos(3.4*t+seed)+.14*a);
     });
-    const ends=k?[-.19,.08]:[0];
+    const ends=k?[-.19,.08]:mid?[0,-.377]:[0];
     for(const offset of ends) {
       cloth(flutter,k?p.cloth:p.saffron,(u,v)=>[
-        offset+s*u*(.37+.16*Math.sin(6*u)),.15*Math.sin(10*u+offset*11)*u-.18*u-(v-.5)*.148*(1-u*u),
-        -1.624*u+.09*Math.sin(u*12)*(v-.5)],hi?26:mid?12:6,hi?3:1);
+        s*u*(.37+.16*Math.sin(6*u))+(k?offset*Math.min(8*u,1):0),
+        (k?0:offset)+.15*Math.sin(10*u+offset*11)*u-.18*u-(v-.5)*.148*(1-u*u),
+        (-1.624-offset*.72)*u+.09*Math.sin(u*12)*(v-.5)],hi?26:mid?12:6,hi?3:1);
     }
   }
   const panel=joint(b,[k?.97:0,2.415,-1.184]);
+  if(!k) shaft(panel,[-span,0,0],[span,0,0],.019,p.bronze,10);
   if(k) {
     shaft(panel,[.003,0,0],[1.044,0,0],.024,p.bronze,12);
     panel.rotation.y=.38;
@@ -109,6 +119,14 @@ function standard(f,b) {
     -.063*(1+Math.sin(2*pi*u))*(.7+v*.47)-.075*k*v];
   cloth(panel,p.cloth,flag,hi?24:mid?12:6,hi?8:mid?4:1);
   if(mid) for(const s of [0,.973]) cloth(panel,p.trim,(u,v)=>add(flag(u,s+.027*v),[0,0,.004]),hi?24:12,1);
+  if(hi) {
+    for(let i=0;i<=8;i++) {
+      const u=i/8;
+      const point=flag(u,0);
+      shaft(panel,[point[0],0,0],point,.009,p.trim,6);
+      cyl(panel,[point[0],0,0],X,.031,.034,p.glint,8);
+    }
+  }
   // Stamp both sides of the insignia directly into the billowing fabric.
   for(const s of sides) {
     f.emboss(panel,die=>{
@@ -243,7 +261,8 @@ function prow(f,b) {
         [.763,.218,.403,.292],[1.465,.094,.522,.285],[1.99,-.207,.402,.113]],p.armor);
       loft(side,[[.755,.066,.39,.18],[1.36,-.112,.537,.219],[2.034,-.278,.426,.176],[2.218,-.417,.054,.045]],p.accent);
       if(mid) {
-        lamp(side,[s*.02,.088,1.633],.29,.074,[-.548,.324*s,0]);
+        const lens=lamp(side,[s*.002,.121,1.642],.321,.119,[-1.009,0,0]);
+        if(hi) for(const col of [-1,0,1]) f.block(lens,[.074*col,0,.054],[.013,.143,.01],p.iron,0,[0,0,.324*s]);
         for(const z of [-.616,.592]) beam(side,[s*.17,.421-z*.26,z-.18],[s*.174,.377-z*.26,z+.09],.032,.033,p.trim);
       }
     }
@@ -257,6 +276,49 @@ function cableSilhouette(f,g) {
     block(g,[0,.411,z],[.126,.062,.051],p.bronze,.12);
     cyl(g,[0,.446,z],Y,.018,.023,p.bright,6);
   }
+}
+
+// The weapon pivots about X. Pin a hydraulic jack to the rotating saddle
+// so recoil slides the barrel through its support without pulling the ram
+// out of either hinge. The two nested moving parts retain rigid dimensions.
+function elevationJack(f,mount,saddle,base,tip,r) {
+  const {p,mid,hi,cyl,shaft,block,tick}=f;
+  const tube=joint(mount,base),rod=joint(tube);
+  const anchor=group(saddle,tip);
+  const stroke=f.k?1.22:.655;
+  const at=t=>[0,t*stroke,0];
+  shaft(tube,O,at(.52),r,p.steel,16);
+  shaft(rod,at(-.71),O,.638*r,p.bright,16);
+  const foot=group(mount,base);
+  for(const lug of [anchor,foot]) {
+    cyl(lug,O,X,r*1.16,r*2.58,p.bronze,16);
+    if(mid) {
+      cyl(lug,O,X,r*.72,r*2.91,p.steel,12);
+      cyl(lug,O,X,r*.49,r*3.07,p.trim,8);
+    }
+  }
+  block(foot,[0,-r*.81,0],[r*2.73,r*1.39,r*2.86],p.iron);
+  block(anchor,[0,r*.71,0],[r*2.49,r*1.19,r*3.29],p.dark);
+  if(mid) {
+    shaft(tube,at(.375),at(.521),r*1.07,p.bronze,16);
+    shaft(tube,at(.52),at(.559),r*.91,p.trim,16);
+    shaft(rod,at(-.185),at(-.061),r*.8,p.dark,14);
+  }
+  if(hi) {
+    for(const t of [.138,.195,.252,.309]) shaft(tube,at(t),at(t+.029),r*1.055,p.dark,16,undefined,true);
+    for(const s of sides) {
+      const x=s*r*1.029;
+      shaft(tube,[x,stroke*.129,0],[x,stroke*.445,0],r*.101,p.trim,8);
+      for(const z of sides) cyl(foot,[x,-r*.106,z*r*1.12],Y,r*.157,r*.23,p.bright,6);
+    }
+  }
+  tick(()=>{
+    const a=saddle.rotation.x,cos=Math.cos(a),sin=Math.sin(a);
+    const dy=saddle.position.y+tip[1]*cos-tip[2]*sin-base[1];
+    const dz=saddle.position.z+tip[1]*sin+tip[2]*cos-base[2];
+    tube.rotation.x=Math.atan2(dz,dy);
+    rod.position.y=Math.hypot(dy,dz);
+  });
 }
 
 function mortar(f,mount,s) {
@@ -278,7 +340,7 @@ function mortar(f,mount,s) {
   }
   for(const sign of sides) {
     block(g,[.336*sign,0,.571],[.121,.317,1.154],p.accent,.198);
-    hub(g,[.417*sign,0,.07],mul(X,sign),.216,.089,p.bronze);
+    if(sign===s) hub(pivot,[.437*sign,0,0],mul(X,sign),.216,.089,p.bronze);
   }
   if(hi) for(const s of sides) {
     const panel=group(g,[s*.411,0,.677],[0,s*pi/2,0]);
@@ -309,12 +371,16 @@ function mortar(f,mount,s) {
       }
     }
   }
-  ram(mount,[s*.461,.242,1.595],[s*.461,1.171,.367],.129);
+  if(mid) {
+    loft(pivot,[[-.172,-.284,.533,.157],[.157,-.357,.591,.187],[.974,-.351,.421,.124]],p.dark);
+    for(const side of sides) block(pivot,[side*.197,-.368,.564],[.048,.053,.793],p.bronze);
+  }
+  elevationJack(f,mount,pivot,[s*.462,.344,1.328],[0,-.394,.888],.119);
   ram(mount,[s*.461,-.143,-1.427],[s*.461,.682,-.643],.119);
 }
 
 function rail(f,mount) {
-  const {p,hi,mid,tick,block,loft,ram,hub,lamp,lotus,cable,cyl}=f;
+  const {p,hi,mid,tick,block,loft,hub,lamp,lotus,cable,cyl}=f;
   const cradle=joint(mount,[0,.776,-.515]);
   tick((t,m,a,seed)=>{cradle.rotation.x=-.215+.024*Math.sin(2*t+seed)-.079*a;});
   const g=joint(cradle);
@@ -331,12 +397,16 @@ function rail(f,mount) {
     }
     loft(g,[[-.562,0,.09,.27],[-.337,0,.156,.482],[.262,0,.178,.452],[.99,.036,.101,.336]],
       p.accent,.19,[s*.263,0,0]);
-    hub(g,[s*.372,0,.077],mul(X,s),.19,.08,p.trim);
+    hub(cradle,[s*.372,0,0],mul(X,s),.19,.08,p.trim);
     if(mid) {
       lotus(g,[s*.38,.009,.581],.162,[0,pi*.5*s,0]);
       cable(g,[[.24*s,-.156,-.374],[.427*s,-.242,-.1],[.398*s,-.312,.418],[.18*s,-.137,.961]],.034,p.iron,13);
     }
-    ram(mount,[s*.278,.187,.749],[s*.278,.754,.519],.082);
+    if(mid) {
+      block(cradle,[s*.231,-.237,.511],[.135,.094,1.127],p.iron);
+      block(cradle,[s*.278,-.214,.531],[.043,.05,1.032],p.trim);
+    }
+    elevationJack(f,mount,cradle,[s*.231,.474,.979],[s*.231,-.253,.969],.067);
   }
   for(const [z,w,d,m] of [[-.497,.568,.185,p.armor],[.341,.55,.196,p.trim],[.942,.498,.348,p.armor],
       [1.274,.438,.183,p.accent],[1.651,.426,.305,p.armor],[3.925,.431,.164,p.armor]]) {

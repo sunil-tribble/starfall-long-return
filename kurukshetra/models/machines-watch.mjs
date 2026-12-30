@@ -55,12 +55,30 @@ function visor(f,turret) {
     // Tapered two-piece respirator with amber aperture and heat vanes.
     plate(g,[0,-.241,.299],[[-.156,.16],[-.064,-.195],[0,-.238],[.062,-.186],[.151,.165]],.121,p.steel,[.239,0,0]);
     if(mid) for(let i=0;i<4;i++) block(g,[0,-.188-i*.054,.373-.012*i],[.129-i*.016,.024,.034],p.dark,.139);
+    if(mid) for(const side of sides) {
+      const fang=group(g,[.158*side,-.218,.316],[.093,.282*side,-.269*side]);
+      loft(fang,[[-.121,.049,.183,.267],[.033,0,.123,.209],[.113,.037,.039,.12]],p.iron,.21);
+      cyl(fang,[0,-.146,.012],Y,.007,.223,p.bronze,8,.046);
+      if(hi) {
+        for(let j=0;j<3;j++) block(fang,[0,.062-.045*j,.077],[.083,.016,.049],p.bronze,.059);
+        const point=[side*.072,.119,-.143];
+        f.cable(fang,[point,[side*.152,.006,-.058],[.161*side,-.118,-.102],[side*.093,-.139,-.305]],.034,p.black,8);
+      }
+    }
     cyl(g,[0,.016,.336],Z,.187,.159,p.black,26,.16);
     cyl(g,[0,.016,.428],Z,.147,.043,p.bronze,24,.126);
-    ball(g,[0,.016,.459],[.102,.102,.064],p.light,20);
+    ball(g,[0,.016,.459],[.117,.117,.064],p.lens,20);
+    ball(g,[0,.016,.485],[.082,.082,.052],p.light,18);
     if(mid) {
       ring(g,[0,.016,.44],Z,.128,.013,p.trim,26);
-      ball(g,[0,.017,.506],[.049,.049,.023],p.hot,16);
+      ball(g,[0,.017,.526],[.047,.047,.021],p.hot,16);
+      if(hi) {
+        ring(g,[0,.016,.482],Z,.103,.009,p.steel,28);
+        for(let i=0;i<8;i++) {
+          const stop=group(g,[0,.016,.449],[0,0,i*pi/4]);
+          cyl(stop,[0,.142,0],Z,.012,.015,p.dark,6);
+        }
+      }
     }
   } else {
     loft(g,[[-.356,.023,.362,.274],[-.116,.051,.563,.363],[.199,.057,.608,.314],[.283,.032,.496,.211]],p.dark);
@@ -74,7 +92,7 @@ function visor(f,turret) {
       }
     }
     block(g,[0,.016,.28],[.509,.112,.103],p.black,.214);
-    lamp(g,[0,.018,.338],.228,.035);
+    lamp(g,[0,.018,.338],.235,.051);
     for(const s of sides){
       block(g,[.27*s,.012,.173],[.121,.171,.198],p.steel,.186,[0,s*.315,0]);
       if(mid) {
@@ -329,10 +347,15 @@ function rotary(f,g,s) {
       shell(shoulder,[[-.602,-.127,.495,.466],[-.576,-.103,.526,.5]],-1.349,1.634,.081,p.trim);
       for(const i of [-1,0,1]) {
         const talisman=joint(g,[s*(1.381+i*.168),.005,.16*i]);
+        cyl(talisman,O,Y,.036,.106,p.trim,10);
         tick((t,m,a,seed)=>{talisman.rotation.x=.14*Math.sin(5*t+i+seed)+.23*m-.177*a;});
         cyl(talisman,[0,-.087,0],Y,.013,.184,p.bronze,8);
-        cyl(talisman,[0,-.208,0],Y,.046,.118,p.cloth,10,.014);
-        cyl(talisman,[0,-.162,0],Y,.022,.046,p.trim,8);
+        cyl(talisman,[0,-.172,0],Y,.042,.082,p.cloth,10,.014);
+        for(let j=0;j<9;j++) {
+          const tassel=group(talisman,[0,-.211,0],[0,2*pi*j/9,0]);
+          f.shaft(tassel,[0,.022,.026],[0,-.174-.047*Math.sin(5*j),.043],.011,j%2?p.cloth:p.accent,5,.004);
+        }
+        cyl(talisman,[0,-.129,0],Y,.023,.046,p.trim,8);
       }
     }
   }

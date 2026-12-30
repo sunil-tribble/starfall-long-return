@@ -1,16 +1,17 @@
 import { spec, names } from './roster.mjs';
+import { count } from './champions.mjs';
 import { powerSpec } from './power-rules.mjs';
 
-// One texture for the opening and eight invocations. No DOM capture or font
-// measurement on the frame when a weapon is released.
+// Repaint one small linear overlay on a cut. A fixed atlas would require
+// one row for every possible pairing, victory and invocation.
 export function titles() {
   const page = document.createElement('canvas');
   page.width = 768;
-  page.height = 9 * 256;
+  page.height = 256;
   const ctx = page.getContext('2d');
-  function draw(row, army, name, weapon, accent) {
+  function draw(army, name, weapon, accent) {
     ctx.save();
-    ctx.translate(0, row * 256);
+    ctx.translate(0, 0);
     ctx.beginPath();
     ctx.rect(0, 0, 768, 256);
     ctx.clip();
@@ -28,7 +29,7 @@ export function titles() {
     ctx.fillRect(0, 0, 768, 256);
     ctx.restore();
     ctx.save();
-    ctx.translate(72, row * 256);
+    ctx.translate(72, 0);
     ctx.shadowColor = '#08050ae8';
     ctx.shadowBlur = 6;
     ctx.fillStyle = accent;
@@ -44,28 +45,36 @@ export function titles() {
     ctx.fillRect(-3, -3, 6, 6);
     ctx.restore();
     ctx.save();
-    ctx.translate(72, row * 256);
+    ctx.translate(72, 0);
     ctx.shadowColor = '#08050a';
     ctx.shadowBlur = 9;
     ctx.fillStyle = '#fff4de';
     ctx.font = '60px Georgia,serif';
     ctx.letterSpacing = '1px';
-    ctx.fillText(name, 0, 150);
+    ctx.fillText(name, 0, 150, 585);
     ctx.font = 'bold 19px sans-serif';
     ctx.letterSpacing = '3px';
     ctx.fillStyle = '#ffe0a1';
-    ctx.fillText(weapon.toUpperCase(), 2, 192);
+    ctx.fillText(weapon.toUpperCase(), 2, 192, 575);
     ctx.restore();
   }
-  draw(0, 'Grand Battle', 'Kurukshetra', '150,000 warriors', '#ffdda0');
-  for (let side = 0; side < 2; side++)
-    for (let slot = 0; slot < 4; slot++)
-      draw(
-        1 + side * 4 + slot,
-        names[side],
-        spec(side, 0, slot).name,
-        powerSpec(side, slot).name,
-        side ? '#ffa783' : '#a1e3ff',
-      );
-  return new globalThis.THREE.CanvasTexture(page);
+  const texture = new globalThis.THREE.CanvasTexture(page);
+  let last;
+  function update(title) {
+    if (!title?.alpha) return;
+    const key = title.row ?? title.army + title.name + title.caption;
+    if (key === last) return;
+    last = key;
+    ctx.clearRect(0, 0, page.width, page.height);
+    const accent = (side) => (side === 1 ? '#ffa783' : side === 0 ? '#a1e3ff' : '#ffdda0');
+    if (title.name) draw(title.army, title.name, title.caption, accent(title.side));
+    else if (!title.row) draw('Grand Battle', 'Kurukshetra', '150,000 warriors', accent());
+    else {
+      const side = Math.floor((title.row - 1) / count),
+        slot = (title.row - 1) % count;
+      draw(names[side], spec(side, 0, slot).name, powerSpec(side, slot).name, accent(side));
+    }
+    texture.needsUpdate = true;
+  }
+  return { texture, update };
 }

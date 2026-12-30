@@ -151,6 +151,24 @@ export function makeKit(side,detail) {
       gem(f,p.gilt,0,-.46,0,.17,.28,.06);
     }
   }
+  // Wind the two sides independently. Sharing intermediate rows within a
+  // face lets the silk roll continuously while preserving a crisp edge.
+  function silk(g,m,n,rows,point) {
+    const pos=[],ix=[];
+    for(const side of signs) for(let j=0;j<=rows;j++) for(let i=0;i<=n;i++) {
+      const a=pos.length/3,b=a+1,c=a+n+1,d=c+1;
+      pos.push(...point(i/n,j/rows));
+      if(i<n&&j<rows) {
+        if(side===1) ix.push(a,c,b,b,c,d);
+        else ix.push(a,b,c,b,d,c);
+      }
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    geo.setIndex(ix);
+    geo.computeVertexNormals();
+    mesh(g,m,geo);
+  }
   function flag(g,x,y,z,s,angle=-.25) {
     const f=group(g,x,y,z,0,s);
     rod(f,p.bronze,origin,[0,2.5,0],.052,.026);
@@ -160,45 +178,49 @@ export function makeKit(side,detail) {
       o.rotation.y=angle+.14*sin(2.45*t+2.3*x+seed)+.06*sin(t*5.8+z);
       o.rotation.z=.055*sin(t*3.5+seed+z);
     });
-    const n=lod(24,10,5);
-    function point(u,v,off=0) {
-      const wave=u*9+v*.63+x;
-      return [u*(2.42-.56*(1-Math.abs(v*2-1))),-.84*v-.18*u+.17*u*sin(wave*.72)+off,
-        u*(sin(wave)*.27+sin(wave*1.84)*.08)];
+    const n=lod(23,10,5);
+    function point(u,v) {
+      const wave=u*9+v*.63+x,notch=1-Math.abs(v*2-1);
+      const cut=k?.363*notch-.271:-.614*notch;
+      return [u*(2.42+cut*u*u),-.84*v-.18*u+.17*u*sin(wave*.72),
+        u*(sin(wave)*.27+sin(wave*1.84)*.08+.047*sin(v*11+2.4*u))];
     }
-    function strip(m,v1,v2) {
-      const pts=[];
-      for(let i=0;i<n;i++) {
-        const a=point(i/n,v1),b=point(i/n,v2),c=point((i+1)/n,v2),d=point((i+1)/n,v1);
-        pts.push(...a,...b,...c,...a,...c,...d,...c,...b,...a,...d,...c,...a);
-      }
-      facets(cloth,m,pts);
-    }
-    strip(p.gilt,0,.055); strip(p.silk,.055,.946); strip(p.gilt,.946,1);
+    silk(cloth,p.gilt,n,1,(u,v)=>point(u,.051*v));
+    silk(cloth,p.silk,n,lod(6,2,1),(u,v)=>point(u,.051+.898*v));
+    silk(cloth,p.gilt,n,1,(u,v)=>point(u,.949+.051*v));
     if(mid) {
-      const a=point(.25,.5);
-      crest(cloth,a[0],a[1],a[2],.42);
-      if(hi) {
-        const tail=group(cloth,0,.036,0);
-        tail.rotation.z=.11;
-        const pts=[];
-        for(let i=0;i<n;i++) {
-          const pt=(u,v)=>[3*u,-.13*v-.09*u+.14*u*sin(u*11+x),.21*u*sin(u*9)];
-          const a=pt(i/n,0),b=pt(i/n,1),c=pt((i+1)/n,1),d=pt((i+1)/n,0);
-          pts.push(...a,...b,...c,...a,...c,...d,...c,...b,...a,...d,...c,...a);
-        }
-        facets(tail,p.ribbon,pts);
-      }
+      const a=point(.265,.5),left=point(.17,.5),right=point(.36,.5);
+      const turn=Math.atan2(left[2]-right[2],right[0]-left[0]);
+      const die=group(cloth,...a,turn);
+      crest(die,0,0,.007,.426);
+      crest(group(die,0,0,0,pi),0,0,.007,.426);
+      if(hi) for(let i=0;i<4;i++) torus(f,p.gilt,0,1.452+.25*i,0,.061,.013,false,8);
+      const tail=group(cloth,0,.036,0);
+      tail.rotation.z=.11;
+      silk(tail,p.ribbon,n,1,(u,v)=>[2.76*u,-.138*v*(1-.68*u)-.09*u+.14*u*sin(u*11+x),.21*u*sin(u*9)]);
     }
   }
   function banner(g,x,y,z,s) {
     const f=group(g,x,y,z,0,s);
     const cut=[[-.43,0],[-.43,-1.44],[0,-1.82],[.43,-1.44],[.43,0]];
-    plate(f,p.gilt,cut,0,0,0,.064);
-    plate(f,p.silk,cut,0,-.026,.036,.048).scale.set(.9,.95,1);
-    if(mid) {
-      crest(f,0,-.78,.085,.45);
-      rod(f,p.gilt,[-.56,0,.04],[.56,0,.04],.061);
+    if(!mid) {
+      plate(f,p.gilt,cut,0,0,0,.064);
+      plate(f,p.silk,cut,0,-.026,.036,.048).scale.set(.9,.95,1);
+      return;
+    }
+    const wave=(u,v,off=0)=>[(u-.5)*.86,-v*(1.816-.377*Math.abs(2*u-1)),
+      .036+off+.038*sin(14*u+2*v)+.087*v*v];
+    const n=hi?12:6;
+    silk(f,p.gilt,n,hi?7:3,wave);
+    silk(f,p.silk,n,hi?7:3,(u,v)=>wave(.043+.914*u,.031+.923*v,.022));
+    crest(f,0,-.78,.139,.45);
+    rod(f,p.gilt,[-.56,0,.04],[.56,0,.04],.061);
+    if(hi) {
+      for(const side of signs) gem(f,p.glint,side*.545,0,.041,.087);
+      for(let i=0;i<9;i++) {
+        const [x,y,z]=wave(i/8,1);
+        cyl(f,p.gilt,x,y-.042,z,.032,.107,.012,6);
+      }
     }
   }
   function stairs(g,x,z,w,h,d,count=7) {
@@ -230,14 +252,16 @@ export function makeKit(side,detail) {
     if(hi) pavement(g,h-.005,w-1.08,d-1.08);
     if(mid) court(g,w-.28,d-.28,(f,len)=>{
       box(f,p.bronze,0,h*.77,.045,len-1.002,.037,.067);
-      if(!hi) return;
-      box(f,p.gilt,0,h+.009,-.181,len-1.241,.027,.051);
-      box(f,p.rock,0,h*.968,-.294,len-1.193,.043,.091);
+      if(hi) {
+        box(f,p.gilt,0,h+.009,-.181,len-1.241,.027,.051);
+        box(f,p.rock,0,h*.968,-.294,len-1.193,.043,.091);
+      }
       const n=Math.floor(len-.9);
       for(let i=0;i<n;i++){
         const a=(len-.87)/n;
         const x=(i+.5-n/2)*a;
         box(f,i%3?p.rock:p.brick,x,h*.48,.056,a-.023,h*.42,.093);
+        if(!hi) continue;
         box(f,p.earth,x,h*.465,.104,a*.823,.052,.029);
         gem(f,p.gilt,x,h*.484,.109,.116,.074,.029);
         for(const side of signs) gem(f,p.rust,x+side*.387*a,h*.481,.118,.046,.071,.027);
@@ -315,7 +339,7 @@ export function makeKit(side,detail) {
     }
     if(mid) court(f,w,d,(face,len)=>{
       const n=Math.ceil((len-.2)/(hi?.31:.559));
-      if(hi) for(const b of [.307,.557,.788]) {
+      for(const b of hi?[.307,.557,.788]:[.557]) {
         const end=.5*len-shrink*b-.081;
         box(face,p.iron,0,h*b+.032,-shrink*b,end*2,.027,.041);
         box(face,m,0,h*b+.063,-shrink*b-.011,end*2,.036,.062);

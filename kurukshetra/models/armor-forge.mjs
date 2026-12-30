@@ -1,5 +1,30 @@
 // Dimensions are in head lengths. A positive Z coordinate faces the enemy.
+import {byId} from '../grand/champions.mjs';
+import {complexion} from './faces.mjs';
 const T = globalThis.THREE;
+
+// Shoulder width, plate, enamel, inlay, gem, and the shape of the emblazoned guard.
+// The physique controls reach from the ribcage, not the length of a fighter's arms.
+const suits={
+  P13:[1,0xd6d0be,0x143265,0xeeb865,0x09bde5,'lotus'],
+  K13:[1.029,0xd98c34,0x793016,0xf8b34f,0xff5716,'sun'],
+  P18:[.92,0x2657a9,0x182953,0xf5ae42,0xff8f16,'spokes'],
+  P19:[1.31,0x51375b,0x282035,0xc77837,0xe73cf7,'tusk'],
+  P20:[.958,0xded0b8,0x137679,0xecd6a1,0x23e0d5,'wing'],
+  P21:[.966,0x116355,0x172b4b,0xe4c584,0x68eccc,'star'],
+  P22:[1.043,0xb47727,0x134e3c,0xf1b24b,0xf98a1e,'tiger'],
+  P23:[1.097,0xa92b17,0x302343,0xea9645,0xff6503,'fire'],
+  P24:[.924,0x185863,0x582b73,0xe1b559,0x13ece5,'plume'],
+  P25:[1.064,0x2c3b78,0xd9cfbe,0xe5af5b,0x469efa,'swan'],
+  K18:[.97,0xd8bc8a,0x74412a,0xcb752e,0xff9c34,'beads'],
+  K19:[1.153,0x9c111a,0x321727,0xc68037,0xff2722,'wolf'],
+  K20:[1.078,0xc9c9bc,0xa32717,0xde923d,0xff5515,'horse'],
+  K21:[.896,0x512865,0x123d38,0xc69c4e,0x17d695,'dice'],
+  K22:[1.157,0x6c3823,0x312025,0xd6985d,0xff740c,'bull'],
+  K23:[.927,0xbdc4ce,0x83262d,0xe2b465,0xe54929,'arrow'],
+  K24:[1.033,0x6c152e,0x311c31,0xe6a03a,0xe52846,'scorpion'],
+  K25:[1.055,0x202840,0x701332,0xbd813f,0xff4034,'cobra'],
+};
 export const {sin, cos, PI:pi} = Math;
 export const sides = [-1,1], tau=pi*2;
 export const vec = a => new T.Vector3(...a);
@@ -13,8 +38,12 @@ export function group(parent,pos=origin,rot=origin,joint=false){
 }
 export function forge(id,detail){
   const high=detail===2, mid=detail>0;
-  const K=id[0]==='K', type=Number(id.slice(1)), hero=type>=13, heavy=type===14,
-    solar=id==='K13', elder=id==='K15', shade=type===8, archer=type===3||type===13||elder;
+  const K=id[0]==='K', type=Number(id.slice(1)), hero=!!byId[id];
+  const {weapon,archetype,high:stature}=byId[id]??{};
+  const heavy=weapon==='mace',solar=id==='K13',elder=id==='K15',shade=type===8;
+  const open=type===2||type===3;
+  const archer=type===3||weapon==='bow';
+  const [bulk=heavy?1.166:shade?.891:type===5?.914:1,plate,enamel,inlay,jewel,device]=suits[id]??[];
   const n=(a,b,c)=>high?a:mid?b:c;
   const mat=(color,metalness=.65,roughness=.33,emissive=0,emissiveIntensity=1)=>
     new T.MeshStandardMaterial({color,metalness,roughness,emissive,emissiveIntensity});
@@ -23,13 +52,24 @@ export function forge(id,detail){
     iron=mat(K?0x34272a:0x363546,.75,.33), dark=mat(0x14131b,.38,.57),
     leather=mat(K?0x3c1712:0x291e1a,.18,.66), ivory=mat(0xcabda9,.435,.378),
     blue=mat(K?(shade?0x542061:0x721023):0x142c75,.48,.32),
-    armor=solar?gold:elder?mat(0xd2cac0,.64):shade?(K?mat(0x372937):blue):K?mat(0x7f1a26):ivory,
-    accent=solar?brass:elder?steel:shade?(K?blue:ivory):K?iron:blue,
+    armor=solar?gold.clone():elder?mat(0xd2cac0,.64):shade?(K?mat(0x372937):blue):K?mat(0x7f1a26):device?ivory.clone():ivory,
+    accent=solar?brass.clone():elder?steel:shade?(K?blue:ivory):device?mat(enamel):K?iron:blue,
     cloak=mat(K?(shade?0x64206a:0x970d1f):(shade||id==='P15'?0x1c3075:0xe67d08),.09,.72),
     hem=mat(0xf4b64e,.51,.42),
     energy=mat(K?(shade?0xf76cff:0xff650b):0x0389fa,.16,.23,K?(shade?0xcb16ff:0xff3703):0x03dfff,2.2),
     lens=mat(K?(shade?0xa944c8:0xdd3202):0x0089ae,.35,.17,K?(shade?0xa212e7:0xff2b00):0x00aede,.88),
-    skin=mat(({P13:0x9f603c,P14:0x925335,P15:0xae7047,P16:0x54669b,K13:0x995539,K14:0xae5f33,K15:0x925737,K16:0x8a5031})[id]||0x945633,.01,.5);
+    skin=mat(hero||open?complexion(id):0x945633,.01,.5);
+  if(device){
+    armor.color.set(plate);
+    accent.color.set(enamel);
+    gold.color.set(inlay);
+    lens.color.set(jewel);lens.emissive.set(jewel);
+    energy.color.set(jewel);energy.emissive.set(jewel);
+    energy.emissiveIntensity=1.34;
+    armor.roughness=solar?.287:.369;
+    // Selective copper patination remains visible beside the gilding.
+    if(id==='K18'||id==='K21'||id==='P19')brass.color.set(0x854a26);
+  }
   skin.color.multiplyScalar(.57);
   const materials={gold,light,brass,steel,iron,dark,leather,ivory,blue,armor,accent,cloak,hem,energy,lens,skin};
   for(const [key,m] of Object.entries(materials)) m.name='Astra '+key;
@@ -196,6 +236,6 @@ export function forge(id,detail){
       if(high)thread(g,trim,range(nu+1,(_,u)=>fn(u,edge?.93:.07)),.009,nu);
     }
   }
-  return {id,K,type,hero,heavy,solar,elder,shade,archer,n,mid,high,mat,mesh,range,strip,shell,orb,stud,
+  return {id,K,type,hero,open,heavy,solar,elder,shade,archer,weapon,archetype,stature,bulk,device,n,mid,high,mat,mesh,range,strip,shell,orb,stud,
     rod,ring,thread,horn,panel,leaf,lotus,seal,cloth,...materials};
 }

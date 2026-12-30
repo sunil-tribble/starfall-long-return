@@ -1,13 +1,22 @@
 // The two dyes are the ground and the lining. The same device is worked in
 // a different thread on the reverse sash, so armor and silks read as a set.
+import {embroidered} from './armor-cloth-devices.mjs';
 import {pi,tau,sin,cos,sides} from './armor-forge.mjs';
 
 const T=globalThis.THREE;
 const dye={
-  P13:[0xee6604,0x112858,0x781f16], P14:[0xf89709,0x152968,0x17244f],
+  P13:[0xf17706,0x112858,0x781f16], P14:[0xf89709,0x152968,0x17244f],
   P15:[0x102c71,0x0b2050,0x0d245d], P16:[0xffab05,0xf68409,0x13487d],
   K13:[0xc01718,0x670f21,0x6c0717], K14:[0x9b0f1e,0x4d0d18,0x380d18],
   K15:[0x720f23,0xdfcba4,0x531123], K16:[0x801523,0x2c131c,0x24131e],
+  P18:[0x154aac,0xf28515,0x122d70], P19:[0x341848,0x261942,0x190f24],
+  P20:[0x139999,0xe6d4b1,0x14456c], P21:[0x163459,0x107257,0x072f40],
+  P22:[0xf58c10,0x13694a,0x194b38], P23:[0xbc3318,0x24205e,0x311737],
+  P24:[0x037073,0x693c9b,0x422758], P25:[0x292d77,0xf2e3ce,0x182053],
+  K18:[0xe4c9a2,0x9e3e18,0x80331c], K19:[0xaa0c1a,0x37101c,0x2e1014],
+  K20:[0xbe2b20,0xddd5bc,0x561a29], K21:[0x47226e,0x0e563e,0x251435],
+  K22:[0x542117,0x372128,0x281117], K23:[0xe0d8cf,0x8d1d23,0x5e1727],
+  K24:[0x751734,0x30152f,0x420e25], K25:[0x470e23,0x1a223b,0x311128],
 };
 const atlas=new Map();
 let weave;
@@ -18,7 +27,7 @@ function canvas(w,h){
   return c.getContext('2d');
 }
 
-function jacquard(c,id,{field,band,gilt,thread,enamel},plain){
+function jacquard(c,{id,type,device},{field,band,gilt,thread,enamel},plain){
   // Coordinates run from the clasp to the bottom selvedge. Two passes
   // share the same paths for silk dye and the raised metal stitching.
   c.scale(c.canvas.width/512,c.canvas.height/1280);
@@ -44,7 +53,7 @@ function jacquard(c,id,{field,band,gilt,thread,enamel},plain){
     disc(x,y,r*.31,band);disc(x,y,r*.18,thread);
   }
   function stripe(x,y,w,h,ink){c.fillStyle=ink;c.fillRect(x,y,w,h)}
-  const scorched=id==='K16';
+  const scorched=id==='K16'||device==='tusk'||device==='wolf';
   stripe(0,0,512,1280,field);
   // Restrained tone-on-tone butas under the larger embroidered device.
   c.globalAlpha=scorched?.055:.118;
@@ -84,8 +93,11 @@ function jacquard(c,id,{field,band,gilt,thread,enamel},plain){
     }
   }
   c.translate(256,946);
+  if(device==='brocade')c.globalAlpha=0;
   if(plain)c.scale(.59,.59);
-  if(id==='P15'){
+  if(type>=18){
+    embroidered(c,device,{disc,leaf,blossom,stroke,gilt,thread,band,enamel});
+  }else if(id==='P15'){
     for(const s of sides)for(let j=1;j<=3;j++){
       const a=j*.43*s;
       disc(148*sin(a),-148*cos(a),18,thread);
@@ -99,7 +111,7 @@ function jacquard(c,id,{field,band,gilt,thread,enamel},plain){
     blossom(0,-9,34,10);
     for(const s of sides)for(let j=0;j<6;j++)leaf(0,101,s*(.76+j*.176),102-j*10,13);
     disc(0,114,8,thread);
-  }else if(id==='K13'){
+  }else if(id==='K13'||device==='surya'){
     for(let i=0;i<32;i++){
       const a=tau*i/32;
       leaf(68*sin(a),-68*cos(a),a+.15,i%2?57:94,10,i%2?gilt:thread);
@@ -139,7 +151,7 @@ function jacquard(c,id,{field,band,gilt,thread,enamel},plain){
     }
     leaf(0,81,0,178,27,enamel);leaf(0,24,0,79,13,thread);
   }else{
-    const lotus=id==='P13',count=12;
+    const lotus=id==='P13'||device==='padma',count=12;
     if(lotus){
       for(let i=-4;i<=4;i++){
         const l=243-31*Math.abs(i);
@@ -163,44 +175,52 @@ function jacquard(c,id,{field,band,gilt,thread,enamel},plain){
       c.restore();
     }
   }
-  if(plain)c.scale(1/.59,1/.59);
-  // Small staggered picks break up straight satin highlights.
+  c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;
+  // Vary thread thickness along both axes. Stagger the weft by two
+  // threads per pick so the glints follow a subtle diagonal twill.
   if(!weave){
-    const w=canvas(64,64);
-    for(let i=0;i<64;i++){
-      w.fillStyle=i%2?'#ffffff0e':'#1a0e2414';w.fillRect(i,0,1,64);
-      w.fillStyle=i%3?'#00000010':'#ffeedc09';w.fillRect(0,i,64,1);
-      for(let j=i%4;j<64;j+=4)w.fillRect(j,i,1,1);
+    const n=128,w=canvas(n,n),pixels=w.createImageData(n,n),a=pixels.data;
+    let seed=577;
+    const pick=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)-.5;
+    const warp=Array.from({length:n},()=>pick()*23);
+    for(let y=0;y<n;y++){
+      const weft=pick()*17;
+      for(let x=0;x<n;x++){
+        const k=(y*n+x)*4;
+        const sheen=((x+y*2)%5<2?11:-13)+warp[x]+weft+pick()*27;
+        a[k]=sheen>0?254:22;a[k+1]=sheen>0?236:15;a[k+2]=sheen>0?201:18;
+        a[k+3]=Math.abs(sheen);
+      }
     }
+    w.putImageData(pixels,0,0);
     weave=w.canvas;
   }
   c.fillStyle=c.createPattern(weave,'repeat');
-  c.fillRect(-256,-946,512,1280);
+  c.fillRect(0,0,c.canvas.width,c.canvas.height);
 }
 
-function texture(id,palette,plain){
-  const c=canvas(256,640);
-  jacquard(c,id,palette,plain);
+function texture(F,palette,plain){
+  const c=F.type===13?canvas(384,960):canvas(256,640);
+  jacquard(c,F,palette,plain);
   const map=new T.CanvasTexture(c.canvas);
   map.anisotropy=4;
   return map;
 }
 
-export function silk(F,lining){
-  const {id,high,mid}=F, [ground,reverse,trim]=dye[id];
-  const tone=lining?reverse:ground, key=lining?id+'-lining':id;
+function woven(F,key,tone,trim,plain){
+  const {id,high,mid}=F;
   let m;
   if(mid&&typeof document!=='undefined'){
     if(!atlas.has(key)){
-      const ash=id==='K16',plain=lining!==['P13','P14'].includes(id);
-      const map=texture(id,{
+      const ash=id==='K16'||id==='P19'||id==='K19';
+      const map=texture(F,{
         field:'#'+tone.toString(16).padStart(6,'0'),band:'#'+trim.toString(16).padStart(6,'0'),
         gilt:ash?'#ae602f':'#d9a040',thread:ash?'#ffad46':'#ffe290',enamel:ash?'#da4616':'#0c9497',
       },plain);
       map.encoding=T.sRGBEncoding;
       // Pack relief, roughness and metalness into one linear texture. The
       // embroidery follows every pleat and catches a different light than silk.
-      const relief=texture(id,{field:'#17ae0a',band:'#2eb40b',gilt:'#d96dc4',thread:'#ff57ac',enamel:'#ad7c67'},plain);
+      const relief=texture(F,{field:'#17ae0a',band:'#2eb40b',gilt:'#d96dc4',thread:'#ff57ac',enamel:'#ad7c67'},plain);
       atlas.set(key,{map,relief});
     }
     const {map,relief}=atlas.get(key);
@@ -210,4 +230,59 @@ export function silk(F,lining){
   }else m=F.mat(tone,.11,.64);
   m.side=T.DoubleSide;m.name='Silk '+key;
   return {material:m,tone};
+}
+
+export function silk(F,lining){
+  const {id}=F,[ground,reverse,trim]=dye[id];
+  return woven(F,lining?id+'-lining':id,lining?reverse:ground,trim,lining!==['P13','P14','P22','K21'].includes(id));
+}
+
+// Woven regimental borders and matching standards share the dye of the
+// untextured field model. Rigid skirt seals and caparisons supply their
+// own relief emblem, so only flying standards carry a stitched one.
+export function livery(mesh,cols,rows,K,kind='brocade',strength=0,phase=0){
+  const horizontal=kind==='standard'||kind==='mantle';
+  const device=kind==='brocade'?'brocade':K?'surya':'padma';
+  const {geometry}=mesh,rest=geometry.attributes.position;
+  mesh.material.side=T.DoubleSide;
+  if(typeof document!=='undefined'){
+    const tone=mesh.material.color.getHex(T.SRGBColorSpace);
+    const uv=new Float32Array(rest.count*2);
+    for(let i=0;i<=rows;i++)for(let j=0;j<=cols;j++){
+      const k=(i*(cols+1)+j)*2,u=j/cols,v=i/rows;
+      uv[k]=horizontal?v:u;
+      uv[k+1]=horizontal?u:1-v;
+    }
+    geometry.setAttribute('uv',new T.BufferAttribute(uv,2));
+    mesh.userData.baseTone=tone;
+    const trim=K?0x461525:0x522216;
+    mesh.material=woven({device,mid:true,high:true},device+'-'+tone,tone,trim,false).material;
+  }
+  if(!strength)return;
+  const p=rest.array.slice();
+  mesh.userData.joint=true;
+  rest.setUsage(T.DynamicDrawUsage);
+  geometry.attributes.normal.setUsage(T.DynamicDrawUsage);
+  geometry.computeBoundingSphere();
+  geometry.boundingSphere.radius+=strength*2;
+  const n=horizontal?cols:rows,m=horizontal?rows:cols;
+  const along=horizontal?3:(cols+1)*3,across=horizontal?(cols+1)*3:3;
+  return (time,move,attack)=>{
+    const g=mesh.geometry,pos=g.attributes.position;
+    const k=time*(horizontal?4.82:3.26)+phase;
+    for(let i=1;i<=n;i++){
+      const u=i/n,force=strength*u*(.56+.32*move+.22*attack);
+      const bend=force*(sin(k-u*8.36)+.31*sin(k*2.43-u*12.02));
+      const twist=force*.63*sin(k*1.49-u*9.7);
+      const lift=force*(.48*sin(k*.84-u*4.56)+.38*move+.39*attack);
+      for(let j=0;j<=m;j++){
+        const q=i*along+j*across,v=j/m-.5;
+        pos.array[q]=p[q]+bend+twist*v;
+        pos.array[q+1]=p[q+1]+lift-v*twist;
+        pos.array[q+2]=p[q+2]+lift*.42+v*bend*(horizontal?.29:.89);
+      }
+    }
+    pos.needsUpdate=true;
+    g.computeVertexNormals();
+  };
 }

@@ -1,4 +1,6 @@
 import { catalog } from '../data.mjs';
+import { stats } from '../src/mission/state.mjs';
+import { champions, count } from './champions.mjs';
 import { ticks, d2, powerSpec, powerTarget, powerState, powerError, active } from './power-rules.mjs';
 
 const clamp = (s, n) => Math.min(s.size - .5, Math.max(.5, n));
@@ -39,7 +41,12 @@ function nearest(s, u, spec, point) {
   return targets;
 }
 
-function timing(start, code, regular) {
+function timing(start, spec, regular) {
+  if (spec.offsets) {
+    const pulses = spec.offsets.map(t => start + ticks(t)), end = pulses.at(-1);
+    return { start, pulses, end, root: pulses[0], expires: spec.shield ? pulses[0] + ticks(6) : end };
+  }
+  const { code } = spec;
   const offsets = regular ? code === 'K13' ? [1.5] : code === 'K15' ? delays.K15 : [0]
     : delays[code] ?? [2];
   const pulses = offsets.map(t => start + Math.max(1, ticks(t)));
@@ -52,7 +59,7 @@ function timing(start, code, regular) {
 
 export function cast(s, side, cmd) {
   const slot = cmd.slot ?? 3;
-  if (!Number.isInteger(slot) || slot < 0 || slot > 3) return 'Choose a champion.';
+  if (!Number.isInteger(slot) || slot < 0 || slot >= count) return 'Choose a champion.';
   if (cmd.type === 'cancelPower') {
     const p = cmd.regular == null ? active(s, side, slot) ?? active(s, side, slot, true)
       : active(s, side, slot, !!cmd.regular);
@@ -68,9 +75,9 @@ export function cast(s, side, cmd) {
   const { code, range, radius } = spec;
   const { x, z } = powerTarget(s, u, spec, cmd);
   if (range && (![cmd.x, cmd.z].every(n => Number.isFinite(n) && n >= 0 && n <= s.size) ||
-      d2(u, cmd) > range * range + 1e-8)) return 'Aim inside ' + catalog[u.hero].name + '’s range ring.';
+      d2(u, cmd) > range * range + 1e-8)) return 'Aim inside ' + champions[side][slot].name + '’s range ring.';
   const length = Math.hypot(x - u.x, z - u.z);
-  const line = !regular && (code === 'P13' || code === 'P14' || code === 'K13');
+  const line = spec.halfAngle > 0 || (spec.halfWidth > 0 && spec.shape !== 'cross');
   if ((line || code === 'P16') && length < 1e-6) return 'Choose a direction away from the caster.';
   // Orders can be issued on the same paused frame and replayed by either
   // worker. Store intent here. Only a committed step may change the ranks.
@@ -78,13 +85,17 @@ export function cast(s, side, cmd) {
   const p = {
     kind: code, regular, side, slot, caster: u.id, x, z, fromX: u.x, fromZ: u.z,
     radius, innerRadius: spec.innerRadius ?? 0, ready: start + ticks(spec.cooldown),
-    ...timing(start, code, regular), count: 0, hits: 0, kills: 0, damage: 0,
+    ...timing(start, spec, regular), count: 0, hits: 0, kills: 0, damage: 0,
     shielded: 0, absorbed: 0, cancelled: false,
   };
-  if (line) {
+  if (spec.shape) {
+    p.shape = spec.shape;
+    p.healed = 0;
+  }
+  if (line || spec.shape === 'cross') {
     p.width = spec.halfWidth;
     p.angle = spec.halfAngle;
-    p.coreAngle = spec.coreAngle;
+    p.coreAngle = spec.coreAngle ?? 0;
   }
   if (regular && ['P13', 'P15', 'P16', 'K13'].includes(code)) {
     p.targets = nearest(s, u, spec, code === 'K13' ? cmd : u);
@@ -124,13 +135,17 @@ function aim(s, u, spec, type) {
       if (x >= 0 && x <= s.size && z >= 0 && z <= s.size) return { ...cmd, x, z };
     }
   }
+  const support = spec.heal && !spec.damage[0];
   const width = Math.max(12, spec.radius / 2);
   const cells = Math.ceil(s.size / width), votes = new Uint32Array(cells * cells);
   const limit = (spec.range + width) ** 2;
   for (const v of s.units) {
-    if (v.side === u.side || v.hp <= 0 || d2(u, v) > limit) continue;
+    if (v.hp <= 0 || (support ? v.side !== u.side : v.side === u.side) || d2(u, v) > limit) continue;
+    if (spec.ground && stats(v).air) continue;
     const ix = Math.floor(v.x / width), iz = Math.floor(v.z / width);
-    votes[iz * cells + ix]++;
+    const priority = support ? (spec.shield ? 1 : 0) + Math.ceil(v.max - v.hp) :
+      spec.champion && v.hero ? 500 : 1;
+    votes[iz * cells + ix] += priority;
   }
   let score = 0;
   for (let i = 0; i < votes.length; i++) {
@@ -139,7 +154,9 @@ function aim(s, u, spec, type) {
     const r = Math.hypot(dx, dz);
     const weight = votes[i] / (1 + Math.max(0, r - spec.range) / width);
     if (weight <= score || r < .001) continue;
-    const factor = Math.min(1, (spec.range - .01) / r);
+    // Center one edge of the annulus on the winning file, never the hole.
+    const offset = spec.shape === 'ring' ? (spec.radius + spec.innerRadius) / 2 : 0;
+    const factor = Math.min(r - offset, spec.range - .01) / r;
     cmd.x = clamp(s, u.x + dx * factor);
     cmd.z = clamp(s, u.z + dz * factor);
     score = weight;
@@ -149,21 +166,22 @@ function aim(s, u, spec, type) {
 
 export function automaticCast(s, side, slot = 3) {
   const spec = powerSpec(side, slot);
-  if (s.tick < ticks(spec.at) || powerError(s, side, slot)) return;
+  if (!spec || (s.duel && !s.duel.end) || s.tick - (s.duelDelay || 0) < ticks(spec.at) || powerError(s, side, slot)) return;
   const u = s.heroes[side][slot];
   if (actor(s, u.id)) return aim(s, u, spec, 'ultimate');
 }
 
 export function automaticSkill(s, side, slot = 3) {
   const signature = powerSpec(side, slot), spec = powerSpec(side, slot, true);
-  if (powerError(s, side, slot, true)) return;
+  if ((s.duel && !s.duel.end) || powerError(s, side, slot, true)) return;
   const u = s.heroes[side][slot];
   // Save the formation-changing leap and passage until after the matching
   // divine cast. A regular action never delays a planned camera beat.
   const divine = powerState(s, side, slot);
   if (divine && s.tick + 1 < divine.end + ticks(1)) return;
-  if (!divine && (signature.at - s.time <= 6 || spec.code === 'P14' || spec.code === 'P16')) return;
-  if (s.time < 6 + 1.5 * slot || !actor(s, u.id)) return;
+  const elapsed = s.tick - (s.duelDelay || 0);
+  if (!divine && (slot >= 4 || ticks(signature.at - 6) <= elapsed || spec.code === 'P14' || spec.code === 'P16')) return;
+  if (elapsed < ticks(6 + 1.5 * slot) || !actor(s, u.id)) return;
   const cmd = aim(s, u, spec, 'skill');
   if (!cmd) return;
   if (spec.code === 'P13' || spec.code === 'K13') {
@@ -173,11 +191,12 @@ export function automaticSkill(s, side, slot = 3) {
 }
 
 export function automaticCommand(s, side) {
-  for (let slot = 0; slot < 4; slot++) {
+  if (s.duel && !s.duel.end) return;
+  for (let slot = 0; slot < count; slot++) {
     const cmd = automaticCast(s, side, slot);
     if (cmd) return cmd;
   }
-  for (let slot = 0; slot < 4; slot++) {
+  for (let slot = 0; slot < count; slot++) {
     const cmd = automaticSkill(s, side, slot);
     if (cmd) return cmd;
   }

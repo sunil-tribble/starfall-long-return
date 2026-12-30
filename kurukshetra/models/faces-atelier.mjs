@@ -15,8 +15,8 @@ export function atelier(id,detail) {
     return seed/4294967296;
   }
   const batches=[];
-  function finish(name,metalness,roughness,map=null) {
-    const material=new T.MeshStandardMaterial({vertexColors:true,roughness,metalness,map});
+  function finish(name,metalness,roughness,map=null,Material=T.MeshStandardMaterial) {
+    const material=new Material({vertexColors:true,roughness,metalness,map});
     material.name=id+' '+name;
     const out={position:[],color:[],index:[],uv:[],material};
     batches.push(out);
@@ -32,16 +32,19 @@ export function atelier(id,detail) {
       }
       if(batchColor)geo.setAttribute('batchColor',new T.Float32BufferAttribute(batchColor,3));
       if(morph)geo.morphAttributes.position=[new T.Float32BufferAttribute(morph,3)];
+      if(batch.jaw)geo.morphAttributes.position.push(new T.Float32BufferAttribute(batch.jaw,3));
       geo.setIndex(index);
       geo.computeVertexNormals();
       if(morph&&batch.relight){
         // The brow furrow and rolling lid expose different planes during
         // the motion. Recalculate their normals once for the end pose.
-        const posed=new T.BufferGeometry();
-        posed.setIndex(geo.index);
-        posed.setAttribute('position',geo.morphAttributes.position[0]);
-        posed.computeVertexNormals();
-        geo.morphAttributes.normal=[posed.attributes.normal];
+        geo.morphAttributes.normal=geo.morphAttributes.position.map(position=>{
+          const posed=new T.BufferGeometry();
+          posed.setIndex(geo.index);
+          posed.setAttribute('position',position);
+          posed.computeVertexNormals();
+          return posed.attributes.normal;
+        });
       }
       const mesh=new T.Mesh(geo,material);
       mesh.castShadow=mesh.receiveShadow=true;

@@ -129,9 +129,9 @@ async function army(scene,actors){
       m.updateMatrixWorld(true);
     }
   }
-  function host({actors},camera,t){
-    ranks.begin();
+  function host({actors},camera,t,focus,sun){
     const focal=345/Math.tan(camera.fov*PI/360);
+    ranks.begin(focal,focus,sun);
     for(const {u,p,poseMove:move,shot,poseYaw:yaw} of actors.values()){
       if(u.hero||u.hp<=0)continue;
       const rig=groups.get(u.code);
@@ -319,11 +319,10 @@ function lens({renderer,scene,camera}){
   };
 }
 
-function photograph(scene,camera){
+function photograph(scene,camera,sun){
   camera.near=.066;
   scene.fog.color.setHex(0xd39366);
   scene.fog.density=.022;
-  const sun=scene.children.find(o=>o.isDirectionalLight&&o.castShadow);
   sun.intensity=3.97;
   sun.color.setHex(0xffcf91);
   const fill=new T.DirectionalLight(0xb0d8ff,1.28);
@@ -414,11 +413,11 @@ sound.onclick=()=>{
 
 async function prologue(){
   const rig=light(canvas);
-  const {scene,camera}=rig;
+  const {scene,camera,sun}=rig;
   const wind=ground(scene);
   let battle=muster();
   const fx=effects(scene),dust=atmosphere(scene);
-  const photographShot=photograph(scene,camera);
+  const photographShot=photograph(scene,camera,sun);
   const render=lens(rig);
   const cast=await army(scene,battle.actors);
   const cues=[[2.9,'attack'],[5.5,'hero'],[6.58,'charge'],[8.12,'impact'],[8.89,'move'],
@@ -434,7 +433,7 @@ async function prologue(){
     const rest=state==='opening'||state==='end'?sin(wall*.65)*.19:0;
     cast.principals(battle,clock+rest);
     const [focus,flare]=photographShot(battle,cast.heroes,shot,u,t);
-    cast.host(battle,camera,clock);
+    cast.host(battle,camera,clock,focus,sun);
     wind(wall);
     dust(camera,battle,clock,wall);
     fx.frame(battle.s,clock,camera);

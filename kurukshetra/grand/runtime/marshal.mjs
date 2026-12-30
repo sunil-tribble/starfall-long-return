@@ -31,7 +31,7 @@ const hints = {
 };
 const hotkeys = {
   army: 'F', left: '1', center: '2', right: '3', support: '4', air: '5', fleet: '6',
-  charge: 'G', assault: 'Q', move: 'M', hold: 'H', rally: 'T', commander: 'E', ultimate: 'R', skill: 'Y',
+  charge: 'G', assault: 'Q', move: 'M', hold: 'H', rally: 'T', commander: 'E', ultimate: 'R', skill: 'Y', duel: 'U',
   hero0: '7', hero1: '8', hero2: '9', hero3: '0',
   line: 'L', wedge: 'B', column: 'N',
 };
@@ -348,7 +348,7 @@ export function marshalUI({ s, field, feed, display, project, go, target, paused
     toast(caption + '  ·  ' + formatCount(selected.size) + (selected.size === 1 ? ' unit' : ' units'));
   }
   function action(id, add, pressed) {
-    if (id === 'ultimate' || id === 'commander' || id === 'skill' || id.startsWith('hero')) return powers.action(id);
+    if (['ultimate', 'commander', 'skill', 'duel', 'pagePrev', 'pageNext'].includes(id) || id.startsWith('hero')) return powers.action(id);
     if (divisions.includes(id)) {
       const group = id === 'army' ? units : units.filter((u) => u.wing === id);
       if (!group.length) return toast(labels[id] + ' has fallen');
@@ -525,6 +525,8 @@ export function marshalUI({ s, field, feed, display, project, go, target, paused
   const shortcuts = new Map(Object.entries(hotkeys).map(([id, key]) => [
     (/^[0-9]$/.test(key) ? 'Digit' : 'Key') + key, id,
   ]));
+  shortcuts.set('BracketLeft', 'pagePrev');
+  shortcuts.set('BracketRight', 'pageNext');
   addEventListener('keydown', (e) => {
     if (e.defaultPrevented || $('modal').open || e.altKey || e.ctrlKey || e.metaKey) return;
     if (field.filming && e.code !== 'KeyG' && e.code !== 'Space') return;
@@ -668,6 +670,9 @@ export function marshalUI({ s, field, feed, display, project, go, target, paused
     ctx.restore();
   }
   function marks(ctx) {
+    // The duel readout shows both health bars. Formation rings and
+    // banners would cover the challengers while this camera follows them.
+    if (target().duel) { banners.length = 0; return; }
     const scale = ppm(), detail = selected.size < 45 || field.distance < 15;
     // Keep a gap between selected ranks even below one pixel per tile.
     const marker = Math.min(.72, scale * .25);
@@ -768,7 +773,7 @@ export function marshalUI({ s, field, feed, display, project, go, target, paused
       ctx.strokeRect(x, z, mouse.x - x, mouse.z - z);
     } else if (mouse && (mode || drag?.button === 2) && !pinch && selected.size && !inactive())
       preview(ctx, destination(mouse));
-    else if (paused() && !s.result) preview(ctx);
+    else if (paused() && !s.result && !target().duel) preview(ctx);
     ctx.restore();
   }
   function status() {

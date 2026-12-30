@@ -46,7 +46,8 @@ export function legs(f,small=false) {
   const {root,k,p,hi,mid,loft,hub,ram,beam,block,escutcheon,cable,tick,shaft,plate}=f;
   for(const s of sides) for(const z of small?sides:[1]) {
     const hipX=s*(small?.658:.448),hipY=small?1.041:1.849,hipZ=small?z*.524:-.047;
-    const u=small?.553:.91,v=small?.652:.972,dx=s*(small?.492:.438),ddx=s*(small?.163:.187);
+    const u=small?.553:.91,v=small?.652:.972;
+    const dx=s*(small?.492:k?.499:.462),ddx=s*(small?.163:k?.316:.243);
     const thigh=joint(root,[hipX,hipY,hipZ]),knee=joint(thigh,[dx,-u,0]),ankle=joint(knee,[ddx,-v,0]);
     const scale=small?.671:1,arm=small?.213:.33,axis=mul(X,s),face=z>0?0:pi;
     hub(thigh,[s*.095,0,0],axis,arm,arm*1.44,p.bronze);

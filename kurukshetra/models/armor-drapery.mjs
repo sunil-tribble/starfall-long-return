@@ -1,5 +1,6 @@
 import {group,sides,pi,tau,sin,cos} from './armor-forge.mjs';
 import {royalSilks} from './armor-cloth.mjs';
+import {livery} from './armor-cloth-weave.mjs';
 
 export function regalia(hip,chest,F){
   const {id,type,K,hero,shade,n,mid,high,cloak,hem,gold,light,brass,armor,
@@ -34,13 +35,17 @@ export function regalia(hip,chest,F){
   }
   seal(belt,[0,-.016,.719],.242,K?'sun':'gem');
   if(hero)return royalSilks(hip,chest,F);
+  function swath(owner,m,at,rows,cols){
+    return F.strip(owner,m,range(rows+1,(_,u)=>range(cols+1,(_,v)=>at(u,v))));
+  }
   const front=group(hip,[0,-.161,.599],[0,0,0],true);
   const frontPoint=(u,v)=>{
     const x=v-.5;
     return [x*(.573+.427*u)+.045*sin(u*7),-u*1.479+.398*Math.abs(x)*u*u,
-      .104+.414*u+.133*sin(u*3.39)+(.033+.057*u)*sin(x*16+u*3)];
+      .104+.414*u+.133*sin(u*3.39)+(.033+.057*u)*sin(x*16+u*3)+(high?.014*sin(x*44-u*2.7):0)];
   };
-  cloth(front,K?cloak:blue,frontPoint,n(14,8,4),n(13,7,4));
+  if(high)livery(swath(front,K?cloak:blue,frontPoint,22,26),26,22,K);
+  else cloth(front,K?cloak:blue,frontPoint,n(14,8,4),n(13,7,4));
   if(mid){
     for(const u of [.92,.966])thread(front,hem,range(16,(_,v)=>frontPoint(u,v)),u>.94?.026:.012,14);
     const mark=group(front,frontPoint(.718,.5),[-.202,.033,0]);
@@ -64,15 +69,15 @@ export function regalia(hip,chest,F){
         -drop*u+.26*sin(6.16*u)*u+a*w*.316*sin(7*u+phase)+u*u*(.297*Math.abs(a)+.069*sin(v*8)),
         -trail*u-.337*sin(u*pi)-curl+.137*sin(8*u+v*3.1)*u+fold*(1+u)];
     };
-    cloth(h,m,at,n(26,12,9),n(width>1?22:13,7,4));
-    if(mid){
-      for(const u of [.906,.952,.992])thread(h,hem,range(16,(_,v)=>at(u,v)),u===.952?.025:.013,15);
-      if(high)for(const edge of [0,1]){
-        const line=range(58,(j,u)=>at(u,edge+(edge?-.106:.106)*(1+.327*sin(u*65))));
-        thread(h,hem,line,.009,56);
-      }
+    let flutter;
+    if(high){
+      const cols=width>1?28:20;
+      flutter=livery(swath(h,m,at,36,cols),cols,36,K,'streamer',.126+.049*trail,phase);
+    }else{
+      cloth(h,m,at,n(26,12,9),n(22,7,4));
+      if(mid)for(const u of [.906,.952,.992])thread(h,hem,range(16,(_,v)=>at(u,v)),u===.952?.025:.013,15);
     }
-    flags.push({h,s,phase});
+    flags.push({h,s,phase,flutter});
   }
   if(id==='K03'||id==='K05'){
     for(const s of sides)streamer(chest,[.607*s,2.488,-.397],s,1.234,
@@ -85,15 +90,44 @@ export function regalia(hip,chest,F){
     if(mid)streamer(chest,[-.641,2.49,-.299],-1,.441,2.109,2.971,1.602,1.425);
   }
   const side=K?1:-1;
+  if(high){
+    // The wide back panel hangs between the leg plates. Two longer
+    // ends of a knotted strip sweep over it when the warrior turns.
+    const skirt=group(hip,[0,-.133,-.511],[0,0,0],true);
+    const depth=shade?1.42:type===2?2.183:1.886;
+    const rear=(u,v)=>{
+      const a=2*v-1,fold=sin(22*v+u*1.6)+.41*sin(38*v-3*u);
+      const kick=.169*sin(4.47*u+1.733*v)-.066;
+      const width=(shade?.478:.636)+.218*u+.074*sin(pi*u);
+      return [width*a+side*(kick*u-.127*u*u),
+        -depth*u+.354*Math.abs(a)*u**4+.046*fold*u,
+        -.081-.626*u-.227*sin(2.934*u)+.13*a*a-.082*fold*(1+.493*u)];
+    };
+    const ground=swath(skirt,K?cloak:blue,rear,26,31);
+    const flutter=livery(ground,31,26,K,'streamer',.118,.391);
+    flags.push({h:skirt,s:side*.31,phase:1.084,flutter});
+    const knot=group(hip,[side*.179,-.085,-.613],[.15,0,-side*.23]);
+    for(const s of sides){
+      const loop=(u,v)=>{
+        const a=(u-.5)*pi;
+        return [.304*s*sin(a)+s*.21,.366*(v-.5)-.133*sin(3.27*u),
+          -.037-.137*cos(a)+.071*sin(v*9+u*2.4)];
+      };
+      swath(knot,cloak,loop,15,14);
+      for(const v of [.059,.941])thread(knot,hem,range(16,(_,u)=>loop(u,v)),.009,15);
+    }
+    seal(knot,[0,-.056,-.256],.132,K?'sun':'gem').rotation.y=pi;
+  }
   streamer(hip,[.42*side,-.082,-.461],side,.819,shade?2.318:2.739,2.289,1.234,.797);
   if(mid)streamer(hip,[-.312*side,-.147,-.511],-side,.658,shade?2.309:2.773,1.974,.945,1.344,K?cloak:blue);
   return (time,move,attack)=>{
     front.rotation.x=-.176-.116*sin(time*4.1)-.335*move-.271*attack;
     front.rotation.z=.117*sin(time*3.7)+.091*move;
-    for(const {h,s,phase} of flags){
+    for(const {h,s,phase,flutter} of flags){
       h.rotation.x=.087+.069*cos(time*3.3+phase)+.35*move+.128*attack;
       h.rotation.y=.112*s*sin(time*2.6+phase)+.154*s*move;
       h.rotation.z=.116*s*cos(time*3.1+phase)+.067*s*attack;
+      flutter?.(time,move,attack);
     }
   };
 }

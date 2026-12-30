@@ -1,4 +1,7 @@
 import {group,sides,pi,tau,sin,cos,mix} from './armor-forge.mjs';
+import {coatDetail} from './armor-etching.mjs';
+import {heraldry,shoulderGuard} from './armor-heraldry.mjs';
+import {stole} from './armor-cloth.mjs';
 import {quiver} from './armor-weapons.mjs';
 import {neckline} from './armor-anatomy.mjs';
 import {medallion,palmTree,quiverFire,warPlate} from './armor-insignia.mjs';
@@ -7,11 +10,12 @@ import {medallion,palmTree,quiverFire,warPlate} from './armor-insignia.mjs';
 // front plates meet at the same inset rails, leaving the pistons exposed.
 export function cuirass(t,F){
   const {id,type,K,hero,heavy,elder,solar,shade,n,mid,high,gold,light,brass,steel,dark,
-    iron,armor,accent,energy,cloak,hem,archer,
-    shell,rod,orb,thread,panel,stud,leaf,lotus,seal,cloth}=F;
+    iron,armor,accent,energy,hem,archer,
+    shell,rod,orb,thread,panel,stud,leaf,lotus,seal}=F;
   shell(t,iron,[[-.175,.622,.424],[.179,.68,.459],[.689,.634,.443],[1.41,.802,.488],
     [1.866,.994,.561],[2.312,1.046,.527],[2.50,.84,.46],[2.69,.332,.31]]);
   neckline(t,F);
+  coatDetail(t,F);
   shell(t,iron,[[2.382,.705,.464],[2.503,.623,.5],[2.648,.462,.364,0,0,.144],[2.701,.432,.338,0,0,.162]]);
   shell(t,gold,[[2.664,.464,.392,0,0,.161],[2.697,.46,.397,0,0,.155],[2.716,.451,.391,0,0,.154]]);
   if(high){
@@ -114,6 +118,7 @@ export function cuirass(t,F){
       [-.386,2.328,.621],[-.612,2.269,.589],[-.473,1.674,.688]],.107);
   if(mid)thread(t,gold,[[-.538,2.263,.649],[-.23,2.296,.717],[0,2.21,.758],[.23,2.296,.717],[.538,2.263,.649]],.026);
   if(solar||elder)seal(t,[0,1.894,.808],solar?.352:.23,'sun');
+  else if(F.device)heraldry(t,F);
   else if(heavy&&!K){
     if(mid){
       const crest=group(t,[0,1.939,.176]);
@@ -139,12 +144,13 @@ export function cuirass(t,F){
   else if(type!==5&&mid)seal(spine,[0,2.011,.687],.231);
   if(solar)quiver(t,F);
   if(hero&&mid){
+    const robed=type===15||id==='K14'||id==='P25'||id==='K21'||id==='K18';
     for(const s of sides){
-      if(s!==-1&&id!=='K14'&&id!=='K15'&&id!=='P15')continue;
+      if(s!==-1&&!robed)continue;
       const sash=group(t,[.64*s,2.529,.442],[0,.24*s,.012]);
-      if(id==='P15'||id==='K15'||id==='K14'){
+      if(robed){
         const at=(u,v)=>[s*(-.13*u+.48*(v-.5)),.074-2.548*u-.09*sin(pi*v),.12+.131*sin(u*pi*1.6)+.037*sin(v*pi*5)];
-        cloth(sash,cloak,at);
+        stole(sash,F,at);
         if(high)for(let i=0;i<7;i++)orb(sash,hem,at(.177+i*.106,.55),.064,.064,.021,8);
       }
       seal(sash,[0,.015,.197],.145,elder?'sun':'gem');
@@ -210,12 +216,13 @@ function elephant(h,F){
 }
 
 export function pauldron(g,s,F){
-  const {id,type,K,heavy,solar,shade,elder,n,high,mid,ivory,gold,brass,armor,
-    dark,iron,accent,leaf,thread,shell,orb,stud,seal,panel,lotus,horn}=F;
+  const {id,type,K,heavy,shade,elder,n,high,mid,ivory,gold,brass,armor,
+    dark,iron,accent,leaf,thread,shell,orb,stud,panel,lotus,horn}=F;
   const h=group(g,[0,.057,0],[0,0,.236*s]);
-  h.scale.setScalar(heavy?1.071:shade?.738:type===5?.856:.904);
+  h.scale.setScalar(F.device?.866*F.bulk:heavy?1.071:shade?.738:type===5?.856:.904);
   const wide=heavy?.768:.673;
-  shell(h,dark,[[-.469,wide*.667,.439],[.023,wide*.969,.564],[.21,wide*.871,.476],[.421,.262,.295]]);
+  shell(h,dark,[[-.469,wide*.667,.439],[.023,wide*.969,.564],[.21,wide*.871,.476],
+    F.hero?[.421,.262,.295]:[.227,.132,.183]]);
   // Offset ribbed shells let the shoulder read as a stack from the side.
   const bend=([x,y,z],u)=>[x,y+.092*u*s-.248*Math.abs(u)**6,z];
   for(let i=0;i<(mid?3:2);i++){
@@ -230,7 +237,10 @@ export function pauldron(g,s,F){
     }
   }
   const face=group(h,[0,0,0],[0,s*.824,0]);
-  if(heavy){
+  if(F.device||elder){
+    shoulderGuard(h,s,F);
+    if(mid&&elder)palmTree(group(h,[.251*s,.178,.769],[-.261,.32*s,0]),F);
+  }else if(heavy){
     if(K)elephant(face,F); else lion(face,F);
   }else if(id==='P05'){
     const spiral=group(face,[0,0,.163]);
@@ -259,12 +269,15 @@ export function pauldron(g,s,F){
     if(mid){
       thread(p,gold,[[-.171,.327,.619],[.159,.021,.759],[.509,.041,.548]],.018);
       const motif=group(p,[.253,.105,.763],[-.442,.174,0]);
-      if(elder)palmTree(motif,F);
-      else if(solar)seal(motif,[0,.147,0],.087,'sun');
-      else lotus(motif,[0,0,0],.267);
+      lotus(motif,[0,0,0],.267);
     }
   }
-  if(F.hero&&mid)orb(h,armor,[0,.512,0],.261,.068,.261,n(17,8,6));
+  if(mid)orb(h,armor,[0,.512,0],.261,.068,.261,n(17,8,6));
+  if(high&&!F.hero){
+    orb(h,brass,[0,.568,0],.134,.035,.137);
+    orb(h,gold,[0,.588,0],.11,.027,.112);
+    for(let i=0;i<8;i++)stud(h,brass,[.164*sin(i*pi/4),.566,.163*cos(i*pi/4)],.019);
+  }
   if(high)for(const u of sides)thread(h,gold,[[u*.52,.24,.3],[u*.368,.443,.286],[0,.561,.046],[u*.31,.451,-.269],[u*.518,.244,-.311]],.019);
 }
 

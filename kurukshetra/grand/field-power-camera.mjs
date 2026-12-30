@@ -1,6 +1,7 @@
 import { DT } from '../src/mission/state.mjs';
 import { heroBearing, heroHeight } from './field-heroes.mjs';
-import { powerState } from './power-rules.mjs';
+import { count } from './champions.mjs';
+import { powerSpec, powerState } from './power-rules.mjs';
 
 // Allow a sustained view of the damage until the cut to the next hero.
 const aftermath = { P13: 3, K13: 2.5, P15: 2.5 };
@@ -18,7 +19,7 @@ function invocation(hero, bearing, t) {
   const bow = hero.slot === 0 || hero.hero === 'K15';
   const arc =
     hero.hero === 'K16'
-      ? 0.12 + 1.07 * smooth(.21, 1.38, t)
+      ? 0.12 + 1.07 * smooth(0.21, 1.38, t)
       : hero.hero === 'K15'
         ? -1.34 + t * 0.15
         : bow
@@ -32,7 +33,7 @@ function invocation(hero, bearing, t) {
     z: hero.z,
     d: h * (1.82 - move * 0.84),
     lift: h * (0.58 + 0.19 * move),
-    pitch: hero.hero === 'K16' ? 0.035 + .11 * t : bow ? 0.133 - t * 0.139 : 0.052 - 0.143 * move,
+    pitch: hero.hero === 'K16' ? 0.035 + 0.11 * t : bow ? 0.133 - t * 0.139 : 0.052 - 0.143 * move,
     yaw: bearing + arc,
     fov: 35,
   };
@@ -123,6 +124,24 @@ function impact(p, bearing, t, after) {
       fov: 43,
     };
   }
+  if (p.slot >= 4) {
+    const move = powerSpec(p.side, p.slot);
+    const focus = smooth(0.98, 2.4, t);
+    const corridor = ['line', 'cone'].includes(move.shape);
+    const rush = p.kind === 'K20';
+    const progress = smooth(0.97, 1.53, t);
+    const along = rush ? 0.78 + 0.21 * progress : corridor ? 0.42 + 0.31 * progress : 1;
+    const dir = p.side ? -1 : 1;
+    return {
+      x: p.fromX + (p.x - p.fromX) * along,
+      z: p.fromZ + (p.z - p.fromZ) * along,
+      d: rush ? 49 + 40 * focus : corridor ? 90 + 50 * focus : 107 + 26 * focus,
+      lift: (corridor ? 8 : 18) - 6 * focus,
+      pitch: 0.38 + (corridor ? 0.24 : 0.49) * focus,
+      yaw: bearing + Math.PI + dir * (0.79 - 0.26 * t),
+      fov: 47,
+    };
+  }
   const dive = smooth(1.12, 2.7, t);
   const strike = smooth(-1.08, 0.61, after);
   return {
@@ -138,7 +157,7 @@ export function powerCamera(s, tick, aspect) {
   // Cuts follow simulation time, including pause, slow motion and late entry.
   let p;
   for (let side = 0; side < 2; side++)
-    for (let slot = 0; slot < 4; slot++) {
+    for (let slot = 0; slot < count; slot++) {
       const cast = powerState(s, side, slot);
       if (
         cast &&
@@ -169,7 +188,7 @@ export function powerCamera(s, tick, aspect) {
   const bearing = heroBearing(p, hero);
   const t = (tick - p.start) * DT,
     after = (tick - p.end) * DT;
-  const face = t < (portraitEnd[p.kind] ?? 1.4) && hero.hp > 0;
+  const face = t < (portraitEnd[p.kind] ?? (p.slot >= 4 ? 0.97 : 1.4)) && hero.hp > 0;
   const frame = {
     x: p.x,
     z: p.z,
@@ -179,7 +198,7 @@ export function powerCamera(s, tick, aspect) {
   };
   if (t < 2.98)
     frame.title = {
-      row: 1 + p.side * 4 + p.slot,
+      row: 1 + p.side * count + p.slot,
       alpha: smooth(0, 0.16, t) * (1 - smooth(2.34, 2.98, t)),
     };
   const pulse = p.pulses.findLast((at) => at <= tick);

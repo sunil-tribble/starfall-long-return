@@ -60,7 +60,7 @@ export function light(canvas, studio = false) {
     rim,
     new T.HemisphereLight(studio ? 0xfff6eb : 0xffeed9, 0xae806b, studio ? 0.62 : 0.89),
   );
-  return { renderer, scene, camera, follow };
+  return { renderer, scene, camera, sun, follow };
 }
 export function shade() {
   const sheet = document.createElement("canvas");

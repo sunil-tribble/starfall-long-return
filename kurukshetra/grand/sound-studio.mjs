@@ -39,6 +39,70 @@ function forge(ctx) {
     const fiber = sin(2 * PI * t * (282 + 197 * t) + .41 * body);
     return (.63 * fiber + 2.2 * body + .46 * mid) * slip * limit(18 * t) * limit((.8 - t) * 8);
   });
+  // A string sheds tension in the first few cycles. The two limbs and
+  // the arrow rest vibrate longer than the initial snap of the release.
+  render('bow', .529, (t, sub, body, mid, air) => {
+    const cycles = 2 * PI * (114 * t + 1.19 * (1 - exp(-104 * t)));
+    const cord = sin(cycles + .24 * body) + .58 * sin(2.08 * cycles) + .47 * sin(4.11 * cycles);
+    return .63 * cord * exp(-23 * t) + (body + mid * 3 + air * 4) * exp(-97 * t)
+      + .54 * ring(332, t, 18) + .28 * ring(690, t, 21);
+  });
+  render('nock', .246, (t, sub, body, mid, air) =>
+    (1.8 * body + mid * 2.8 + air * .8) * exp(-126 * t)
+    + .43 * ring(801, t, 50) + .29 * ring(1463, t, 61)
+    + (body + .8 * mid) * exp(-abs(t - .051) * 129));
+  // Irregular slips between the grip, limbs and binding under strain.
+  // The interval narrows as the string approaches full draw.
+  let slip = .038, timber = 0, phase = 0, resonance = 0;
+  render('flex', .916, (t, sub, body, mid, air) => {
+    if (t > slip) {
+      slip += (.065 + .053 * random()) * (1.2 - .6 * t);
+      timber = .21 + .37 * random();
+    }
+    timber *= .9979;
+    phase += (219 + 103 * t + 18 * body + 22 * sin(18 * t)) * 2 * PI / hz;
+    resonance += .012 * (mid - resonance);
+    const grain = .37 * sin(phase) + .29 * sin(2.16 * phase) + 1.81 * body + 1.27 * mid;
+    return (grain * timber + 2.3 * resonance + .63 * body + .21 * mid + .14 * air)
+      * limit(t * 14) * limit((.9 - t) * 11);
+  });
+  render('flight', .768, (t, sub, body, mid, air) => {
+    const wake = sin(2 * PI * 1024 * t + .41 * body + .46 * sin(94 * t));
+    return 1.81 * body + .63 * mid + .24 * air + .249 * wake;
+  });
+  render('feathers', .793, (t, sub, body, mid, air) =>
+    (2.31 * body + .82 * mid + .56 * air) * (.91 + .18 * sin(44 * t + 4 * sub)));
+  render('wake', .847, (t, sub, body, mid) =>
+    (4.21 * sub + 1.38 * body + .28 * mid) * (.77 + .27 * sin(31 * t + 2 * body)));
+  render('ricochet', .569, (t, sub, body, mid, air) => {
+    const pitch = 2 * PI * t * (2348 - 1547 * t) + .34 * sin(147 * t);
+    return (.43 * sin(pitch) + .25 * sin(pitch * 1.472) + .53 * (air + mid)) * exp(-t * 9.4)
+      + 2.63 * body * exp(-t * 13);
+  });
+  render('pierce', .616, (t, sub, body, mid, air) =>
+    (2.1 * mid + 1.53 * air) * exp(-64 * t)
+    + .65 * ring(102, t, 21) + .37 * ring(254, t, 23)
+    + (sub * 4 + body * 2) * exp(-abs(t - .045) * 29)
+    + (mid + .69 * body) * exp(-abs(t - .123) * 67));
+  render('cut', .352, (t, sub, body, mid, air) =>
+    exp(-abs(t - .122) * 24) * (2.4 * body + 1.18 * mid + .78 * air
+      + .24 * sin(2 * PI * (621 + 590 * t) * t + mid)));
+  render('wheel', .81, (t, sub, body, mid, air) => {
+    const spin = 2 * PI * (22 * t - 8 * t * t);
+    const edge = .3 + (.5 + .5 * cos(spin)) ** 3;
+    return edge * (2.4 * body + mid + .84 * air + .29 * sin(73 * spin + .68 * mid))
+      * limit(t * 21) * exp(-2.7 * t);
+  });
+  render('bone', .127, (t, sub, body, mid, air) =>
+    (mid * 3 + air) * exp(-141 * t) + ring(1120, t, 74) + .68 * ring(1661, t, 83));
+  render('hoof', .312, (t, sub, body, mid) =>
+    (body + mid * 2.1) * exp(-106 * t) + .71 * ring(119, t, 19) + .48 * ring(434, t, 29)
+    + .4 * ring(579, t, 37) + (body * 1.9 + .6 * mid) * exp(-abs(t - .043) * 56));
+  render('flame', 1.69, (t, sub, body, mid, air) => {
+    const pop = Math.max(0, sin(173.2 * t + 2.8 * cos(93 * t)) + 1.25 * sub) ** 11;
+    return ((4.8 * sub + 2.15 * body + .54 * mid) * (.81 + .21 * cos(37 * t))
+      + (mid + air) * pop) * limit(47 * t) * exp(-2.28 * t);
+  });
   render('maul', .9, (t, sub, body, mid) =>
     (3 * mid + body) * exp(-74 * t) + ring(85, t, 11) + .68 * ring(157, t, 12)
     + .33 * ring(524, t, 14) + .13 * ring(781, t, 7.6) + (sub * 4 + body) * exp(-t * 7.2));
@@ -109,6 +173,10 @@ function forge(ctx) {
       for (let j = 0; j < size; j++) channel[j] = Math.tanh(channel[j]) * (loop ? 1 : limit((size - j) / 1200));
     }
   }
+  scatter('mail', .571, 18, [['nock', .76, .34], ['strike', .84, .13], ['grit', 1.37, .21]]);
+  scatter('dice', .792, 22, [['bone', .78, .65], ['nock', 1.17, .46], ['bone', .99, .68]]);
+  scatter('chains', 1.272, 31, [['plate', 1.66, .32], ['mail', 1.11, .47], ['strike', 1.3, .34]]);
+  scatter('herd', 2.274, 89, [['hoof', .97, .41], ['stone', .88, .26], ['hoof', .74, .53]]);
   scatter('ranks', 4.79, 476, [['stone', .84, .3], ['grit', .68, .1], ['strike', .88, .055]], true);
   scatter('front', 5.43, 161, [['plate', .73, .104], ['blast', .87, .16], ['strike', .94, .22],
     ['shaft', 1.05, .18], ['maul', .86, .17], ['fracture', 1.13, .108]], true);
@@ -169,12 +237,15 @@ export function studio(ctx) {
   far.Q.value = -2;
   far.connect(ranks);
   const powers = gain(sky);
+  const duel = gain(sky);
   const commands = gain(compressor);
 
   const pools = {
     ranks: { limit: 31, voices: new Set() },
     heroes: { limit: 15, voices: new Set() },
+    skills: { limit: 22, voices: new Set() },
     divine: { limit: 32, voices: new Set() },
+    duel: { limit: 30, voices: new Set() },
     orders: { limit: 8, voices: new Set() },
   };
   function play(bus, sample, when, strength, x, pitch, loop = false) {
@@ -228,9 +299,10 @@ export function studio(ctx) {
     }
   }
   return {
-    ctx, main, ranks, powers, world, far, stop,
+    ctx, main, ranks, powers, world, far, stop, duel, clash: bus(duel, pools.duel),
     command: bus(commands, pools.orders), hero: bus(powers, pools.heroes),
-    divine: bus(powers, pools.divine), close: bus(ranks, pools.ranks), distant: bus(far, pools.ranks),
+    skill: bus(powers, pools.skills), divine: bus(powers, pools.divine),
+    close: bus(ranks, pools.ranks), distant: bus(far, pools.ranks),
     loop(key, target = far) {
       return play({ node: target, pool: pools.ranks }, key, 0, 0, 0, 1, true);
     },

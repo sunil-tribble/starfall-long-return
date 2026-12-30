@@ -16,50 +16,95 @@
       canvas:active {
         cursor: grabbing;
       }
-      body:after {
+      body::after {
         content: "";
         position: fixed;
         inset: 0;
         pointer-events: none;
         background:
-          linear-gradient(90deg, #07070bcc, transparent 48%),
-          linear-gradient(transparent 72%, #060609ef);
+          linear-gradient(90deg, #07070bdb, transparent 53%),
+          linear-gradient(transparent 69%, #060609ed);
+      }
+      header {
+        padding: clamp(12px, 3.1vh, 36px) 4% 0;
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+      }
+      #home {
+        justify-self: start;
+      }
+      .tabs {
+        justify-self: end;
       }
       #armory {
         position: absolute;
         top: 13%;
         left: 4%;
-        width: 25%;
+        width: min(31%, 580px);
+        max-height: 65dvh;
+        overflow-y: auto;
+        scrollbar-width: thin;
         z-index: 1;
-        pointer-events: none;
+        text-shadow: 0 1px 8px #000;
       }
       #armory h2 {
-        font-size: clamp(32px, 4vw, 72px);
+        font-size: clamp(30px, min(4.4vw, 7.25dvh), 78px);
+        color: #fff5dd;
+        margin: .2em 0 .28em;
+      }
+      #armory h2.long {
+        font-size: clamp(26px, min(3.85vw, 6.5dvh), 68px);
       }
       #armory p {
-        font-size: clamp(14px, 1.2vw, 20px);
-        text-shadow: 0 1px 8px #000;
-        margin: 7px 0 20px;
+        font-size: clamp(15px, min(1.3vw, 2.24dvh), 20px);
+        line-height: 1.4;
+        margin: 6px 0 15px;
       }
       #armory small {
         color: var(--army);
       }
       #stats {
         display: flex;
-        gap: 2vw;
-        font-size: 24px;
-        padding: 16px 0;
-        margin: 22px 0;
+        justify-content: space-between;
+        font-size: clamp(19px, 3dvh, 28px);
+        padding: clamp(8px, 1.55dvh, 18px) 0;
+        margin: 0 0 clamp(12px, 2.3dvh, 23px);
         border-block: 1px solid var(--edge);
       }
       #stats small {
         font-size: 9px;
         display: block;
-        margin-top: 4px;
+        margin-top: 3px;
+      }
+      .power {
+        display: flex;
+        gap: 9px;
+        align-items: center;
+      }
+      .power kbd {
+        font: 600 11px system-ui;
+        display: grid;
+        place-content: center;
+        width: 22px;
+        height: 22px;
+        border: 1px solid var(--edge);
+        color: var(--gold);
+      }
+      .power b {
+        font-size: clamp(16px, 1.5vw, 21px);
+        font-weight: normal;
+        color: var(--gold);
+      }
+      #armory .power small {
+        margin-left: auto;
+        font-size: 9px;
+        text-align: right;
+        letter-spacing: .08em;
+        color: var(--dim);
       }
       #bar {
         position: fixed;
-        bottom: 3.2%;
+        bottom: 3%;
         width: 92%;
         left: 4%;
         z-index: 3;
@@ -67,20 +112,22 @@
       #units {
         display: flex;
         gap: 5px;
-        overflow: auto;
+        overflow-x: auto;
         scrollbar-width: thin;
+        scroll-snap-type: x proximity;
       }
       #units button {
         flex: 1;
         min-width: 46px;
-        min-height: 46px;
-        aspect-ratio: 1;
-        background-position: center;
+        height: clamp(52px, 9.8dvh, 110px);
+        padding: 0;
+        scroll-snap-align: center;
+        background-position: center 25%;
         background-size: cover;
         border: 1px solid #dccda55c;
-        filter: brightness(0.75);
+        filter: brightness(.72);
       }
-      #units button:is(:hover, .selected) {
+      #units button:is(:hover, :focus-visible, .selected) {
         filter: none;
         border-color: var(--gold);
         box-shadow: inset 0 -3px var(--gold);
@@ -94,87 +141,196 @@
       }
       .rail small {
         font-size: 10px;
-        letter-spacing: 0.11em;
+        letter-spacing: .11em;
       }
-      #pose,
-      .tabs {
+      #pose, .tabs, #rosters {
         display: flex;
         gap: 4px;
       }
-      #pose button,
-      .tabs button {
+      #pose button, header button, #details {
         border: 1px solid #b6a78066;
-        padding: 10px 16px;
+        padding: 10px clamp(8px, 1.15vw, 20px);
         font: 600 11px system-ui;
         text-transform: uppercase;
-        letter-spacing: 0.1em;
+        letter-spacing: .1em;
         color: #f8d698;
         background: #0b0b0da6;
       }
-      #pose button.selected,
-      .tabs button.selected {
+      #pose button.selected, header button.selected, #details[aria-expanded="true"] {
         background: #bc925a42;
         border-color: #e5c789;
       }
-      header {
-        padding: 2% 4%;
+      #rosters button {
+        border-width: 0 0 1px;
+        padding-inline: clamp(18px, 2vw, 34px);
+        background: transparent;
       }
-      #reset {
-        pointer-events: auto;
+      #rosters button.selected {
+        background: linear-gradient(transparent, #bc925a28);
+      }
+      #details {
+        display: none;
+      }
+      #pose button:hover, header button:hover, #details:hover {
+        border-color: var(--gold);
+        color: white;
+      }
+      @media (min-width: 851px) and (min-height: 621px) {
+        body:has(#portrait.selected)::after {
+          background:
+            linear-gradient(90deg, #07070bf0, #07070baa 31%, transparent 52%),
+            linear-gradient(transparent 69%, #060609ed);
+        }
+      }
+      @media (max-width: 1050px) {
+        #hint {
+          display: none;
+        }
       }
       @media (max-width: 850px), (max-height: 620px) {
-        .rail small,
-        #armory p,
-        #stats,
-        #armory b {
+        body::after {
+          background: linear-gradient(#060609bc, transparent 36%, transparent 68%, #060609dd);
+        }
+        .rail small, #armory:not(.open) #sheet {
           display: none;
         }
         #armory {
-          width: 86%;
-          top: 10%;
+          top: 62px;
+          width: min(92%, 432px);
+          max-height: calc(100dvh - 190px);
         }
-        #armory h2 {
-          font-size: 27px;
+        #armory.open {
+          background: #0d0d15f5;
+          border: 1px solid var(--edge);
+          padding: 13px;
         }
-        #pose button,
-        .tabs button {
-          padding: 8px;
+        #armory h2, #armory h2.long {
+          font-size: clamp(23px, 5.8vw, 31px);
+        }
+        #armory p {
+          line-height: 1.32;
+          font-size: 14px;
+        }
+        #pose button, header button, #rosters button, #details {
+          padding: 9px 7px;
           font-size: 9px;
+          letter-spacing: .06em;
+        }
+        #details {
+          display: block;
+          float: right;
         }
         .rail {
           justify-content: center;
+          margin-bottom: 8px;
         }
         #units button {
-          min-width: 52px;
+          min-width: 54px;
+          height: 54px;
         }
         #bar {
           bottom: 2%;
         }
         #home {
-          letter-spacing: 0.1em;
+          letter-spacing: .1em;
         }
         #armory small {
           font-size: 10px;
         }
       }
+      @media (max-width: 610px) {
+        header {
+          grid-template-columns: 1fr auto;
+          row-gap: 8px;
+        }
+        #rosters {
+          grid-row: 2;
+          grid-column: 1 / -1;
+        }
+        #rosters button {
+          flex: 1;
+        }
+        #armory {
+          top: 111px;
+          max-height: calc(100dvh - 230px);
+        }
+      }
+      @media (max-height: 485px) {
+        header {
+          padding-top: 7px;
+        }
+        #armory {
+          top: 50px;
+          width: 33%;
+          max-height: calc(100dvh - 162px);
+        }
+        #armory h2, #armory h2.long {
+          font-size: 21px;
+        }
+        #armory.open {
+          width: min(425px, 80%);
+        }
+        #details {
+          float: none;
+          margin-bottom: 4px;
+          padding: 6px;
+        }
+        #units button {
+          height: 44px;
+          min-width: 44px;
+        }
+      }
+      @media (max-width: 610px) and (max-height: 485px) {
+        #armory {
+          top: 86px;
+          width: 40%;
+          max-height: calc(100dvh - 185px);
+        }
+        #armory h2, #armory h2.long {
+          font-size: clamp(15px, 4vw, 20px);
+          overflow-wrap: anywhere;
+        }
+      }
+      @media (max-width: 385px) {
+        #pose button {
+          padding-inline: 5px;
+          letter-spacing: 0;
+        }
+      }
     </style>
   </head>
   <body>
-    <canvas id="view"></canvas>
+    <canvas id="view" aria-label="3D model. Drag to rotate and scroll or pinch to zoom."></canvas>
     <header>
-      <a href="./" id="home">‹ &nbsp; ARMORY</a>
-      <div class="tabs"><button>Pandavas</button><button>Kauravas</button></div>
+      <a href="./" id="home" aria-label="Return to the war room">‹ &nbsp; ARMORY</a>
+      <div id="rosters" role="group" aria-label="Roster">
+        <button data-roster="skirmish">Skirmish</button>
+        <button data-roster="grand">Grand Battle</button>
+      </div>
+      <div class="tabs" role="group" aria-label="Army">
+        <button>Pandavas</button><button>Kauravas</button>
+      </div>
     </header>
-    <aside id="armory"></aside>
-    <section id="bar">
+    <aside id="armory" aria-live="polite">
+      <button id="details" aria-controls="sheet" aria-expanded="false">Details</button>
+      <small id="role"></small>
+      <h2 id="name"></h2>
+      <div id="sheet"></div>
+    </aside>
+    <section id="bar" aria-label="Model controls">
       <div class="rail">
-        <small id="tris"></small><small>Drag to orbit &nbsp; · &nbsp; Scroll to zoom</small>
-        <div id="pose">
-          <button data-pose="0" class="selected">Idle</button><button data-pose="1">March</button
-          ><button data-pose="2">Attack</button><button id="reset">Reset</button>
+        <small id="tris"></small>
+        <small id="hint">Drag to orbit &nbsp; · &nbsp; Scroll to zoom</small>
+        <div id="pose" role="group" aria-label="Animation and framing">
+          <button data-pose="0" aria-pressed="true" class="selected">Idle</button>
+          <button data-pose="1" aria-pressed="false">March</button>
+          <button data-pose="2" aria-pressed="false">Attack</button>
+          <button data-pose="3" aria-pressed="false" id="cast" title="Preview a casting stance">Cast</button>
+          <button id="portrait" aria-pressed="false">Portrait</button>
+          <button id="reset">Reset</button>
         </div>
       </div>
-      <div id="units"></div>
+      <div id="units" role="group" aria-label="Choose a model"></div>
     </section>
     <script src="tools/three147.min.js"></script>
     <script type="module" src="armory.mjs"></script>

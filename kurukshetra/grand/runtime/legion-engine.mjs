@@ -103,6 +103,8 @@ export function legionPoses(player, factions) {
     packed.powers = frame.powers;
     packed.abilities = frame.abilities;
     packed.skills = frame.skills;
+    packed.duel = frame.duel;
+    packed.duelDelay = frame.duelDelay;
     const source = packed.steering.data;
     // A revision can bring back a casualty, needing a longer buffer.
     if (buffer?.byteLength >= source.byteLength) {

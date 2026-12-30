@@ -5,6 +5,10 @@ const tau = 2*PI, zero = [0,0,0]
 const mix = (a,b,t) => a + (b-a)*t
 const lerp = (a,b,t) => a.map((x,i)=>mix(x,b[i],t))
 const signpow = (x,k) => Math.sign(x)*pow(abs(x),k)
+function stroke(lo,hi,x) {
+  const t=Math.max(0,Math.min(1,(x-lo)/(hi-lo)))
+  return t*t*(3-2*t)
+}
 
 function curve(points, smooth=true) {
   const n=points.length-1
@@ -241,6 +245,16 @@ export function build(id,detail=2) {
       stripe(shell,0,.99,.481,.516,copper,.012,n)
       plate(shell,[[.72,.045,.052],[.87,.068,.255],[.995,.37,.53]],gold,.012,false,.03,3,2)
       plate(shell,[[.72,.948,.955],[.87,.745,.932],[.995,.47,.63]],gold,.012,false,.03,3,2)
+      if(high){
+        const underside=(u,v,h)=>shell(u,1-v,h,-1)
+        stripe(underside,.037,.97,.468,.532,gold,.008,n)
+        for(const v of [.051,.896])stripe(underside,.132,.965,v,v+.053,trim,.004,n)
+        for(const u of [.286,.403,.529,.651,.77]){
+          for(const v of [.041,.952]){
+            plate(underside,[[u,.49,.51],[u+.117,v-.012,v+.012]],copper,.009,false,.05,4,1)
+          }
+        }
+      }
       if(high)for(const t of [.34,.56,.775]) for(const side of [0,1]){
         const end=side?.94:.06
         plate(shell,[[t,.5,.5],[t+.12,end-.009,end+.009]],steel,.013,false,0,5,1)
@@ -250,8 +264,22 @@ export function build(id,detail=2) {
     return shell
   }
   function fan(ark) {
-    const count=ark?7:11
-    for(let i=0;i<count;i++) {
+    // Linked sets of flight feathers unfold in sequence as the load
+    // shifts outboard. The spars stay on the main wing hinge.
+    const count=ark?7:11, mirror=Math.sign(matrix.determinant())
+    const bands=mid?3:1
+    for(let k=0;k<bands;k++) {
+      const first=Math.floor(count*k/bands),end=Math.floor(count*(k+1)/bands)
+      const pivot=[1.63,.03,.08-(ark?1.62:.82)*k/bands]
+      joint('Quills',pivot,(g,t,m,a,s)=>{
+        const phase=t*2.17+s*4-k*.73
+        const flex=sin(phase)*.029+cos(phase*.5)*.016
+        g.rotation.x=.049*sin(phase+.96)+k*.043*m-.077*a
+        g.rotation.y=mirror*((k-1)*.063*m+k*.019*a)
+        g.rotation.z=mirror*(flex+k*.021*stroke(.12+.127*k,.68+.137*k,a))
+      },()=>{for(let i=first;i<end;i++)feather(i)})
+    }
+    function feather(i) {
       const t=i/(count-1)
       const p0=ark?[1.52+t*.43,.02,.2-t*1.8]:[1.53+t*.49,.084,.205-t*.97]
       const p1=ark?[3.63+t*.38,.68-t*.43,-.88-t*1.55]:[3.48+t*.38,.56-t*.43,-.43-t*1.7]
@@ -272,6 +300,7 @@ export function build(id,detail=2) {
       [.51,.01,.42,.97,.28],[1.97,.26,.149,.92,.346],[3.36,.542,-.228,.843,.298],[5.481,.86,-1.109,.615,.202],[7.906,1.081,-2.119,.009,.012]
     ],blue,gold,.27)
     plate(wing,[[.066,.12,.66],[.363,.065,.915],[.536,.094,.803],[.929,.43,.595]],ark?white:blue,.052,gold,.064,3,5)
+    flightMechanism(wing,ark)
     lotus(wing,.456,.48,.165,.294,.084)
     const shoulder=blade([[.54,.24,.838,.993,.19],[1.47,.54,.41,.947,.194],[2.393,.643,.222,.721,.178],[3.36,.801,-.369,.049,.04]],white,gold,.39)
     plate(shoulder,[[.052,.18,.7],[.33,.04,.931],[.674,.087,.794],[.97,.32,.57]],pearl,.035,gold,.074)
@@ -314,6 +343,45 @@ export function build(id,detail=2) {
       }
     })
   }
+  // Scale just the luminous core. The nozzle and its Grand Field trail
+  // socket stay on the rigid hull at every throttle and detail level.
+  function exhaust(p,r,power) {
+    const lip=[p[0],p[1],p[2]-.116*r]
+    joint('Exhaust',lip,(g,t,m,a,s)=>{
+      const flicker=.059*sin(15.19*t+2.93*s+p[0])+.037*cos(21.14*t+p[2])
+      const width=.81+.21*m+flicker
+      g.scale.set(width,width,.17+1.09*m+.32*a+flicker)
+      g.rotation.z=.23*sin(t*7.44+s)
+    },()=>place(lip,[-PI/2,0,0],r,()=>{
+      turn([[-.105,.301],[.062,.386,power],[.39,.17],[.681,.073,power],[.903,0,power]],fire,lod(4,8,15))
+      if(mid)radial(high?11:5,i=>{
+        const len=.59+.182*sin(i*7.4)
+        grid(i%4?power:fire,high?6:3,1,(u,v)=>{
+          const a=.139*u+.093*v*(1-u),d=.416-.23*u+.057*sin(9*u)
+          return [d*sin(a),-.08+len*u,d*cos(a)]
+        })
+      })
+    }))
+  }
+  // The luminous filaments emerge from the recoiling bore. Their short
+  // rest length keeps the normalization box that of the ship.
+  function muzzle(p,r,lance=false) {
+    joint('Discharge',p,(g,t,m,a,s)=>{
+      const flash=stroke(.74,.97,a)
+      const wide=.003+(1+.093*sin(t*31+s))*flash
+      g.scale.set(wide,wide,.003+flash*(lance?4.15:11.27))
+      g.rotation.z=t*3.64+s*7
+    },()=>place(p,[PI/2,0,0],r,()=>{
+      turn([[0,.25],[.135,.41],[.273,.241],[.861,0,glow]],fire,lod(5,9,16))
+      if(mid)radial(high?17:7,i=>{
+        const length=.184+.607*abs(sin(i*4.67)),size=.272+.458*abs(cos(i*5.21))
+        grid(i%3?glow:fire,high?8:3,1,(u,v)=>{
+          const d=.241+size*sin(u*1.67),a=.112*v*(1-u)+u*(.38+.31*sin(i*1.31))
+          return [sin(a)*d,u*length,cos(a)*d]
+        })
+      })
+    }))
+  }
   function drive(p,r,rot=[-PI/2,0,0],power=energy,large=true) {
     // Grand Field attaches flight trails at the nozzle lips. Lift cells
     // and forward projectors share the hardware but never emit a wake.
@@ -322,6 +390,7 @@ export function build(id,detail=2) {
       const radii=root.userData.driveRadii??=[]
       exits.push(new T.Vector3(p[0],p[1],p[2]-.116*r).applyMatrix4(matrix))
       radii.push(r*.624)
+      exhaust(p,r,power)
     }
     const n=lod(8,14,28)
     place(p,rot,r,()=>{
@@ -359,17 +428,58 @@ export function build(id,detail=2) {
       turn([[-1.87,.79],[-1.54,1.1],[-.32,.986,steel],[-.1,.796,trim],[0,.65],[.076,0,deep]],iron)
       if(high)radial(8,()=>box(0,-.91,1.015,.22,.82,.113,trim))
     })
-    joint('Recoil',p,(g,t,m,a)=>{g.position.z=p[2]-.227*a},()=>place(p,[PI/2,0,0],r,()=>{
-      turn([[-1.28,.57],[.475,.58],[.653,.638,gold],[1.354,.641],[1.621,.513,trim],[1.621,.36,steel],[1.45,.26,deep],[1.45,0,glow]],iron,lod(6,10,18))
-      if(high)for(const y of [.17,.76,.96,1.16])turn([[y,.57],[y+.045,.69],[y+.101,.57]],y===.17?glow:steel,14)
-    }))
+    joint('Recoil',p,(g,t,m,a)=>{
+      // A short take-up, then the fast slide into the recoil sleeve.
+      g.position.z=p[2]+r*(.209*stroke(.19,.55,a)-1.178*stroke(.67,.96,a))
+      g.rotation.z=.29*a
+    },()=>{
+      muzzle([p[0],p[1],p[2]+r*1.538],r*1.94)
+      place(p,[PI/2,0,0],r,()=>{
+        turn([[-1.28,.57],[.475,.58],[.653,.638,gold],[1.354,.641],[1.621,.513,trim],[1.621,.36,steel],[1.45,.26,deep],[1.45,0,glow]],iron,lod(6,10,18))
+        if(high){
+          for(const y of [.17,.76,.96,1.16])turn([[y,.57],[y+.045,.69],[y+.101,.57]],y===.17?glow:steel,14)
+          radial(12,i=>{
+            box(0,1.299,.588,.084,.409,.067,i%3?copper:gilt)
+            box(0,.558,.592,.057,.209,.046,i%2?deep:glow)
+          })
+        }
+      })
+    })
   }
 
+  function flightMechanism(wing,ark=false) {
+    if(!high)return
+    const back=(u,v,h)=>wing(u,1-v,h,-1)
+    const shell=plate(back,[[.034,.109,.541],[.212,.089,.817],[.435,.133,.912],[.681,.264,.826],[.947,.397,.666]],light?navy:iron,.063,trim,.061,6,9)
+    for(const u of [.079,.167,.283,.429,.566,.694,.816,.891]){
+      panelLine(shell,u,.041,.954,.017)
+      for(const v of [.144,.794])fastener(shell,u+.027,v,.019,.017)
+    }
+    for(const v of [.039,.717])stripe(shell,.106,.847,v,v+.027,gold,.029,19)
+    for(let j=0;j<4;j++){
+      const u=.067+j*.192
+      const p=plate(shell,[[u,.189,.582],[u+.059,.092,.656],[u+.162,.213,.614],[u+.181,.251,.474]],light?white:garnet,.047,trim,.088,4,6)
+      if(j<3)radiator(p,.103,.164,.553,.416,.036,7)
+      stripe(p,.024,.782,.786,.842,steel,.032,9)
+      if(j<2){
+        const x=.291+j*.287
+        const a=back(x,.16,.081),b=back(x+.163,.173,.086),z=lerp(a,b,.634)
+        rod(a,z,.047,steel)
+        rod(z,b,.032,gilt)
+        rod(lerp(a,b,.579),z,.061,gold)
+      }
+    }
+    if(ark){
+      turbine(back(.353,.707,.072),.213)
+      turbine(back(.189,.79,.063),.268)
+    }
+  }
   function pursuitWing() {
     const wing=blade([
       [.52,-.085,.792,1.799,.297,.136],[1.548,.021,.369,1.944,.348,.405],[2.94,.169,-.519,1.506,.21,.58],
       [4.385,.182,-1.571,.914,.163,.691],[5.617,.012,-2.436,.482,.119,.649],[7.34,-.42,-4.277,.005,.009,.72]
     ],black,copper)
+    flightMechanism(wing)
     const a=plate(wing,[[.019,.127,.734],[.204,.057,.518],[.443,.033,.686],[.693,.051,.631],[.973,.146,.615]],red,.062,gold,.034,4,6)
     plate(wing,[[.061,.531,.953],[.265,.451,.937],[.426,.651,.932],[.714,.594,.914],[.87,.65,.765]],garnet,.069,copper,.046)
     plate(wing,[[.273,.115,.135],[.402,.079,.474],[.61,.207,.48],[.731,.22,.33]],garnet,.095,trim)
@@ -383,7 +493,22 @@ export function build(id,detail=2) {
     for(let j=0;j<4;j++){
       const u=.236+j*.121
       const [x,y,z]=wing(u,.79)
-      blade([[x-.22,y-.097,z+.316,.38,.089,.56],[x+.169,y-.143,z-.249,.57,.086,.698],[x+.68,y-.152,z-1.032+.096*j,.006,.008,.681]],j%2?red:garnet,trim)
+      const vane=()=>{
+        const f=blade([[x-.22,y-.097,z+.316,.38,.089,.56],[x+.169,y-.143,z-.249,.57,.086,.698],[x+.68,y-.152,z-1.032+.096*j,.006,.008,.681]],j%2?red:garnet,trim)
+        if(high) {
+          stripe(f,.196,.96,.159,.209,gold,.021,9)
+          stripe(f,.117,.89,.211,.237,steel,.013,9)
+          for(const a of [.291,.491,.691])stripe(f,a,a+.041,.233,.821,black,.016,2,4)
+          const base=[x-.12,y-.107,z+.23],end=[x+.195,y-.094,z-.116]
+          rod(base,end,.087,iron)
+          for(const u of [.06,.19,.74,.91])rod(lerp(base,end,u),lerp(base,end,u+.064),.092,gold)
+        }
+      }
+      if(mid)joint('Air brake',[x-.1,y-.099,z+.201],(g,t,m,a,s)=>{
+        const lift=stroke(.12+.1*j,.64+.09*j,a)
+        g.rotation.x=.046*sin(t*2.17+s-j*.81)+.36*lift-.136*m
+      },vane)
+      else vane()
       if(mid)stripe(wing,u,u+.006,.035,.929,deep,.107,1,9)
     }
     if(high) {
@@ -457,10 +582,23 @@ export function build(id,detail=2) {
         if(high)for(const u of [.239,.391,.423,.711])stripe(engine,u,u+.009,v+.026,v+.2,copper,.058,1,7)
       }
       drive([.763,-.097,-3.93],.431)
-      place([.769,.179,-1.373],[0,.159,1.156],1,()=>{
-        const s=blade([[0,0,0,.957,.106],[.373,.012,-.51,.861,.111],[1.039,.052,-1.09,.413,.069],[1.638,.079,-1.546,.03,.025]],armor,trim)
-        plate(s,[[.028,.083,.75],[.284,.079,.862],[.715,.138,.765],[.944,.26,.53]],light?blue:black,.03,gold)
-        if(high)stripe(s,.091,.973,.29,.328,gilt,.041)
+      joint('Stabilizer',[.769,.179,-1.373],(g,t,m,a,s)=>{
+        g.rotation.z=side*(.15*a+.068*m+.037*sin(2.17*t+s))
+        g.rotation.y=side*(.22*a-.094*m)
+      },()=>{
+        if(!light){
+          rod([1.037,1.009,-2.437],[1.107,1.712,-2.898],.031,gold,.013)
+          streamer([1.097,1.512,-2.811],3.491,.439,side*.393)
+        }
+        place([.769,.179,-1.373],[0,.159,1.156],1,()=>{
+          const s=blade([[0,0,0,.957,.106],[.373,.012,-.51,.861,.111],[1.039,.052,-1.09,.413,.069],[1.638,.079,-1.546,.03,.025]],armor,trim)
+          plate(s,[[.028,.083,.75],[.284,.079,.862],[.715,.138,.765],[.944,.26,.53]],light?blue:black,.03,gold)
+          if(high){
+            stripe(s,.091,.973,.29,.328,gilt,.041)
+            for(const u of [.129,.371,.613])stripe(s,u,u+.017,.102,.918,steel,.037,1,7)
+            for(let j=0;j<6;j++)stripe(s,.121+j*.081,.159+j*.081,.826,.869,j%3?gold:glow,.024,2,1)
+          }
+        })
       })
       place([.623,-.317,-.688],[0,.08,-1.054],1,()=>blade([[0,0,.413,1.103,.142],[.717,.01,-.276,.544,.093],[1.399,0,-1.263,.027,.018]],armor,gold))
       joint('Wing',[.831,.057,0],(g,t,m,a,s)=>{
@@ -490,8 +628,7 @@ export function build(id,detail=2) {
         }
       }
       if(high) interceptorTrim(fighter,canopy,dorsal)
-      if(!light)rod([1.037,1.009,-2.437],[1.107,1.712,-2.898],.031,gold,.013)
-      if(!light || side===1)streamer([light?.036:1.097,light?.869:1.512,light?-.532:-2.811],light?5.539:3.491,light?.259:.439,side*.393)
+      if(light&&side===1)streamer([.036,.869,-.532],5.539,.259,.393)
     })
   }
 
@@ -649,6 +786,60 @@ export function build(id,detail=2) {
     })
   }
 
+  function aegis() {
+    const pivot=[0,-.411,3.019]
+    place(pivot,[PI/2,0,0],1,()=>{
+      turn([[-.517,.41],[-.212,.53,navy],[-.118,.519,gold],[.039,.451,white],[.104,.413,gold],[.089,.336,copper],[.073,.301,navy],[.089,.176,glow],[.122,0,fire]],iron,lod(6,12,32))
+      if(high)radial(20,i=>{
+        box(0,.083,.396,.044,.099,.089,i%2?gilt:gold)
+        box(0,.074,.357,.028,.052,.034,i%4?navy:fire)
+      })
+    })
+    if(mid)joint('Aegis vanes',pivot,(g,t,m,a,s)=>{
+      g.rotation.z=t*.617+s+2.19*a
+      g.position.z=pivot[2]+.193*stroke(.06,.67,a)
+    },()=>place(pivot,[PI/2,0,0],1,()=>{
+      radial(9,i=>{
+        grid(i%3?gilt:fire,high?12:5,high?4:2,(u,v)=>{
+          const angle=u*.937+(v-.5)*.532*sin(PI*u),r=.109+.247*u
+          return [r*sin(angle),.174-.079*u+.043*sin(PI*v),r*cos(angle)]
+        })
+      })
+      turn([[.149,.119],[.239,.087,gold],[.239,.064,glow],[.257,0,fire]],navy,high?24:12)
+    }))
+    // Keep the shield open between the illuminated ribs so the figurehead
+    // stays legible during the attack.
+    joint('Aegis lattice',pivot,(g,t,m,a,s)=>{
+      const spread=stroke(.43,.99,a)
+      const r=.018+spread*4.89
+      g.scale.set(r,r,.011+spread*2.91)
+      g.position.z=pivot[2]+.11+.419*stroke(.03,.57,a)
+      g.rotation.z=t*.37+s+1.568*a
+    },()=>place(pivot,zero,1,()=>{
+      const point=(angle,r)=>[sin(angle)*r,cos(angle)*r,.39*(1-r*r)]
+      const ring=(r,w,c)=>{
+        grid(c,lod(14,48,96),1,(u,v)=>point(u*tau,r+w*v))
+      }
+      ring(.516,.019,glow)
+      if(mid){
+        ring(.434,.009,fire)
+        ring(.203,.007,glow)
+      }
+      for(let i=0;i<(mid?16:6);i++){
+        const angle=i*tau/(mid?16:6)
+        grid(i%2?glow:fire,lod(4,9,22),1,(u,v)=>{
+          const a=angle+u*(mid?.3927:1.0472),r=.512-.219*sin(u*PI)+.008*v
+          return point(a,r)
+        })
+        if(high){
+          grid(gold,5,3,(u,v)=>point(angle+.057*(v-.5)*sin(PI*u),.469+.113*u))
+          grid(glow,14,1,(u,v)=>point(angle+.57*u+.024*v,.091+.427*u))
+          grid(fire,13,1,(u,v)=>point(angle+.346*u+.022*v*(1-u),.511+.113*u))
+          grid(glow,18,1,(u,v)=>point(angle+.397*u,.351+.098*sin(u*PI)+.004*v))
+        }
+      }
+    }))
+  }
   function ark() {
     const keel=hull([[-3.782,-.597,.877,.484],[-3.38,-.567,1.625,.79],[-1.617,-.532,1.95,.94],[.311,-.48,1.786,.832],[1.729,-.413,1.385,.792],[2.67,-.381,.706,.619],[3.06,-.272,.038,.059]],navy,.627)
     pair(side=>{
@@ -675,6 +866,7 @@ export function build(id,detail=2) {
       }
       drive([1.108,-.676,-3.702],.501,[-PI/2,0,0],glow,false)
     })
+    aegis()
     joint('Aegis neck',[0,-.345,2.092],(g,t,m,a,s)=>{
       g.rotation.x=.037*sin(t*1.707+s*3)+.061*m-.079*a
       g.rotation.z=.036*sin(t*.907+s*4)
@@ -707,7 +899,7 @@ export function build(id,detail=2) {
     const bib=neck(path,true)
     if(high)pair(()=>fuelLine(bib,.091,.799,.156,-.008,.051))
     const hoodWidths=[.403,.589,.626,.871,1.216,1.123,.773,.372]
-    const fanShape=curve(path.map(([y,z,w,r,tilt],i)=>[y,z-.059,hoodWidths[i],r*.7,tilt]))
+    const fanShape=curve(path.map(([y,z,,r,tilt],i)=>[y,z-.059,hoodWidths[i],r*.7,tilt]))
     const hood=(u,v,h=0)=>{
       const [y,z,w,r,tilt]=fanShape(u), x=-(w+h)*sin(v*tau)
       const bow=(r+h)*cos(v*tau)+x*x*.324
@@ -734,7 +926,7 @@ export function build(id,detail=2) {
       if(high)for(const u of [.203,.439,.711,.878]) crest(spine,u,.5,.252,.768)
     }
     joint('Cobra skull',[0,2.925,.332],(g,t,m,a,s)=>{
-      g.rotation.x=.085*sin(t*1.91+s*3)-a*.127
+      g.rotation.x=.085*sin(t*1.91+s*3)-a*.163+.19*stroke(.71,.987,a)
       g.rotation.y=.139*cos(t*1.42+s*8)
     },()=>{
       const skull=hull([[.161,2.901,.285,.292],[.572,3.039,.576,.366],[1.024,3.032,.517,.308],[1.382,2.936,.345,.216],[1.51,2.907,.156,.095],[1.591,2.886,.045,.019]],black,.685)
@@ -759,7 +951,7 @@ export function build(id,detail=2) {
         }
       })
       joint('Fangs',[0,2.74,.67],(g,t,m,a,s)=>{
-        g.rotation.x=.051*sin(t*2.08+s*7)+.17*a
+        g.rotation.x=.051*sin(t*2.08+s*7)+.319*stroke(.23,.69,a)-.078*stroke(.78,.99,a)
       },()=>{
         const jaw=hull([[.464,2.726,.241,.128],[.776,2.548,.378,.141],[.987,2.338,.253,.101],[1.182,2.212,.157,.06]],black,.739,lod(6,10,16),high?3:1)
         stripe(jaw,.108,.961,-.143,.143,garnet,.021,6,4)
@@ -785,6 +977,32 @@ export function build(id,detail=2) {
       }
     })
   }
+  // Each induction coil discharges below its actual lift aperture. The
+  // three strokes have distinct forks and resolve in rapid succession.
+  function lightning(x,z,r) {
+    const lip=[x,-1.642,z]
+    joint('Coil discharge',lip,(g,t,m,a,s)=>{
+      const energy=stroke(.49+.051*x,.864+.06*x,a)
+      const flicker=sin(t*23.87+s+x)
+      const wide=.012+energy*(1+.131*flicker)
+      g.scale.set(wide,.013+energy*(6.72+flicker),wide)
+      g.rotation.y=sin(17.72*t+s+x)*.469
+    },()=>place(lip,zero,[r,r/6.72,r],()=>{
+      const count=lod(4,7,17)
+      const pt=u=>[sin(8*u+x)*u+sin(76*u)*.156,-3.83*u,cos(17*u+z)*u*.397+u*.581]
+      let prev=pt(0)
+      for(let i=1;i<=count;i++){
+        const u=i/count,cur=pt(u)
+        rod(prev,cur,.046*(1-.72*u),violet,.041*(1-.78*u),high?5:3)
+        if(high&&i%3===0){
+          const fork=[cur[0]+.29*sin(i),cur[1]-.491,cur[2]+.19]
+          rod(cur,fork,.021,violet,.014,4)
+          rod(fork,[fork[0]+.19*cos(i),fork[1]-.544,fork[2]+.076],.014,violet,.002,4)
+        }
+        prev=cur
+      }
+    }))
+  }
   function naga() {
     const bottom=hull([[-3.747,-.509,1.183,.684],[-2.37,-.428,2.617,1.028],[-.413,-.49,3.051,1.007],[1.461,-.419,2.73,.879],[2.541,-.467,1.62,.69],[3.123,-.421,.18,.152]],iron,.581)
     const positions=[[0,.013,2.573,1.037],[-2.138,-.127,1.489,.784],[2.138,-.127,1.489,.784]]
@@ -792,12 +1010,15 @@ export function build(id,detail=2) {
       joint('Coil array',[x,y,z],(g,t,m,a,s)=>{
         const phase=t*1.619+x*1.167+s*4
         g.rotation.z=.037*sin(phase)-x*.011
-        g.rotation.y=.11*sin(phase*.873)
-        g.rotation.x=.074*sin(phase+1)+.087*m-.097*a
+        const charge=stroke(.19+.078*x,.579+.067*x,a)
+        const kick=stroke(.653+.05*x,.863+.048*x,a)
+        g.rotation.y=.11*sin(phase*.873)+x*.074*charge
+        g.rotation.x=.074*sin(phase+1)+.087*m-.221*charge+.251*kick
       },()=>place([x,y,z],[0,x*.139,0],r,cobra))
       drive([x*.869,-1.566,z-.84],.709*r,[PI,0,0],violet,false)
+      lightning(x*.869,z-.84,.709*r)
     }
-    pair(side=>{
+    pair(()=>{
       plate(bottom,[[.016,.044,.306],[.361,.014,.279],[.712,.036,.24],[.961,.079,.258]],black,.038,copper,.07,lod(1,3,6),lod(2,4,8))
       plate(bottom,[[.083,.207,.222],[.346,.207,.269],[.71,.169,.235],[.951,.167,.207]],red,.072,gold,.073,lod(1,2,4),lod(2,3,4))
       plate(bottom,[[.093,.294,.357],[.384,.311,.406],[.61,.276,.413],[.897,.297,.398]],black,.054,steel,.046,lod(1,2,4),lod(2,3,5))
@@ -843,8 +1064,15 @@ export function build(id,detail=2) {
     // Door hinges, power channels and the stowed ordnance share a local
     // frame. Only the door and rack descend when the weapon fires.
     place([x,y,z],zero,1,()=>{
-      box(0,0,0,w*2.07,.21,d*2.04,deep)
-      pair(side=>{
+      box(0,.141,0,w*2.07,.079,d*2.04,deep)
+      if(mid)for(const side of [-1,1]){
+        box(0,.027,side*d,.96*w*2,.209,.067,iron)
+        box(side*.943*w,.039,0,.081,.202,d*1.963,steel)
+      }
+      pair(()=>{
+        // Both bays already live in mirrored hull assemblies. The hinge
+        // sign must include both reflections, or one pair opens inward.
+        const side=Math.sign(matrix.determinant())
         box(.953*w,-.105,0,.101*w,.179,d*2,steel)
         if(mid){
           box(.892*w,-.147,0,.031*w,.083,d*1.759,glow)
@@ -855,20 +1083,65 @@ export function build(id,detail=2) {
           }
         }
         joint('Bay door',[w,-.137,0],(g,t,m,a)=>{
-          g.rotation.z=side*(.571+.992*a)
+          g.rotation.z=side*(.051+1.512*stroke(.06,.55,a))
         },()=>{
           const leaf=hull([[-d,-.139,.267*w,.034,.643*w],[-.749*d,-.139,.395*w,.112,.612*w],[.61*d,-.139,.401*w,.125,.622*w],[.967*d,-.139,.227*w,.069,.695*w]],armor,.519,lod(6,10,16),high?3:1)
           plate(leaf,[[.037,.342,.613],[.277,.26,.692],[.789,.256,.699],[.937,.361,.567]],main,.026,trim,.089,high?4:1,lod(2,4,6))
           if(high) {
+            for(let j=0;j<6;j++){
+              const u=j*.131+.086
+              plate(leaf,[[u,.093,.208],[u+.042,.074,.234],[u+.117,.127,.195]],steel,.014,trim,.14,3,3)
+              stripe(leaf,u+.031,u+.083,.108,.151,glow,.023,3,1)
+              const z=d*(j-2.5)/3
+              rod([.979*w,-.137,z-.106],[.979*w,-.137,z+.106],.069,copper)
+              rod([.979*w,-.137,z-.064],[.979*w,-.137,z+.064],.077,steel)
+            }
             stripe(leaf,.041,.979,.417,.457,gold,.041,7,2)
             for(const u of [.246,.313,.721,.829])stripe(leaf,u,u+.012,.258,.737,iron,.051,1,9)
           }
         })
       })
-      joint('Rack',zero,(g,t,m,a)=>{ g.position.y=y-.23*a },()=>{
+      joint('Rack',zero,(g,t,m,a)=>{
+        // Stow the nose cones above the door seam. The lowering stroke
+        // begins only after the two leaves clear the diameter of a round.
+        g.position.y=y+mix(light?.347:.453,light?-.275:-.29,stroke(.44,.82,a))
+      },()=>{
         const count=light?3:5
+        const station=i=>(i-(count-1)/2)*d*1.593/count
+        if(mid){
+          box(0,.024,0,.591*w,.16,d*1.83,steel)
+          pair(()=>{
+            box(.352*w,.039,0,.073,.109,d*1.86,gold)
+            for(const sign of [-1,1]){
+              rod([.286*w,.061,d*.79*sign],[.286*w,.481,d*.79*sign],.036,steel)
+              rod([.286*w,.151,d*.79*sign],[.286*w,.269,d*.79*sign],.047,copper)
+            }
+            if(high)for(let j=0;j<12;j++){
+              const z=(j-5.5)*d*.149
+              box(.389*w,.036,z,.066,.17,.044,iron)
+              box(.432*w,.041,z,.021,.073,.024,j%3?glow:gilt)
+            }
+          })
+        }
+        const bore=-.097-w*(light?.447:.463)
+        joint('Bomb release',[0,bore,0],(g,t,m,a,s)=>{
+          const fire=stroke(.815,.998,a)
+          g.scale.x=.018+.982*fire
+          g.scale.y=.001+(2.47+.184*sin(t*7.5+s))*fire
+        },()=>{
+          for(let i=0;i<count;i++){
+            const len=1+.28*sin(i*4.27),r=w*(light?.167:.096)
+            const z=station(i)
+            rod([0,bore,z],[0,bore-len*.77,z],r,fire,.001,lod(4,7,12))
+            if(mid)for(let j=0;j<4;j++){
+              const a=j*PI/2
+              const vent=[r*sin(a),bore,z+r*cos(a)]
+              rod(vent,[r*2.39*sin(a+.7),bore-len,z+r*2.39*cos(a+.7)],r*.27,glow,.001,4)
+            }
+          }
+        })
         for(let i=0;i<count;i++) {
-          const offset=(i-(count-1)/2)*d*1.593/count
+          const offset=station(i)
           place([0,-.097,offset],[PI,0,0],w*(light?.447:.306),()=>{
             if(light){
               turn([[-.575,.493],[-.16,.984],[.283,.969],[.762,.676],[.918,.416,gold],[1,0,fire]],blue,lod(5,9,16))
@@ -1122,6 +1395,7 @@ export function build(id,detail=2) {
       mast([1.838,.704,-1.794],1.511,.791)
     })
     drive([0,.053,2.686],.761,[PI/2,0,0])
+    muzzle([0,.053,2.938],.697,true)
     drive([0,-.097,-3.54],.822)
     citadel(0,1.054,-.878,.604,1.891)
     if(mid) {

@@ -1,10 +1,12 @@
-import { say } from '../voice.mjs';
-import { powerState } from './power-rules.mjs';
+import { count } from './champions.mjs';
+import { summons, technique } from './sound-techniques.mjs';
+import { powerSpec, powerState } from './power-rules.mjs';
 import { limit } from './sound-studio.mjs';
 
 // Body of the cast, followed by the material moving under load. The
 // sustained layer follows the committed tick, including a stopped channel.
 const load = {
+  ...summons,
   P13: ['tension', .33, 1.13, 'ember', .88, .18],
   K13: ['flare', .36, 1.26, 'drive', 1.83, .25],
   P14: ['maul', .31, .68, 'vortex', .54, .31],
@@ -118,15 +120,18 @@ function pulse(p, fire, crossing) {
 
 // Worker snapshots contain fresh objects every tick, so identify a cast by
 // its slot and start tick. A regular ability can recharge many times.
-export function manifestations(mix, player) {
-  const tracks = Array.from({ length: 16 }, () => ({ start: -1, count: 0 }));
+export function manifestations(mix, player, speak) {
+  const tracks = Array.from({ length: count * 4 }, (_, index) => {
+    const side = Math.floor(index / count) % 2, slot = index % count, regular = index >= 2 * count;
+    return { side, slot, regular, visual: powerSpec(side, slot, regular).visual, start: -1, count: 0 };
+  });
   let strongest = 0;
   function draw(frame, tick, locate) {
     const now = mix.ctx.currentTime;
     let weight = 0;
-    for (let i = 0; i < tracks.length; i++) {
-      const side = (i >> 2) & 1, slot = i & 3, regular = i >= 8;
-      const current = tracks[i], p = powerState(frame, side, slot, regular);
+    for (const current of tracks) {
+      const { side, slot, regular, visual } = current;
+      const p = powerState(frame, side, slot, regular);
       const present = p && !p.cancelled && tick >= p.start;
       if (current.tone && (!present || p.start !== current.start || p.count || tick >= p.end)) {
         current.tone.fade();
@@ -138,7 +143,7 @@ export function manifestations(mix, player) {
       const first = current.start !== p.start;
       const volume = regular ? .28 + .4 * Math.max(source.gain, target.gain)
         : .79 + .21 * Math.max(source.gain, target.gain);
-      const impact = regular ? mix.hero : mix.divine;
+      const impact = regular ? mix.skill : mix.divine;
       let x = source.pan * .81;
       const layer = (key, level, pan, pitch, delay, take) =>
         impact(key, level * volume, x + pan, pitch, delay, take);
@@ -147,10 +152,13 @@ export function manifestations(mix, player) {
         current.count = 0;
         current.warning = 0;
         if (tick - p.start <= 10) {
+          // The two sides alternate volleys every few seconds. Announce
+          // allied reinforcements, leaving space for the enemy weapons.
+          if (!regular && visual && side === player) speak(p.kind);
           // Only the army under fire is ordered to clear the blast zone.
-          if (!regular && (p.kind !== 'K17' || !player))
-            say(p.kind === 'P17' ? 'vishva' : p.kind === 'K17' ? 'warning' : p.kind, player);
-          if (!regular || p.kind === 'K13' || p.kind === 'K15') ignite(p, layer);
+          if (!regular && !visual && (p.kind !== 'K17' || !player))
+            speak(p.kind === 'P17' ? 'vishva' : p.kind === 'K17' ? 'warning' : p.kind);
+          if (visual || !regular || p.kind === 'K13' || p.kind === 'K15') ignite(p, layer);
         }
       }
       x = target.pan * .73;
@@ -176,8 +184,9 @@ export function manifestations(mix, player) {
       if (p.count > current.count) {
         current.count = p.count;
         if (tick - p.pulses[p.count - 1] > 8) continue;
-        const crossing = limit(source.pan - x, -.72, .72);
-        pulse(p, layer, crossing || (side ? .42 : -.42));
+        const crossing = limit(source.pan - x, -.72, .72) || (side ? .42 : -.42);
+        if (visual) technique(visual, p.count, layer, crossing);
+        else pulse(p, layer, crossing);
         if (!regular) strongest = now + (p.kind === 'K17' ? 1.91 : .68);
       }
     }

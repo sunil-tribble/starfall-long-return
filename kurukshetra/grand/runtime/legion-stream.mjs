@@ -67,7 +67,7 @@ export function legionStream(s, feed, worker, fail, onReady) {
         // ticks ahead of the last committed order and firing locks.
         while (requested < s.tick + 2) request();
       }
-      Object.assign(s, { powers: frame.powers, abilities: frame.abilities, skills: frame.skills, losses, result, reason, time, lastAlarm, shots: shotIds, events });
+      Object.assign(s, { powers: frame.powers, abilities: frame.abilities, skills: frame.skills, duel: frame.duel, duelDelay: frame.duelDelay, losses, result, reason, time, lastAlarm, shots: shotIds, events });
       for (const army of armies) Object.assign(s.armies[army.side], army);
       for (const [type, id, x, z] of events) if (type === 1) {
         Object.assign(roster[id], { hp: 0, x, z, focus: null });

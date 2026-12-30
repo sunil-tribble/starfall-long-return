@@ -584,6 +584,98 @@ dialog::backdrop {
     display: none;
   }
 }
+/* Keep the return link in the layout when there is no spare corner. */
+@media (max-width: 360px), (max-height: 720px) and (orientation: portrait), (max-height: 640px) {
+  .panel {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "mode mode"
+      "title title"
+      "armies armies"
+      "options options"
+      "detail detail"
+      "start start"
+      "back replay";
+    place-items: center;
+    align-content: safe center;
+    height: 100dvh;
+    gap: clamp(6px, 1.5dvh, 12px);
+    padding: 79px 0 10px;
+  }
+  .panel > small { grid-area: mode }
+  .panel h2 {
+    grid-area: title;
+    font-size: clamp(24px, 8vw, 32px);
+    margin: 0;
+  }
+  .panel .sides {
+    grid-area: armies;
+    width: 100%;
+    gap: 8px;
+    margin: 4px 0;
+  }
+  .panel .side {
+    height: 28dvh;
+    padding: 10px 4px;
+  }
+  .panel .switches {
+    grid-area: options;
+    gap: 4px;
+    margin: 0;
+  }
+  .panel .switches span { display: none }
+  .panel .switches:has([data-host]) {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    width: min(100%, 330px);
+  }
+  .panel [data-host] { grid-column: span 3 }
+  .panel [data-level] { grid-column: span 2 }
+  .panel .switches button, .panel .back, .panel .replay {
+    padding: 9px 6px;
+    font-size: 10px;
+    letter-spacing: .05em;
+  }
+  .panel p {
+    grid-area: detail;
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.3;
+  }
+  .panel .gold { grid-area: start; padding: 13px 18px }
+  .panel .back { grid-area: back; position: static }
+  .panel .replay { grid-area: replay; justify-self: end }
+}
+@media (max-height: 640px) and (orientation: landscape) {
+  .panel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "title mode"
+      "armies options"
+      "armies detail"
+      "armies start"
+      "back replay";
+    column-gap: 3vw;
+    padding-top: 59px;
+  }
+  .panel h2 { font-size: clamp(22px, 3.8vw, 36px) }
+  .panel > small { font-size: 10px; letter-spacing: .12em }
+  .panel .sides { height: 43dvh }
+  .panel .side {
+    width: 50%;
+    height: 100%;
+    font-size: clamp(20px, 3.3vw, 30px);
+  }
+  .panel .side small { letter-spacing: .04em }
+  .panel .replay { justify-self: center }
+}
+@media (max-height: 640px) and (orientation: landscape) and (max-width: 650px) {
+  #modes svg { display: none }
+  .panel .switches button { padding: 8px 5px; letter-spacing: 0 }
+  .panel p { font-size: 14px }
+  .panel .gold { padding-inline: 12px }
+}
 
 .levels {
   display: flex;

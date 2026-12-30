@@ -1,27 +1,41 @@
 import { detailLevels, orbitalSurface } from '../src/field/lod.mjs';
 
-import { skinShader } from './field-palette.mjs';
+import { skinShader, stride } from './field-palette.mjs';
 import { finish } from '../models/index.mjs';
 
 const T = globalThis.THREE;
+export const rankStride = 10;
 
 // Use the same articulated posture and YXZ basis for the armor and shadow.
 const pose =
   skinShader +
   `
   attribute vec4 home,motion;
+  attribute vec2 variant;
   uniform float span;
+  vec3 weathered(vec3 pigment,float height){
+    float grit=(1.-smoothstep(.025,.54,height))*(.07+.20*fract(variant.x*27.));
+    float exposure=.82+.26*fract(variant.x*11.);
+    vec3 base=pigment*mix(vec3(.91,.94,1.01),vec3(1.07,.99,.85),variant.x)*exposure;
+    return mix(base,vec3(.205,.111,.061),grit);
+  }
   void posture(out vec3 world,out vec3 posedNormal) {
     vec3 p=position;
     posedNormal=normal;
     skin(motion.z,p,posedNormal);
+    if(variant.y>0.){
+      vec3 next=position, otherNormal=normal;
+      skin(motion.z+${stride}.,next,otherNormal);
+      p=mix(p,next,variant.y);
+      posedNormal=normalize(mix(posedNormal,otherNormal,variant.y));
+    }
     vec3 s = sin(vec3(motion.x,home.w,motion.y));
     vec3 c = cos(vec3(motion.x,home.w,motion.y));
     mat3 basis = mat3(
       c.y*c.z+s.y*s.z*s.x,c.x*s.z,c.y*s.z*s.x-s.y*c.z,
       s.y*c.z*s.x-c.y*s.z,c.x*c.z,s.y*s.z+c.y*c.z*s.x,
       c.x*s.y,-s.x,c.x*c.y);
-    world = home.xyz + basis * p * span;
+    world = home.xyz + basis * p * (span * (.956+.088*variant.x));
     posedNormal=basis*posedNormal;
   }
 `;
@@ -42,12 +56,12 @@ export function material(rig, air, haze, palette) {
       `
       attribute vec3 surface;
       uniform float side;
+      uniform vec3 sun;
       varying vec3 paint;
       void main(){
         vec3 world,n;
         posture(world,n);
         vec3 eye = normalize(cameraPosition-world);
-        vec3 sun = normalize(vec3(11.,22.,-34.));
         float diffuse = max(0.,dot(n,sun));
         float sky = clamp(.5+.5*n.y,0.,1.);
         float shine = max(0.,dot(n,normalize(sun+eye)));
@@ -55,8 +69,9 @@ export function material(rig, air, haze, palette) {
         float rim = pow(1. - clamp(dot(n,eye),0.,1.),3.);
         vec3 lamp = side>.5 ? vec3(1.,.125,.012) : vec3(.012,.65,1.);
         vec3 warm = vec3(1.,.84,.58);
-        vec3 glint = mix(vec3(.24),color,surface.x);
-        vec3 lit = color*(mix(vec3(.18,.12,.11),vec3(.58,.68,.88),sky) + warm*diffuse*1.71);
+        vec3 pigment = weathered(color,position.y);
+        vec3 glint = mix(vec3(.24),pigment,surface.x);
+        vec3 lit = pigment*(mix(vec3(.18,.12,.11),vec3(.58,.68,.88),sky) + warm*diffuse*1.71);
         lit += glint*(specular*warm*3.8 + rim*vec3(.22,.38,.64));
         lit += lamp*surface.z*(1.+motion.w);
         vec4 clip = projectionMatrix*viewMatrix*vec4(world,1.);
@@ -82,6 +97,7 @@ export function material(rig, air, haze, palette) {
   // finish as the articulated models. This keeps joints, unselected peers
   // and the focal subject under one light rig.
   const metal = finish();
+  metal.userData.palette = uniforms.palette;
   const prepare = metal.onBeforeCompile;
   metal.onBeforeCompile = (shader) => {
     prepare(shader);
@@ -89,6 +105,11 @@ export function material(rig, air, haze, palette) {
     shader.vertexShader =
       pose +
       shader.vertexShader
+        .replace(
+          '#include <color_vertex>',
+          `#include <color_vertex>
+          vColor.rgb=weathered(vColor.rgb,position.y);`
+        )
         .replace(
           '#include <beginnormal_vertex>',
           `
@@ -104,26 +125,33 @@ export function material(rig, air, haze, palette) {
 
 export function surfaces(geo) {
   const select = detailLevels([{ geo, mat: {} }], 1, [
-    [1, 6],
-    [2, 13],
-    [3, 29],
+    [1, 5],
+    [2, 6],
+    [3, 6.55],
+    [4, 13],
+    [5, 28],
   ]);
-  const orbital = orbitalSurface(geo, 1),
-    tiny = select(1)[0];
-  // A thin flying wing can collapse to zero faces on the orbital grid,
-  // in which case orbitalSurface returns the full-resolution geometry.
-  return [orbital.index.count < tiny.index.count ? orbital : tiny, tiny, select(2)[0], select(3)[0], geo];
+  let tiny = select(1)[0];
+  // Narrow archers need enough corners to keep the bow and torso
+  // distinct. Wide decks can retain hundreds of subpixel panels.
+  if (tiny.index.count < 12 * 3) tiny = select(2)[0];
+  if (tiny.index.count > 60 * 3) {
+    const hull = orbitalSurface(geo, 1);
+    if (hull.index.count >= 12 * 3 && hull.index.count < tiny.index.count) tiny = hull;
+  }
+  return [tiny, select(3)[0], select(4)[0], select(5)[0], geo];
 }
 
 export function batch(scene, source, capacity, { plate, cast, metal }, close = false) {
   const geo = new T.InstancedBufferGeometry();
   geo.index = source.index;
   geo.attributes = { ...source.attributes };
-  const rows = new T.InstancedInterleavedBuffer(new Float32Array(8 * capacity), 8).setUsage(
+  const rows = new T.InstancedInterleavedBuffer(new Float32Array(rankStride * capacity), rankStride).setUsage(
     T.DynamicDrawUsage
   );
   geo.setAttribute('home', new T.InterleavedBufferAttribute(rows, 4, 0));
   geo.setAttribute('motion', new T.InterleavedBufferAttribute(rows, 4, 4));
+  geo.setAttribute('variant', new T.InterleavedBufferAttribute(rows, 2, 8));
   const body = new T.Mesh(geo, close ? metal : plate);
   body.receiveShadow = close;
   body.customDepthMaterial = cast;
@@ -156,8 +184,7 @@ export function contacts(scene, capacity, uniforms) {
         vec3 world=floorSize.xyz+position*abs(floorSize.w);
         gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
         float distanceFade = gl_Position.w*density;
-        shadow.z *= exp(-distanceFade*distanceFade);
-        shadow=vec3(uv*2.-1.,floorSize.w<0.?.26:.64);
+        shadow=vec3(uv*2.-1.,(floorSize.w<0.?.26:.64)*exp(-distanceFade*distanceFade));
       }`,
       fragmentShader: `
       varying vec3 shadow;

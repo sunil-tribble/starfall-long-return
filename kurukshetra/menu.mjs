@@ -13,7 +13,7 @@ let side = +(q.get("side") === "1"),
   difficulty =
     ["easy", "normal", "hard"].find((k) => k === localStorage.getItem("astra.level")) || "normal",
   muster = "host",
-  cinema = false;
+  cinema = 0;
 let sound = localStorage.getItem("astra.sound") !== "off";
 const refreshSound = () => {
   mute(!sound);
@@ -33,7 +33,7 @@ $("full").onclick = () =>
     : document.documentElement.requestFullscreen?.();
 $("help").onclick = () => {
   $("page").innerHTML =
-    `<small>Field manual</small><h2>Command the host</h2><p>In Grand Battle, choose an army and deploy. Press <b>Charge</b> to send the entire host forward. Select a hero with <b>7, 8, 9 or 0</b>. Press <b>Y</b> for their repeatable skill or <b>R</b> for their divine weapon. Mark a target when prompted. Each hero has one divine cast per battle. Press <b>J</b> to let both armies fight in Cinema.</p>
+    `<small>Field manual</small><h2>Command the host</h2><p>In Grand Battle, choose an army and deploy. Press <b>Charge</b> to send the entire host forward. Use the arrows or <b>[ ]</b> to switch pages of four heroes. Tap a portrait or press <b>7, 8, 9 or 0</b>. Tap <b>Duel</b> or press <b>U</b> to challenge a rival. Only armed heroes can duel. Press <b>Y</b> for their repeatable skill or <b>R</b> for their divine weapon. Mark a target when prompted. Each hero has one divine cast per battle. Press <b>J</b> to let both armies fight in Cinema.</p>
   <p>In the campaign and skirmishes, drag over your troops or use <b>Army</b>. Right-click ground to move, an enemy to strike, or use <b>A</b> then click to fight along the way. Tap an action first on touchscreens.</p>
   <p>Send builders to ore. Build a Forge for foot soldiers and a Relay for supplies. Research tiers in the Citadel. At the Sanctum choose your champion. Tier III unlocks Krishna or Ashwatthama and a single divine weapon.</p>
   <p><b>Arrows</b> pan · <b>Wheel</b> zoom · <b>Space</b> pause · <b>Esc</b> cancel an order. Audio is in Hindi with English captions.</p>`;
@@ -97,8 +97,8 @@ function choose(grand) {
   document.body.className = "choose";
   main.innerHTML = `<section class="panel">${back}<small>${grand ? "Grand Battle &nbsp; / &nbsp; 150,000 troops" : "Skirmish"}</small>
   <h2>Choose your army</h2><div class="sides">${names.map((name, i) => `<button class="side ${i === side ? "selected" : ""}" data-i="${i}" style="background-image:linear-gradient(0deg,#090a0f 1%,transparent 62%),url('./art/${name}.webp')"><span>${name}</span><small>${i ? "Ashwatthama · Brahmastra" : "Krishna · Vishvarupa"}</small></button>`).join("")}</div>
-  <div class="switches">${grand ? '<button data-view="0">Command</button><button data-view="1">Cinema</button>' : '<button data-host="host">Full armies</button><button data-host="camp">Build from scratch</button><span>·</span>' + ["easy", "normal", "hard"].map((v) => '<button data-level="' + v + '">' + v + "</button>").join("")}</div>
-  <p id="desc"></p><button id="play" class="gold">${grand ? "Deploy 75,000 troops" : "Begin skirmish"} &nbsp; ❯</button>${grand ? '<a class="replay" href="./grand-battle.mp4">Watch the eight heroes ▸</a>' : '<a class="replay" id="watch">Watch AI battle</a>'}</section>`;
+  <div class="switches">${grand ? '<button data-view="0">Command</button><button data-view="1">Cinema</button><button data-view="2">Arjuna vs Karna</button>' : '<button data-host="host">Full armies</button><button data-host="camp">Build from scratch</button><span>·</span>' + ["easy", "normal", "hard"].map((v) => '<button data-level="' + v + '">' + v + "</button>").join("")}</div>
+  <p id="desc"></p><button id="play" class="gold">${grand ? "Deploy 75,000 troops" : "Begin skirmish"} &nbsp; ❯</button>${grand ? '<a class="replay" id="watch" href="./grand-battle.mp4">Watch all 24 heroes ▸</a>' : '<a class="replay" id="watch">Watch AI battle</a>'}</section>`;
   $("back").onclick = home;
   function set() {
     for (const el of main.querySelectorAll("[data-i],[data-level],[data-view],[data-host]")) {
@@ -114,7 +114,7 @@ function choose(grand) {
           if (!grand) say(side ? "kaurava" : "pandava", side);
         }
         if (d.level) difficulty = d.level;
-        if (d.view) cinema = !!+d.view;
+        if (d.view) cinema = +d.view;
         if (d.host) muster = d.host;
         set();
       };
@@ -122,12 +122,19 @@ function choose(grand) {
     if (!grand)
       $("watch").href =
         "battle.html?watch=1&side=" + side + "&level=" + difficulty + "&host=" + muster;
+    if (grand) {
+      $("watch").href = cinema === 2 ? "./duel.mp4" : "./grand-battle.mp4";
+      $("watch").textContent = cinema === 2 ? "Watch the recorded duel ▸" : "Watch all 24 heroes ▸";
+      $("play").textContent = (cinema === 2 ? "Start live duel" : cinema ? "Watch live battle" : "Deploy 75,000 troops") + "  ❯";
+    }
     $("desc").textContent = grand
-      ? cinema
-        ? "Follow eight heroes as both armies charge. Press J to take command."
+      ? cinema === 2
+        ? "The archers meet between two armies. Tap Command or press J to take over."
+        : cinema
+        ? "Follow 24 heroes as both armies charge. Tap Command or press J to take over."
         : side
-          ? "Command Karna, Duryodhana, Bhishma and Ashwatthama."
-          : "Command Arjuna, Bhima, Yudhishthira and Krishna."
+          ? "Lead Karna, Drona and ten other heroes. Tap Duel or press U to challenge a rival."
+          : "Lead Arjuna, Abhimanyu and ten other heroes. Tap Duel or press U to challenge a rival."
       : muster === "camp"
         ? "Start with six builders and a Citadel."
         : "Start with both bases at Tier III and your champions in the field.";
@@ -136,7 +143,7 @@ function choose(grand) {
   $("play").onclick = () =>
     location.assign(
       grand
-        ? "grand/?side=" + side + "&cinema=" + Number(cinema)
+        ? "grand/?side=" + side + "&cinema=" + Number(!!cinema) + (cinema === 2 ? "&duel=1" : "")
         : "battle.html?side=" + side + "&level=" + difficulty + "&host=" + muster,
     );
 }

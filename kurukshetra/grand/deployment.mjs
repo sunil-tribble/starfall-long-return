@@ -1,5 +1,13 @@
 // A pair of mirrored armies along the north–south axis. Keep each wing in
 // roster order so selection, rollback and the WebAssembly contact grid agree.
+// Each champion takes one file in an existing center battalion. The
+// vanguard has a clear line across the plain, with reserves behind it.
+const ranks = [
+  [7, 96], [5, 112], [9, 128], [34, 112], [37, 88], [47, 139],
+  [59, 102], [70, 132], [78, 94], [85, 125], [92, 86], [98, 139],
+];
+const champions = new Map(ranks.map(([row, col], slot) => [row * 225 + col, slot]));
+
 export function deployRanks(place) {
   // Five battalions behind the elephants. Leave extra room along the seams.
   for (let row = 0; row < 100; row++) {
@@ -9,12 +17,10 @@ export function deployRanks(place) {
       const across = (col - 112) * 1.03 + block * 1.85;
       const bow = Math.abs(block) * 2.4 + Math.abs(col % 45 - 22) * .24;
       const elephant = row < 6 || (row === 6 && col % 3 !== 1);
-      // Each champion takes an existing file. The gada bearer fights
-      // beside the elephants while the bowmen cover the two approaches.
-      const slot = row === 7 && col === 96 ? 0 : row === 5 && col === 112 ? 1 :
-        row === 9 && col === 128 ? 2 : row === 34 && col === 112 ? 3 : -1;
+      const slot = champions.get(row * 225 + col) ?? -1;
       place('center', slot >= 0 ? 0 : elephant ? 8 : row < 20 ? 3 : 5,
-        across, depth + bow, Math.floor(row / 20), Math.abs(block), block, slot);
+        slot === 0 ? 0 : across, slot === 0 ? 14 : depth + bow,
+        Math.floor(row / 20), Math.abs(block), block, slot);
     }
   }
   for (let row = 0; row < 60; row++) {

@@ -1,3 +1,4 @@
+import {diadem} from './faces-diadem.mjs';
 import {gemstone,peacock,chase,tie} from './faces-crown.mjs';
 import {sides,tau} from './faces-atelier.mjs';
 const {sin,cos,PI,abs}=Math;
@@ -106,8 +107,8 @@ function orbital(h) {
 }
 function earrings(h) {
   const {id,n,metal,high,mid,sweep,jewel,stone,brow}=h;
-  if(id==='K15'||id==='K16')return;
-  const sunDisc=id==='K13',bell=id==='K14',lotus=id==='P16',broad=id==='P14';
+  if(id==='K15'||id==='K16'||id==='K18'||id==='K23')return;
+  const sunDisc=id==='K13'||id==='P18',bell=id==='K14'||id==='K22'||id==='P19',lotus=id==='P16'||id==='P24',broad=id==='P14'||id==='K21';
   for(const side of sides) {
     const point=(x,y,z)=>[side*(.31*brow+.022+.76*x+.65*z),.308+y,.032+.76*z-.65*x];
     const at=(x,y,z)=>point(side*x,y,z);
@@ -128,7 +129,7 @@ function earrings(h) {
       if(high){
         ring(-.126,r*.793,.0037,gold);
         ring(-.126,r*.466,.0037,sun);
-        jewel(stone,sunDisc?ruby:azure,at(0,-.126,.046),.017,.017,.016,12,6);
+        jewel(stone,h.gear?.gem??(sunDisc?ruby:azure),at(0,-.126,.046),.017,.017,.016,12,6);
         for(let j=0;j<23;j++){
           const a=tau*j/23;
           jewel(metal,sun,at(r*.896*sin(a),-.126+r*.896*cos(a),.022),.005,.005,.005,5,3);
@@ -153,7 +154,7 @@ function earrings(h) {
         const a=tau*k/8;
         jewel(metal,sun,at(sin(a)*.044,-.091+cos(a)*.044,.026),.016,.021,.012,n(6,4,4),n(4,2,2),-a);
       }
-      if(mid)jewel(stone,lotus?emerald:azure,at(0,-.091,.048),.013,.018,.012,6,4);
+      if(mid)jewel(stone,h.gear?.gem??(lotus?emerald:azure),at(0,-.091,.048),.013,.018,.012,6,4);
     }
     if(!sunDisc&&!bell) {
       const r=id==='P13'?.019:.03;
@@ -162,6 +163,7 @@ function earrings(h) {
   }
 }
 export function regalia(h) {
+  if(h.gear)diadem(h);
   if(h.id==='P15'||h.id==='P16'||h.id==='K14')crown(h);
   if(h.id==='K16') {
     const inset=(x,y,z)=>[x,.529+y,h.surface(0,.529+y)[2]+.005+z];

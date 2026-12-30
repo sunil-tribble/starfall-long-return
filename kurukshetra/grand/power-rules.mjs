@@ -1,8 +1,10 @@
 // One field-manual tile spans a twelve-wide file in a Grand Battle.
-// The six first-slot champions each retain their original technique and
-// gain one larger divine weapon, independent of their regular cooldown.
+// The opening four champions per side retain their field-manual skills.
+// Each reserve carries its own technique and divine weapon.
 import { DT } from '../src/mission/state.mjs';
 import { catalog } from '../data.mjs';
+import { champions } from './champions.mjs';
+import { techniquesFor } from './power-techniques.mjs';
 
 export const ticks = seconds => Math.round(seconds / DT);
 export const d2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
@@ -59,6 +61,14 @@ const regular = [
     input: range ? 'point' : 'self', cooldown: a.cooldown_s };
 }));
 
+for (const army of champions) {
+  for (const hero of army.slice(4)) {
+    const [weapon, skill] = techniquesFor(hero);
+    divine[hero.side][hero.slot] = weapon;
+    regular[hero.side][hero.slot] = skill;
+  }
+}
+
 export function powerSpec(side, slot = 3, repeat = false) {
   return (repeat ? regular : divine)[side]?.[slot];
 }
@@ -68,7 +78,7 @@ export function powerSpec(side, slot = 3, repeat = false) {
 export function powerTarget(s, u, spec, point) {
   if (!spec.range) return { x: u.x, z: u.z };
   const { x, z } = point;
-  if (!spec.halfAngle && !(spec.halfWidth && spec.code === 'P14')) return { x, z };
+  if (!spec.halfAngle && spec.shape !== 'line' && !(spec.halfWidth && spec.code === 'P14')) return { x, z };
   const dx = x - u.x, dz = z - u.z, length = Math.hypot(dx, dz);
   if (length < 1e-6) return { x: u.x, z: u.z };
   const limit = (n, d) => d ? ((d > 0 ? s.size - .5 : .5) - n) / d : Infinity;
@@ -90,7 +100,8 @@ export function powerError(s, side, slot = 3, repeat = false) {
   const spec = powerSpec(side, slot, repeat);
   if (!spec || !Number.isInteger(slot)) return 'Choose a champion.';
   const u = s.heroes[side][slot], p = powerState(s, side, slot, repeat);
-  if (!u?.hp) return (catalog[u?.hero]?.name ?? 'This champion') + ' has fallen.';
+  if (!u?.hp) return champions[side][slot].name + ' has fallen.';
+  if (s.duel && !s.duel.end && s.duel.ids[side] === u.id) return 'Finish the duel before casting.';
   if (p && !repeat) return spec.name + ' has already been used.';
   if (p && s.tick + 1 < p.ready) return spec.name + ' ready in ' + Math.ceil((p.ready - s.tick - 1) * DT) + 's.';
   if (active(s, side, slot) || active(s, side, slot, true)) return 'End the current power first.';

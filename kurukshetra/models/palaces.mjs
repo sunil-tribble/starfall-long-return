@@ -53,25 +53,52 @@ function cupola(a,g,x,y,z,s) {
 }
 
 function furnaceFire(a,g,x,y,z,r) {
-  const {p,mid,hi,joint,cyl,gem,lathe}=a;
-  const heat=joint(g,x,y,z,(o,t,seed)=>{
-    const phase=t*6.607+seed*13+x*1.18;
-    o.scale.set(r,r*(.91+.148*sin(phase)+.162*sin(phase*1.619)),r);
-    o.rotation.y=t*.461;
-    o.rotation.z=.049*sin(phase*.664);
-  });
-  heat.scale.setScalar(r);
-  cyl(heat,p.coal,0,.039,0,.873,.119,.762,12);
-  around(heat,mid?13:6,(f,i)=>{
-    const jet=group(f,0,.092,i%2?.519:.264);
-    jet.rotation.z=.281+.317*sin(i*.412);
-    jet.scale.y=.832+.437*cos(i*2.014);
-    const h=i%2?1.119:1.492;
-    if(mid) {
-      lathe(jet,i%3?p.flame:p.coal,0,0,0,[[.18,0],[.221,.217],[.114,.721],[.131,.906],[.002,h]],hi?10:6);
-      gem(jet,p.lamp,0,.344,.116,.148,.566,.129);
-    } else gem(jet,i%2?p.lamp:p.flame,0,.409,0,.236,.614,.223);
-  });
+  const {p,mid,hi,joint,cyl,gem,facets}=a;
+  const bowl=group(g,x,y,z,0,r);
+  cyl(bowl,p.coal,0,.039,0,.873,.119,.762,12);
+  // The crown and core rise on different beats, leaving the fuel bed
+  // stationary. Color falls off along each twisted tongue toward its tip.
+  for(const inner of [false,true]) {
+    const heat=joint(bowl,0,.082,0,(o,t,seed)=>{
+      const phase=t*(inner?8.3:6.61)+seed*13+g.position.x;
+      o.scale.y=.973+.143*sin(phase)+.192*sin(phase*1.619);
+      o.rotation.y=.164*sin(phase*.613);
+      o.rotation.z=.115*sin(phase*.664);
+    });
+    const count=mid?(inner?6:9):3;
+    around(heat,count,(f,i)=>{
+      const jet=group(f,0,0,inner?.214:.519);
+      const h=(inner?1.448:.978)*(.949+.347*cos(i*2.014));
+      if(!mid) {
+        gem(jet,inner?p.lamp:p.flame,0,h*.398,0,.349,h*.507,.351);
+        return;
+      }
+      const n=hi?7:5;
+      const rows=hi?9:5,pts=[];
+      function point(u,j) {
+        const v=j/rows,theta=tau*u/n+.831*v;
+        const width=(inner?.241:.296)*(1-v)*(.917+.157*sin(14*v+i));
+        const sway=.129*sin(7*v+i*3.471)*v+.258*v*v;
+        return [sway+width*sin(theta),h*v,-.304*v+.144*sin(v*8.321+i)*v+width*cos(theta)];
+      }
+      for(let j=0;j<rows;j++) for(let u=0;u<n;u++) {
+        const a=point(u,j),b=point(u+1,j),c=point(u+1,j+1),d=point(u,j+1);
+        pts.push(...a,...b,...d);
+        if(j<rows-1) pts.push(...b,...c,...d);
+      }
+      const fire=facets(jet,inner?p.lamp:i%2?p.flame:p.coal,pts);
+      const tint=new Float32Array(pts.length);
+      for(let j=0;j<pts.length;j+=3) {
+        const v=1-pts[j+1]/h;
+        tint[j]=.347+v;
+        tint[j+1]=.078+v*v*(inner?2.24:6.12);
+        tint[j+2]=.214+v*v*2.37;
+      }
+      fire.geometry.setAttribute('color',new globalThis.THREE.BufferAttribute(tint,3));
+      fire.material.vertexColors=true;
+      if(hi&&i%3===0) gem(jet,p.lamp,.222,h*1.19,-.304,.016,.063,.017);
+    },inner?.379:0);
+  }
 }
 
 function roofPlant(a,g,x,y,z,span) {
@@ -267,20 +294,31 @@ function stable(a) {
   for(const side of signs) {
     ball(head,p.bronze,side*.649,.156,-.049,.46,.624,.12).rotation.z=-side*.389;
     ball(head,p.gilt,side*.615,.151,.008,.371,.531,.125).rotation.z=-side*.39;
-    gem(head,p.light,side*.323,.242,.403,.102,.056,.091);
-    if(hi) {
+    if(mid) {
+      ball(head,p.bronze,side*.333,.242,.403,.126,.089,.083,8);
       line(head,p.bronze,[[side*.184,.376,.446],[side*.338,.317,.382],[side*.531,.361,.251]],.039);
+      const tusk=[[side*.307,-.092,.302],[side*.379,-.311,.539],
+        [side*.486,-.414,.797],[side*.638,-.366,1.034]];
+      for(let j=0;j<3;j++) rod(head,p.ivory,tusk[j],tusk[j+1],.13-.039*j,.123-.039*(j+1),8);
+      rod(head,p.bronze,tusk[0],[side*.351,-.223,.457],.149,.129,10);
+      for(let i=-2;i<=2;i++) {
+        const angle=i*.499;
+        rod(head,p.bronze,[side*.557,.123,.159],
+          [side*(.598+.344*cos(angle)),.184+.415*sin(angle),.113],.019,.006,5);
+      }
+    } else rod(head,p.ivory,[side*.307,-.092,.302],[side*.481,-.57,.811],.104,.012);
+    gem(head,p.light,side*.323,.242,.461,.086,.047,.039);
+    if(hi) {
       for(let i=0;i<12;i++) {
         const a=i/11*pi-.254;
         ball(head,p.glint,(.633+.369*sin(a))*side,.167+.496*cos(a),.165,.042,.042,.038,7);
       }
     }
-    rod(head,p.ivory,[side*.307,-.092,.302],[side*.481,-.57,.811],.104,.012);
   }
   line(head,p.gilt,[[0,.169,.347],[0,-.205,.501],[.011,-.814,.569],[.317,-.979,.643],[.412,-.75,.657]],.18);
   gem(head,p.enamel,0,.696,.411,.183,.297,.168);
   if(mid) a.torus(head,p.gilt,0,.696,.433,.197,.036,true).scale.y*=1.469;
-  if(hi) for(let i=0;i<7;i++) cyl(head,p.bronze,0,-i*.104,.452+i*.02,.193,.034,.187,12);
+  if(mid) for(let i=0;i<7;i++) cyl(head,p.bronze,0,-i*.104,.452+i*.02,.193,.034,.187,hi?12:7);
 }
 
 function sealRing(a,g,r,n,spikes=true) {
@@ -328,7 +366,7 @@ function sanctum(a) {
   cyl(g,p.roof,0,1.421,0,2.343,.136,2.392,12);
   if(mid) {
     sealRing(a,group(g,0,1.456),2.17,12,false);
-    around(g,12,(f,i)=>{
+    around(g,12,f=>{
       const sign=group(f,0,.841,2.71,0,.328);
       a.crest(sign,0,0,.108,.741);
       if(hi) {
@@ -345,7 +383,7 @@ function sanctum(a) {
     },pi/12);
   }
   lathe(g,p.gilt,0,1.439,0,[[1.156,0],[1.019,.273],[.849,.341],[.986,.635],[1.149,.748],[.651,.81]],24);
-  for(let j=0;j<(mid?2:1);j++) around(g,j?9:12,(f,i)=>{
+  for(let j=0;j<(mid?2:1);j++) around(g,j?9:12,f=>{
     const leaf=group(f,0,j?1.684:1.489,j?.681:.881);
     leaf.rotation.x=j?.439:1.029;
     const m=k?(j?p.enamel:p.iron):(j?p.jewel:p.enamel);
@@ -610,7 +648,7 @@ function forge(a) {
     cyl(post,p.iron,0,1.866,0,.401,.766,.823,8);
     cyl(post,p.gilt,0,2.188,0,.862,.146,.862,8);
     furnaceFire(a,post,0,2.238,0,.837);
-    if(mid) around(post,12,(f,i)=>{
+    if(mid) around(post,12,f=>{
       rod(f,p.bronze,[0,1.549,.4],[0,2.357,.879],.071,.041);
       gem(f,p.glint,0,2.236,.831,.064,.154,.052);
     });
@@ -619,10 +657,10 @@ function forge(a) {
   box(hearth,p.iron,0,1.113,0,2.598,2.277,1.989);
   box(hearth,p.coal,0,.852,1.017,1.903,1.683,.074);
   arch(hearth,0,0,1.137,2.327,2.102,.516);
-  for(let i=-3;i<=3;i++) {
-    gem(hearth,p.lamp,i*.241,.513,1.103,.16,.684+.284*cos(i*2),.119);
-    box(hearth,p.iron,i*.29,.889,1.209,.092,1.809,.091);
-  }
+  const coals=group(hearth,0,.046,1.119);
+  coals.scale.z=.073;
+  furnaceFire(a,coals,0,0,0,1.063);
+  for(let i=-3;i<=3;i++) box(hearth,p.iron,i*.29,.889,1.209,.092,1.809,.091);
   for(const y of [.272,1.287]) box(hearth,p.bronze,0,y,1.308,2.014,.123,.133);
   roof(hearth,2.136,3.072,2.585,.789,k?p.enamel:p.roof);
   const emblem=group(g,0,3.941,.839);
@@ -665,8 +703,27 @@ function foundry(a) {
       box(part,p.steel,0,1.509,1.219,.142,2.367,.156).rotation.x=-.137;
       box(part,p.coal,0,1.769,1.285,.068,.729,.076).rotation.x=-.137;
     });
-    line(g,p.bronze,[[.084,3.823,-.571],[.241,4.619,-.629],[1.271,4.541,-.643],[2.064,3.932,-.781]],.231);
-    if(hi) for(let i=0;i<4;i++) cyl(g,p.bronze,2.286,3.421+i*.217,-1.478,.21-.027*i,.212,.244-.027*i,12);
+    // Carry the copper return over the lower eave and into the open bath.
+    line(g,p.bronze,[[.084,3.823,-.571],[.241,4.619,-.629],[1.271,4.541,-.643],
+      [2.647,4.218,-.781],[2.927,3.677,-.781]],.212,hi?23:13);
+    cyl(g,p.iron,2.927,3.706,-.781,.263,.209,.244,12);
+    cyl(g,p.gilt,2.927,3.635,-.781,.268,.061,.268,12);
+    cyl(g,p.lamp,2.927,3.461,-.781,.093,.314,.136,9);
+    const slag=a.joint(vat,.574,2.707,.299,(o,t)=>{
+      o.rotation.y=t*1.26;
+      o.scale.x=.92+.12*sin(4.7*t);
+    });
+    torus(slag,p.lamp,0,.009,0,.253,.059);
+    for(let i=0;i<8;i++) {
+      const t=i*tau/8;
+      gem(slag,i%3?p.lamp:p.flame,.213*sin(t),.014,.237*cos(t),.071,.11+.058*sin(3*t),.083);
+    }
+    if(hi) for(const x of [.698,1.595,2.331]) {
+      const collar=group(g,x,4.841-.236*x,-.513-.113*x);
+      collar.rotation.z=1.342;
+      cyl(collar,p.iron,0,0,0,.246,.107,.246,12);
+      torus(collar,p.gilt,0,0,0,.231,.024);
+    }
   }
   const works=group(g,1.792,.617,1.44);
   course(works,p.rock,.765,3.686,1.518,2.23,.2);
@@ -689,10 +746,10 @@ function foundry(a) {
 function ore(a) {
   const {root:g,mat,lod,mid,mesh,facets}=a;
   // Keep mineral colors independent of the side harvesting a seam.
-  const rock=[mat(0x353538),mat(0x554942),mat(0x766354),mat(0x433e41)];
-  const ore=[mat(0x142f6a,.48,.28,0x05185f,.38),mat(0x0054aa,.41,.24,0x0033cf,.48),
-    mat(0x0092ce,.38,.2,0x008eff,.57),mat(0x51cfff,.32,.19,0x22b7ff,.79),
-    mat(0x91ecff,.25,.18,0x33dcff,1.35)];
+  const rock=[mat(0x242530),mat(0x41383a),mat(0x665144),mat(0x332f36)];
+  const ore=[mat(0x102556,.47,.25,0x05184a,.31),mat(0x064d9d,.43,.207,0x0033bf,.39),
+    mat(0x077eca,.415,.186,0x008eff,.54),mat(0x2ebced,.34,.165,0x22b7ff,.74),
+    mat(0x95eeff,.21,.148,0x33dcff,1.15)];
   const boulder=new globalThis.THREE.DodecahedronGeometry(1,0);
   const crag=new globalThis.THREE.IcosahedronGeometry(1,lod(3,1,0));
   let seed=2301;
@@ -714,39 +771,79 @@ function ore(a) {
     stone.computeVertexNormals();
     mesh(g,rock[i%4],stone,sin(t)*r,0,cos(t)*r,size,size*.628,size*.917);
   }
+  // The large growths keep the same silhouette at every distance.
+  // Derive both halves of a split edge from the same midpoint so the
+  // chipped mineral cannot open up a crack when viewed from below.
+  seed=973;
   function crystal(x,z,h,r,lean,angle) {
     const stone=group(g,x,.843*r,z,angle);
-    stone.rotation.x=lean;
-    stone.rotation.order='YXZ';
-    const row=(i,y,s)=>[r*s*sin(tau*i/6),h*y,r*s*cos(tau*i/6)];
-    const top=[.091*r,h,.164*r];
-    const pts=ore.map(()=>[]);
-    for(let i=0;i<6;i++) {
-      const a=row(i,0,.744),b=row(i+1,0,.744),c=row(i+1,.713,1),d=row(i,.713,1);
-      const e=row(i,.271,1.06),f=row(i+1,.271,1.06);
-      pts[0].push(...a,...b,...f,...a,...f,...e);
-      const a1=row(i,.615+.058*sin(i),1.03),a2=row(i+1,.615+.058*sin(i+1),1.03);
-      pts[i%2+1].push(...e,...f,...a2,...e,...a2,...a1);
-      pts[i%3+1].push(...a1,...a2,...c,...a1,...c,...d);
-      pts[i%3+2].push(...d,...c,...top);
-      if(mid&&h>1.287) {
-        const facet=[d[0]*.513+c[0]*.526,.738*h,d[2]*.513+c[2]*.526];
-        pts[4].push(...d,...c,...facet);
-        const cleft=s=>[d[0]*(1-s)+c[0]*s,.511*h,d[2]*(1-s)+c[2]*s];
-        const tip=cleft(.433);tip[0]*=1.053;tip[2]*=1.053;
-        pts[1].push(...tip,...c,...facet);
-      }
-      if(mid) {
-        const line=row(i+.027,.713,1.008),base=row(i,.274,1.081);
-        pts[4].push(...base,...line,...d,...d,...line,...top);
+    const pts=ore.map(()=>[]),n=6;
+    const depth=lod(h>3.125?3:h>1.12?2:1,h>1.11?1:0,0);
+    function split(a,b) {
+      const x=(a[0]+b[0])*.5,y=(a[1]+b[1])*.5,z=(a[2]+b[2])*.5;
+      const v=sin(53*x+71*y-27*z+angle);
+      const reach=Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+      const chip=.068*v*Math.min(1,reach/r);
+      return [x*(1+chip),y+chip*.339*r,z*(1+chip)];
+    }
+    function cut(a,b,c,tone,d=depth) {
+      if(d) {
+        const u=split(a,b),v=split(b,c),w=split(c,a);
+        cut(a,u,w,tone,d-1);cut(b,v,u,tone,d-1);
+        cut(c,w,v,tone,d-1);cut(u,v,w,tone,d-1);
+      } else {
+        const q=sin(91*a[0]+101*b[1]-72*c[2]+angle);
+        const grade=q>.998?4:Math.max(0,Math.min(3,tone+(q<-.971?-1:q>.933?1:0)));
+        pts[grade].push(...a,...b,...c);
       }
     }
-    pts.forEach((v,i)=>facets(stone,ore[i],v));
+    function row(y,w,dy,twist) {
+      return Array.from({length:n},(_,i)=>{
+        const phase=angle+2.391*i,a=tau*i/n+twist+.095*sin(phase);
+        const v=r*w*(1+.121*cos(phase));
+        return [v*sin(a),h*(y+dy*sin(phase+y*7)),v*cos(a)];
+      });
+    }
+    const rings=[row(0,.731,0,0),row(.281,1.037,.058,.016),
+      row(.589,.995,.073,.073),row(.759,.887,.066,.184),row(.923,.387,.041,.478)];
+    const tip=[r*.152,h,r*.176];
+    for(let i=0;i<n;i++) {
+      const j=(i+1)%n;
+      for(let t=0;t<rings.length-1;t++) {
+        const lower=rings[t],upper=rings[t+1];
+        const tone=t===0?0:t===1?1:1+(i%2);
+        cut(lower[i],lower[j],upper[i],tone);
+        cut(lower[j],upper[j],upper[i],t===3?2+i%2:tone);
+      }
+      cut(rings[4][i],rings[4][j],tip,2+i%2);
+      if(mid&&i%2&&h>1.1) {
+        const [x,y,z]=rings[3][i];
+        const edge=[x*1.071,y,z*1.071];
+        pts[4].push(...rings[1][i],...rings[3][i],...edge,...edge,...rings[3][i],...rings[4][i]);
+      }
+    }
+    pts.forEach((v,i)=>{
+      if(!v.length) return;
+      const o=facets(stone,ore[i],v);
+      // Tilt the facets before bounding the pile. A rotated bounding box
+      // would extend below the foot even though no stone crosses the ground.
+      o.geometry.rotateX(lean);
+      if(!mid) return;
+      const tint=new Float32Array(v.length);
+      for(let j=0;j<v.length;j+=3) {
+        const y=v[j+1]/h,shine=.673+.479*y+.222*sin(34*y+6*v[j]+17*v[j+2]);
+        tint[j]=shine;
+        tint[j+1]=shine*(.786+.298*y);
+        tint[j+2]=shine*(1.39-.523*y);
+      }
+      o.geometry.setAttribute('color',new globalThis.THREE.BufferAttribute(tint,3));
+      o.material.vertexColors=true;
+    });
   }
   crystal(.058,-.201,4.065,.741,-.106,.385);
   for(let i=0;i<lod(51,28,14);i++) {
     const t=i*2.39996,r=(i<8?1.215:1.969)*(.639+rand()*.618),s=i<8?.518+rand()*.48:.14+rand()*.43;
-    crystal(sin(t)*r,cos(t)*r,s*3.675,s*.582,.132+rand()*.766,t);
+    crystal(sin(t)*r,cos(t)*r,s*3.675,s*.638,.132+rand()*.766,t);
   }
 }
 

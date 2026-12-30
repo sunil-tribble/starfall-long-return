@@ -46,7 +46,7 @@ function ore(f,g,o,r,i) {
 }
 
 function hopper(f,g) {
-  const {k,p,mid,hi,block,lotus,lamp,ram,hub,cyl}=f;
+  const {k,p,mid,hi,block,sun,lamp,ram,hub,cyl}=f;
   const b=group(g,k?[0,.026,-1.408]:[0,.807,-.324],[k?-.214:0,pi,0]);
   const w=k?.71:.611;
   block(b,O,[w*2,.133,.824],p.dark);
@@ -89,8 +89,22 @@ function hopper(f,g) {
       .122+.066*Math.cos(i*3.36)**2,i);
   }
   if(k) {
-    lotus(b,[0,.192,.414],.24);
+    sun(b,[0,.192,.414],.167);
+    // The hopper sits beyond the tread guards. Tie it to the lower hull
+    // with a cross shaft and two triangular braces, visible in profile.
+    cyl(b,[0,-.129,-.695],X,.097,1.486,p.iron,14);
     for(const s of sides) {
+      const cradle=group(b,[s*.421,0,0]);
+      f.beam(cradle,[0,-.081,.378],[0,-.091,-.941],.118,.163,p.iron);
+      f.beam(cradle,[0,-.093,.209],[0,-.376,-.834],.096,.115,p.bronze);
+      if(mid) {
+        hub(b,[s*.741,-.129,-.695],mul(X,s),.109,.069,p.trim);
+        block(cradle,[0,-.116,.259],[.157,.179,.118],p.bronze);
+        if(hi) {
+          f.cable(cradle,[[0,-.086,-.853],[s*.097,-.286,-.516],[s*.103,-.269,-.151],[0,-.14,.072]],.031,p.black,8);
+          for(const along of [-.209,.198]) cyl(cradle,[0,-.152,along],X,.041,.182,p.steel,8);
+        }
+      }
       ram(b,[s*.622,.286,-.884],[s*.729,.063,.186],.063);
       hub(b,[s*.733,.047,.184],mul(X,s),.083,.053,p.trim);
     }
@@ -146,14 +160,15 @@ function dome(f,b) {
     shell(b,rows,-.316,.316,.103,p.armor);
   } else shell(b,rows,-1.52,1.52,.11,p.armor);
   shell(b,[[z-.048,y,w+.045,h+.045],[z+.017,y,w+.01,h+.017]],-1.467,1.47,.052,p.trim);
-  f.emboss(b,die=>lotus(die,O,.244),(u,v,d)=>{
+  f.emboss(b,die=>k?f.sun(die,O,.173):lotus(die,O,.244),(u,v,d)=>{
     const z=(k?.831:.657)-v*.689;
     const i=rows.findIndex(section=>section[0]>=z);
     const A=rows[i-1],B=rows[i],t=(z-A[0])/(B[0]-A[0]);
     const [,cy,rx,ry]=mix(A,B,t),theta=u/rx;
     return [(rx+d+.016)*Math.sin(theta),cy+(ry+d+.017)*Math.cos(theta),z];
   },.096);
-  const head=group(b,[0,k?-.089:.034,z]);
+  const head=group(b,[0,k?-.078:.034,z],O);
+  head.scale.setScalar(k?1.094:1.107);
   loft(head,[[-.246,0,.921,.606],[-.041,.003,.937,.507],[.117,.029,.678,.372],[.146,.048,.534,.235]],p.black,.29);
   if(k) {
     for(const s of sides) {
@@ -177,7 +192,7 @@ function dome(f,b) {
     }
     plate(head,[0,-.102,.219],[[-.059,.119],[0,-.238],[.059,.119],[0,.046]],.081,p.trim);
   } else {
-    lamp(head,[0,.064,.149],.471,.081);
+    lamp(head,[0,.064,.149],.471,.104);
     for(const s of sides) {
       block(head,[s*.269,.086,.126],[.154,.089,.084],p.light,.113,[0,.375*s,.369*s]);
       block(head,[s*.321,-.113,.11],[.206,.163,.164],p.armor,.266,[.18,.448*s,.522*s]);
@@ -341,7 +356,15 @@ function shilpin(f,b) {
     hub(b,[s*.798,-.038,.014],mul(X,s),.364,.229,p.trim);
     const tabard=escutcheon(b,[0,-.373,s*.818],[[-.263,.31],[-.244,-.297],[0,-.421],[.244,-.297],[.263,.31]],
       .041,p.cloth,[s*.085,s===1?0:pi,0]);
+    tabard.scale.set(1.13,1.08,1);
     lotus(tabard,[0,-.038,.04],.222);
+    if(hi) for(const x of sides) {
+      block(tabard,[x*.229,-.029,.029],[.011,.528,.014],p.trim,0);
+      const a=[x*.214,.281,.049],end=[x*.024,-.354,.048];
+      f.beam(tabard,[x*.221,-.264,.047],end,.011,.012,p.trim,0);
+      f.cyl(tabard,a,Z,.031,.026,p.bronze,10);
+      f.cyl(tabard,add(a,[0,0,.021]),Z,.015,.014,p.bright,6);
+    }
     if(mid) {
       for(let i=-5;i<=5;i++) block(tabard,[i*.041,-.431+Math.abs(i)*.019,.005],[.027,.093,.016],p.trim,0);
       if(s<0) lamp(b,[0,.106,-.92],.468,.063,[0,pi,0]);
@@ -364,12 +387,18 @@ function shilpin(f,b) {
   }
   cyl(b,[-.706,1.006,-.195],Y,.019,.702,p.bronze,9);
   cyl(b,[-.706,1.321,-.195],Y,.034,.091,p.light,9);
+  if(mid) {
+    cyl(b,[-.706,.841,-.195],Y,.06,.175,p.steel,12,.042);
+    for(const h of [1.261,1.373]) cyl(b,[-.706,h,-.195],Y,.04,.024,p.trim,9);
+    if(hi) for(let i=0;i<5;i++) cyl(b,[-.706,.908+.024*i,-.195],Y,.031,.01,p.dark,9);
+  }
 }
 
 function crawler(f,s) {
   const {root,p,hi,mid,loft,block,cyl,hub,ring,tick}=f;
   const g=group(root,[s*.943,.432,0]);
   const axis=mul(X,s),r=.365,l=.942;
+  g.scale.x=1.12;
   block(g,O,[.401,.643,1.977],p.dark,.174);
   for(const z of [-l,0,l]) {
     const roller=joint(g,[0,0,z]);

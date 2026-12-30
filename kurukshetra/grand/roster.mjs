@@ -1,3 +1,4 @@
+import { champions } from './champions.mjs';
 import { catalog } from '../data.mjs';
 
 // Keep Starfall's simulation kinds and flight lanes. The wing determines
@@ -24,11 +25,8 @@ const specs = ['P', 'K'].map(prefix => {
   }
   return units;
 });
-const champions = ['P', 'K'].map(prefix => [13, 14, 15, 16].map((n, slot) => {
-  const id = prefix + n;
-  const span = [1.68, 1.84, 1.73, 1.76][slot];
-  return { kind: 0, slot, id, name: catalog[id].name, span, high: span };
-}));
-export const spec = (side, kind, slot = 3) => kind === 0 ? champions[side][slot] : specs[side][kind];
+const heroes = champions.map(team => team.map(({ id, name, high }, slot) =>
+  ({ kind: 0, slot, id, name, span: high, high })));
+export const spec = (side, kind, slot = 3) => kind === 0 ? heroes[side][slot] : specs[side][kind];
 export const portrait = (kind, side, slot) => '../art/' + spec(side, kind, slot).id + '.webp';
 export const design = (kind, side, slot) => spec(side, kind, slot);

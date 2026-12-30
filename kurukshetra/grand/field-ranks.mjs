@@ -1,7 +1,7 @@
 // Full rigs animate in close portraits. Contracted armor keeps the moving
 // ranks 3D and the map paints one point per individual at orbital scale.
-import { material, surfaces, batch, contacts } from './field-armor.mjs';
-import { clipGeometry, poseRow } from './field-palette.mjs';
+import { material, surfaces, batch, contacts, rankStride } from './field-armor.mjs';
+import { clipGeometry, poseRow, strideTime } from './field-palette.mjs';
 const T = globalThis.THREE;
 const portraitCount = 3;
 const cutoffs = [10, 20, 44, 96, 188];
@@ -82,7 +82,7 @@ export class Ranks {
   constructor(scene, capacity, effects) {
     this.effects = effects;
     this.scene = scene;
-    this.air = { density: { value: 0 }, mist: { value: scene.fog.color } };
+    this.air = { density: { value: 0 }, mist: { value: scene.fog.color }, sun: { value: new T.Vector3() } };
     this.map = overview(scene, capacity, this.air);
     this.contacts = contacts(scene, capacity, this.air);
     this.batches = [];
@@ -91,6 +91,7 @@ export class Ranks {
   }
 
   async prepare(rigs, heroes) {
+    this.heroes = heroes;
     const hardware = new Map();
     for (const rig of rigs) {
       const id = rig.unit.id;
@@ -119,10 +120,16 @@ export class Ranks {
     }
   }
 
-  begin() {
+  begin(focal, distance, light) {
+    this.air.sun.value.subVectors(light.position, light.target.position).normalize();
     this.air.density.value = this.scene.fog.density;
+    this.haze = focal * this.scene.fog.density;
+    this.shadowLimit = focal / (3.2 * distance + 6);
     this.map.count = this.contacts.count = this.n = this.close.length = 0;
-    for (const b of this.batches) b.count = 0;
+    for (const b of this.batches) {
+      b.count = 0;
+      b.near = false;
+    }
   }
 
   dot(rig, x, y, z, pixels) {
@@ -134,7 +141,7 @@ export class Ranks {
     const { x, z } = pose;
     write4(this.contacts, x, floor + 0.009, z, rig.unit.span * (rig.lift ? -1.26 : 0.89));
     if (rig.hero) {
-      rig.hero.visible = true;
+      this.heroes.show(rig, tick);
       return;
     }
     if (subject || pixels > 148) {
@@ -147,28 +154,48 @@ export class Ranks {
         score: subject ? Infinity : pixels / (0.25 + radial),
       });
       this.close.push(slot);
-    } else this.march(rig, pose, pixels);
+    } else this.march(rig, pose, pixels, id);
   }
 
-  march(rig, pose, pixels, portrait = false) {
+  march(rig, pose, pixels, id, portrait = false) {
     const { x, z, base, yaw, pitch, roll, speed, phase, fireAge } = pose;
     const attack = Math.max(0, 1 - fireAge * 0.24);
-    const level = portrait ? cutoffs.length : tier(pixels);
+    // Haze removes the contrast of fine details before they reach the
+    // horizon. Leave foreground meshes at their native pixel thresholds.
+    const fogDepth = (rig.unit.span * this.haze) / pixels;
+    const level = portrait
+      ? cutoffs.length
+      : tier(pixels / (1 + 0.58 * Math.max(0, fogDepth * fogDepth - 0.09)));
     const group = rig.ranks[level];
+    // The light covers a neighborhood around the camera target. Skip
+    // whole batches beyond it rather than rasterizing distant ranks twice.
+    if (pixels > this.shadowLimit * rig.unit.span) group.near = true;
     if (rig.drives && pixels > 32 && speed > 0.12)
       this.effects.trail(rig, pose, level === 5 ? rig.full.drives : rig.drives);
     const a = group.rows.array,
-      i = 8 * group.count++;
+      i = rankStride * group.count++;
     a[i] = x;
     a[i + 1] = base;
     a[i + 2] = z;
     a[i + 3] = yaw;
     a[i + 4] = pitch;
     a[i + 5] = roll;
+    // Mix idle, march and sprint at the same footfall phase. The extra
+    // lookup is reserved for transitioning actors near enough to see it.
+    const blend = !portrait && !attack && !rig.lift && level >= 3 && speed > 0.02 && speed < 0.98;
+    const lane = blend ? Math.floor(speed * 2) * 0.5 : speed;
     a[i + 6] = portrait
-      ? rig.full.portrait(this.n++, (pose.tick - 1) / 20, speed, attack, pose.id * 0.623)
-      : poseRow(phase, speed, attack);
+      ? rig.full.portrait(
+          this.n++,
+          rig.lift ? (pose.tick - 1) / 20 : strideTime(phase, speed, rig.full.duration),
+          speed,
+          attack,
+          rig.lift ? id * 0.623 : 0
+        )
+      : poseRow(phase, lane, attack);
     a[i + 7] = attack;
+    a[i + 8] = rig.lift ? 0.5 : (Math.imul(id, 0x9e3779b1) >>> 16) / 65536;
+    a[i + 9] = blend ? 2 * (speed - lane) : 0;
   }
 
   // Keep the live rows unique across roles sharing an airframe. Assign
@@ -176,13 +203,13 @@ export class Ranks {
   finish(shadows) {
     this.close.sort((a, b) => b.score - a.score);
     for (const slot of this.close) {
-      this.march(slot.rig, slot, slot.pixels, this.n < portraitCount);
+      this.march(slot.rig, slot, slot.pixels, slot.id, this.n < portraitCount);
     }
     submit(this.map, 4);
     submit(this.contacts, 4);
     for (const b of this.batches) {
-      submit(b, 8);
-      b.body.castShadow = shadows;
+      submit(b, rankStride);
+      b.body.castShadow = shadows && b.near;
     }
   }
 }

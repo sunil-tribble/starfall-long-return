@@ -27,23 +27,54 @@ export function fort(k){
     if(full)for(const v of [.15,.777])disk(post,trim,[0,v*h,0],Y,1.38*r,.021,8)
   }
   function sentry(o,x,y,z,dir){
-    const a=node(o,[x,y,z],[0,dir,0]),dark=m.dark
-    loft(a,dark,[[0,.036],[.161,.049],[.233,.062],[.291,.029]],pick(8,5))
-    oval(a,m.dark,[0,.312,0],[.038,.046,.039],pick(8,5))
-    loft(a,wall,[[.311,.047],[.336,.044],[.388,.012]],pick(9,5))
-    rod(a,wall,[.079,.019,.038],[.094,.487,.073],.008,.007,pick(6,4))
-    rod(a,trim,[.094,.446,.073],[.102,.562,.082],.022,.001,pick(7,4))
-    if(full){
-      const face=frame(a,[0,.217,.037],X,Y)
-      relief(face,m.shell,[[-.054,.027],[-.039,-.046],[0,-.071],[.052,-.022],[.051,.043]],.023,.127)
-      for(const s of sides){
-        oval(a,m.plate,[s*.061,.236,.019],[.026,.042,.024],7)
-        rod(a,dark,[s*.067,.216,.021],[s*.088,.18,.071],.017)
-        rod(a,trim,[s*.011,.318,.038],[s*.021,.318,.028],.004)
-      }
-      disk(a,m.gold,[-.071,.185,.055],Z,.053,.016,9)
-      disk(a,m.cloth,[-.071,.185,.067],Z,.041,.009,9)
+    // The pavilion guards stand one step down from the parapet. Their
+    // weapons project through the opening without passing through its roof.
+    const covered=o!==fort, rear=covered&&o.position.z<0
+    const a=node(o,[x,covered?(rear?.044:.087):y,z],[0,dir,0]),dark=m.dark
+    if(covered)a.scale.setScalar(rear?.696:.863)
+    const hand=[.084,.196,.061], lance=node(a,hand,[covered?(rear?1.384:1.217):.099,0,covered?0:-.055])
+    rod(lance,wall,[0,-.181,0],[0,.286,0],.008,.007,pick(6,4))
+    if(!full){
+      loft(a,dark,[[0,.036],[.161,.049],[.233,.062],[.291,.029]],5)
+      oval(a,m.dark,[0,.312,0],[.038,.046,.039],5)
+      loft(a,wall,[[.311,.047],[.336,.044],[.388,.012]],5)
+      rod(lance,trim,[0,.251,0],[0,.366,0],.022,.001,4)
+      return
     }
+    loft(lance,trim,[[.243,.011],[.25,.018],[.267,.01],[.297,.019,.01],[.366,.001]],6,.62)
+    for(const s of sides)wire(lance,m.glass,[[s*.016,.289,0],[0,.36,0]],.003,4)
+    loft(a,dark,[[.144,.041],[.171,.042],[.233,.064],[.269,.06],[.287,.026]],8,.75)
+    loft(a,m.cloth,[[.083,.069,.052],[.139,.055,.049],[.174,.048,.04]],8)
+    disk(a,wall,[0,.164,0],Y,.057,.021,8)
+    loft(a,m.dark,[[.268,.022,.027],[.291,.031,.034],[.315,.037,.041],[.346,.028,.035]],8)
+    loft(a,wall,[[.313,.046,.047],[.328,.047,.051],[.348,.038,.04],[.371,.012]],9)
+    disk(a,trim,[0,.331,0],Y,.049,.009,9)
+    const face=frame(a,[0,.217,.037],X,Y)
+    relief(face,m.shell,[[-.056,.038],[-.035,-.034],[0,-.045],[.04,-.034],[.054,.038],[0,.026]],.022,.127)
+    relief(face,trim,[[0,-.021],[.022,.002],[0,.019],[-.022,.002]],.024)
+    for(const s of sides){
+      const knee=[s*.036,.072,s*.02], foot=[s*.046,.017,s*.023],d=s*.018
+      rod(a,m.plate,knee,[s*.024,.127,0],.019,.028,6)
+      rod(a,m.dark,foot,knee,.014,.022,6)
+      oval(a,m.black,[s*.046,.016,s*.023+.009],[.021,.016,.035],5)
+      wire(a,trim,[[s*.049,.083,.034],[s*.037,.145,.039]],.003,4)
+      const shoulder=[s*.059,.238,.01],elbow=[s*.084,.187,.01]
+      oval(a,m.plate,shoulder,[.03,.032,.034],6)
+      rod(a,dark,shoulder,elbow,.023,.017,6)
+      rod(a,m.plate,elbow,[s*.084,.196,.061],.019,.014,6)
+      disk(a,wall,[s*.062,.228,.009],Y,.028,.008,7)
+      const cheek=frame(a,[s*.029,.309,0],[0,0,-s],Y)
+      relief(cheek,m.shell,[[s*.028,.014],[s*-.037,.016],[s*-.029,-.021],[0,-.035],[s*.029,-.026]],.01)
+      wire(a,m.light,[[d,.305,.037],[s*.028,.309,.033]],.003,4)
+      k.sweep(a,p?m.gold:m.old,[[s*.031,.323,.039,.009],[s*.042,.338,.012,.009],[s*.052,.369,-.016,.001]],5)
+    }
+    oval(a,m.hide,hand,[.014,.016,.017],6)
+    for(const dy of [-.006,.002,.009])wire(a,trim,[[.077,.196+dy,.065],[.083,.196+dy,.076],[.095,.196+dy,.068]],.004,4)
+    const buckler=node(a,[-.082,.192,.066],[0,-.229,.028])
+    disk(buckler,m.gold,[0,0,0],Z,.058,.016,11)
+    disk(buckler,m.cloth,[0,0,.008],Z,.05,.009,11)
+    oval(buckler,trim,[0,0,.013],[.021,.021,.014],6)
+    wire(buckler,m.gold,[[0,.042,.013],[.039,0,.013],[0,-.042,.013],[-.039,0,.013],[0,.042,.013]],.003,4)
   }
   block(fort,m.dark,0,-.081,0,1.709,.209,2.137,.026)
   block(fort,wall,0,.065,0,1.831,.087,2.292,.018)

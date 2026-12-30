@@ -128,7 +128,40 @@ export function spear(g,F){
   }
   rod(g,brass,[0,-4.68,0],[0,-5.11,0],.129,.003);
   const tip=group(g,[0,3.221,0]);
-  broadhead(tip,F,.321,1.629);
+  const cavalry=F.device==='horse',winged=F.device==='swan';
+  broadhead(tip,F,cavalry?.413:winged?.258:.321,1.629);
+  if(cavalry||winged){
+    const yoke=group(tip,[0,-.15,0]);
+    rod(yoke,brass,[-.413,0,0],[.413,0,0],.091);
+    for(const sign of sides){
+      const wing=group(yoke);wing.scale.x=sign;
+      if(winged){
+        // Swept white vanes flank Drupada's narrow leaf point.
+        for(let i=0;i<(high?5:3);i++){
+          const f=i/(high?4:2),q=group(wing,[.146+.204*f,.273-.471*f,-.034*f],[0,0,-.35-.517*f]);
+          leaf(q,gold,[0,0,0],.83-.347*f,.128,0,0,high);
+          leaf(q,F.ivory,[0,.033,.031],.764-.332*f,.086,0,.007,high);
+          if(high)leaf(q,F.ivory,[0,.033,-.033],.764-.332*f,.086,0,0);
+        }
+      }else{
+        // Two stout, inward-curving barbs and a red boar-stop crossbar.
+        F.horn(wing,brass,[[.109,0,0],[.418,-.009,0],[.634,.142,0],[.645,.497,0],[.484,.834,0]],
+          [.084,.126,.098,.067,.004],high?22:7,high?9:5);
+        if(mid)leaf(wing,F.accent,[.306,-.127,.086],.596,.115,-.334,-.058,true);
+        if(high){
+          F.thread(wing,light,[[.211,.001,.11],[.535,.051,.105],[.658,.35,.075],[.5,.811,.015]],.014);
+          for(let i=0;i<5;i++)F.stud(wing,gold,[.118+i*.069,-.057,.114],.021);
+        }
+      }
+    }
+    if(high){
+      for(let i=0;i<16;i++){
+        const x=group(yoke,undefined,[0,i*pi/8,0]);
+        F.horn(x,i%3?F.accent:gold,[[.049,-.286,0],[.136,-.453,0],[.118,-.716,0],[.201,-.869-.119*sin(i*13),.03]],
+          [.026,.033,.019,.009],11,5);
+      }
+    }
+  }
   for(const s of sides){
     const face=group(tip,[0,0,s*.074],[0,s<0?pi:0,0]);
     seal(face,[0,-.248,0],.225);
@@ -177,6 +210,18 @@ export function sword(g,F){
         thread(h,brass,[[-.146,.023,.04],[-.183,.89,.091],[-.147,1.604,.084],[-.074,2.254,.039],[.268,2.068,.012]],.021);
         lotus(h,[0,.687,.128],.285);
         for(const z of [.284,.519,1.194,1.549,1.853])stud(h,gold,[0,z,.109],.041);
+        if(high){
+          const spine=F.range(55,(_,u)=>[.102+.011*sin(112*u),.319+1.693*u,.086-.033*(2*u-1)**2]);
+          thread(h,brass,spine,.008,59);
+          for(let i=0;i<8;i++){
+            const y=.72+.142*i;
+            panel(h,i%2?brass:gold,[[-.091,y-.038,.098],[-.032,y+.019,.112],[-.044,y+.064,.113],[-.119,y+.004,.098]],.009,.026);
+          }
+          for(let i=0;i<4;i++){
+            const x=.258-.018*i,y=2.033+.058*i;
+            rod(h,steel,[x,y,.032],[x-.117,y+.031,.071],.011,.006,6);
+          }
+        }
       }
     }else{
       const edge=path.map(([x,y])=>[x*.86,y,.027+Math.max(0,sin(y*1.1))*.025]);
@@ -187,7 +232,18 @@ export function sword(g,F){
     const guard=group(h,[0,0,.016]);
     panel(guard,gold,[[-.324,.139],[-.214,-.074],[0,-.152],[.258,-.067],[.348,.114],[0,.034]],.091,.118);
     if(mid)orb(guard,armor,[0,-.03,.089],.086,.094,.051);
-    if(high)leaf(guard,light,[0,.021,.093],.223,.045);
+    if(high){
+      leaf(guard,light,[0,.021,.093],.223,.045);
+      for(const d of sides){
+        thread(guard,brass,[[.084*d,-.113,.11],[.179*d,-.079,.092],[.29*d,.056,.056]],.016);
+        stud(guard,light,[.202*d,.017,.096],.024);
+      }
+      if(!shade){
+        const point=cleaver?[.375,.268,.015]:[.346,.324,.037];
+        F.horn(guard,gold,[[.169,-.032,.092],[.297,.004,.026],[.361,.152,.011],point],[.057,.059,.031,.004],12,7);
+        F.horn(guard,brass,[[-.141,-.046,.056],[-.226,-.151,.025],[-.21,-.373,.01],[-.119,-.567,.008]],[.06,.037,.031,.019],12,7);
+      }
+    }
   }
 }
 
@@ -204,13 +260,42 @@ export function gada(g,F){
   }
   rod(g,brass,[0,-1.267,0],[0,-1.52,0],.213,.02);
   const head=group(g,[0,3.17,0]);
-  shell(head,K?iron:ivory,[[-1.118,.331],[-.891,.633],[-.581,.909],[-.246,1.042],
+  const mountain=F.device==='tusk',twin=F.device==='wolf';
+  if(mountain)
+    shell(head,F.armor,[[-1.116,.329],[-.767,.589],[-.419,.925],[-.284,1.041],[.291,1.041],[.429,.921],[.751,.609],[1.105,.321]],10);
+  else shell(head,K?iron:ivory,[[-1.118,.331],[-.891,.633],[-.581,.909],[-.246,1.042],
     [.147,1.058],[.478,.969],[.793,.759],[1.041,.468],[1.109,.342]],n(44,20,10));
   for(const s of sides){
     const h=group(head); h.scale.y=s;
     shell(h,gold,[[.929,.587],[.99,.601],[1.093,.454],[1.185,.462],[1.229,.42],[1.266,.261],[1.339,.22]],n(36,16,7));
     ring(h,energy,[0,1.131,0],.465,.032,[pi/2,0,0]);
-    if(mid)for(let i=0;i<n(14,9,4);i++){
+    if(mountain){
+      ring(h,brass,[0,.416,0],.962,.061,[pi/2,0,0],10);
+      for(let i=0;i<10;i++){
+        const x=group(h,undefined,[0,(i+.5)*pi/5,0]);
+        const facet=[[-.281,.276,.989],[0,.154,1.053],[.281,.276,.989],[.106,.968,.553],[-.106,.968,.553]];
+        F.panel(x,i%2?iron:F.accent,facet,.091,.093);
+        if(mid)F.horn(x,ivory,[[0,.408,.972],[0,.642,.962],[0,.907,.842],[0,1.119,.661]],[.108,.104,.072,.003],high?14:7,high?7:5);
+        if(high){
+          thread(x,light,[facet[4],facet[0],facet[1],facet[2],facet[3]],.017);
+          F.orb(x,brass,[0,.312,1.047],.093,.106,.062,10);
+          F.orb(x,energy,[0,.312,1.103],.053,.073,.031,8);
+        }
+      }
+    }else if(twin){
+      shell(h,F.armor,[[.134,1.057],[.193,1.107],[.392,1.107],[.482,1],[.53,.967]],n(40,16,10));
+      for(const y of [.191,.388])ring(h,gold,[0,y,0],1.104,.038,[pi/2,0,0]);
+      if(mid)for(let i=0;i<n(22,11,7);i++){
+        const x=group(h,undefined,[0,i*tau/n(22,11,7),0]);
+        F.panel(x,iron,[[0,.173,1.11],[.103,.293,1.114],[0,.406,1.113],[-.103,.291,1.113]],.034,.021);
+        stud(x,light,[0,.292,1.146],.047);
+        if(high){
+          F.leaf(x,F.armor,[0,.464,.986],.529,.083,0,-.369);
+          thread(x,brass,[[.094,.431,1.034],[0,.542,1.014],[-.096,.431,1.032]],.019);
+          stud(x,energy,[0,.489,1.041],.023);
+        }
+      }
+    }else if(mid)for(let i=0;i<n(14,9,4);i++){
       const f=group(h,[0,0,0],[0,i*tau/n(14,9,4),0]);
       const edge=[[0,.996,.593],[.091,.884,.711],[.169,.761,.844],[.137,.624,.916],[0,.404,1.024],
         [-.137,.624,.916],[-.169,.761,.844],[-.091,.884,.711]];
@@ -241,7 +326,7 @@ export function gada(g,F){
       F.panel(h,K?iron:brass,[[-.096,-.062,1.097],[.069,-.062,1.097],[.092,.064,1.096],[-.071,.064,1.096]],.031,.065);
       if(i%2===0)stud(h,K?gold:light,[0,0,1.134],.027);
       else F.panel(h,energy,[[-.062,-.034,1.127],[.046,-.034,1.127],[.062,.036,1.128],[-.046,.036,1.129]],.007,.015);
-      if(i%2===1)for(const s of sides){
+      if(!twin&&!mountain&&i%2===1)for(const s of sides){
         const x=group(h);x.scale.y=s;
         thread(x,K?brass:gold,[[-.21,.28,1.021],[0,.491,.966],[.21,.28,1.021]],.017);
         F.leaf(x,K?gold:ivory,[0,.192,1.062],.269,.079,0,-.071);
@@ -269,16 +354,27 @@ export function gada(g,F){
   }
 }
 
-export function bow(g,F){
+export function bow(g,F,reach,sockets){
   const {hero,mid,high,gold,brass,light,iron,armor,energy,lens,leather,
     rod,panel,leaf,seal,thread,stud}=F;
   const h=group(g,[0,0,0],[0,-pi/2,0]);
   rod(h,leather,[0,-.76,0],[0,.76,0],.084);
-  if(high)for(let i=0;i<9;i++)rod(h,brass,[0,-.485+i*.115,0],[0,-.459+i*.115,0],.088);
-  const reach=hero?3.81:3.22,limbs=[];
+  if(high){
+    for(let i=0;i<9;i++)rod(h,brass,[0,-.485+i*.115,0],[0,-.459+i*.115,0],.088);
+    const cord=F.range(126,(_,u)=>[.087*sin(61*u),-.477+.943*u,.087*cos(61*u)]);
+    thread(h,leather,cord,.009,139);
+    // Saddle for the arrow, one shaft radius below the line of aim.
+    thread(g,brass,[[0,.116,0],[-.094,.214,0],[-.152,.254,0],[-.199,.253,0]],.023);
+    rod(g,F.ivory,[-.151,.261,-.047],[-.151,.261,.057],.013,.014);
+  }
+  const limbs=[];
   for(const s of sides){
-    const limb=group(h,undefined,undefined,hero); limb.scale.y=s*reach/3.81;
-    limbs.push(limb);
+    const hinge=group(h,[0,s*.516,0],undefined,true);
+    const scale=(reach-.516)/(3.81-.516);
+    const limb=group(hinge,[0,-s*scale*.516,0]);
+    limb.scale.y=s*scale;
+    limbs.push(hinge);
+    sockets[s>0?'bowTop':'bowBottom']=group(limb,[-.835,3.81,0]);
     rod(limb,gold,[0,.346,0],[0,.46,0],.121,.144);
     const spine=[[0,.612,0],[.01,1.272,0],[-.208,1.933,0],[-.732,2.56,0],[-.944,3.199,0],[-.835,3.81,0]];
     thread(limb,iron,spine,.115);
@@ -316,24 +412,47 @@ export function bow(g,F){
   return angle=>{
     // The tips on opposite limbs travel the same arc in the draw plane.
     // Return their folded coordinates so the two string anchors follow.
-    if(hero){
-      limbs[0].rotation.z=-angle;
-      limbs[1].rotation.z=angle;
-      tip[1]=reach*cos(angle)-.835*sin(angle);
-      tip[2]=-.835*cos(angle)-reach*sin(angle);
-    }
+    limbs[0].rotation.z=-angle;
+    limbs[1].rotation.z=angle;
+    tip[1]=.516+(reach-.516)*cos(angle)-.835*sin(angle);
+    tip[2]=-.835*cos(angle)-(reach-.516)*sin(angle);
     return tip;
   };
 }
 
 export function arrow(g,F){
-  const {hero,mid,energy,gold,steel,rod,leaf}=F;
+  const {hero,mid,high,energy,gold,steel,rod}=F;
   const a=group(g,[0,0,0],[pi/2,0,0]);
   a.scale.y=1.226;
   rod(a,hero?gold:steel,[0,0,0],[0,3.319,0],.029);
-  if(mid)rod(a,energy,[-.021,.071,0],[-.021,3.325,0],.018);
+  if(mid)rod(a,energy,[-.021,.441,0],[-.021,3.325,0],.014);
   broadhead(group(a,[0,3.184,0],[0,.34,0]),F,.139,.464);
-  if(mid)for(let i=0;i<3;i++)leaf(group(a,[0,0,0],[0,i*tau/3,0]),energy,[0,-.103,0],.455,.037,0,.091);
+  if(mid){
+    // The split nock straddles the string. The broad trailing edges of
+    // the feathers are square-cut and swept gently around the shaft.
+    for(const s of sides){
+      rod(a,F.ivory,[.021*s,-.045,0],[.019*s,.078,0],.013,.019,7);
+      if(high)F.orb(a,F.light,[.021*s,-.045,0],.014);
+    }
+    const feather=hero?F.mat(F.solar?0xb53517:F.K?0x77312a:0xe6dec5,.027,.71):F.ivory;
+    for(let i=0;i<3;i++){
+      const vane=group(a,undefined,[0,.289+i*tau/3,0]);
+      const at=(u,v)=>{
+        const turn=.189*u,fray=.007*sin(71*u)*v;
+        const r=.017+v*(.089*(1-u**2)+.012+fray);
+        return [r*cos(turn),.103+.319*u-v*.048*(1-u),r*sin(turn)];
+      };
+      F.strip(vane,feather,F.range(high?35:6,(_,u)=>[at(u,0),at(u,.5),at(u,1)]));
+      if(high){
+        F.thread(vane,F.accent,[at(.17,0),at(.149,.6),at(.122,1)],.009,4);
+        F.thread(vane,F.brass,[at(.242,0),at(.223,.6),at(.186,1)],.005,4);
+        for(let j=0;j<10;j++){
+          const f=.143+j*.087;
+          rod(vane,j%2?gold:F.light,at(f,0),at(f-.119,.98),.003,.002,4);
+        }
+      }
+    }
+  }
   if(hero&&mid){
     for(const z of [.47,2.886,3.1]){
       rod(a,F.brass,[0,z-.058,0],[0,z+.06,0],.046);
@@ -383,25 +502,64 @@ export function quiver(g,F){
       stud(h,light,[.372*sin(a),.784,.372*cos(a)],.028);
     }
   }
+  const feather=F.mat(solar?0xbf3316:elder?0xe5ddbf:K?0x852228:0x3075a8,.021,.686);
   for(let i=0;i<n(13,8,5);i++){
-    const a=group(h,[0,0,0],[0,i*2.4,0]), r=i%4?.251:.112, y=1.771+.238*sin(i*14)+i*.024;
-    rod(a,brass,[.7*r,.954,0],[r*1.39,y,0],.031);
-    rod(a,elder?ivory:energy,[r*1.222,y-.355,0],[r*1.37,y-.068,0],.054,.044);
-    if(high)for(const s of sides)leaf(a,elder?ivory:energy,[r*1.17,y-.39,0],.356,.054,-.112,s*.079);
+    const a=group(h,undefined,[0,i*2.4,0]), r=i%4?.249:.103, y=1.771+.238*sin(i*14)+i*.024;
+    const shaft=group(a,[r,.952,0],[.05*sin(11*i),0,-r*(.426+.156*cos(i))]);
+    rod(shaft,brass,[0,0,0],[0,y-.976,0],.029);
+    const nock=group(shaft,[0,y-.976,0]);
+    if(!high){
+      rod(nock,i%3?feather:ivory,[0,-.39,0],[0,-.034,0],.05,.043);
+      continue;
+    }
+    for(const s of sides)rod(nock,ivory,[.02*s,-.047,0],[.021*s,.035,0],.021,.012,6);
+    rod(nock,i%5===0?energy:light,[0,-.493,0],[0,-.451,0],.033);
+    for(let j=0;j<3;j++){
+      const vane=group(nock,undefined,[0,j*tau/3,0]);
+      const point=(u,v)=>[.016+v*(.013+.077*(1-u*u)+.004*sin(65*u)),.059*v*(1-u)-.116-.322*u,.019*u*v];
+      F.strip(vane,j===0?ivory:feather,F.range(21,(_,u)=>[point(u,0),point(u,.46),point(u,1)]));
+      for(let k=1;k<7;k++){
+        const u=k/7;
+        rod(vane,k===2?gold:F.leather,point(u,0),point(u-.098,.987),k===2?.008:.002,.002,4);
+      }
+    }
   }
 }
 
 export function crossbow(g,F){
   const {mid,steel,brass,gold,iron,dark,leather,energy,rod,panel,thread,seal}=F;
   const h=group(g,[0,.204,.511]);
+  const support=group(g,[.203,-.061,.931],[-.294,0,.21]);
+  rod(support,leather,[0,-.31,0],[0,.308,0],.074);
+  rod(support,brass,[0,.269,0],[-.136,.269,0],.093);
+  if(mid)for(const y of [-.281,.235])rod(support,gold,[0,y,0],[0,y+.041,0],.086);
   rod(h,leather,[0,-.541,-.565],[0,.043,-.451],.11);
+  const bolts=[];
   rod(h,iron,[0,-.202,-1.231],[0,.034,.704],.203,.127);
+  if(F.high){
+    const stock=group(h,[0,-.136,-.937],[pi/2-.104,0,0]);
+    F.shell(stock,leather,[[-.391,.219,.173],[-.327,.236,.195],[-.06,.207,.176],[.153,.164,.181],[.751,.123,.132]],14);
+    for(const y of [-.31,-.202,.116,.553]){
+      const r=y<0?.223:y<.2?.193:.161;
+      F.ring(stock,brass,[0,y,0],r,.02,[pi/2,0,0],19);
+    }
+    for(const side of sides){
+      const cheek=group(h,[side*.159,-.04,-.199],[0,side*pi/2,0]);
+      panel(cheek,brass,[[-.303,.163],[.294,.089],[.349,-.051],[.157,-.161],[-.289,-.144]],.042,.084);
+      seal(cheek,[.098,-.029,.039],.098);
+      for(let j=0;j<4;j++)rod(cheek,gold,[-.05-.061*j,-.085,.041],[-.114-.061*j,.096,.043],.016,.009);
+      F.horn(h,brass,[[.039*side,-.149,-.376],[.069*side,-.453,-.292],[.084*side,-.388,-.131],[.06*side,-.137,-.119]],[.017,.021,.023,.031],15,6);
+      F.horn(h,steel,[[.021*side,-.131,-.316],[.026*side,-.237,-.263],[.024*side,-.344,-.319]],[.032,.029,.018],8,6);
+    }
+  }
   for(const s of sides){
     const rail=group(h,[0,.212*s,0]);
     rod(rail,steel,[0,0,-.391],[0,0,1.51],.082);
     rod(rail,brass,[0,0,.751],[0,0,1.147],.097);
     rod(rail,energy,[0,0,.196],[0,0,1.59],.043);
-    broadhead(group(rail,[0,0,1.476],[pi/2,0,0]),F,.117,.423);
+    const bolt=group(rail,[0,0,1.476],undefined,true);
+    bolts.push(bolt);
+    broadhead(group(bolt,undefined,[pi/2,0,0]),F,.117,.423);
     for(const x of sides){
       const limb=group(rail,[0,0,.985],[-pi/2,0,0]); limb.scale.x=x;
       panel(limb,iron,[[0,0],[.432,.029],[1.105,.481],[1.316,1.079],[1.148,1.119],[.86,.591],[0,.247]],.063,.107);
@@ -411,9 +569,26 @@ export function crossbow(g,F){
       if(mid){
         thread(limb,gold,[[.41,.119,.068],[.99,.533,.096],[1.182,.966,.041]],.03);
         seal(limb,[1.217,1.094,.098],.094);
+        if(F.high){
+          panel(limb,F.accent,[[.379,.063,.082],[1.077,.507,.079],[1.244,.978,.072],[.962,.559,.088]],.042);
+          thread(limb,brass,[[.327,.239,.071],[.908,.624,.076],[1.144,1.043,.072]],.015);
+          thread(limb,F.light,[[.353,.033,.073],[1.079,.477,.068],[1.285,.948,.068]],.009);
+          for(const v of sides)F.ring(limb,brass,[1.223,1.114,v*.086],.126,.017,undefined,19);
+          const cord=F.range(55,(_,u)=>[1.203*u,1.383-.256*u+.014*cos(64*u),.016*sin(64*u)]);
+          thread(limb,leather,cord,.007,54);
+          for(let i=0;i<9;i++)F.stud(limb,gold,[.406+.069*i,.114+.047*i,.11],.018);
+        }
       }
     }
   }
+  return (left,attack)=>{
+    left.position.copy(support.position).applyQuaternion(g.quaternion).add(g.position);
+    left.quaternion.multiplyQuaternions(g.quaternion,support.quaternion);
+    for(const bolt of bolts){
+      bolt.position.z=1.476+.399*attack**4;
+      bolt.scale.setScalar(Math.max(.001,1-attack**3));
+    }
+  };
 }
 
 export function mystic(g,F){
@@ -439,7 +614,86 @@ export function mystic(g,F){
 function bowInlay(d,F){
   const {high,energy,light,brass,blue,ivory,gold,lens,thread,leaf,panel,orb,horn}=F;
   const nock=group(d,[-.835,3.597,.088]);
-  if(F.solar){
+  if(F.device==='beads'){
+    // Drona's bow has a sandalwood belly and a file of dark seed beads.
+    panel(d,F.accent,[[-.152,.769,.171],[.19,.813,.191],[.338,1.329,.176],[.069,1.938,.187],[-.173,1.737,.164]],.036);
+    horn(d,gold,[[.031,.699,.15],[.322,1.06,.177],[.317,1.413,.189],[-.04,2.011,.162]],[.071,.142,.096,.014],16,8);
+    const strand=F.range(high?13:7,(_,u)=>[.002+.242*sin(u*pi)-.056*u,.839+u*1.137,.263+.051*sin(pi*u)]);
+    thread(d,brass,strand,.027,strand.length);
+    for(const [i,p] of strand.entries()){
+      const bead=orb(d,i%4?F.leather:gold,p,.054,.064,.059,high?9:5);
+      if(high&&i%4){
+        bead.rotation.z=-.697+.088*i;
+        F.ring(d,brass,p,.054,.008,[pi*.5,0,bead.rotation.z],9);
+      }
+    }
+    horn(nock,F.accent,[[-.119,-.349,.053],[.141,-.14,.119],[.228,.172,.117],[.159,.491,.027]],[.057,.164,.073,.002],12,7);
+    if(high){
+      thread(nock,gold,[[.061,-.342,.107],[.266,-.113,.161],[.266,.148,.140],[.166,.472,.049]],.027);
+      F.seal(d,[-.681,2.818,.148],.137);
+    }
+  }else if(F.device==='arrow'){
+    // The bundled reed limbs are joined with three bindings and backed
+    // by a spear-point of silver. The silhouette ends in a short hook.
+    for(let j=0;j<3;j++){
+      const p=F.range(12,(_,u)=>[.061+.197*sin(pi*u)-.316*u+j*.078,.759+u*1.458,.188-.028*j]);
+      thread(d,j===1?gold:F.armor,p,.042,11);
+      if(high)for(const a of [2,5,8])F.ring(d,brass,p[a],.048,.015,[pi*.5,0,.098*a-.223],10);
+    }
+    for(const y of [1.229,1.55,1.871]){
+      const h=group(d,[.172-.361*(y-1.136),y,.231],[0,0,.419]);
+      panel(h,F.accent,[[-.129,-.129],[0,.004],[.112,-.122],[0,.206]],.036);
+      if(high)thread(h,light,[[-.118,-.126,.019],[0,.025,.028],[.119,-.126,.019]],.01);
+    }
+    horn(nock,F.armor,[[-.036,-.376,.001],[.23,-.112,.078],[.367,.051,.026],[.369,.366,.011]],[.093,.086,.067,.006],13,7);
+    leaf(d,F.armor,[-.195,1.957,.176],.947,.112,.722,-.049,true);
+  }else if(F.device==='cobra'){
+    for(const side of sides){
+      const a=group(nock,[-.113,-.367,.036],[0,0,-.204*side]);
+      horn(a,side===1?F.armor:ivory,[[0,0,0],[.089,.217,.096],[.153,.538,.087],[.101,.829,.031],[-.034,1.034,-.064]],[.129,.118,.088,.052,.002],17,7);
+      if(high)for(let j=1;j<6;j++)F.ring(a,j%2?gold:F.accent,[.028+j*.023,.087*j,.018*j],.128-j*.005,.013,[pi/2,0,-.064],11);
+    }
+    for(let i=0;i<(high?11:5);i++){
+      const f=i/(high?10:4),y=.934+f*1.116,x=.114+.181*sin(f*pi)-.349*f;
+      const q=group(d,[x,y,.166],[0,0,.981*f-.248]);
+      panel(q,i%2?F.accent:F.armor,[[-.162,-.094],[0,-.131],[.161,-.091],[.175,.167],[0,.128],[-.178,.175]],.062);
+      if(high)thread(q,gold,[[-.16,.133,.014],[0,.079,.061],[.166,.139,.018]],.011);
+    }
+    orb(d,lens,[.12,1.354,.278],.05,.101,.041,9);
+  }else if(F.device==='spokes'){
+    F.seal(d,[.166,1.496,.163],.139,'wheel');
+    leaf(d,F.armor,[.112,1.819,.197],.911,.107,.793,-.103,true);
+    horn(nock,gold,[[0,-.297,0],[.101,-.002,.073],[.056,.202,.073],[-.184,.311,.061]],[.121,.114,.069,.003],12,7);
+    if(high){
+      F.ring(d,brass,[.166,1.496,.161],.36,.022);
+      F.seal(d,[-.693,2.819,.172],.096,'wheel');
+      for(let i=0;i<11;i++){
+        const a=i*tau/11;
+        leaf(d,gold,[.166-.355*sin(a),1.496+.355*cos(a),.16],.199,.048,a+.803,-.031);
+      }
+    }
+  }else if(F.device==='tiger'){
+    for(let j=0;j<4;j++){
+      const x=.107-.054*j,y=.939+.28*j,z=.137-.011*j;
+      horn(d,ivory,[[x,y,z],[x+.292,y+.057,z+.016],[x+.388,y+.183,z],[x+.435,y+.408,z-.012]],[.118,.102,.061,.003],12,7);
+      if(high)leaf(d,F.accent,[x-.137,y-.072,z+.073],.513,.086,-.976,.025,true);
+    }
+    horn(nock,brass,[[0,-.297,0],[.228,-.002,.073],[.26,.295,.073],[.051,.563,.061]],[.121,.114,.069,.003],12,7);
+    if(high)F.seal(d,[-.601,2.779,.194],.116);
+  }else if(F.device==='plume'){
+    for(let i=0;i<(high?6:3);i++){
+      const q=i/(high?5:2),p=group(d,[.147-.31*q,1.015+.979*q,.185-.097*q],[0,0,-1.138+.965*q]);
+      leaf(p,gold,[0,0,0],.757,.12,0,.047);
+      leaf(p,F.armor,[0,.019,.016],.684,.097,0,.062);
+      orb(p,F.accent,[0,.494,.083],.077,.129,.036,high?10:5);
+      if(high){
+        orb(p,lens,[0,.482,.124],.046,.091,.017,8);
+        thread(p,light,[[0,.023,.059],[0,.206,.079],[0,.388,.083]],.01);
+      }
+    }
+    horn(nock,gold,[[0,-.368,.021],[.249,-.048,.083],[.304,.202,.062],[.172,.512,.026]],[.139,.078,.048,.003],13,7);
+    leaf(nock,F.accent,[.072,-.263,.079],.746,.104,-.103,-.052,true);
+  }else if(F.solar){
     for(let i=0;i<(high?5:3);i++){
       const q=i/(high?4:2);
       leaf(d,i%2?brass:gold,[.16-.233*q,.911+.976*q,.072],.761-.213*q,.118,-.453-.387*q,.018);

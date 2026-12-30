@@ -1,53 +1,21 @@
-import {heroHead} from './faces.mjs';
-import {ease,performanceFor,release} from './armor-casts.mjs';
+import {ready,reaction,fallPose,recover} from './armor-duel.mjs';
+import {heroHead,soldierHead} from './faces.mjs';
+import {bowRig} from './armor-archery.mjs';
+import {ease,performanceFor} from './armor-casts.mjs';
 import {forge,group,sides,vec,pi,sin,cos} from './armor-forge.mjs';
 import {helmet} from './armor-helmets.mjs';
 import {cuirass,pauldron,backRig} from './armor-body.mjs';
 import {regalia} from './armor-drapery.mjs';
 import {arm,leg} from './armor-limbs.mjs';
-import {arrow,bow,crossbow,gada,mystic,shield,spear,sword} from './armor-weapons.mjs';
+import {blade as talwar,buckler,sceptre} from './armor-arsenal.mjs';
+import {crossbow,gada,mystic,shield,spear,sword} from './armor-weapons.mjs';
 
 const T=globalThis.THREE;
-const up=new T.Vector3(0,1,0), down=new T.Vector3(0,-1,0), forward=new T.Vector3(0,0,1);
-
-function bowRig(body,archer,F,sockets){
-  const flex=bow(archer.hand,F);
-  const shaft=group(body,undefined,undefined,true);
-  arrow(shaft,F);
-  sockets.tip=group(shaft,[0,0,4.53]);
-  sockets.weapon=F.solar?sockets.tip:archer.hand;
-  const strings=sides.map(s=>{
-    const h=group(body,undefined,undefined,true);
-    F.rod(h,F.energy,[0,0,0],[0,s,0],.009,.009,4);
-    return h;
-  });
-  const v=new T.Vector3(), a=new T.Vector3();
-  return (hand,attack,cast)=>{
-    const grip=archer.hand;
-    const pull=(grip.position.distanceTo(hand.position)-3.19)*.149;
-    const recoil=Math.max(0,cast-release);
-    const tip=flex(pull*(1-attack)-attack*(.094+.047*Math.exp(-recoil*23)*sin(recoil*177)));
-    shaft.visible=cast<release+.009||cast>.879;
-    shaft.position.copy(hand.position);
-    a.set(0,.271,0).applyQuaternion(grip.quaternion).add(grip.position).sub(hand.position).normalize();
-    // At the loose, the center of the string springs into line with the
-    // two nocks. Keep the arrow on the string as the draw hand recoils.
-    v.set(0,0,tip[2]).applyQuaternion(grip.quaternion).add(grip.position);
-    shaft.position.lerp(v,attack**3);
-    shaft.quaternion.setFromUnitVectors(forward,a);
-    for(let i=0;i<2;i++){
-      const h=strings[i];
-      h.position.copy(shaft.position);
-      v.set(0,sides[i]*tip[1],tip[2]).applyQuaternion(grip.quaternion).add(grip.position).sub(h.position);
-      h.scale.y=v.length();
-      h.quaternion.setFromUnitVectors(i===0?down:up,v.normalize());
-    }
-  };
-}
-
 export function build(id,detail=2){
   const F=forge(id,detail);
-  const {hero,type,K,shade,heavy,archer,n}=F;
+  const {hero,type,K,shade,heavy,archer,n,weapon,bulk}=F;
+  const staff=id==='K21',pole=weapon==='spear'||staff,blade=weapon==='sword';
+  const guard=id==='P20'||id==='K22'||id==='P25'||id==='K20';
   const drawn=archer&&id!=='K03', conjurer=id==='K16'||type===5, reins=id==='P16';
   const root=new T.Group();
   root.name=id;
@@ -55,16 +23,17 @@ export function build(id,detail=2){
   const body=joint(root),hip=joint(body),chest=joint(body);
   const head=joint(body,[0,2.806,.112]);
   const trunk=group(chest);
-  const bulk=heavy?1.166:shade?.891:type===5?.914:1;
   trunk.scale.set(bulk,1,bulk);
   cuirass(trunk,F);
   if(type===5||id==='K16')backRig(trunk,F);
-  const face=hero?heroHead(id,detail):null;
-  if(hero)head.add(face); else helmet(head,F);
+  const face=hero?heroHead(id,detail):F.open?soldierHead(id,detail):null;
+  if(face)head.add(face);
+  if(!hero)helmet(head,F);
   const silks=regalia(hip,chest,F);
   const legs=sides.map(s=>leg(root,s,F));
   const arms=sides.map(s=>{
-    const handRig=arm(body,s,conjurer,F);
+    const open=conjurer||(s===1&&(staff||id==='P23'));
+    const handRig=arm(body,s,open,F);
     const shoulder=joint(body);
     pauldron(shoulder,s,F);
     const socket=vec([1.082*bulk*s,2.326,0]);
@@ -77,15 +46,29 @@ export function build(id,detail=2){
   const castPose=hero?performanceFor(F):null;
   const axis=new T.Vector3(), delta=new T.Vector3();
   const sockets={right:R,left:L,head,chest:group(chest,[0,1.945,.761]),weapon:R,tip:R};
-  if(hero)root.userData.sockets=sockets;
-  const bowPose=drawn?bowRig(body,left,F,sockets):null;
-  if(id==='K03')crossbow(R,F);
+  if(hero){
+    sockets.rightShoulder=right.upper;
+    sockets.rightElbow=right.lower;
+    sockets.leftShoulder=left.upper;
+    sockets.leftElbow=left.lower;
+    root.userData.sockets=sockets;
+  }
+  const bowPose=drawn?bowRig(body,left,right,F,sockets):null;
+  const support=id==='K03'?crossbow(R,F):null;
   if(id==='P02'||id==='P15')shield(L,F);
   if(type===2||shade)sword(R,F);
   if(id==='K02'||shade)sword(L,F);
-  if(id==='P15'){
+  if(guard)buckler(L,F);
+  if(blade){
+    sockets.weapon=sockets.tip=talwar(R,F);
+    if(id==='P21'||id==='K24')sockets.parry=talwar(L,F,true);
+  }
+  if(staff){
+    sockets.weapon=sockets.tip=sceptre(R,F);
+  }else if(pole){
     spear(R,F);
     sockets.tip=group(R,[0,5.062,0]);
+    if(id!=='P15')sockets.weapon=sockets.tip;
   }
   if(heavy){
     gada(R,F);
@@ -117,7 +100,14 @@ export function build(id,detail=2){
     }
   }
 
-  function animate(time,move=0,attack=0,seed=0,cast=0){
+  function animate(time,move=0,attack=0,seed=0,cast=0,motion){
+    const fall=motion?.fall??0;
+    if(fall){
+      const stop=ease(.207,0,fall);
+      move*=stop;
+      attack*=stop;
+    }
+    body.rotation.x=0;
     if(castPose&&cast>0){
       const rest=ease(.111,0,cast)+ease(.847,1,cast);
       move*=rest;
@@ -139,14 +129,15 @@ export function build(id,detail=2){
       L.rotation.set(.043,-.081+.139*sway,.121+.208*move-.133*attack);
       R.rotation.set(.063,-.08,1.031+.101*attack);
     }else if(id==='K03'){
-      R.position.set(-.452,2.036+.095*rest,1.037+.154*attack);
-      R.rotation.set(-.139+.219*move+.146*attack,-.014,.073*sway);
-      L.position.set(-.276,2.121+.086*rest,2.01+.138*attack);
-      L.rotation.set(.214,.019,.683);
+      R.position.set(-.452,2.036+.095*rest,1.037-.273*attack+.051*sway);
+      R.rotation.set(-.092+.219*move-.127*attack,-.014,.073*sway);
+      support(L,attack);
     }else if(heavy){
       // The second fist follows the shaft in the weapon's own coordinates.
       R.position.set(-.806+.613*attack,1.221+.093*rest-.328*attack,1.405+.387*attack);
       R.rotation.set(-.196+2.235*attack+.186*move,.087+.28*attack,.726-.54*attack+.074*sway);
+    }else if(blade){
+      ready(F,R,L,rest,sway,attack);
     }else if(conjurer){
       R.position.set(-1.242-.199*attack,1.442+.179*rest+.561*attack,1.703+.318*attack);
       L.position.set(1.242+.237*attack,1.112-.17*rest+.539*attack,1.587+.236*attack);
@@ -163,7 +154,7 @@ export function build(id,detail=2){
       R.position.set(-.771,1.228+.139*rest,1.411+.204*sway);L.position.set(.771,1.249-.098*rest,1.521-.23*sway);
       R.rotation.set(.111,.198,.092);L.rotation.set(.084,-.151,-.071);
     }else{
-      if(id==='P15'){
+      if(pole){
         R.position.set(-1.923,1.514+.064*rest+.236*move+.436*attack,.978+.619*attack);
         R.rotation.set(.036+.123*move+1.409*attack,.267,.035+.084*sway);
       }else{
@@ -171,7 +162,7 @@ export function build(id,detail=2){
         R.position.set(-(shade?2.023:1.793)+attack*.71,(shade?.765:.306)+.133*rest+.392*move+attack*1.27,(shade?1.471:.97)-.573*sway+thrust*attack);
         R.rotation.set((shade?2.273:K?2.083:2.411)-attack*1.116-.39*move,-.4+.583*attack,K?.551+.18*sway:.329+.18*sway);
       }
-      if(id==='P02'||id==='P15'){
+      if(guard||id==='P02'||id==='P15'){
         L.position.set(1.473-.241*attack,1.214+.062*rest+.133*move,1.456+.333*attack-.329*sway);
         L.rotation.set(-.104+.142*attack,.297-.136*attack,-.174+.14*sway);
       }else{
@@ -179,50 +170,74 @@ export function build(id,detail=2){
         L.rotation.set((shade?.908:2.511)-attack*.712,.341-.626*attack,-.419+.22*sway);
       }
     }
-    const weight=castPose?.(cast,body,hip,chest,head,R,L)??0;
+    const weight=castPose?.(cast,body,hip,chest,head,R,L,motion)??0;
+    if(motion)reaction(F,body,chest,hip,head,R,L,motion,cast,t,sockets.tip,delta);
+    if(drawn){
+      head.position.set(0,2.781,.154).applyQuaternion(chest.quaternion);
+      left.shoulder.position.copy(left.socket).applyQuaternion(chest.quaternion);
+      bowPose.aim(head,t,move,attack,cast,motion);
+    }
+    const victor=motion?.victory?recover(F,motion.victory,body,hip,chest,head,R,L):0;
+    if(fall)fallPose(F,fall,body,hip,chest,head,R,L);
     head.position.set(0,2.781,.154).applyQuaternion(chest.quaternion);
-    face?.userData.animate?.(time,move,attack,seed,cast);
-    silks(t,move,attack,cast);
+    face?.userData.animate?.(time,move,attack,seed,cast,motion);
+    silks(t,move,attack,cast,fall);
     const step=(F.type===16&&F.K===false?0:weight)*ease(.094,.285,cast)*ease(.936,.796,cast);
-    for(const pose of legs)pose(body.position.y,phase,move,attack,body.position,step);
+    for(const pose of legs)pose(body.position.y,phase,move,attack,body.position,step,fall);
     for(const {shoulder,socket} of arms)shoulder.position.copy(socket).applyQuaternion(chest.quaternion);
     if(heavy){
       // Keep both fists on the haft. Project the two linked grips back into
       // reach before solving the elbows, never stretch the handle.
       axis.set(0,-.876,0).applyQuaternion(R.quaternion);
-      if(weight){
-        for(let i=0;i<4;i++){
-          delta.copy(R.position).sub(right.shoulder.position).clampLength(0,2.641);
-          R.position.copy(right.shoulder.position).add(delta);
-          delta.copy(R.position).add(axis).sub(left.shoulder.position).clampLength(0,2.641);
-          R.position.copy(left.shoulder.position).add(delta).sub(axis);
-        }
-        // Raise the grip by the penetration of the domed cap at impact.
-        const fall=axis.y/.876;
-        const floor=1.156+.151*fall*fall+fall*3.17-body.position.y;
-        R.position.y=Math.max(R.position.y,floor);
+      for(let i=0;i<4;i++){
+        delta.copy(R.position).sub(right.shoulder.position).clampLength(0,2.641);
+        R.position.copy(right.shoulder.position).add(delta);
+        delta.copy(R.position).add(axis).sub(left.shoulder.position).clampLength(0,2.641);
+        R.position.copy(left.shoulder.position).add(delta).sub(axis);
       }
+      // Raise the grip by the penetration of the domed cap at impact.
+      const slope=axis.y/.876;
+      const floor=1.156+.151*slope*slope+slope*3.17-body.position.y;
+      R.position.y=Math.max(R.position.y,floor);
       L.position.copy(R.position).add(axis);
       L.quaternion.copy(R.quaternion);
     }
-    if(id==='P15'&&weight){
-      axis.set(0,5.11,0).applyQuaternion(R.quaternion);
-      R.position.y=Math.max(R.position.y,axis.y-body.position.y+.027);
-    }
+    if(staff){
+      sockets.tip.rotation.set(.461+t*.618,t*1.27+cast*6.28,.733-.148*sin(t*2.2));
+      left.flex?.(ease(.294,.64,cast)*ease(.976,.738,cast));
+    }else if(id==='P23')left.flex?.(.7-.4*attack-.418*weight);
     for(const {s,shoulder,guide,hand,pose} of arms){
-      if(((type===2||shade)&&attack>0)||(!heavy&&weight>0)) {
-        guide.copy(hand.position).sub(shoulder.position).clampLength(0,2.654);
+      if(!heavy) {
+        const reach=2.654;
+        guide.copy(hand.position).sub(shoulder.position).clampLength(0,reach);
+        if(pole&&s<0){
+          // Intersect the reach sphere with the minimum grip-height plane.
+          // Solve in body space even when the warrior is falling backwards.
+          const up=delta.set(0,cos(body.rotation.x),-sin(body.rotation.x));
+          const slope=axis.set(0,1,0).applyQuaternion(hand.quaternion).dot(up);
+          const tip=slope<0?(staff?-4.343:-5.062):(staff?3.793:5.11);
+          const floor=Math.min(reach,tip*slope+.027-body.position.y-up.dot(shoulder.position));
+          const height=up.dot(guide);
+          if(height<floor){
+            guide.addScaledVector(up,-height).clampLength(0,Math.sqrt(reach*reach-floor*floor));
+            guide.addScaledVector(up,floor);
+          }
+        }
         hand.position.copy(shoulder.position).add(guide);
       }
-      guide.set(s*(drawn&&s<0?2.6:1.24),drawn&&s<0?.376:-1,drawn&&s<0?-1.76:-.871);
+      if(drawn&&s<0){
+        const lift=ease(.226,.402,cast)*ease(.849,.683,cast);
+        guide.set(-2.128+.452*lift,-1.271+1.697*lift,-.39-1.48*lift);
+      }else if(heavy){
+        const reach=ease(2.13,4.15,hand.position.y);
+        guide.set(s*1.679,-1.31+1.437*reach,(id==='P14'?.04:-.638)-.216*reach);
+      }else guide.set(s*1.24,-1,-.871);
       pose(shoulder.position,hand.position,guide);
       shoulder.quaternion.copy(chest.quaternion);
       shoulder.rotateZ(s*(drawn?.224:heavy?.149:.083)+s*.088*attack);
     }
     if(drawn){
-      const loose=ease(release-.027,release,cast)*ease(.873,.748,cast);
-      bowPose(R,attack+loose,cast);
-      right.flex?.(loose+attack**3);
+      bowPose.loose(attack,cast,fall||victor,motion?.duel);
     }else if(hero&&type===16){
       const opening=K?ease(.512,.629,cast)*ease(.902,.73,cast):ease(.215,.493,cast)*ease(.933,.802,cast);
       right.flex?.(opening);
@@ -231,5 +246,7 @@ export function build(id,detail=2){
   }
   root.userData.animate=animate;
   animate(0);
+  // The field normalizes each champion by the height of the neck pivot.
+  if(hero)F.meters=.824*F.stature/(body.position.y+head.position.y);
   return root;
 }

@@ -1,4 +1,5 @@
 // The same sculpts drive the articulated viewer, close battles and the army batches.
+import { byId } from "../grand/champions.mjs";
 import { build as divine } from "./divine.mjs";
 import { finishCairn } from "../src/armada/cairn.mjs";
 import { patinate } from "./armor-patina.mjs";
@@ -9,29 +10,24 @@ import { build as machines } from "./machines.mjs";
 import { build as palaces } from "./palaces.mjs";
 const T = globalThis.THREE;
 T.ColorManagement.legacyMode = false;
-const builders = [
-  null,
-  machines,
-  armor,
-  armor,
-  beasts,
-  armor,
-  machines,
-  fleet,
-  armor,
-  beasts,
-  machines,
-  fleet,
-  fleet,
-  armor,
-  armor,
-  armor,
-  armor,
-  divine,
-];
+const builders = {
+  1: machines,
+  2: armor,
+  3: armor,
+  4: beasts,
+  5: armor,
+  6: machines,
+  7: fleet,
+  8: armor,
+  9: beasts,
+  10: machines,
+  11: fleet,
+  12: fleet,
+  17: divine,
+};
 
 function sculpt(id, detail, side) {
-  const factory = builders[+id.slice(1)];
+  const factory = byId[id] ? armor : builders[+id.slice(1)];
   const raw = factory ? factory(id, detail) : palaces(id, side, detail);
   if (detail === 2) {
     // Starfall's volume bake shades the seams under armor. Preserve pigments

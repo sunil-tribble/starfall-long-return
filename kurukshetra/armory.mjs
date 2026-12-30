@@ -1,10 +1,14 @@
 import { catalog } from "./data.mjs";
+import { champions, byId } from "./grand/champions.mjs";
+import { powerSpec } from "./grand/power-rules.mjs";
 import { model } from "./models/index.mjs";
 import { light, shade } from "./light.mjs";
 const T = THREE,
   $ = (id) => document.getElementById(id),
   canvas = $("view");
 const { scene, renderer, camera } = light(canvas, true);
+const fill = new T.DirectionalLight(0xffdfcc, 0);
+scene.add(fill, fill.target);
 const floor = new T.Mesh(
   new T.PlaneGeometry(70, 70),
   new T.MeshStandardMaterial({ color: 0x202229, roughness: 0.52, metalness: 0.49 }),
@@ -42,135 +46,226 @@ for (let i = 0; i < 72; i++) {
 }
 rings.position.y = 0.003;
 scene.add(rings);
-let current,
-  id,
-  pose = 0,
-  ang,
-  el,
-  dist,
-  focus,
-  air,
-  auto = true,
-  prev = 0;
-function reset() {
-  ang = [3, 4, 13, 15].includes(+id.slice(1)) ? -0.88 : 0.54;
-  el = 0.14;
-  const v = current.userData.size;
-  focus = 0.47 * v.y + air;
-  const mobile = innerWidth <= 850 || innerHeight <= 620;
-  dist =
-    Math.max(v.y * 0.98, (v.x * 0.8 + 0.47 * v.z) / camera.aspect, 0.54) * (mobile ? 3.27 : 2.76);
-  if (air) el = 0.36;
-  if (+id.slice(1) === 4) dist *= 1.13;
-  auto = true;
+const query = new URLSearchParams(location.search);
+const requested = query.get("unit");
+const skirmish = ["P", "K"].map((prefix) =>
+  Object.values(catalog).filter((u) => u.id.startsWith(prefix)),
+);
+const selected = Object.hasOwn(byId, requested) || Object.hasOwn(catalog, requested) ? requested : "P09";
+const armies = [...document.querySelectorAll(".tabs button")];
+const rosters = [...document.querySelectorAll("[data-roster]")];
+const motions = [...document.querySelectorAll("[data-pose]")];
+const portraits = $("units");
+const center = new T.Vector3(), scale = new T.Vector3();
+// Each drawn bow has a different cant. Look past the string on the
+// draw-hand side unless a shield or crested pauldron fills that view.
+const archerView = {
+  P13: -.43, K13: -.43, K15: -.88, P18: -.68, P22: -.91, P24: -.57,
+  K18: .36, K23: -.86, K25: -.86,
+};
+let grand = query.get("roster") === "grand" || !catalog[selected];
+let side = selected.startsWith("K") ? 1 : 0;
+const choices = { grand: byId[selected]?.slot ?? 0, skirmish: catalog[selected] ? +selected.slice(1) - 1 : 8 };
+const roster = () => grand ? champions[side] : skirmish[side];
+const mode = () => grand ? "grand" : "skirmish";
+
+let current, unit, pose = 0, ang, el, dist, air, auto = true, closeup = false;
+let prev = 0, started = 0;
+function pressed(button, active) {
+  button.classList.toggle("selected", active);
+  button.setAttribute("aria-pressed", active);
 }
-function display(next) {
-  id = next;
-  const u = catalog[id],
-    b = u.base;
-  if (current) {
-    scene.remove(current);
+function perform(next) {
+  pose = next;
+  started = performance.now() / 1000;
+  for (const node of motions) pressed(node, Number(node.dataset.pose) === pose);
+}
+function details(open) {
+  $("armory").classList.toggle("open", open);
+  $("details").setAttribute("aria-expanded", open);
+  $("details").textContent = open ? "Close" : "Details";
+}
+
+function power(unit, regular) {
+  const spec = powerSpec(unit.side, unit.slot, regular);
+  const timing = regular ? spec.cooldown + "s cooldown" : "Once per battle";
+  return `<div class="power"><kbd>${regular ? "Y" : "R"}</kbd><b>${spec.name}</b>
+    <small>${timing}</small></div><p>${spec.description}</p>`;
+}
+function describe(u) {
+  $("name").textContent = u.name;
+  $("name").classList.toggle("long", u.name.length > 11);
+  $("role").textContent = u.role;
+  const b = u.base;
+  let text = "";
+  if (b) {
+    const stats = ["hp", "armor", "speed", grand ? "dmg" : "cost"];
+    text = `<p>${b.weapon}${grand ? "" : ` &nbsp; · &nbsp; ${b.building} &nbsp; · &nbsp; Tier ${b.tier}`}</p>
+      <div id="stats">${stats.map((key) =>
+        `<span>${b[key]}<small>${key === "dmg" ? "Damage" : key}</small></span>`).join("")}</div>`;
+  }
+  $("sheet").innerHTML = text + (grand
+    ? power(u, true) + power(u, false)
+    : `<b>${b ? u.ability?.name || u.role : "R · 300 ore · Once per army"}</b>
+       <p>${u.ability?.card_text || u.effect || u.tactic}</p><p>${u.counter || ""}</p>`);
+  $("armory").scrollTop = 0;
+}
+
+function frame() {
+  const width = innerWidth, height = innerHeight;
+  const sidebar = width > 850 && height > 620;
+  const left = sidebar ? width * .33 : height <= 485 ? width * .18 : 0;
+  const top = !sidebar && height > 485
+    ? $("name").getBoundingClientRect().bottom
+    : document.querySelector("header").getBoundingClientRect().bottom;
+  const bottom = $("bar").getBoundingClientRect().top;
+  const focal = .5 * height / Math.tan(T.MathUtils.degToRad(camera.fov) / 2);
+  const fit = (w, h) => focal * Math.max(w / (width - left), h / (bottom - top));
+  camera.setViewOffset(width, height, -left / 2, (height - top - bottom) / 2, width, height);
+  const bow = byId[unit.id]?.weapon === "bow";
+  if (closeup) {
+    // Weapon reach changes the normalized size of the whole figure. Use the
+    // same chin joint and head-length scale as the Grand Battle portraits.
+    const head = current.userData.sockets.head;
+    dist = fit(1.61, 2.55) * head.getWorldScale(scale).y;
+    ang = archerView[unit.id] ?? -.36;
+    el = bow ? .021 : -.095;
+  } else {
+    const v = current.userData.size;
+    ang = bow || [3, 4, 15].includes(+unit.id.slice(1)) ? -.88 : .54;
+    el = air ? .36 : .13;
+    const span = Math.max(v.x, v.z) * (unit.base?.air ? 1.24 : 1.08);
+    dist = fit(span, Math.max(.57, v.y + .16 * v.z) * 1.1);
+  }
+  auto = !closeup;
+  pressed($("portrait"), closeup);
+  $("portrait").textContent = closeup ? "Full view" : "Portrait";
+}
+function inspect(index) {
+  choices[mode()] = index;
+  unit = roster()[index];
+  if (current?.name !== unit.id) {
+    if (current) {
+      scene.remove(current);
+      current.traverse((o) => {
+        if (o.isMesh) o.geometry.dispose();
+      });
+    }
+    air = unit.base?.air || unit.id === "K17" ? .24 : 0;
+    current = model(unit.id, 2);
+    current.position.y = air;
+    scene.add(current);
+    let tris = 0;
     current.traverse((o) => {
-      if (o.isMesh) o.geometry.dispose();
+      if (o.isMesh) tris += (o.geometry.index || o.geometry.attributes.position).count / 3;
     });
+    $("tris").textContent = Math.round(tris).toLocaleString("en-US") + " triangles";
   }
-  air = b?.air || id === "K17" ? 0.24 : 0;
-  current = model(id, 2);
-  current.position.y = air;
-  scene.add(current);
-  reset();
-  let tris = 0;
-  current.traverse((o) => {
-    if (o.isMesh) tris += (o.geometry.index || o.geometry.attributes.position).count / 3;
-  });
-  $("tris").textContent = Math.round(tris).toLocaleString("en-US") + " triangles";
-  document.body.style.setProperty("--army", id[0] === "P" ? "#8edcfa" : "#ff9978");
-  $("armory").innerHTML = `<small>${u.role}</small><h2>${u.name}</h2>
-  ${
-    b
-      ? `<p>${b.weapon} &nbsp; · &nbsp; ${b.building} &nbsp; · &nbsp; Tier ${b.tier}</p>
-  <div id="stats">${["hp", "armor", "speed", "cost"].map((key) => "<span>" + b[key] + "<small>" + key + "</small></span>").join("")}</div>`
-      : ""
-  }
-  <b>${b ? u.ability?.name || u.role : "R · 300 ore · Once per army"}</b><p>${u.ability?.card_text || u.effect || u.tactic}</p><p>${u.counter || ""}</p>`;
-  document
-    .querySelectorAll(".tabs button")
-    .forEach((node, i) => node.classList.toggle("selected", "PK"[i] === id[0]));
-  $("units").innerHTML = Object.values(catalog)
-    .filter((a) => a.id[0] === id[0])
-    .map(
-      (a) =>
-        `<button data-id="${a.id}" title="${a.name}" aria-label="${a.name}" class="${a.id === id ? "selected" : ""}" style="background-image:url('art/${a.id}-thumb.webp')"></button>`,
-    )
-    .join("");
-  $("units").querySelector(".selected").scrollIntoView({ block: "nearest", inline: "nearest" });
-  history.replaceState(null, "", "?unit=" + id);
+  const hero = !!current.userData.sockets?.head;
+  if (!hero) closeup = false;
+  $("cast").hidden = $("portrait").hidden = !hero;
+  perform(pose === 3 && !hero ? 0 : pose);
+  describe(unit);
+  frame();
+  for (const node of portraits.children) pressed(node, node.dataset.id === unit.id);
+  portraits.children[index].scrollIntoView({ block: "nearest", inline: "nearest" });
+  history.replaceState(null, "", "?unit=" + unit.id + (grand ? "&roster=grand" : ""));
 }
-$("units").onclick = (e) => {
-  if (e.target.dataset.id) display(e.target.dataset.id);
+function list() {
+  armies.forEach((node, i) => pressed(node, i === side));
+  rosters.forEach((node) => pressed(node, node.dataset.roster === mode()));
+  document.body.style.setProperty("--army", side ? "#ff9978" : "#8edcfa");
+  portraits.innerHTML = roster().map((u) =>
+    `<button data-id="${u.id}" title="${u.name}" aria-label="${u.name}"
+      style="background-image:url('art/${u.id}-thumb.webp')"></button>`).join("");
+  inspect(choices[mode()]);
+}
+armies.forEach((node, i) => node.onclick = () => {
+  side = i;
+  list();
+});
+rosters.forEach((node) => node.onclick = () => {
+  grand = node.dataset.roster === "grand";
+  const common = roster().findIndex((entry) => entry.id === unit.id);
+  if (common >= 0) choices[mode()] = common;
+  list();
+});
+portraits.onclick = (e) => {
+  if (e.target.dataset.id) inspect([...portraits.children].indexOf(e.target));
 };
-document
-  .querySelectorAll(".tabs button")
-  .forEach((el, i) => (el.onclick = () => display("PK"[i] + id.slice(1))));
+$("details").onclick = () => details(!$("armory").classList.contains("open"));
 $("pose").onclick = (e) => {
-  if (e.target.id === "reset") return reset();
-  if (!e.target.dataset.pose) return;
-  pose = +e.target.dataset.pose;
-  for (const b of document.querySelectorAll("[data-pose]"))
-    b.classList.toggle("selected", e.target === b);
-};
-canvas.onpointerdown = (e) => {
-  canvas.setPointerCapture(e.pointerId);
-  auto = false;
-};
-canvas.onpointermove = (e) => {
-  if (canvas.hasPointerCapture(e.pointerId)) {
-    ang -= e.movementX * 0.009;
-    el = Math.max(0.018, Math.min(1.5, el + e.movementY * 0.007));
+  details(false);
+  if (e.target.dataset.pose) return perform(+e.target.dataset.pose);
+  if (e.target.id === "portrait" || e.target.id === "reset") {
+    closeup = e.target.id === "portrait" && !closeup;
+    frame();
   }
-};
-canvas.onwheel = (e) => {
-  auto = false;
-  dist = Math.min(7, Math.max(0.36, dist * Math.exp(e.deltaY * 0.0014)));
 };
 window.addEventListener("keydown", (e) => {
-  const n = +id.slice(1);
-  if (e.key.startsWith("Arrow"))
-    display(
-      id[0] +
-        String(1 + ((n + (e.key === "ArrowLeft" || e.key === "ArrowUp" ? 15 : 17)) % 17)).padStart(
-          2,
-          "0",
-        ),
-    );
+  if (e.key === "Escape") details(false);
+  const dir = { ArrowLeft: -1, ArrowUp: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
+  if (!dir || e.altKey || e.metaKey || e.ctrlKey) return;
+  e.preventDefault();
+  const n = roster().length;
+  const index = (choices[mode()] + dir + n) % n;
+  inspect(index);
+  if (portraits.contains(document.activeElement)) portraits.children[index].focus();
 });
-const selected = new URLSearchParams(location.search).get("unit");
-display(Object.hasOwn(catalog, selected) ? selected : "P09");
-window.addEventListener("resize", reset);
+
+const pointers = new Map();
+const pinch = () => {
+  const [a, b] = pointers.values();
+  return Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
+};
+function zoom(factor) {
+  auto = false;
+  dist = Math.min(9, Math.max(.3, dist * factor));
+}
+canvas.onpointerdown = (e) => {
+  details(false);
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, e);
+  auto = false;
+};
+canvas.onlostpointercapture = (e) => pointers.delete(e.pointerId);
+canvas.onpointermove = (e) => {
+  const last = pointers.get(e.pointerId);
+  if (!last) return;
+  const span = pointers.size === 2 && pinch();
+  pointers.set(e.pointerId, e);
+  if (span) return zoom(span / pinch());
+  ang -= (e.clientX - last.clientX) * .009;
+  el = T.MathUtils.clamp(el + (e.clientY - last.clientY) * .007, closeup ? -.6 : .018, 1.5);
+};
+canvas.onwheel = (e) => zoom(Math.exp(e.deltaY * .0014));
+
+list();
+window.addEventListener("resize", () => {
+  details(false);
+  frame();
+});
 renderer.setAnimationLoop((ms) => {
   const t = ms / 1000;
-  if (auto) ang += Math.min(0.06, t - prev) * 0.13;
+  if (auto) ang += Math.min(.06, t - prev) * .13;
   prev = t;
-  current.userData.animate(
-    t,
-    pose === 1 ? 1 : 0,
-    pose === 2 ? Math.pow(0.5 - 0.5 * Math.cos(t * 5), 2) : 0,
-    0,
-  );
-  current.position.y = air + (air ? Math.sin(2 * t) * 0.023 : 0);
+  const age = Math.max(0, t - started);
+  current.userData.animate(t, pose === 1 ? 1 : 0,
+    pose === 2 ? Math.pow(.5 - .5 * Math.cos(age * 5), 2) : 0,
+    0, pose === 3 ? Math.min(1, (age % 3.1) / 2.7) : 0);
+  current.position.y = air + (air ? Math.sin(2 * t) * .023 : 0);
+  if (closeup) current.userData.sockets.head.localToWorld(center.set(0, .28, .12));
+  else center.set(0, .5 * current.userData.size.y + air, 0);
   camera.position.set(
     dist * Math.sin(ang) * Math.cos(el),
-    focus + dist * Math.sin(el),
+    dist * Math.sin(el),
     dist * Math.cos(ang) * Math.cos(el),
-  );
-  camera.lookAt(0, focus, 0);
-  camera.setViewOffset(
-    innerWidth,
-    innerHeight,
-    innerWidth > 850 && innerHeight > 620 ? -0.113 * innerWidth : 0,
-    innerHeight * 0.035,
-    innerWidth,
-    innerHeight,
-  );
+  ).add(center);
+  camera.lookAt(center);
+  fill.intensity = closeup ? .55 : 0;
+  if (closeup) {
+    fill.target.position.copy(center);
+    fill.position.copy(camera.position);
+  }
   renderer.render(scene, camera);
 });

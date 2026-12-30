@@ -1,10 +1,9 @@
+import {strike,ease} from './armor-duel.mjs';
+
 // The fifth animation argument is the normalized lifetime of one invocation.
 // .62 coincides with the gameplay event, independently of the simulation rate.
 export const release=.62;
-export function ease(a,b,x){
-  const f=Math.max(0,Math.min(1,(x-a)/(b-a)));
-  return f*f*(3-2*f);
-}
+export {ease};
 
 // Shape-preserving Hermite interpolation. Unequal key intervals give the mace
 // time to gather momentum without rounding off the sudden stop at the ground.
@@ -300,8 +299,45 @@ function place(hand,[x,y,z,rx,ry,rz],w){
   a.set(mix(a.x,rx,w),mix(a.y,ry,w),mix(a.z,rz,w));
 }
 
+// The reinforcements each approach the draw from a different height and
+// guard. The hand solver still finds the same line of aim at release.
+// Pelvis lift, lateral step, lunge, forward lean, bank and ready wrist.
+const guards={
+  P18:[-.359,-.196,.199,.157,.124,-.773],
+  P22:[.149,.194,-.149,-.13,-.106,.317],
+  P24:[-.172,.241,.098,-.09,.196,-.437],
+  K18:[.217,.072,-.172,-.032,-.018,-.153],
+  K23:[-.392,-.281,.227,.211,-.154,.611],
+  K25:[.091,.245,-.237,-.098,.223,.283],
+};
+function marksmanship(id,keys){
+  const [lift,side,lunge,lean,bank,wrist]=guards[id];
+  const stance=keys.stance.map(([t,x,y,z,pitch,yaw,tilt,gaze,turn])=>{
+    const liftBow=ease(.086,.34,t)*ease(.943,.683,t);
+    const drive=ease(.369,.555,t)*ease(.895,.691,t);
+    const load=liftBow-drive;
+    return [t,x+side*liftBow,y+lift*liftBow,z+lunge*drive-.261*load,
+      pitch+lean*liftBow,yaw-.108*load,tilt+bank*liftBow,gaze-.114*load,turn+.154*load];
+  });
+  const left=keys.left.map(([t,x,y,z,rx,ry,rz])=>{
+    const wind=ease(.066,.208,t)*ease(.467,.318,t);
+    return [t,x+side*wind,y-wrist*.711*wind,z-lunge*wind,rx+.196*wind,ry,rz*.427+wrist*wind];
+  });
+  return {stance,left,right:keys.right};
+}
+
 export function performanceFor(F){
-  const keys=shots[F.id];
+  const duel=strike(F);
+  const action=duel&&compile(duel);
+  if(F.type>=18&&action)return action;
+  const source=shots[F.archetype];
+  const cast=compile(guards[F.id]?marksmanship(F.id,source===shots.K15?shots.P13:source):source);
+  if(!action)return cast;
+  return (u,body,hip,chest,head,R,L,motion)=>
+    (motion?.duel?action:cast)(u,body,hip,chest,head,R,L);
+}
+
+function compile(keys){
   const stance=track(keys.stance),right=track(keys.right),left=keys.left&&track(keys.left);
   return (u,body,hip,chest,head,R,L)=>{
     const w=ease(0,.108,u)*ease(1,.852,u);

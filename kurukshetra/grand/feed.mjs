@@ -7,7 +7,7 @@ export class BattleFeed extends LiveFeed {
     super(s);
     this.history.length = 3;
     this.get(this.latest).events = [];
-    Object.assign(this.get(this.latest), { powers: s.powers, abilities: s.abilities, skills: s.skills });
+    Object.assign(this.get(this.latest), { powers: s.powers, abilities: s.abilities, skills: s.skills, duel: s.duel, duelDelay: s.duelDelay });
     this.effects = new Array(24);
     this.view = {
       get: tick => {
@@ -19,8 +19,8 @@ export class BattleFeed extends LiveFeed {
   receive(data, s, changes) {
     const expired = this.get(data.t - this.history.length);
     super.receive(data, s, changes);
-    const { powers, abilities, skills } = data;
-    Object.assign(this.get(data.t), { powers, abilities, skills });
+    const { powers, abilities, skills, duel, duelDelay } = data;
+    Object.assign(this.get(data.t), { powers, abilities, skills, duel, duelDelay });
     // Main-thread poses arrive complete. Keeping the replay chain here would
     // retain a second copy of the worker's steering history after each cut.
     this.get(data.t).steering.previous = undefined;

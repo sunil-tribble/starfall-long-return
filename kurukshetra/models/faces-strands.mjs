@@ -7,9 +7,9 @@ const limit=x=>max(0,min(1,x));
 // Thin tapered ribbons follow the convex side of a lock. A second normal
 // across the ribbon gives each fiber a narrow, moving specular highlight.
 export function strands(h) {
-  const {hair,grid,rand,id}=h;
+  const {hair,grid,rand}=h;
   hair.material.side=T.DoubleSide;
-  const elder=id==='K15';
+  const elder=h.hairTone>0x6f5050;
   const palette=elder?
     [0xf2debe,0xcbb89b,0xffedce,0x957c68,0xdbc5a5]:
     [0x351e1a,0x24181b,0x57332a,0x493325,0x25161a,0x23181a,0x6c4130];
@@ -18,7 +18,7 @@ export function strands(h) {
     const path=new T.CatmullRomCurve3(controls.map(p=>new T.Vector3(...p)),false,'catmullrom',.43);
     const p=new T.Vector3(),tangent=new T.Vector3(),normal=new T.Vector3(),across=new T.Vector3();
     const shift=rand(),variation=.77+rand()*.37;
-    grid(hair,tone,1,steps,(u,v,j,i)=>{
+    grid(hair,tone,1,steps,(u,v,j)=>{
       if(!j){
         path.getPoint(v,p);
         path.getTangent(v,tangent);
@@ -37,16 +37,22 @@ export function strands(h) {
 }
 
 export function hairlineY(id,a) {
-  const forehead=id==='K15'?.758:.718;
+  if(id==='P19')return 1.1;
+  if(id==='P13'||id==='K13'){
+    const part=id==='K13'?-.226:.056;
+    return .708+.047*limit(abs(a-part)*2.76)-.141*limit(abs(a)*.836)**2
+      -.159*limit((abs(a)-.981)*2)-.296*limit(abs(a)-1.57);
+  }
+  if(id==='K23')return 1.1-.55*limit((abs(a)-.983)*3);
+  const forehead=id==='K15'||id==='K18'?.758:.718;
   return forehead+.03*sin(abs(a)*6)-.055*limit(abs(a)*2)
     -.215*limit((abs(a)-.8)*2)-.29*limit(abs(a)-1.57);
 }
 
 export function hairline(h){
   const {id,brow,hairTone,surface,fiber,rand}=h;
-  const loose=id==='K13'||id==='K16'||id==='K15';
-  const archer=id==='P13';
-  const part=id==='K13'?-.41:id==='K16'?.37:.08;
+  const loose=id==='K16'||id==='K15';
+  const part=id==='K16'?.37:.08;
   for(const side of sides){
     for(let i=0;i<82;i++){
       const a=side*(.003+1.43*(i+rand())/82);
@@ -66,7 +72,7 @@ export function hairline(h){
       ];
       fiber(path,.0008+.0016*rand(),16,i%5?undefined:hairTone,.009+.005*rand());
     }
-    const fall=loose?15:archer?9:5;
+    const fall=loose?15:5;
     for(let i=0;i<fall;i++){
       const r=rand(),a=side*(.36+.43*r),p=surface(a,.732);
       const x=side*brow*(.278+.123*r),z=.246-.058*r;
@@ -84,25 +90,27 @@ export function hairline(h){
 export function stubble(h){
   const {id,hairTone,surface,rand,fiber}=h;
   const elder=id==='K15',king=id==='K14',laugh=id==='P14';
-  const thick=laugh||king||id==='K16'||id==='P15';
+  const archer=id==='K13'||id==='P13';
+  const thick=laugh||king||id==='K16'||id==='P15'||archer;
   if(!thick&&!elder)return;
-  const count=elder?69:laugh||king?87:117;
+  const count=archer?id==='K13'?237:96:elder?69:laugh||king?87:117;
   for(const side of sides){
     for(let j=0;j<count;j++){
       const f=rand(),a=side*(.03+1.394*f);
-      const top=.092+.164*f*f+.023*rand();
+      const top=(archer?.119:.092)+.164*f*f+.023*rand();
       const y=top*(.42+.58*rand());
-      const r=.012+.018*rand();
-      const lock=elder?.12:king||laugh?.064:.023;
+      const r=archer?.006+.003*rand():.012+.018*rand();
+      const lock=elder?.12:king||laugh?.064:archer?.004:.023;
       const path=Array.from({length:4},(_,i)=>{
         const v=i/3,t=a+side*(.021*sin(j)+.034*v);
         const p=surface(t,max(.012,y-v*lock)),lift=r*v-.004;
         p[0]+=sin(t)*lift;
-        p[1]-=v*(elder?.058:.008);
+        p[1]-=v*(elder?.058:archer?.002:.008);
         p[2]+=cos(t)*lift;
         return p;
       });
-      fiber(path,.0009+rand()*.0019,5,j%4?hairTone:undefined,.0021);
+      fiber(path,(archer?.28:1)*(.0009+rand()*.0019),archer?3:5,
+        archer?0x553727:j%4?hairTone:undefined,archer?.0004:.0021);
     }
     if(!elder&&!king&&!laugh)continue;
     for(let j=0;j<33;j++){

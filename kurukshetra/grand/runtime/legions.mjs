@@ -7,6 +7,7 @@ import { contactBytes } from '../../src/mission/legion-contacts.mjs';
 import { cast, active as activePower, preparePowers, resolvePowers, damage, transformedSpeed,
   rooted, stunned, silenced, weaponBonus } from '../powers.mjs';
 import { appoint, heroState, groundPursuit } from '../heroes.mjs';
+import { challenge, duelGoal, formationPace, placeDuelShots, resolveDuel } from '../duels.mjs';
 import { deployRanks } from '../deployment.mjs';
 
 export const GRAND_SIZE = 576;
@@ -212,8 +213,9 @@ export function legionPreview(s, chosen, cmd) {
 
 export function legionOrder(s, ids, cmd, record) {
   if (s.result) return 'Battle over.';
+  if (cmd.type === 'duel' || cmd.type === 'breakDuel') return challenge(s, cmd, record);
   if (cmd.type === 'ultimate' || cmd.type === 'skill' || cmd.type === 'cancelPower') {
-    if (cmd.slot != null && (!Number.isInteger(cmd.slot) || cmd.slot < 0 || cmd.slot > 3))
+    if (cmd.slot != null && (!Number.isInteger(cmd.slot) || cmd.slot < 0 || cmd.slot >= s.heroes[s.player].length))
       return 'Choose a hero.';
     return cast(s, s.player, cmd);
   }
@@ -563,6 +565,7 @@ function inPack(f, u) {
 }
 
 function intent(s, f, u) {
+  if (u.kind === 0 && s.duel && !s.duel.end && u.id === s.duel.ids[u.side]) return duelGoal(s, u);
   // Unarmed champions accompany a formation or approach a designated
   // enemy. Warriors keep their individual weapon lock and reload period.
   if (u.kind === 0 && u.slot === 3) {
@@ -579,7 +582,7 @@ function intent(s, f, u) {
   const range2 = range * range;
   u.cooldown = Math.max(0, u.cooldown - DT);
   let order = u.order;
-  if (order.type === 'charge' && s.tick > order.until) order = u.order = charge;
+  if (order.type === 'charge' && formationTick(s, u) > order.until) order = u.order = charge;
   if (order.type === 'move' || order.type === 'formation' || order.type === 'rally') return order;
   // Finish a bombing run even if the first hit kills its target. Any new
   // player order cancels the pass immediately.
@@ -641,10 +644,23 @@ function intent(s, f, u) {
 // defenders. Pinning on the arrival tick can lock two hulls together.
 const pinned = (u, tick) => u.order.type === 'hold' && (u.order.pin ?? 0) <= tick;
 
-function march(u, goal, tick, arrival, army, power) {
+// The cavalry and outer squadrons fight on the flanks. The central
+// chevrons (six files either side of the axis) escort the slower line.
+function mainLine(u) {
+  return u.wing !== 'left' && u.wing !== 'right' && (u.wing !== 'air' || u.section < 6);
+}
+
+// Resume the acceleration curve where the opening duel left it. Later
+// commands, including explicit attacks on a challenger, use the live clock.
+function formationTick(s, u) {
+  return s.duel?.delay && u.order.start === 0 && mainLine(u) ? s.tick - s.duel.delay : s.tick;
+}
+
+function march(u, goal, tick, arrival, army, power, openingDuel) {
   const dx = goal.x - u.x, dz = goal.z - u.z;
   const d = Math.sqrt(dx * dx + dz * dz);
-  const step = (power ? transformedSpeed : stats(u).speed) * DT;
+  const step = goal.duelSpeed ? Math.min(d, goal.duelSpeed * stats(u).speed * DT)
+    : (power ? transformedSpeed : stats(u).speed) * DT;
   if (goal === u.order && d <= step && tick >= goal.until) {
     u.x = goal.x;
     u.z = goal.z;
@@ -665,6 +681,7 @@ function march(u, goal, tick, arrival, army, power) {
           if (u.wing === 'fleet') return;
           if (u.wing === 'air' && u.wave >= (army.exposed && u.lane === army.exposed ? 3 : 2)) return;
         }
+        if (openingDuel && !goal.start && mainLine(u)) pace *= formationPace;
         // A smooth rolling start carries through each company in turn.
         const t = Math.min(1, (tick - goal.start) / goal.ramp);
         pace *= (1 - goal.gather * early) * (0.22 + 0.78 * t * t * (3 - 2 * t));
@@ -714,6 +731,8 @@ export function stepLegions(s) {
     damage(s, v, v.kind === 0 ? Math.max(1, raw - v.profile.armor) : raw, u);
   }
   resolvePowers(s);
+  const openingDuel = s.duel?.opening && !s.duel.end;
+  if (s.duel && !s.duel.end) resolveDuel(s);
   // Staged in roster order, which determines collision and reserve order.
   // Positions and deadlines stay binary64. Index zero is the empty link.
   const { data, ids } = f.contacts;
@@ -723,7 +742,7 @@ export function stepLegions(s) {
     const goal = f.goals[u.id];
     const power = u.kind === 0 && u.slot === 3 && !u.side ? activePower(s, u.side, 3) : null;
     const blocked = (s.stuns && stunned(s, u)) || (u.kind === 0 && rooted(s, u));
-    if (!blocked && goal && goal.hp !== 0) march(u, goal, s.tick, f.arrival, s.armies[u.side], power);
+    if (!blocked && goal && goal.hp !== 0) march(u, goal, formationTick(s, u), f.arrival, s.armies[u.side], power, openingDuel);
     if (u.focus && !f.live[u.focus]?.hp) u.focus = null;
     const p = 8 * ++active;
     data[p] = u.x;
@@ -768,6 +787,7 @@ export function stepLegions(s) {
     army.z = z;
   }
   units.length = n;
+  if (s.duel && (!s.duel.end || s.duel.end === s.tick + 1)) placeDuelShots(s);
   const alive = [];
   for (const a of s.armies) {
     if (a.count) {
