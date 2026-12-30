@@ -193,11 +193,11 @@ function advance() {
     showMenu();
   }
 }
-function frame(now) {
+function frame(now, prime = false) {
   if (failed) return;
   try {
     const dt = last === undefined ? 0 : clamp((now - last) / 1000, 0, 0.2);
-    last = now;
+    last = prime ? undefined : now;
     const moving = !paused && !openingOrder;
     if (moving && !s.result) {
       // Briefly stretch a decisive arrow's flight only in default-speed
@@ -206,7 +206,7 @@ function frame(now) {
       debt = Math.min(debt + dt * pace, 0.2 * Math.max(1, speed));
       advance();
     }
-    const tick = feed.time(s.result ? 1 : debt / DT);
+    const tick = prime ? feed.latest : feed.time(s.result ? 1 : debt / DT);
     ui.update(dt);
     if (s.duel && s.duel.start !== lastDuel) {
       lastDuel = s.duel.start;
@@ -269,6 +269,7 @@ function frame(now) {
       ctx.clearRect(0, 0, innerWidth, innerHeight);
       if (!ui.clean) ui.draw(ctx);
     }
+    if (prime) return;
     sound.update(feed, tick, field, moving && !s.result);
     requestAnimationFrame(frame);
   } catch (err) {
@@ -379,6 +380,10 @@ async function start() {
     ui.charge();
     cinema(true);
     await stream.ready();
+    // The opening duel introduces posed archers on the second snapshot.
+    // Bind its real geometry and light passes under the loading screen,
+    // before the playback clock starts or the announcer enters.
+    if (openingDuel) frame(0, true);
   }
   $('load').value = 4;
   // Use the browser's animation clock from the first presentation. An
