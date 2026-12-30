@@ -128,10 +128,10 @@ export class CorneaMaterial extends T.MeshPhysicalMaterial {
         float above=lidTop-aperture.y;
         float below=aperture.y-lidBase;
         float lash=smoothstep(.12,.91,sin(87.*x+11.*above)+.43*sin(119.*x))*(1.-smoothstep(.031,.119,eyeFootprint));
-        float shade=smoothstep(.009,.584,above-.04*lash);
+        float shade=smoothstep(.022,.609,above-.048*lash);
         float margin=smoothstep(.004,.157,below);
         float blinkShadow=1.-smoothstep(.222,.879,closure.x);
-        float opening=(.226+.774*shade)*(.43+.57*margin)*blinkShadow;
+        float opening=(.162+.838*shade)*(.43+.57*margin)*blinkShadow;
         upperShade=smoothstep(.012,.163,above-.061*lash)*smoothstep(.009,.128,below);
         float corner=smoothstep(.359,.973,abs(x));
         float limbus=smoothstep(.785,1.145,pupilDistance);
@@ -180,10 +180,12 @@ export class CorneaMaterial extends T.MeshPhysicalMaterial {
         // open to skylight entering through the top of the clear dome.
         float scatter=irisMask*smoothstep(-.063,.619,-radius.y);
         totalDiffuse+=lightbox*eyePigment*scatter*opening*vec3(1.46,1.13,.84);
-        // Direct sun and a bright enchanted projectile can overlap in
-        // the duel. Compress white sclera before the film highlights.
-        totalDiffuse/=1.+(.38+1.32*limbus)*max3(totalDiffuse);
-        totalSpecular*=mix(.58*blinkShadow+.42*opening,.41*opening,limbus)*(1.-.39*corner);
+        // Sun and projectile light can overlap. Roll off bright sclera
+        // before applying the moving lid shadow so it retains contrast
+        // in sunlight without dimming the reflected source on the iris.
+        totalDiffuse/=1.+(.38+3.48*limbus)*max3(totalDiffuse);
+        totalDiffuse*=1.-.381*limbus*(1.-shade);
+        totalSpecular*=mix(.58*blinkShadow+.42*opening,.293*opening,limbus)*(1.-.39*corner);
         totalEmissiveRadiance*=opening;
         totalSpecular/=1.+(.433+.421*limbus)*max3(totalSpecular);
         #include <transmission_fragment>

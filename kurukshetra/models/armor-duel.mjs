@@ -186,7 +186,11 @@ function duelArchery(F,time,u,m,body,hip,chest,head,R,L){
   const seek=ease(.039,.241,u)*ease(.423,.236,u);
   const late=ease(.632,.715,u)*ease(.91,.776,u);
   const nod=ease(.726,.824,u)*ease(.983,.867,u);
-  head.rotation.x+=unhurt*(.43*lean+.064*seek-.051*draw+.024*strain+
+  // Arjuna lowers his brow over the arrow. Karna keeps his chin
+  // high and sights beneath the lower edge of the sun. The gaze
+  // solver compensates for both gestures at the end of the pose.
+  const sight=(sun?-.091:.089)*anchor;
+  head.rotation.x+=unhurt*(sight+.43*lean+.064*seek-.051*draw+.024*strain+
     .012*watch-.042*late+.078*nod-.058*charged*anchor+.061*fatigue*(1-anchor));
   head.rotation.y+=unhurt*(.119*lift+.046*variation*seek+.061*late-.056*nod);
   head.rotation.z+=unhurt*(.092*sign*seek+.069*anchor-.081*late+.039*nod);

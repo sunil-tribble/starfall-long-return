@@ -326,7 +326,7 @@ export function arrow(g,F){
   lightShaft.emissiveIntensity=4.1;
   lightShaft.color.set(solar?0xff4621:0x19ebff);
   const wood=divine?lightShaft:high?F.mat(F.K?0x803b1f:0x96501d,.13,.47):F.steel;
-  F.rod(h,wood,[0,0,0],[0,base+.141,0],divine?.021:.029,.023,F.n(12,6,4));
+  F.rod(h,wood,[0,mid?.034:0,0],[0,base+.141,0],divine?.021:.029,.023,F.n(12,6,4));
   broadhead(group(h,[0,base,0],[0,pi*.461,0]),F,solar?.141:.122,4.53-base);
   if(!mid)return;
   // Leave room for the fingertips to roll forward over the nock. The
@@ -336,9 +336,15 @@ export function arrow(g,F){
     F.rod(h,gold,[0,y-.037,0],[0,y+.029,0],.037,.034,8);
     binding(h,F,y-.036,y+.033,.035,4,brass);
   }
+  // Short gilded lips straddle the serving at the origin. Round the
+  // throat forward along both slopes of the cord, clear of the glove.
   for(const s of sides){
-    F.rod(h,ivory,[s*.024,-.05,0],[s*.021,.079,0],.012,.018,7);
+    F.shell(h,gold,[[-.014,.004,.008,0,s*.027],[-.008,.008,.015,0,s*.027],
+      [.007,.009,.018,0,s*.027],[.022,.011,.019,0,s*.023],[.042,.011,.015,0,s*.015]],
+      high?10:6,([x,y,z])=>[x,y+.47*Math.abs(z),z]);
   }
+  F.shell(h,brass,[[.019,.003],[.027,.016],[.037,.031],[.043,.031],[.055,.024],[.064,.023]],high?12:6);
+  if(high)F.rod(h,gold,[0,.047,0],[0,.054,0],.031,.029,10);
   const vane=F.elder?ivory:divine?F.lens:F.accent;
   for(let j=0;j<3;j++){
     const blade=group(h,undefined,[0,.478+j*2*pi/3,0]);

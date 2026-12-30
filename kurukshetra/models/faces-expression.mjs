@@ -195,6 +195,10 @@ export function performance(h,look) {
     const windup=max(motion?.anticipation??0,4*prepare*(1-prepare)),tracking=motion?.watch??0;
     const notice=max(windup,tracking);
     const startle=smooth(tracking/.46)*(1-smooth((tracking-.544)/.456));
+    // The brow rises on first sight. Keep the lower lid braced through
+    // the draw and let the cheek rise as the string comes free.
+    const aim=motion?.duel&&(solar||focused)?1-victory:0;
+    const braceEye=aim*(1-shock);
     const alert=max(startle,smooth(windup/.78))*(1-.85*strain)*(1-shock);
     const restAfter=cast?bell(loose,.165,.074)*(1-shock):0;
     const tremor=hold?hold*(.011+.012*charged+.021*fatigue)*sin(t*33.19+.56*sin(t*17.1)):0;
@@ -230,9 +234,9 @@ export function performance(h,look) {
     // release before the lower eyelid relaxes and the gaze settles.
     const aftershot=cast?bell(loose,.087,.052):0;
     const watch=motion?.duel?.071*(1-victory)+.035*notice:0;
-    const squint=clamp(.073+watch+.204*focus+.074*move+.31*shock+.092*brace+.116*fatigue+
-      .047*recovery+.125*aftershot+.028*restAfter+.026*charged*hold-.231*alert+.019*inhale+tremor+
-      (bhima?.118+.335*grin:solar?-.047*anchor:.089*swagger));
+    const squint=clamp(.073+watch+braceEye*(.105+(solar?.066:.123)*anchor)+.204*focus+.074*move+.31*shock+.092*brace+.116*fatigue+
+      .047*recovery+.125*aftershot+.028*restAfter+.026*charged*hold-(.231-.135*braceEye)*alert+.019*inhale+tremor+
+      (bhima?.118+.335*grin:solar?.009*anchor:.089*swagger));
     // Arjuna bears down on the line of sight. Karna holds his chin
     // forward with a higher brow and the faint set of one lip corner.
     const tighten=bell(tic,second+.064,.11)*(1-focus);
@@ -246,7 +250,7 @@ export function performance(h,look) {
     const wince=clamp(intensity*((heavy?.295:.174)*attack+(solar?.121:focused?.159:archer?.28:.366)*release+
       .80*flinch+.195*brace+.191*recoil+.136*dodge+.087*recovery+.087*fatigue*hold+.034*inhale*(1-anchor)))*(1-fall);
     const lift=clamp((.064+.041*sin(t*1.13)+.131*shock+.2*victory+.069*closed)*(1-.84*focus)+
-      .455*alert+.148*recovery+.066*restAfter+.736*grin+.523*swagger+(solar?.132*anchor:0)+
+      .455*alert+.148*recovery+.066*restAfter+.736*grin+.523*swagger+(solar?.084*anchor:0)+
       exhale*(.579-.268*release)*(1-.732*focus))*(1-fall);
     // Let the jaw release before the long exhalation. A tired fighter
     // needs more air and takes longer to regain a resting mouth.
