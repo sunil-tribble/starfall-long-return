@@ -85,10 +85,7 @@ export class GrandField {
     scene.fog.color.setRGB(.315,.209,.144);
     key.color.setRGB(1, .745, .486);
     key.intensity = 2.4;
-    const rim = scene.children.find(o => o.isDirectionalLight && o !== key);
-    rim.color.setRGB(.39,.63,1);
-    rim.position.set(-6,3,3);
-    rim.intensity = .85;
+    this.rim = scene.children.find(o => o.isDirectionalLight && o !== key);
     const ambient = scene.children.find(o => o.isHemisphereLight);
     ambient.groundColor.setRGB(.58,.36,.23);
     ambient.intensity = .39;
@@ -176,14 +173,33 @@ export class GrandField {
     key.target.position.copy(center);
     key.position.set(10, 10, -38).add(center);
     this.fill.target.position.copy(center);
-    const figure = this.actors[this.focalActor]?.hero;
-    // Let the sun outline a backlit face without losing the eyes in shadow.
-    const backlight = this.filming && figure
+    const { rim, fill, mark } = this;
+    const actor = this.actors[this.focalActor];
+    const portrait = this.filming && actor?.hero;
+    const backlight = portrait
       ? clamp(.49 + .61 * Math.cos(yaw + .29), 0, 1) * clamp(3 - distance * .44, 0, 1)
       : 0;
-    this.fill.color.setHex(this.filming ? 0xffe7d5 : 0xd3e2ff);
-    this.fill.position.set(.82 - 1.56 * backlight, .51, .81).applyQuaternion(camera.quaternion).add(center);
-    this.fill.intensity = figure ? .39 + backlight * .66 : clamp(1 - distance / 34, 0, .61);
+    fill.color.setHex(this.filming ? 0xffe7d5 : 0xd3e2ff);
+    fill.position.set(.82 - 1.56 * backlight, .51, .81);
+    fill.intensity = actor?.hero ? .39 + backlight * .66 : clamp(1 - distance / 34, 0, .61);
+    rim.position.set(-2, 1, 1).normalize();
+    rim.color.setRGB(.39, .63, 1);
+    rim.intensity = .85;
+    // Graze the loose hair from behind and return light to the shaded eye.
+    // Reuse the field lights, easing back to world space on the pull-out.
+    if (portrait && distance < 5.5) {
+      const u = Math.min(1, (5.5 - distance) / 3.4);
+      const t = u * u * (3 - 2 * u), sun = actor.side;
+      mark.set(sun ? .73 : -.65, sun ? .49 : .26, -1).normalize().applyQuaternion(camera.quaternion);
+      rim.position.lerp(mark, t);
+      rim.color.setRGB(.39 + (sun ? .61 : .39) * t, .63 + (sun ? .014 : .25) * t, sun ? 1 - .62 * t : 1);
+      rim.intensity += t * (sun ? 1.03 : 1.55);
+      fill.position.lerp(mark.set(sun ? -.83 : .86, .42, .69), t);
+      fill.color.g += ((sun ? .825 : .84) - fill.color.g) * t;
+      fill.color.b += ((sun ? .633 : .69) - fill.color.b) * t;
+      fill.intensity += ((sun ? 1.55 : .76) - fill.intensity) * t;
+    }
+    fill.position.applyQuaternion(camera.quaternion).add(center);
     // A close lens must still resolve the legions beyond the two fighters.
     // Let depth of field soften them, rather than cutting them out with fog.
     scene.fog.density = (this.filming ? .216 : .114) / Math.max(distance, this.filming ? 12 : 6);

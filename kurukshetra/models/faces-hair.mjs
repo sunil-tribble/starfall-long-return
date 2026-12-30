@@ -103,9 +103,9 @@ function tail(h,tied) {
   const {id,n,mid,high,grid,sweep,hair,hairTone,brow,rand}=h;
   const archer=id==='P13',sun=id==='K13',elder=id==='K15';
   const flowing=sun||id==='P16'||elder||h.gear?.hair==='flowing';
-  const bottom=elder?-.818:archer?-.124:tied?-.34:flowing?-.603:-.49;
-  const wind=sun?.306:id==='P16'?-.238:elder?-.125:archer?.074:.017;
-  const trail=sun?.835:id==='P16'?.59:elder?.484:tied?.206:.377;
+  const bottom=elder?-.818:archer?-.124:tied?-.34:sun&&high?-.365:flowing?-.603:-.49;
+  const wind=sun?(high?.533:.306):id==='P16'?-.238:elder?-.125:archer?(high?-.173:.074):.017;
+  const trail=sun?(high?1.19:.835):id==='P16'?.59:elder?.484:tied?.206:.377;
   const angle=tied?1.83:1.42;
   const layers=n(2,1,1);
   // Fill only the nape. The lower visible silhouette comes from separate
@@ -119,7 +119,7 @@ function tail(h,tied) {
     return [x,y,z,.446-.103*cos(a*16+3*t)];
   },true,true);
   for(let layer=0;layer<layers;layer++) {
-    const count=n(layer?23:18,9,5);
+    const count=n(layer?18:16,9,5);
     for(let j=0;j<count;j++) {
       const t=(j+.39*rand())/(count-.61);
       const a=angle+(tau-2*angle)*t+.041*sin(j*4);
@@ -128,15 +128,20 @@ function tail(h,tied) {
       const length=bottom+.146*sin(phase*3.11)-.112*layer+.134*rand();
       const spread=(tied?.31:.384)*brow;
       const radius=(flowing?.097:.069)*(.79+.42*rand());
+      // The lower and upper lengths catch the same gust at different
+      // heights. Keep a sheltered layer against the nape beneath it.
+      const sail=high?(layer?1:.57)*(sun?.393:archer?.245:flowing?.153:.086):0;
       const path=Array.from({length:13},(_,i)=>{
         const v=i/12,q=sin(v*PI),f=clamp(v*2.8);
         const arc=a+.186*q*sin(v*6+phase)-.103*v;
         const lobe=sin((9.86+1.72*cos(a*4.14))*v+phase)+.24*sin(18*v+phase*.68);
-        const curl=radius*lobe*(.18+.88*v);
+        const turn=phase+v*(6.4+1.2*sin(a*3));
+        const curl=radius*lobe*(.18+.88*v)+sail*v*(.42*sin(2*turn)+.29*sin(a));
         const x=sin(arc)*(spread*(.6+.4*f)+.061*layer+.024*q+.045*v*flowing)+wind*v*v+curl;
-        const y=.832+v*(length-.832)+.062*v*sin(phase+v*8.48);
+        const y=.832+v*(length-.832)+.062*v*sin(phase+v*8.48)
+          +sail*v*(.43+.52*sin(turn)+.41*cos(phase));
         const z=cos(arc)*(.169+.125*f+.063*layer)-.251-trail*v**1.73+
-          radius*(.33+v)*cos(v*10.4+phase*.71);
+          radius*(.33+v)*cos(v*10.4+phase*.71)-sail*v*.49*sin(phase);
         return [x,y,z];
       });
       path[0]=[sin(a)*.18,.825,-.284];
@@ -180,7 +185,7 @@ function tail(h,tied) {
       const curve=curls[j].map(([x,y,z],i)=>[side*x*brow,y+.03*sin(i+side),z]);
       sweep(hair,hairTone,curve,[.002,.021,.027,.023,.009,.002],n(14,6,4),n(7,4,3),.9,true);
       if(high)for(let k=0;k<2;k++) {
-        sweep(hair,hairTone,curve.map(([x,y,z],i)=>[x+side*.031*sin(1.6*i+k),y+.027*cos(i+k)+.02,z+.035]),[.001,.005,.0002],17,3,1,true);
+        h.fiber(curve.map(([x,y,z],i)=>[x+side*.031*sin(1.6*i+k),y+.027*cos(i+k)+.02,z+.035]),.0017,24);
       }
     }
   }
@@ -228,7 +233,7 @@ function flyaways(h) {
   const {id,hair,hairTone,sweep,rand}=h;
   const archer=id==='P13',sun=id==='K13',laugh=id==='P14',ash=id==='K16',elder=id==='K15';
   if(!archer&&!sun&&!laugh&&!ash&&!elder)return;
-  const count=elder?12:laugh?9:archer||sun?9:16;
+  const count=elder?12:laugh?9:archer||sun?6:16;
   for(let i=0;i<count;i++) {
     const side=i%2===0?1:-1;
     const t=i/count,phase=i*.667+rand();
@@ -247,7 +252,7 @@ function flyaways(h) {
     const width=(.005+.008*rand())*(laugh?.79:1);
     sweep(hair,hairTone,curve,[.001,width*.75,width,width*.67,width*.37,.0002],19,5,.83,true);
     const single=curve.map(([x,y,z],j)=>[x+side*.026+.024*sin(j+phase),y+.023*cos(j+phase),z+.026]);
-    sweep(hair,hairTone,single,[.001,.003,.002,.0001],20,3,1,true);
+    h.fiber(single,.00168,29,undefined,.004);
   }
   if(elder){
     for(const side of sides)for(let j=0;j<7;j++){
@@ -269,13 +274,10 @@ function flyaways(h) {
     }
     return;
   }
-  if(laugh)return;
+  if(laugh||archer)return;
   const forelock=sun?
     [[-.021,.89,.331],[.062,.911,.386],[.143,.821,.37],[.179,.744,.301],[.204,.657,.319],[.194,.565,.308],[.221,.523,.262]]:
-    ash?
-    [[.064,.897,.313],[-.054,.778,.371],[-.147,.776,.362],[-.199,.697,.326],[-.192,.608,.321],[-.229,.522,.265],[-.207,.406,.262],[-.231,.334,.222]]:
-    [[-.083,.928,.281],[-.143,.864,.347],[-.194,.734,.337],[-.187,.651,.341],
-      [-.221,.562,.319],[-.253,.495,.267],[-.241,.421,.252],[-.226,.389,.267],[-.237,.344,.232]];
+    [[.064,.897,.313],[-.054,.778,.371],[-.147,.776,.362],[-.199,.697,.326],[-.192,.608,.321],[-.229,.522,.265],[-.207,.406,.262],[-.231,.334,.222]];
   for(let i=0;i<3;i++) {
     const curve=forelock.map(([x,y,z],j)=>[x+.008*i*sin(j),y+.016*i,z+.003*i]);
     const w=i?.0028:.0073;
@@ -300,17 +302,22 @@ function knot(h) {
   const count=n(id==='P13'?10:15,5,0);
   for(let j=0;j<count;j++) {
     const a=tau*j/count;
-    const path=Array.from({length:7},(_,i)=>{
-      const v=i/6,b=a+2.8*v, r=(.072+sin(v*PI)*width*.67)*(1+.15*sin(a*6+v*8));
-      return [r*sin(b),1.063+rise+.259*v+.041*cos(a*3+v*6),-.323+shift+r*cos(b)];
+    const segments=high?8:6;
+    const path=Array.from({length:segments+1},(_,i)=>{
+      const v=i/segments,b=a+(high?3.33:2.8)*v,r=(.072+sin(v*PI)*width*.67)*(1+.15*sin(a*6+v*8));
+      const lift=high?.214*sin(v*2.34)+.01-.059*v*v:.259*v;
+      return [r*sin(b),1.063+rise+lift+(high?.019:.041)*cos(a*2+v*6),-.323+shift+r*cos(b)];
     });
-    sweep(hair,hairTone,path,[.017,.055,.046,.008],n(11,5,4),n(7,4,3),.8,true);
+    sweep(hair,hairTone,path,[.017,.055,.046,.008],n(id==='P13'?25:17,5,4),n(7,4,3),.8,true);
     if(high&&j%2===0) {
-      const lift=.046*rand();
+      const lift=.103*rand();
       for(let k=0;k<5;k++){
-        const loop=path.map(([x,y,z],i)=>[x*(1.17+.044*k),y+lift+.016*cos(i+k),
-          z+.041*sin(i*1.34+j+.27*k)]);
-        h.fiber(loop,.0023,21,undefined,.0048);
+        const loop=path.map(([x,y,z],i)=>{
+          const arc=sin(PI*i/segments)*(1+.21*cos(.81*i+j+.81*k));
+          return [x*(1+(.24+.054*k)*arc),y+arc*(lift+.022*cos(i+k)),
+            z+arc*.063*sin(i*.91+j+.27*k)];
+        });
+        h.fiber(loop,.00132+.00043*cos(3.71*k+j),id==='P13'?34:24,undefined,.0048);
       }
     }
   }

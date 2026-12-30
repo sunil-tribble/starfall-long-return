@@ -9,6 +9,8 @@ export class CinemaLens {
     if (!renderer.capabilities.isWebGL2) return;
     this.target = new T.WebGLRenderTarget(1, 1, {
       samples: Math.min(renderer.capabilities.maxSamples, 4),
+      generateMipmaps: true,
+      minFilter: T.LinearMipmapLinearFilter,
       depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
     });
     // Keep the bright pass small. Its mip chain diffuses the hottest
@@ -101,7 +103,9 @@ varying vec2 v;
 uniform sampler2D frame;
 uniform vec2 pitch;
 vec3 glint(vec2 off) {
-  vec3 c = texture2D(frame, v + off * pitch * .69).rgb;
+  // Threshold the original highlights before downsampling. The quarter
+  // resolution glow pass would otherwise read mip 2 and lose small glints.
+  vec3 c = textureLod(frame, v + off * pitch * .69, 0.).rgb;
   float peak = max(c.r, max(c.g,c.b));
   return c * smoothstep(.60, 1., peak);
 }
@@ -152,15 +156,18 @@ void main() {
   float nearBlur = smoothstep(.22 - .126 * macro, .61 - .28 * macro, 1. - distanceToLens / focus) * (1. - smoothstep(1.3, 2.5, lens.z));
   coc = max(nearBlur, coc);
   if (coc > .025) {
-    float weight = 1. - .42 * coc;
+    // A far defocus sample covers several pixels. Filter its colour footprint
+    // before gathering, but use full-resolution depth to keep fine hairs sharp.
+    float level = 2. * smoothstep(.31, .94, coc);
+    float weight = .667 - .28 * coc;
     vec3 light = weight * rgb;
     vec2 d = vec2(1., 0.);
-    for (int i = 0; i < 15; ++i) {
+    for (int i = 0; i < 10; ++i) {
       d = mat2(-.73737, .67549, -.67549, -.73737) * d;
-      vec2 tap = v + d * sqrt(float(i) + 1.) * pitch * coc * (1.65 + .48 * macro);
+      vec2 tap = v + d * sqrt((float(i) + 1.) * 1.5) * pitch * coc * (1.65 + .48 * macro);
       float ratio = viewRange(tap) / focus;
       float alpha = nearBlur > .025 ? 1. - smoothstep(.74, .96, ratio) : smoothstep(1.04, 1.42, ratio);
-      vec3 tapColor = texture2D(frame, tap).rgb;
+      vec3 tapColor = textureLod(frame, tap, level).rgb;
       // The bright rim of a blurred lamp carries more light than the rim
       // of a dark silhouette, which keeps distant metal glints alive.
       alpha *= 1. + .68 * dot(tapColor, vec3(.26,.65,.09));

@@ -35,7 +35,7 @@ export function strands(h) {
     const shift=rand(),variation=.77+rand()*.37;
     // Strays along the crown silhouette need more samples than stubble.
     const crown=controls[0][1]>.693 && steps>14;
-    const sections=steps>6?max(controls.length,Math.ceil((crown?.88:.71)*steps)):steps;
+    const sections=steps>6?max(controls.length,Math.ceil((crown?1:.71)*steps)):steps;
     grid(hair,tone,1,sections,(u,v,j)=>{
       if(!j){
         path.getPoint(v,p);
@@ -189,33 +189,39 @@ export function wind(h) {
       const v=uv[j/3*2+1];
       const fall=limit((.626-y)*1.16)*limit((.17-z)*2.47);
       const plume=h.id==='P13'?limit((-z-.496)*1.16)*limit((y-.31)*1.9):0;
-      const trail=max(plume,limit((-z-.375)*1.56)*limit((.75-y)*2.23));
+      // High, windblown tips can clear both the shoulder and the ear.
+      // They still trail the root, including when they curl back up.
+      const flight=limit((abs(x)-.37)*2.86)*limit((.22-z)*3.7);
+      const trail=max(plume,flight,limit((-z-.375)*1.56)*limit((.75-y)*2.23));
       const side=limit((abs(x)-.326)*4.87)*limit((.896-y)*2.29);
       const cheek=limit((abs(x)-.129)*9)*limit((.724-y)*3.11)*limit((z-.133)*9);
-      const lift=limit((y-.96)*2.7)*limit((-z-.118)*3.1);
+      const lift=limit((y-.931)*4.47)*limit((-z+.29)*4.1);
       const crest=h.gear?.hair==='crest'||first>=h.eyebrows[1]?limit((y-1)*3.12)*.71:0;
       const temple=limit((abs(x)-.232)*6)*limit((.479-y)*4)*limit((z-.061)*7);
-      const w=jaw?limit(-y*1.81)*.293:max(fall,trail,.53*side,.153*cheek,.213*temple,.13*lift,crest)*breeze;
+      const w=jaw?limit(-y*1.81)*.293:max(fall,trail,.53*side,.29*cheek,.213*temple,.31*lift,crest)*breeze;
       if(!w)continue;
       const u=limit((v-.086)*1.42);
       const sway=w*u*u*(3-2*u);
-      const drift=5.4*y+3.9*x+2.8*z;
+      const drift=4.1*y+2.9*x+1.8*z;
       const curl=sin(8.34*v+offset);
       shape[j]+=sway*(.186+.047*sin(drift)+.018*flex*curl);
       shape[j+1]+=sway*(.072+.026*cos(x*7)+.023*flex*curl);
-      shape[j+2]-=sway*(.121+.033*cos(7*y-5*x)-.028*flex*curl);
+      // Keep the wind component tangential as a tendril skims the
+      // cheek. Pushing it through skin makes the tip reappear detached.
+      const clearance=1-.93*cheek;
+      shape[j+2]-=sway*(.121+.033*cos(7*y-5*x)-.028*flex*curl)*clearance;
       // The broad wave travels down the lock before the more flexible
       // tips separate. Neighbouring strips share a common rest phase.
-      const phase=drift-4.12*v+.63*lag;
+      const phase=drift-3.38*v+.39*lag;
       const phase2=phase-3.7*v+offset;
-      const loose=sway*(.57+.46*flex);
+      const loose=sway*(.69+.49*flex);
       const c=cos(phase),s=sin(phase),e=cos(phase2),f=sin(phase2);
       flutter[j]+=loose*(.079*c+.026*f);
       flutter[j+1]+=loose*(.054*s-.038*e);
-      flutter[j+2]+=loose*(.042*c+.027*e);
+      flutter[j+2]+=loose*(.042*c+.027*e)*clearance;
       wave[j]+=loose*(.079*s-.026*e);
       wave[j+1]-=loose*(.054*c+.038*f);
-      wave[j+2]+=loose*(.042*s+.027*f);
+      wave[j+2]+=loose*(.042*s+.027*f)*clearance;
     }
   }
   h.hair.shaft=growth(h.hair);
@@ -234,11 +240,11 @@ export function roots(h) {
   const part=sun?-.226:archer?.056:.015;
   for(let i=0;i<count;i++){
     const a=2.68*((i+rand())/count-.5);
-    const y=hairlineY(id,a)-.003-.017*rand()**2+.006*cos(65*a);
+    const y=hairlineY(id,a)+.002-.019*rand()**2+.005*cos(65*a);
     const side=a>part?1:-1;
     const f=sin(a),g=cos(a);
     const [x,,z]=surface(a,y);
-    const fan=.019*side+.036*f+.017*sin(15*a)+.039*(rand()-.5);
+    const fan=.012*side+.036*f+.015*sin(15*a)+.031*(rand()-.5);
     const length=.6+.44*rand();
     const control=[
       [x-.002*f,y,z-.004*g],
@@ -248,7 +254,7 @@ export function roots(h) {
       [x+.047*f+fan,y+.096*length,z+.036*g-.027],
       [x+.047*f+fan*1.4,y+.112*length,z+.018*g-.049],
     ];
-    fiber(control,.00034+rand()*.00085,5,i%3?hairTone:undefined,.0028);
+    fiber(control,.00031+rand()*.00069,5,i%3?hairTone:undefined,.0028);
   }
 }
 

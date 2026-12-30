@@ -38,7 +38,7 @@ varying vec4 vInlay;
 const coating=`
   float roughnessFactor,metalnessFactor,astraHeight;
   float astraGlow=vAlloy.z;
-  float astraCavity=1.;
+  float astraCavity=1.,astraGlint;
   {
   // Local projections stick to a turning helmet or moving arm. Mipmap the
   // three projections independently before blending across curved seams.
@@ -50,7 +50,6 @@ const coating=`
             +texture2D(astraAlloy,vGrain.xz+vec2(.649,.571))*axis.y
             +texture2D(astraAlloy,vGrain.xy)*axis.z;
   vec2 mill=vec2(.87*vGrain.x-.59*vGrain.z,.36*vGrain.x+vGrain.y+.28*vGrain.z);
-  vec4 fine=texture2D(astraAlloy,3.65*mill+.007*field.rb);
   float footprint=length(fwidth(vGrain));
   float closeUp=1.-smoothstep(.0032,.037,footprint);
   float opaque=1.-smoothstep(.02,.32,vAlloy.z);
@@ -67,77 +66,95 @@ const coating=`
       plate=float(kind<=3.);
       silk=float(kind==6.);
       lip=smoothstep(.53,.91,vInlay.y);
-      recess=max(1.-smoothstep(.12,.44,vInlay.y),1.-smoothstep(.42,.96,vInlay.w));
+      recess=max(1.-smoothstep(.12,.44,vInlay.y),1.-smoothstep(.36,.874,vInlay.w));
     }
   #endif
-  float patina=field.r-.5;
-  float brush=field.g-.5;
-  float pores=fine.r-.5;
-  // A bare nick in the enamel exposes the warm substrate. Abrasion
-  // accumulates on rolled edges, dark tarnish in sheltered seams.
-  float scuff=clamp(.17+.91*lip+.48*brush-.26*patina,.08,1.);
-  // Scored metal has a bright-polished lip next to a dark incision.
-  float score=plate*scuff*smoothstep(.31,.68,field.g-field.r+.21*(fine.g-fine.r))*closeUp;
-  float oxide=plate*(.26+.65*recess)*(1.-lip)*smoothstep(.052,.35,brush-.71*patina+.19*recess);
-  vec3 brass=vec3(.64,.313,.098);
-  vec3 bare=mix(diffuseColor.rgb*1.38,brass,.29*gold+.85*glaze);
-  bare*=.71+.62*smoothstep(-.24,.21,pores+.43*patina);
-  float ripple=.84*patina+.52*pores-.21*brush;
-  diffuseColor.rgb*=clamp(1.+ripple*(.57*plate+.93*hide+.64*silk),.55,1.43);
-  diffuseColor.rgb*=1.+plate*(.155*lip-.19*recess);
-  diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.65,.49,.34),vec3(.46,.36,.22),gold),oxide);
-  diffuseColor.rgb=mix(diffuseColor.rgb,bare,.82*score);
-  // Broken twill reflects alternate threads. Fade both axes before their
-  // pitch reaches one pixel so the tactical camera never sees a moire.
-  vec2 weave=mill*vec2(96.,134.);
+  // Use the last atlas tap for the direction of the mill on steel,
+  // broad hammer marks on old gold and close grain on hide. Keep the
+  // micro-scratches in the optical channels, out of the normal gradient.
+  float hammer=gold*smoothstep(.282,.382,vAlloy.y);
+  // Coarse finishing leaves shallow pits visible in the reflected
+  // key. A smooth glaze or a nonmetallic shell fills those pits.
+  float beaten=plate*smoothstep(.395,.42,vAlloy.y)*smoothstep(.38,.54,vAlloy.x);
+  float sheet=plate*(1.-gold-glaze);
+  float steel=sheet*smoothstep(.42,.78,vAlloy.x);
+  float ceramic=sheet-steel;
+  vec2 pitch=mix(vec2(.474),vec2(.136,1.57),steel+silk);
+  vec4 tool=texture2D(astraAlloy,mill*mix(pitch,vec2(2.87),hide),2.48*hammer);
+  float patina=field.r-.502;
+  float brush=field.g-.498;
+  float stroke=tool.b-.51;
+  float stain=tool.r-.502;
+  float rubbed=lip*(1.-recess);
+  float crease=plate*recess;
+  // The atlas records a groove as high polish, missing pigment and
+  // negative relief. Separate its burnished burr from the darker cut.
+  float incision=brush-patina-.71*(field.b-.51);
+  float wear=plate*closeUp*clamp(.73+.62*rubbed-.412*recess,0.,1.);
+  float score=wear*smoothstep(.265,.61,incision);
+  float burr=wear*smoothstep(.227,.521,-incision);
+  float oxide=plate*(.109+.552*recess)*(1.-lip)*smoothstep(.043,.24,-stain-.57*patina+.095*recess);
+  vec3 bare=mix(diffuseColor.rgb*.25,vec3(.61,.296,.081),glaze);
+  diffuseColor.rgb*=1.+plate*(.35*patina+.199*rubbed-.177*recess)
+      +(.496*gold+.286*ceramic)*stain+hammer*1.27*stroke+steel*.46*(tool.g-.498);
+  diffuseColor.rgb*=mix(vec3(1.),vec3(.44,.286,.17),oxide);
+  diffuseColor.rgb=mix(diffuseColor.rgb,bare,score);
+  diffuseColor.rgb*=1.+.63*burr+beaten*(1.37*patina-.49*brush);
+  // Slub highlights travel across silk folds. Low-pass the twill before
+  // the warp or weft drops below a pixel in tactical views.
+  vec2 weave=mill*vec2(153.,202.);
   vec2 quality=1.-smoothstep(vec2(.18),vec2(.48),fwidth(weave));
-  vec2 strand=quality*cos(6.2831853*weave);
-  float yarn=silk*mix(strand.x,strand.y,.5+.5*sin(2.0943951*(weave.x-weave.y)));
-  diffuseColor.rgb*=1.+.154*yarn;
-  float burnish=plate*(.36*brush+.17*(fine.g-.5)+.056*recess-.076*lip-.021*gold-.047*glaze);
-  roughnessFactor=clamp(vAlloy.y+burnish+hide*(.28*brush+.057)
-      +oxide*.149-score*.13+.047*yarn,.156,.91);
-  float metal=vAlloy.x+plate*(.066+.024*lip-.19*glaze);
-  metalnessFactor=clamp(mix(metal,.84,score)*(1.-.34*oxide),0.,.957);
-  astraHeight=((plate+.84*hide)*(.00171*(field.b-.5)+.00049*(fine.b-.5)-.00037*score)
-              +.000071*yarn)*closeUp;
+  float yarn=0.;
+  if(silk>0. && max(quality.x,quality.y)>0.){
+    vec2 strand=quality*cos(6.2831853*weave);
+    yarn=silk*mix(strand.x,strand.y,.5+.5*sin(2.0943951*(weave.x-weave.y)));
+  }
+  vec3 N=normalize(vNormal),V=normalize(vViewPosition);
+  float grazing=1.-abs(dot(N,V));
+  diffuseColor.rgb*=1.+silk*(.21*stain+.34*grazing*grazing)+.108*yarn;
+  diffuseColor.rgb*=1.+hide*(.57*patina+.68*stain+.42*rubbed-.35*recess);
+  float polish=beaten*(.36*brush-.082)+plate*(.116*brush+.095*recess-.087*rubbed)
+    +hammer*(.42*stroke+.17*stain)+steel*.171*(tool.g-.498);
+  roughnessFactor=vAlloy.y+polish+oxide*.093-.092*burr+.028*score
+      +hide*(.24*brush-.132*rubbed)+silk*(.067*stain-.086*grazing)+.028*yarn;
+  float metal=vAlloy.x+plate*(.04+.041*rubbed)-.052*glaze;
+  metalnessFactor=clamp(mix(metal,.79,score)*(1.-.29*oxide),0.,.958);
+  astraHeight=((.000145*plate+.00119*beaten+.00037*hide)*(field.b-.51)
+    +(.00067*hammer+.00017*steel+.000216*hide)*stroke
+    -.000134*score+.000024*yarn)*closeUp;
   #ifdef ASTRA_CHASED
-    // Worked bronze has a tight rolled lip and a darker, rougher
-    // shoulder. The exposed enamel shows a finer, shallower polish.
-    // The large ochre lotus scroll is chased into gilding. A lower
-    // relief in the coloured enamel has been filled with translucent dye.
-    float chase=(field.a-.502)*closeUp;
-    float border=(gold+.42*glaze)*(1.-.76*lip);
-    float cut=max(-chase,0.)*border;
-    float ridge=max(chase,0.)*border;
-    float contact=clamp(plate*recess+cut*.87,0.,1.);
-    float rubbed=plate*clamp(.72*lip+.24*patina+score,0.,1.);
-    astraCavity=1.-.61*contact-.31*hide*recess;
-    metalnessFactor=mix(metalnessFactor,.89,.46*rubbed);
-    roughnessFactor=clamp(roughnessFactor+.064*contact+.042*glaze
-        +.021*gold-.057*rubbed,.168,.92);
-    diffuseColor.rgb*=1.-.13*plate-.14*glaze-.17*contact;
-    diffuseColor.rgb*=1.+ridge*.95-cut*1.21;
-    roughnessFactor=clamp(roughnessFactor+cut*.26-ridge*.15,.16,.92);
-    astraHeight*=1.-.34*plate-.09*glaze;
-    astraHeight+=.0029*chase*border;
-    // Cut stones have a small bright table, deep core and a refracted
-    // crescent opposite the key. The facet response follows the viewer.
+    // Keep chase work recessed in the gilding. The repeated die is
+    // shallower under lacquer and wears away along the rolled lip.
+    float chase=(field.a-.502)*closeUp*(gold-.72*hammer*(1.-.67*beaten)+.16*glaze)*(1.-.86*lip);
+    float cut=max(-chase,0.);
+    astraCavity=1.-.63*min(1.,crease+cut)-.35*hide*recess;
+    diffuseColor.rgb*=1.-.124*plate-.11*glaze+chase*1.45;
+    roughnessFactor-=.19*chase;
+    astraHeight+=.00073*chase;
+    // Refraction lights the facets opposite the key. Each face
+    // retains the pigment painted onto the cut stone.
     if(jewel>.5){
-      vec3 N=normalize(vNormal);
-      vec3 V=normalize(vViewPosition);
-      vec3 ray=refract(-V,N,.578);
-      vec3 pavilion=reflect(ray,N);
-      float caustic=pow(max(0.,dot(pavilion,normalize(vec3(.39,-.62,.68)))),12.);
-      float rim=pow(max(0.,1.-abs(dot(N,V))),2.);
-      float facet=.82+.18*field.g;
-      float fire=(.23+3.6*caustic)*facet+rim*.38;
-      metalnessFactor=.18;
-      roughnessFactor=.128;
-      astraGlow*=.22+fire;
-      diffuseColor.rgb*=.44+.32*fire;
+      vec3 pavilion=reflect(refract(-V,N,.578),N);
+      float fire=.173*grazing*grazing;
+      #if NUM_DIR_LIGHTS > 0
+        vec3 light=directionalLights[0].direction;
+        vec3 lobe=normalize(V-1.14*(light-dot(light,V)*V));
+        fire+=pow(max(0.,dot(pavilion,lobe)),19.);
+      #endif
+      metalnessFactor=.074;
+      roughnessFactor=.142;
+      astraGlow=astraGlow*(.22+1.81*fire)+1.93*fire;
+      diffuseColor.rgb*=.318+.963*fire;
+    }else if(kind==0.&&astraGlow>0.){
+      // A luminous cord has less optical depth at its edges. Leave
+      // colour around the hot core even under the cinema exposure.
+      float core=pow2(pow2(1.-grazing));
+      astraGlow*=.12+1.13*core;
+      diffuseColor.rgb*=.41+.59*core;
     }
   #endif
+  roughnessFactor=clamp(roughnessFactor,.142,.914);
+  astraGlint=plate*.222-beaten*.164+hide*.43+silk*.37+jewel*.14;
   }
 `;
 
@@ -176,6 +193,9 @@ export function patinate(shader){
     .replace('#include <aomap_fragment>', `#include <aomap_fragment>
       // Vertex occlusion in the albedo alone leaves the sky reflected
       // full-strength inside metal sockets and under plate overhangs.
-      reflectedLight.indirectSpecular*=astraCavity;`)
+      reflectedLight.indirectSpecular*=astraCavity;
+      // Give the directional key a soft shoulder without bleaching
+      // polished gold or clipping the plate's coloured reflection.
+      reflectedLight.directSpecular/=1.+astraGlint*max3(reflectedLight.directSpecular);`)
     .replace('#include <emissivemap_fragment>','totalEmissiveRadiance += diffuseColor.rgb * astraGlow;');
 }

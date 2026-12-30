@@ -22,12 +22,15 @@ export function eyes(h) {
   // cheek raises the lower margin first and the upper lid follows.
   const narrow=1-smooth((above+below-.018)/.011);
   const laughing=id==='P14';
-  const upperSpan=above+.0032*narrow, lowerSpan=below+.0047*narrow;
   const arjuna=id==='P13',karna=id==='K13',archer=arjuna||karna;
+  // Allow for the resting overlap of the lids and the extra lower-lid
+  // travel at full draw. Keep the nasal corner clear of the pupil.
+  const upperSpan=above+.0032*narrow+(archer?.0023:.0014);
+  const lowerSpan=below+.0047*narrow+(archer?.0006:.0007);
   // Arjuna sights under his brow. Karna lifts his chin and looks over
   // the lower lid. Preserve this difference even during a held draw.
-  const irisY=.462+rise+(arjuna?.0028:karna?.001:laughing?-.0039:-.0006);
-  const diameter=archer?.044:.049;
+  const irisY=.462+rise+(arjuna?.0015:karna?.0008:laughing?-.0039:-.0006);
+  const diameter=archer?.051:.049;
   const water=h.water=[],rimCoords=h.rimCoords=[],orbital=h.orbital=[],tarsus=h.tarsus=[];
   // The sun crosses the line of sight at full draw. Keep a small
   // corneal reflection so the iris remains legible at that angle.
@@ -48,13 +51,13 @@ export function eyes(h) {
   lids.wince=[];
   lids.relight=true;
   const n=h.soldier?40:60;
-  const stretch=karna?.146:.141;
+  const stretch=karna?.139:.137;
   for(const sign of sides){
     function orbit(u){
       // Pack samples into the two rounded corners. A small notch in the
       // inner third of each margin opens onto the lacrimal lake.
       const r=sign*sin((u-.5)*PI);
-      const x=stretch+(archer?.907:.848)*width*r;
+      const x=stretch+(archer?.969:.91)*width*r;
       const arch=max(0,1-r*r)**.669;
       const corner=bell(r+.868,.138);
       const peak=bell(r+.238,.405);
@@ -63,8 +66,8 @@ export function eyes(h) {
       // The highest point of the upper margin sits just nasal to the
       // pupil. The low point of the lower margin lies on its other side.
       const hood=.093*age+.049*sin(307*width+13*sign);
-      const top=base+upperSpan*arch*((arjuna?.815:karna?.966:.939)+.082*peak-.143*r+.024*sign
-        -hood*bell(r-.52,.497)-(arjuna?.292:.084)*bell(r+.526,.432))+.00131*corner*arch;
+      const top=base+upperSpan*arch*((arjuna?.954:karna?.999:.976)+.082*peak-.143*r+.013*sign
+        -hood*bell(r-.52,.497)-(arjuna?.156:.092)*bell(r+.526,.432))+.00131*corner*arch;
       const bottom=base-lowerSpan*arch*((archer?1.222:1.044)+.203*r-.221*r*r)-.00119*sin(PI*r)
         +.00176*arch*bell(r+.674,.168)-.00089*corner*arch;
       const a=sign*Math.asin(x/.312);
@@ -111,7 +114,7 @@ export function eyes(h) {
         const {r,arch,top,bottom,base,point,a}=section;
         const [f,tone]=band[upper?i:band.length-1-i];
         const rim=upper?section.rimTop:section.rimBase;
-        const outer=base+(upper?1:-1)*(.0068+(upper?(laughing?.024:arjuna?.032:.037):.038)*arch);
+        const outer=base+(upper?1:-1)*(.0068+(upper?(laughing?.024:arjuna?.036:.039):.038)*arch);
         const bead=.614+.182*sin(12*r+sign)+.067*sin(32*r+2.4*sign)+.201*bell(r+.68,.152);
         const film=upper?.051*bell(f,.04):bell(f-.045,.073)*bead*arch**.388;
         water.push(film);
@@ -256,7 +259,7 @@ export function eyeAnimation(h){
     // correction as the lids part decays before the next fixation.
     const elevation=pitch-2.4*y;
     const follow=.133*smooth(-elevation/.267)-.132*smooth(elevation/.243);
-    const lower=clamp(1.17*squint+.176*wince+.048*age+.041+follow-.049*alert);
+    const lower=clamp(1.03*squint+.176*wince+.048*age+.041+follow-.049*alert);
     const bias=dominant*(.019+.046*focus+.025*release)+.09*reaction+.009*sin(t*1.8);
     lid[0]=blink-lag;
     lid[2]=blink+lag;

@@ -7,6 +7,8 @@ const {sin,cos,abs,min,max,exp}=Math;
 export const clamp=t=>min(1,max(0,t));
 export const smooth=t=>clamp(t)**2*(3-2*clamp(t));
 export const bell=(x,c,w)=>exp(-(((x-c)/w)**2));
+// Stop separating the lips where their lining rejoins the cheek.
+export const lipDepth=q=>smooth((.925-q)/.348);
 
 // The lower lip and attached follicles follow the same pivot. A separate
 // beard falloff would push the whiskers through the lip as the jaw opens.
@@ -26,7 +28,7 @@ export function beardMotion(h) {
   let shape;
   for(let i=start;i<end;i+=3){
     const x=p[i],y=p[i+1],z=p[i+2];
-    const lip=smooth((span-abs(x))/(.45*span));
+    const lip=lipDepth(abs(x)/span);
     const weight=jawWeight(y,z,lip,y);
     if(weight){
       if(!shape)shape=hair.jaw=Float32Array.from(p);
@@ -41,6 +43,9 @@ export function expressions(h,skin) {
   if(!h.mid)return null;
   const {id,high}=h;
   const [span,,,,,angle,age]=expression(id);
+  // The archers hold their breath through aim. Keep the contraction
+  // around the eyes and the back of the jaw, clear of the mouth corners.
+  const archer=id==='P13'||id==='K13',pull=archer?.24:1;
   skin.morph=[];
   skin.jaw=[];
   skin.wince=[];
@@ -58,9 +63,9 @@ export function expressions(h,skin) {
     // Carry the pull smoothly across the centerline. A sign step here
     // inverts the two innermost columns of the glabella at full effort.
     const u=abs(x),side=Math.sign(x)*smooth(u/.024);
-    const lip=smooth((span-u)/(.45*span));
-    const corner=bell(u,span*.88,.035)*bell(y,.187,.039);
-    const cheek=bell(u,.176,.082)*bell(y,.372,.048);
+    const lip=high?lipDepth(u/span):smooth((span-u)/(.45*span));
+    const corner=pull*bell(u,span*.88,.035)*bell(y,.187,.039);
+    const cheek=(archer?.65:1)*bell(u,.176,.082)*bell(y,.372,.048);
     const fore=bell(u,.082,.087)*bell(y,.548,.042);
     // The glabella buckles between the two medial brow heads. The fine
     // folds at the temple fan out as the cheek pushes against the orbit.
@@ -72,12 +77,13 @@ export function expressions(h,skin) {
     const turn=(u-.195)*(.36+.046*side);
     const crease=high?fan*(.41+age)*(.69*bell(y,.464+turn,.0057)
       +bell(y,.458-turn,.0053)+.47*bell(y,.452-2*turn,.0061)):0;
-    const fold=high?bell(u,.088+.389*(.284-y),.014)*bell(y,.222,.068):0;
-    const ala=bell(u,.064,.021)*bell(y,.304,.026);
+    const fold=high?pull*bell(u,.088+.389*(.284-y),.014)*bell(y,.222,.068):0;
+    const ala=(archer?.46:1)*bell(u,.064,.021)*bell(y,.304,.026);
     const brow=bell(u,.106,.089)*bell(y,.546,.051);
-    const nose=bell(u,.061,.051)*bell(y,.264,.066);
-    const snarl=bell(u,.071,.059)*bell(y,.221,.029);
-    const muscle=bell(y,.213,.081)*bell(u,.231,.051);
+    const nose=pull*bell(u,.061,.051)*bell(y,.264,.066);
+    const snarl=pull*bell(u,.071,.059)*bell(y,.221,.029);
+    // articulate() carries the masseter across the side profile.
+    const muscle=archer&&high?0:bell(y,.213,.081)*bell(u,.231,.051);
     // At field scale the painted eye contracts with the brow. The
     // separate wince pose below closes it without a second material.
     const orbit=high?0:bell(u,.142,.097)*(1-smooth((abs(v-.466)-.018)/.019));
@@ -232,7 +238,12 @@ export function performance(h,look) {
     if(stress)stress.x=effort;
     if(earStress)earStress.x=effort;
     if(lidStress)lidStress.x=effort;
-    if(features)features.morphTargetInfluences[0]=open;
+    if(features){
+      features.morphTargetInfluences[0]=open;
+      // The archers breathe through a narrow slit. Even a rim light
+      // reaches very little enamel until the lips part on a gasp.
+      if(solar||focused)features.material.color.setScalar(.058+.54*smooth(open*1.25));
+    }
     if(look)look(t,focus,closed,squint,wince,age,motion,alert,release,recovery,fatigue);
     swing?.(phase,move,attack,cast,release,shock,recovery);
     if(orbit)orbit.rotation.y=.24*sin(.87*phase)+.15*time;

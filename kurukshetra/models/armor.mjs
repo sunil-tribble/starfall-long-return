@@ -262,8 +262,7 @@ export function build(id,detail=2){
       }
       if(aimOnly)continue;
       if(drawn&&s<0){
-        if(hero)bowPose.elbow(guide,cast,motion);
-        else guide.set(-2.128,-1.271,-.39);
+        bowPose.elbow(guide,cast,motion);
       }else if(heavy){
         const reach=ease(2.13,4.15,hand.position.y);
         guide.set(s*1.679,-1.31+1.437*reach,(id==='P14'?.04:-.638)-.216*reach);

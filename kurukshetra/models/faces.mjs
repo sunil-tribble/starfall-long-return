@@ -1,5 +1,6 @@
+import {profile} from './faces-template.mjs';
 import { prepareSkin } from './faces-skin-texture.mjs';
-import {expressions,performance,beardMotion,smooth,bell} from './faces-expression.mjs';
+import {expressions,performance,beardMotion,smooth,bell,lipDepth} from './faces-expression.mjs';
 import {details,articulate} from './faces-expression-detail.mjs';
 import {SkinMaterial,complexionMaterial} from './faces-skin.mjs';
 import {cranium,pigmentSource,sitter,planes,nares,outerCanthus,lipLine,headdresses,expression} from './faces-likeness.mjs';
@@ -26,10 +27,10 @@ export const complexion=id=>cranium(id)[3];
 // Section dimensions in units of chin-to-cranium height. Negative Z is
 // the occiput. The angle of the jaw rises toward the mastoid.
 const skull=[
-  [0,.001,.262,.26],[.004,.048,.302,.196],[.013,.089,.326,.111],[.029,.127,.344,.039],
-  [.056,.166,.354,-.012],[.083,.196,.355,-.058],[.109,.219,.35,-.093],
-  [.161,.249,.352,-.152],[.218,.27,.357,-.216],
-  [.292,.284,.35,-.283],[.365,.304,.344,-.357],[.43,.316,.337,-.409],
+  [0,.001,.262,.26],[.004,.042,.302,.196],[.013,.084,.323,.111],[.029,.119,.336,.039],
+  [.056,.156,.346,-.012],[.083,.188,.347,-.058],[.109,.208,.346,-.093],
+  [.161,.231,.352,-.152],[.218,.248,.357,-.216],
+  [.292,.27,.35,-.283],[.365,.304,.344,-.357],[.43,.316,.337,-.409],
   [.479,.312,.335,-.437],[.53,.313,.345,-.454],[.598,.318,.341,-.452],
   [.668,.316,.333,-.436],[.744,.312,.313,-.404],[.806,.297,.276,-.366],
   [.88,.25,.211,-.315],[.94,.183,.135,-.242],[.98,.107,.044,-.163],
@@ -87,11 +88,39 @@ function nostril(width,u,y,asym){
   const dy=y-.281-.24*dx-asym*.37;
   return (dx/(.005+.241*width))**2+(dy/.0097)**2;
 }
+// Catmull-Rom interpolation gives the cheek a continuous normal between
+// template rows. A bilinear grid leaves terraces under a grazing light.
+function curve(a,b,c,d,t){
+  return b+.5*t*((c-a)+t*((2*a-5*b+4*c-d)+t*(3*(b-c)+d-a)));
+}
+function depthRow(i,t){
+  return curve(profile[i],profile[i+1],profile[i+2],profile[i+3],t);
+}
+function conform(x,y,z,front){
+  const u=abs(x);
+  if(y<=.025||y>=.684||u>=.287||front<=.398)return z;
+  const a=u*100,b=y/.015,i=Math.floor(a),j=Math.floor(b);
+  const p=j*33+i,t=a-i;
+  const mm=curve(depthRow(p-33,t),depthRow(p,t),depthRow(p+33,t),depthRow(p+66,t),b-j)/12;
+  // Align the nasal root and keep each sitter's existing lip seal,
+  // orbit and nostril. Those edges carry the teeth and animated lids.
+  const edge=smooth((front-.398)/.31)*smooth((.287-u)/.066)
+    *smooth((y-.025)/.078)*smooth((.684-y)/.154);
+  const lips=1-smooth((.174-u)/.061)*smooth((.088-abs(y-.181))/.051);
+  const sockets=1-smooth((.135-abs(u-.145))/.052)*smooth((.092-abs(y-.464))/.048);
+  const nose=1-smooth((.117-u)/.055)*smooth((.063-abs(y-.284))/.039);
+  const delta=.264+mm/232-z;
+  return z+.56*edge*lips*sockets*nose*.044*Math.tanh(delta/.044);
+}
+
 function headSurface(id,high) {
   const [jaw,brow,bridge]=cranium(id);
   const [bone,masseter,width,reach,lip,chin,recess]=planes[sitter(id)];
   const [span,turn,skew,dorsum,drop,,age]=expression(id);
   const smile=id==='P14';
+  // The soft cheek bridges a narrower jaw to the zygoma. Scaling all
+  // of it with the bone creates a hollow just below the cheekbone.
+  const jowl=.19*max(0,brow-jaw)+.006*age*age;
   return (a,y)=>{
     if(high&&y===0)return [0,0,.261];
     const f=cos(a),s=sin(a);
@@ -105,25 +134,23 @@ function headSurface(id,high) {
     // The jaw winds around the ramus, leaving a soft corner below
     // the lobe. Continue the masseter past the silhouette to avoid a
     // seam between the anterior and posterior halves of the head.
-    const side=abs(s),jawline=bell(y,.147,.119)*bell(side,.911,.193);
-    const ramus=bell(z,.046,.134)*bell(y,.183,.099);
+    const side=abs(s),jawline=bell(y,.15,.101)*bell(side,.938,.191);
+    const ramus=bell(z,.028,.124)*bell(y,.172,.093);
     const asym=skew*sin(3*a+.38);
-    x+=s*(masseter*(.287*jawline+.185*ramus)+.0061*ramus)*smooth((f+.617)/.861)
+    x+=s*masseter*(.147*jawline+.186*ramus)*smooth((f+.617)/.861)
       +.0126*s*bell(side,.923,.182)*(bell(y,.377,.077)-.61*bell(y,.531,.091))*smooth((f+.41)/.791);
-    x+=(.0014+asym)*bell(y,.208,.129)*s;
+    x+=(.0014+asym+jowl)*bell(y,.194,.136)*s;
     // Seat the conchal bowl in the temporal bone. A flush cranium
     // projects through the floor of the ear canal on broader faces.
     if(high)x-=.021*s*bell(z,.028,.055)*bell(y,.369,.052);
     const round=bell(y,.067,.074)*bell(side,.875,.214);
-    z+=.013*round+.0037*ramus;
+    z+=.005*round+.002*ramus;
     if(high&&y<.418){
       // Wrap the masseter around the angle of the jaw and carry its
       // insertion across the edge of the cheek, behind the buccal pad.
-      const angle=bell(z,.052,.117)*bell(y,.129,.073);
-      const tendon=bell(z,.134+.32*(y-.182),.049)*bell(y,.183,.095);
-      x+=s*((.006+.097*masseter)*angle+(.004+asym)*tendon
-        +.0042*bell(z,.206,.113)*bell(y,.068,.055));
-      dy+=.011*angle-.003*tendon;
+      const tendon=bell(z,.128+.32*(y-.182),.058)*bell(y,.183,.095);
+      x+=s*(.002+.5*asym)*tendon;
+      dy+=.005*ramus-.002*tendon;
     }
     if(f>0&&y<.8) {
       const base=z;
@@ -138,11 +165,11 @@ function headSurface(id,high) {
       const noseWidth=.043+.224*width*tip+.011*bell(y,.458,.061);
       const flared=bell(y,.289,.036)*bell(u,width+.024,.013);
       const crease=width+.019+.534*(.285-y)+.009*sin((y-.168)*28)+asym;
-      const fold=bell(y,.242,.073)*bell(u,crease,.015+.004*(1-age));
+      const fold=bell(y,.255,.053)*bell(u,crease,.022+.005*(1-age));
       const eyeSocket=bell(u,.143,.078);
       const lipEdge=bell(u,span,.016)*bell(y,.179,.019);
-      z+=.636*bone*cheek-(.453+.22*age)*recess*bell(u,.229,.082)*bell(y,.251,.088)
-        +(.009-.004*age)*pad+.006*jawline+.63*asym*cheek
+      z+=.565*bone*cheek-(.249+.22*age)*recess*bell(u,.229,.082)*bell(y,.251,.088)
+        +(.006-.003*age)*pad+.003*jawline+.63*asym*cheek
         -.007*bell(u,.274,.043)*bell(y,.49,.076)
         +.008*bell(y,.533,.052)*bell(u,.041,.037)
         +.005*bell(u,.245,.05)*bell(y,.407,.039)
@@ -156,12 +183,11 @@ function headSurface(id,high) {
         -.011*bell(u,width*.706,.016)*bell(y,.281+.156*(u-width*.71),.009)
         +.016*bell(y,.271,.018)*bell(u,0,.018)
         -.0045*bell(y,.326,.035)*bell(u,width+.022,.019)
-        -(.0038+.005*age)*fold+.004*bell(y,.269,.021)*bell(u,.052,.026)
-        +(.0035+.005*age)*bell(y,.252,.081)*bell(u,crease+.031,.038)
-        +.0049*bell(u,.018+.181*(.236-y)+asym*.54,.011)*bell(y,.232,.028)
-        -.0044*bell(x,.35*asym,.014)*bell(y,.229,.023)
-        +.011*bell(u,.049,.062)*bell(y,.203,.057)
-        -.004*bell(u,.121,.023)*bell(y,.215,.042);
+        -(.0011+.0041*age)*fold+.004*bell(y,.269,.021)*bell(u,.052,.026)
+        +(.0015+.004*age)*bell(y,.254,.068)*bell(u,crease+.034,.044)
+        +.0027*bell(u,.018+.181*(.236-y)+asym*.54,.015)*bell(y,.232,.028)
+        -.0019*bell(x,.35*asym,.017)*bell(y,.229,.023)
+        +.008*bell(u,.038,.073)*bell(y,.203,.056);
       dy-=(drop+.001)*tip*bell(u,.006,.041)+.001*ala;
       const q=u/span;
       if(high&&y<.424){
@@ -171,13 +197,9 @@ function headSurface(id,high) {
         const ridge=y-.313-.471*(u-.131)-asym;
         const malar=bell(ridge,0,.054)*bell(u,.174,.098);
         const hollow=bell(ridge,-.079,.052)*bell(u,.219,.054);
-        const nasolabial=u-crease-.004-asym;
-        const slope=bell(y,.234,.059);
-        const curl=bell(nasolabial,.025,.023)-.79*bell(nasolabial,.002,.012);
-        z+=blend*((.004+.092*bone)*malar
-          -(.0018+.236*recess)*hollow+(.00066+.0041*age)*curl*slope
+        z+=blend*((.002+.078*bone)*malar-(.001+.125*recess)*hollow
           -(.0018+.002*age)*bell(u,.113,.046)*bell(ridge,.051,.014)
-          +.0042*bell(u,.185,.061)*bell(y,.199,.062));
+          +.0022*bell(u,.176,.071)*bell(y,.209,.072));
         if(y>.218&&u<.162){
           // Paired domes turn down into the columella. The alar groove
           // runs around the outer wing and curls under the nostril sill.
@@ -207,30 +229,27 @@ function headSurface(id,high) {
         // The upper lip rolls into a central tubercle and two wings.
         // The lower lip has two pads separated by a shallow furrow.
         const seal=y-.181;
-        const cupid=.192+.0055*bell(q,.26,.155)-.0046*q*q+asym*.24;
-        const thickness=.0104+.137*lip;
-        const vermilion=(.768+.21*bell(q,.212,.411))*(1-smooth((q-.358)/.726));
-        const upper=lip*(.72*bell(y,cupid,thickness)+.261*bell(y,.186,.0067)*bell(q,0,.201));
-        const lower=(.008+.31*lip+.0038*bell(q,.29,.218))*bell(y,.166+.007*q*q,.0146);
+        const cupid=.193+.003*bell(q,.254,.193)-.0046*q*q+asym*.21;
+        const thickness=.0122+.172*lip;
+        const vermilion=(.873+.127*bell(q,.216,.45))*(1-smooth((q-.546)/.503));
+        const upper=lip*(.856*bell(y,cupid,thickness)+.192*bell(y,.186,.0086)*bell(q,0,.231));
+        const lower=(.011+.41*lip+.002*bell(q,.29,.28))*bell(y,.165+.01*q*q,.0177);
         const rim=bell(y,cupid+.014,.0053);
-        z+=vermilion*(upper+lower+.0022*rim-.0034*bell(y,.181,.0052))
-          -.0057*lipEdge-.0088*bell(y,.135+.009*q*q,.016)*bell(q,0,.66)
-          +.0042*bell(q,.865,.155)*bell(y,.157,.023);
-        dy+=bell(y,.181,.041)*(.0032*bell(q,.318,.202)-.0018*bell(q,0,.176)
+        z+=vermilion*(upper+lower+.0013*rim-.0034*bell(y,.181,.0052))
+          -.0029*lipEdge-.005*bell(y,.129+.009*q*q,.021)*bell(q,0,.76);
+        dy+=bell(y,.181,.041)*(.0014*bell(q,.318,.24)-.001*bell(q,0,.216)
           +turn*bell(q,.955,.431)+skew*sin(18*x));
         if(high){
           const mound=bell(q,.418,.269)*bell(y,.166+.008*q,.011);
           const bow=bell(q,.301,.169)*bell(y,.197,.011);
           const corner=bell(q,1.05,.138)*bell(y,.172-.04*(q-1),.009);
-          const philtrum=bell(u,.021+.191*(.239-y)+.42*asym,.008)*bell(y,.221,.021);
-          z+=.0023*mound+.0024*bow-.0029*corner+.0019*philtrum
-            +.0031*bell(u,.076,.031)*bell(y,.223,.034);
-          dy+=.0016*bow-.0013*mound;
+          z+=.0014*mound+.0013*bow-.0016*corner;
+          dy+=.0012*bow-.0008*mound;
           // The contact edge rolls over in front of the incisors and
           // returns to the gum line. The closed seam is inside the
           // fold, so separating the lips never exposes stretched skin.
-          const depth=smooth((1-q)/.387), t=abs(seal);
-          const inner=(1-smooth((t-.00412)/.00467))*smooth((1.027-q)/.145);
+          const depth=lipDepth(q), t=abs(seal);
+          const inner=(1-smooth((t-.00412)/.00467))*depth;
           const lining=(seal<0?.022:.024)*bell(t,.00159,.00116)*smooth(t/.00103);
           dy+=Math.sign(seal)*lining*depth*depth-seal*.991*inner;
           z-=(.098*bell(t,0,.00208)+.0068*bell(t,.00267,.00181))*depth;
@@ -238,34 +257,34 @@ function headSurface(id,high) {
       }
       if(smile&&!high)z-=.036*bell(y,.168,.049)*bell(x,0,.104);
       // Chin pad and oblique fold below the lower eyelid.
-      z+=(.012+chin)*bell(y,.068,.049)*bell(x,.56*skew,.138)
-        +.0037*bell(u,.047,.036)*bell(y,.077,.037)
-        -.0027*bell(y,.056,.029)*bell(x,0,.014)
-        -(.003+.004*age)*bell(y,.121,.051)*bell(u,span+.044*(.176-y),.032)
+      z+=(.008+.61*chin)*bell(y,.069,.046)*bell(x,.56*skew,.117)
+        -.0011*bell(y,.061,.029)*bell(x,0,.017)
+        -(.0011+.003*age)*bell(y,.121,.051)*bell(u,span+.044*(.176-y),.041)
         -(.002+.004*age)*eyeSocket*bell(y,.421-.016*bell(u,.14,.066),.011);
       if(high&&y<.226){
         const mentalis=bell(u,.041+skew*sin(a),.042)*bell(y,.081,.039);
-        const furrow=bell(y,.129+.012*q*q+asym,.012)*bell(q,0,.731);
         const jawPad=bell(u,.106,.056)*bell(y,.072,.049);
-        z+=.0044*mentalis-.0027*furrow+.0084*jawPad;
-        dy-=.0037*jawPad+.0022*mentalis;
+        z+=.0023*mentalis+.0034*jawPad;
+        dy-=.0017*jawPad+.0014*mentalis;
       }
       z=base+(z-base)*smooth(f/.381);
       z+=age*bell(x,0,.199)*(.003*sin(169*y+1.62*cos(12*x))*bell(y,.612,.054)
         -.006*bell(y,.615-.009*cos(11*x),.007));
     }
+    z=conform(x,y,z,f);
     // Blend across the underside of the chin. Raising the sides of the
     // first ring as far as the jaw angle leaves a notch at the pole.
     const jawRise=bell(y,.101,.101)*pow(side,2.47)*smooth(y/.081);
-    const throat=bell(z,.055,.137)*bell(y,.048,.069);
+    const throat=bell(z,.046,.147)*bell(y,.048,.069)*smooth(y/.031);
+    const rise=.016*(jawRise+throat);
     if(high){
       // Round the mental eminence into the underside of the jaw. The
       // pole approaches a shared point from every meridian.
       const radius=Math.sqrt(min(1,y/.004));
-      return [x*radius,y+.016*jawRise+dy*radius-.028*throat*smooth(y/.023),
+      return [x*radius,y+rise+dy*radius,
         .261+(z-.261)*radius];
     }
-    return [x,y+.016*jawRise+dy-.033*throat,z];
+    return [x,y+rise+dy,z];
   };
 }
 
@@ -417,7 +436,7 @@ function portrait(h) {
       // The sill shades the nasal vestibule even looking up at the face.
       // Use the same ellipse as the hollow, before atlas registration.
       const cavity=nostril(width,abs(p[0]),v,skew*sin(3*a+.38));
-      level*=.03+.97*smooth((cavity-.563)/1.751);
+      level*=.083+.917*smooth((cavity-.464)/1.656);
     }
     if(samples) {
       const k=((2*angles.length-1)*y+angles.length-1+x)*3;

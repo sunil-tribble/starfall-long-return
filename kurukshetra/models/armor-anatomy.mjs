@@ -233,7 +233,7 @@ export function fingers(g,s,open,F){
   const spans=draw?[.182,.129,.114]:open?[.178,.129,.113]:[.149,.156,.121];
   const lengths=draw?[.962,1.063,.965,.798]:[1,1.072,.991,.793];
   const x=[-.16,-.046,.069,.173];
-  const y=draw?[.104,-.148,-.248,-.348]:[.16,.046,-.074,-.18];
+  const y=draw?[.104,-.148,-.248,-.338]:[.16,.046,-.074,-.18];
   // The nock stays on the wrist socket. Cant the glove across it so
   // the three bearing pads follow the two slopes of the drawn string.
   if(draw){
@@ -241,13 +241,16 @@ export function fingers(g,s,open,F){
     palm.rotation.set(.212,.214,-.155);
   }
   const moves=[];
-  const releaseFan=F.solar?[.946,.854,.633,.216]:[1,.91,.764,.479];
+  const inv=palm.quaternion.clone(),plane=inv.clone();
+  const palmPlane=palm.rotation.clone();
+  const axis=palm.position.clone(),point=axis.clone(),travel=axis.clone();
+  const releaseFan=F.solar?[.946,.854,.633,.173]:[1,.91,.764,.537];
   palmShell(palm,open,draw,false,F);
   for(let i=0;i<4;i++){
     // Oppose the index above the nock. Keep an empty channel to the
     // middle finger below so the vanes can pass during release.
     const root=open?[x[i],-.014*Math.abs(i-1),[.141,.156,.136,.098][i]]:
-      draw?[[.171,.191,.158,.129][i],y[i],[-.046,-.042,-.067,-.092][i]]:[.183-.013*Math.abs(i-1),y[i],.032];
+      draw?[[.171,.191,.158,.129][i],y[i],[-.046,-.042,-.046,-.092][i]]:[.183-.013*Math.abs(i-1),y[i],.032];
     const length=lengths[i],r=(draw?.052:.057)*length**.58;
     const a=group(palm,root,undefined,true);
     const b=group(a,[0,0,spans[0]*length],undefined,true);
@@ -259,23 +262,57 @@ export function fingers(g,s,open,F){
     const f=i-1.5;
     // The index clears the shaft, middle and ring reach under it,
     // and the little finger folds back into the heel without pulling.
-    const rake=[-.277,-.217,-.159,-.13][i];
+    const rake=[-.277,-.217,-.159,-.217][i];
     const base=[-.287,-.492,-.399,-.621][i];
     const hinge=[-1.252,-.98,-.996,-1.43][i];
     const hook=[-1.287,-1.176,-1.178,-1.267][i];
-    moves.push((amount,load)=>{
+    const raise=[-.223,-.151,-.221][i],cant=[-.028,-.148,-.172][i];
+    const close=[-2.845,-2.736,-2.197][i],unwind=[.967,.901,.551][i];
+    const recoil=[.276,.289,.304][i];
+    const pinch=[.103,-.09,-.015][i];
+    const rollIn=[-.121,.155,.011][i];
+    const closeRow=[-.019,.043,.026,.023][i];
+    moves.push((amount,load,strings,peel,bearing,slipOff)=>{
       if(draw){
-        // The fingertip uncurls first, the little finger stays tucked.
         const t=Math.max(0,Math.min(1,(amount-.097*i)/(1-.097*i)));
         const free=t*t*(3-2*t),spread=free*releaseFan[i];
         const hold=(1-free)*load,slip=1-(1-spread)**2;
-        // Close the index and middle pads towards the nock only as
-        // tension comes on. Let the distal joints peel off ahead of them.
         const curl=(rake+(i===0?.066:i===1?-.049:0)*hold)*(1-spread);
-        const roll=(i===1?-.194:i===2?-.096:.023)*(1-spread);
-        a.rotation.set(f*.107*spread+curl,base*(1-spread)+.032*spread-.032*hold,roll);
+        const roll=(i===1?-.194:i===2?-.096:i===3?-.117:.023)*(1-spread);
+        a.rotation.set(f*.107*spread+curl,base*(1-spread)+.032*spread-.032*hold,roll,'XYZ');
         b.rotation.set(.039*f*spread,hinge*(1-spread)-.183*spread-.071*hold,0);
         c.rotation.y=hook*(1-slip)-.095*slip-.092*hold;
+        const squeeze=load*(1-peel)**2;
+        a.position.y=y[i]+closeRow*squeeze*bearing;
+        if(i===3||!bearing)return;
+
+        // Work in the plane of the finger. Tilt the hinge row so the
+        // index bears over the nock and the other two pads wrap under it.
+        const cord=strings[i===0?1:0];
+        const lift=raise+pinch*squeeze,tilt=cant+rollIn*squeeze;
+        plane.setFromEuler(palmPlane.set(lift,0,tilt,'XZY')).invert();
+        axis.set(0,1,0).applyQuaternion(cord.quaternion).applyQuaternion(inv)
+          .divide(palm.scale).applyQuaternion(plane);
+        point.copy(travel).sub(a.position).applyQuaternion(plane);
+        const across=Math.max(.55,axis.y);
+        point.addScaledVector(axis,-point.y/across);
+        // Offset the distal axis by the compressed leather and half the
+        // cord. On an oblique string its tangent runs across the pad.
+        const angle=close+unwind*peel+.272*(1-load)*(1-peel);
+        const u=sin(angle),v=cos(angle);
+        const slope=(axis.x*v-axis.z*u)/across;
+        const seat=.86*r+.0098+.0028*peel,offset=seat*Math.sqrt(1+slope*slope);
+        const along=spans[2]*length*(.56+.172*peel);
+        const dx=point.x+offset*v-along*u,dz=point.z-offset*u-along*v;
+        // The two remaining lengths close the triangle from knuckle
+        // to distal joint. Keep the palm and all three bones rigid.
+        const L=b.position.z,M=c.position.z;
+        const bend=-Math.acos(Math.max(-1,Math.min(1,(dx*dx+dz*dz-L*L-M*M)/(2*L*M))));
+        const pivot=Math.atan2(dx,dz)-Math.atan2(M*sin(bend),L+M*cos(bend));
+        const blend=(from,to,off=to)=>from+(to+(off-to)*slipOff-from)*bearing;
+        a.quaternion.slerp(plane.setFromEuler(palmPlane.set(lift,pivot+(recoil-pivot)*slipOff,tilt,'XZY')),bearing);
+        b.rotation.set(b.rotation.x*(1-bearing),blend(b.rotation.y,bend,-.814+.013*i),0);
+        c.rotation.y=blend(c.rotation.y,Math.min(-.081,angle-pivot-bend),-.128-.041*i);
       }else if(open){
         const fan=amount*(1-.056*i);
         a.rotation.set(-.24-.064*i+.422*fan,.101*f+.169*f*fan,0);
@@ -290,7 +327,16 @@ export function fingers(g,s,open,F){
     });
   }
   moves.push(opposedThumb(palm,open,draw,F));
-  return (amount,load=0)=>{
-    for(const move of moves)move(amount,load);
+  return (amount,load=0,strings,peel=0,bearing=0)=>{
+    let slipOff=0;
+    if(bearing){
+      // Only follow the first few millimetres of travel. The string
+      // rolls out of the hook well before the shaft reaches brace.
+      inv.multiplyQuaternions(g.quaternion,palm.quaternion).invert();
+      travel.subVectors(strings[0].position,g.position);
+      slipOff=Math.min(1,Math.max(0,(travel.length()-.008)/.067));
+      travel.clampLength(0,.016).applyQuaternion(inv).divide(palm.scale);
+    }
+    for(const move of moves)move(amount,load,strings,peel,bearing,slipOff);
   };
 }

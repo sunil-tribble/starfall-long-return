@@ -1,6 +1,6 @@
 import {expression} from './faces-likeness.mjs';
 import {sides,tau} from './faces-atelier.mjs';
-import {smooth,bell} from './faces-expression.mjs';
+import {smooth,bell,lipDepth} from './faces-expression.mjs';
 import {mandible} from './faces-mandible.mjs';
 
 const {sin,cos,abs,sign,max}=Math;
@@ -20,7 +20,7 @@ export function articulate(h,skin){
       const ramus=bell(y,.161,.084)*bell(z,.077+.39*(y-.161),.084);
       const tendon=bell(y,.208,.088)*bell(z,.179+.38*(y-.208),.029);
       const edge=sign(x)*smooth((abs(x)-.15)/.081);
-      morph[k]+=edge*((duelist?.012:.009)*ramus+.0038*tendon);
+      morph[k]+=edge*(.009*ramus+(duelist?.0014:.0038)*tendon);
       jaw[k]-=edge*.0047*ramus;
     }
     if(z<=.018)return 1;
@@ -29,17 +29,37 @@ export function articulate(h,skin){
         smooth((z-.018)/.205)*smooth((.183-y)/.073));
       return 1;
     }
-    if(duelist&&v>.071&&v<.291&&abs(x)<span){
+    if(duelist){
+      // The lips stay set while aiming. Let the soft pad below them
+      // follow the chin instead of pulling a crease toward each cheek.
+      if(v>.32||abs(x)>span*1.65)return 1;
+      const q=abs(x)/span,side=sign(x)*smooth(q/.34);
       // The mentalis supports the lower lip as the jaw releases. On
       // close-ups, fade out behind the roll where the lining meets teeth.
       const lower=smooth((.1828-v)/.0036);
-      const rim=smooth((1-abs(x)/span)/.45);
+      const rim=h.high?lipDepth(q):smooth((1-q)/.45);
       const seal=rim*(h.high?smooth((abs(v-.181)-.0016)/.0018):.664);
-      const close=seal*bell(v,.181,.034)*(solar?.039:.034);
+      const close=seal*bell(v,.181,.037)*(solar?.037:.034)*(1+.25*q*q);
       jaw[k+1]+=close*(lower-.224);
       jaw[k+2]+=.137*close*(lower-.29);
-      // A recoil catches the breath, lifting one side of the lip.
-      if(h.high)wince[k+1]+=seal*bell(v,.181,.029)*(.006+.002*sign(x)*smooth(abs(x)/.021)-.016*lower);
+      if(!h.high)return 1;
+      const lip=bell(q,0,.84)*bell(v,.181,.031);
+      const pad=bell(q,0,.74)*bell(y,.092,.038)*smooth(v/.028);
+      const corner=bell(q,.91,.286)*bell(y,.181,.036);
+      const bow=bell(q,.32,.238)*bell(v,.181,.037);
+      const press=sign(v-.181)*max(0,abs(v-.181)-.005);
+      morph[k]-=.034*x*(lip+.56*corner);
+      morph[k+1]+=.0027*pad-.128*press*lip+.0014*bow+((solar?-.0017:.0008)*side-.002)*corner;
+      morph[k+2]+=(solar?.0034:.0023)*pad-.0016*lip-.0017*corner;
+      // Narrow the opening across the whole lip. A left/right offset
+      // concentrated around the midline pinches the central tubercle.
+      jaw[k]-=.041*x*lip;
+      jaw[k+1]-=.0027*corner;
+      jaw[k+2]+=.0034*lip;
+      wince[k+1]+=seal*bell(v,.181,.029)*(.003+.002*side-.0095*lower)*(1-.67*q*q)
+        +.0025*bow-(.004-.002*side)*corner;
+      lift[k+1]+=(.002-.0012*side)*corner;
+      return 1-.106*corner-.059*bell(y,.134,.018)*bell(q,0,.681)-.39*lip*bell(v,.181,.0057);
     }
     if(!h.high)return 1;
     const u=abs(x),side=sign(x)*smooth(u/.021),q=u/span;
@@ -54,7 +74,7 @@ export function articulate(h,skin){
     const clench=bell(abs(x),.224,.052)*bell(y,.181,.082);
     const flare=bell(abs(x),.063,.029)*bell(y,.305,.029);
     const fold=bell(q,1.056,.139)*bell(y,.135,.047);
-    const tension=duelist?(solar?-.0037:.0017):(.0032+skew*.59)*sideLift;
+    const tension=(.0032+skew*.59)*sideLift;
     // The corner is pulled diagonally toward the cheekbone. A rolling
     // fold forms on the medial edge, a shallow hollow on the other.
     const axis=u-.121-(y-.198)*.693-skew*side;
@@ -70,12 +90,10 @@ export function articulate(h,skin){
     // The lower vermilion tucks under the upper lip without pulling
     // the buried contact line apart. Keep the chin pad ahead of the tuck.
     const press=sign(v-.181)*max(0,abs(v-.181)-.005);
-    const tuckLip=duelist?rim*bell(v,.165,.012):0;
-    morph[k]+=side*((duelist?.0081:.0068)*dimple+.0024*cheek+.0038*clench+.0035*flare)+skew*lip;
-    morph[k+1]+=.0096*pad-(duelist?.414:.246)*press*lip-.0014*wing+.0029*flare
-      +.0018*tuckLip-(duelist?.0032*dimple:0)
+    morph[k]+=side*(.0068*dimple+.0024*cheek+.0038*clench+.0035*flare)+skew*lip;
+    morph[k+1]+=.0096*pad-.246*press*lip-.0014*wing+.0029*flare
       +tension*(.53*lip+1.27*dimple)*side;
-    morph[k+2]+=(solar?.0108:.0064)*pad-.0056*lip-.0031*tuckLip-.0049*dimple+.0034*cheek
+    morph[k+2]+=.0064*pad-.0056*lip-.0049*dimple+.0034*cheek
       -.0037*fold+.0029*clench
       -.0031*mental+effort*(.0014*roll-.0046*hollow+.0019*sling);
     morph[k]+=side*effort*(.0028*sling+.0022*attachment);

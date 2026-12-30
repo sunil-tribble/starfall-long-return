@@ -56,10 +56,50 @@ export function ram(h,F,halves){
   }
 }
 
+// A bundle rises out of the socket, rolls over the crown and tears
+// away in the wind. Shape the free ends individually in side elevation
+// (height, distance aft). Shorter locks curl back over the falling mass.
+const plume=[
+  [[.13,.89],[-.17,1.19],[-.33,1.51],[-.28,1.82],[-.43,2.13],[-.65,2.24]],
+  [[.21,.96],[-.12,1.36],[-.45,1.58],[-.69,1.94],[-.91,2.35],[-.84,2.66]],
+  [[.36,.91],[.23,1.49],[-.22,1.93],[-.79,2.11],[-1.13,2.41],[-1.17,2.76]],
+  [[.23,1.02],[-.07,1.58],[-.59,1.88],[-.78,2.18],[-1.07,2.23],[-1.29,2.09]],
+  [[.48,1.07],[.17,1.51],[-.16,1.81],[-.52,2.27],[-.52,2.66],[-.32,2.86]],
+  [[.39,1.11],[.17,1.42],[-.21,1.94],[-.29,2.28],[-.51,2.61],[-.77,2.73]],
+  [[.52,1.09],[.11,1.43],[.01,1.99],[-.34,2.16],[-.81,2.38],[-.94,2.27]],
+  [[.59,1.08],[.33,1.48],[.28,1.89],[-.11,2.28],[-.31,2.56],[-.21,2.97]],
+  [[.64,.94],[.52,1.37],[.12,1.76],[.08,2.18],[-.27,2.48],[-.38,2.71]],
+  [[.71,.87],[.65,1.36],[.44,1.74],[.45,2.06],[.32,2.26],[.09,2.41]],
+  [[.77,.94],[.41,1.49],[.39,1.76],[.15,2.03],[.11,2.48],[-.06,2.71]],
+  [[.81,.79],[.72,1.09],[.62,1.34],[.63,1.59],[.61,1.82],[.44,1.98]],
+];
+
+function horsehair(lock,a,r,lift,fan){
+  const wave=lock*2.31;
+  const path=[[.044*fan,-.013,.048*lift],
+    [.108*fan,.31+.157*lift,-.134+.071*lift],
+    [.179*fan+.08,.48+.299*lift,-.512+.091*lift]];
+  for(const [j,[y,z]] of plume[lock].entries()){
+    const t=(j+1)/plume[lock].length;
+    path.push([.185+.456*t+.245*fan+.107*sin(wave+6.3*t),y,-z]);
+  }
+  const loose=path.map(([x,y,z],j)=>{
+    const t=j/(path.length-1);
+    // The undercoat follows the guide. Wisps peel off, cross back
+    // through the lock, then split to leave a ragged terminal fringe.
+    const spread=(.021+.218*sin(t*pi)+.237*t*t)*r**1.72;
+    return vec([x+spread*cos(a+7*t),y+spread*sin(a+8*t),z+spread*sin(3*a+5*t)]);
+  });
+  return loose.map((p,j)=>{
+    if(!j||j===loose.length-1)return p;
+    return p.clone().lerp(loose[j-1].clone().add(loose[j+1]).multiplyScalar(.5),.4);
+  });
+}
+
 function mane(crest,F){
   const {n,range,high}=F;
-  const bundles=n(12,8,3),fibres=high?8:1,length=n(26,8,5);
-  const pigments=[0x102263,0x142d86,0x1e409f,0x224db2].map(color=>F.mat(color,.051,.483));
+  const bundles=n(plume.length,8,3),fibres=high?8:1,length=n(26,8,5);
+  const pigments=[0x102263,0x142d86,0x1e409f,0x224db2].map(color=>F.mat(color,.051,high?.634:.483));
   // Comb into distinct locks before fanning the ends. The free length
   // keeps moving aft as it falls, even when viewed past the guard's shield.
   for(let lock=0;lock<bundles;lock++){
@@ -70,7 +110,7 @@ function mane(crest,F){
       const x=fan+.119*r*sin(a),y=lift+.139*r*cos(a);
       const breakaway=.167*r*sin(5.12*a),flick=.075*wave+.092*r*cos(4.16*a);
       const reach=.122*fan+.149*wave+breakaway;
-      const curve=new T.CatmullRomCurve3([
+      const curve=new T.CatmullRomCurve3(high?horsehair(lock,a,r,lift,fan):[
         [.048*x,-.013,.052*y],
         [.103*x,.267+.125*y,-.197],
         [.128*x+.057,.492+.233*y,-.676-.053*y],
@@ -79,13 +119,18 @@ function mane(crest,F){
         [.257*x+.481,-.272+.371*y+.60*flick,-2.194-.141*y+.38*reach],
         [.298*x+.643+breakaway,-.566+.388*y+flick,-2.778-.195*y+reach],
       ].map(vec));
-      const width=high?.069-.061*r:F.mid?.115:.206;
+      const width=high?.103*(1-r)**1.51+.004:F.mid?.115:.206;
+      const across=high?new T.Vector3(1,0,0):null;
       const rows=range(length+1,(_,t)=>{
         const axis=curve.getTangent(t),center=curve.getPoint(t);
-        const angle=a*.921+t*(1.04+flick*2);
-        const cross=new T.Vector3(cos(angle),sin(angle),.217).cross(axis).normalize();
+        const angle=high?a*.854+t*(2.28+wave)+.37*sin(8*t+lock):a*.921+t*(1.04+flick*2);
+        // Carry the cross section through the curl, including the point
+        // where a turned-back tip runs parallel to its original axis.
+        const cross=high?across.addScaledVector(axis,-across.dot(axis)).normalize().clone().applyAxisAngle(axis,angle):
+          new T.Vector3(cos(angle),sin(angle),.217).cross(axis).normalize();
         const normal=cross.clone().cross(axis);
-        const w=width*(.733+.446*sin(t*pi))*(1-.996*t**3);
+        const w=high?width*(.286+.909*sin(t*pi)**.7)*(1+.16*sin(a+16*t))*(1-.99*t**3):
+          width*(.733+.446*sin(t*pi))*(1-.996*t**3);
         return range(high?3:2,(_,v)=>center.clone().addScaledVector(cross,w*(2*v-1))
           .addScaledVector(normal,w*.57*sin(pi*v)).toArray());
       });
@@ -95,10 +140,10 @@ function mane(crest,F){
       // tips. Vary its travel slightly to keep a soft edge across locks.
       const tint=new Float32Array(rows.length*9);
       for(let j=0;j<rows.length;j++){
-        const t=j/length,shine=Math.exp(-((t-.354-.051*sin(a))**2)/.039);
-        const tone=.403+.492*sin(t*2.597)+.491*shine;
+        const t=j/length,shine=Math.exp(-((t-.264-.083*sin(a))**2)/.021);
+        const tone=(.27+.337*sin(t*2.597)+.59*shine)*(.82+.23*lift+.19*sin(13*t+a));
         for(let v=0;v<3;v++){
-          const f=tone*(v===1?1:.603);
+          const f=tone*(v===1?1.13:.549);
           tint.set([f*(.731+.48*shine),f,f*1.142],j*9+v*3);
         }
       }

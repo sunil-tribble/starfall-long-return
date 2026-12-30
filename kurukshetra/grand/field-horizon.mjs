@@ -28,9 +28,10 @@ function weatherMap() {
 
 // The palette is authored as display colours. Return it to linear light
 // before Three selects either the sRGB canvas or Cinema's linear target.
+const linearColor = `mix(pow((c+.055)/1.055,vec3(2.4)),c/12.92,lessThanEqual(c,vec3(.04045)))`;
 const display = `
   vec3 c = clamp(gl_FragColor.rgb, 0., 1.);
-  gl_FragColor.rgb = mix(pow((c+.055)/1.055,vec3(2.4)),c/12.92,lessThanEqual(c,vec3(.04045)));
+  gl_FragColor.rgb = ${linearColor};
   #include <encodings_fragment>
 `;
 
@@ -145,6 +146,14 @@ function dust(uniforms, size) {
           corner = position.xy*vec2(.007+.005*turn,.005-.001*turn);
           corner = mat2(cos(phase),sin(phase),-sin(phase),cos(phase))*corner;
         }
+        // Fade and colour are constant over a whole veil. Clip the fully
+        // faded banks before a low camera pass shades screen-sized quads.
+        if (tone.w == 0.) {
+          gl_Position = vec4(0.,0.,2.,1.);
+          return;
+        }
+        vec3 c = clamp(tone.rgb, 0., 1.);
+        tone.rgb = ${linearColor};
         wind = vec4(position.xy,phase,scale);
         vec4 view = viewMatrix*vec4(p,1.);
         view.xy += corner;
@@ -160,7 +169,7 @@ function dust(uniforms, size) {
           a *= a*smoothstep(.21,.79,bank(uv));
         }
         gl_FragColor = vec4(tone.rgb,a*tone.w);
-        ${display}
+        #include <encodings_fragment>
       }
     `,
   });

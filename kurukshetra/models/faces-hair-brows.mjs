@@ -21,8 +21,8 @@ export function eyebrows(h){
     const loft=.008*(rand()-.5);
     // Keep the inner growth low over the nasal bridge on Arjuna.
     // Karna's fuller outer arch turns down toward the temple sooner.
-    const arch=u=>(h.soldier?.511:arjuna?.484:karna?.494:.504)+
-      (h.soldier?.014:high?.041:arjuna?.041:stern?.031:.026)*u+
+    const arch=u=>(h.soldier?.511:arjuna?.491:karna?.499:.504)+
+      (h.soldier?.014:high?.041:arjuna?.036:stern?.028:.026)*u+
       (karna?.019:stern?.012:.008)*bell(u,karna?.679:.753,.219)+loft
       -.293*Math.max(0,u-.802)**2;
     for(let i=0;i<count;i++){

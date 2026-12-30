@@ -40,7 +40,7 @@ const reflection=`
     float glint=(1.-smoothstep(.241,1.,box))*energy;
     float veil=pow(alignment,92.);
     float lit=facing*upperShade*smoothstep(.857,.973,alignment);
-    sum.directSpecular+=lamp.color*lit*(.039*veil+1.61*glint);
+    sum.directSpecular+=lamp.color*lit*(.032*veil+1.37*glint);
   }
   #undef RE_Direct
   #define RE_Direct lightEye
@@ -157,10 +157,20 @@ export class CorneaMaterial extends T.MeshPhysicalMaterial {
         float veil=smoothstep(-.331,.648,ray.y)*(1.-smoothstep(.351,.778,ray.y));
         // A broad sky reflection breaks against the dark line of
         // lashes. The pupil remains visible through the same film.
-        float skyline=smoothstep(-.12,.051,ray.y-.032*cos(16.*ray.x));
-        totalSpecular+=vec3(.021,.031,.049)*veil*(.28+.72*skyline)*upperShade;
+        float horizon=ray.y-.032*cos(16.*ray.x);
+        float skyline=smoothstep(-.22,-.04,horizon);
+        totalSpecular+=vec3(.035,.047,.081)*veil*(.28+.72*skyline)*upperShade;
+        // The narrow opening below the brow reflects a sliver of the
+        // low sky. Conserve its energy as the cornea shrinks on screen.
+        vec2 pane=vec2(.081,.056);
+        vec2 span=pane+.77*eyeFootprint;
+        vec2 gapToSky=vec2(ray.x-.71-.33*ray.y,horizon+.28)/span;
+        float sliver=1.-smoothstep(.28,1.,length(gapToSky));
+        sliver*=smoothstep(.05,.39,ray.z)*pane.x*pane.y/(span.x*span.y);
+        vec3 sky=max(vec3(0.),irradiance+iblIrradiance)*RECIPROCAL_PI;
+        totalSpecular+=sky/(sky+.31)*(1.83*sliver*upperShade);
         #ifdef USE_ENVMAP
-          totalSpecular+=(.054+.129*grazing*grazing)*getIBLRadiance(geometry.viewDir,dome,.203);
+          totalSpecular+=(.058+.128*grazing*grazing)*getIBLRadiance(geometry.viewDir,dome,.203);
         #endif
         // A glancing sliver where the tear lake meets the lower lid.
         float falloff=1.-smoothstep(.049,.228,eyeFootprint);
@@ -169,13 +179,13 @@ export class CorneaMaterial extends T.MeshPhysicalMaterial {
         float bright=smoothstep(.198,.953,sin(9.*x+1.4+6.*dome.x)+.31*cos(25.*x));
         float lake=exp(-531.*offset*offset-271.*(x+.837)*(x+.837))
           +.25*exp(-631.*(offset+.071)*(offset+.071)-501.*(x+.867)*(x+.867));
-        totalSpecular+=vec3(.87,.804,.767)*falloff*(track*(.013+.213*bright)+.86*lake);
+        totalSpecular+=vec3(.87,.804,.767)*falloff*(track*(.031+.321*bright)+1.14*lake);
         // Direct sun and a bright enchanted projectile can overlap in
         // the duel. Compress white sclera before the film highlights.
-        totalDiffuse/=1.+(.36+1.46*limbus)*max3(totalDiffuse);
+        totalDiffuse/=1.+(.42+2.22*limbus)*max3(totalDiffuse);
         totalSpecular*=mix(.44*blinkShadow+.56*opening,.73*opening,limbus)*(1.-.39*corner);
         totalEmissiveRadiance*=opening;
-        totalSpecular/=1.+.451*max3(totalSpecular);
+        totalSpecular/=1.+(.62+.39*limbus)*max3(totalSpecular);
         #include <transmission_fragment>
       `);
   }
@@ -222,13 +232,13 @@ export class LidMaterial extends SkinMaterial {
         float bead=exp(-(roll*roll)/(radius*radius))*.021/radius;
         float angle=3.*geometry.viewDir.x+5.4*x+1.47*sign(skinRest.x);
         float reflected=smoothstep(.24,.879,cos(angle+.84)+.381*cos(1.75*angle)+.289*sin(24.*x));
-        totalSpecular+=pool*vec3(1.04,.952,.919)*bead*(.051+1.37*reflected);
+        totalSpecular+=pool*vec3(1.04,.952,.919)*bead*(.108+1.74*reflected);
         vec3 wetRay=inverseTransformDirection(reflect(-geometry.viewDir,geometryNormal),viewMatrix);
         float skyBand=smoothstep(-.21,.09,wetRay.y);
         float streak=pow(saturate(dot(geometryNormal,geometry.viewDir)),23.);
         float glint=pow(saturate(dot(wetRay,normalize(vec3(.23,.89,.67)))),71.);
         totalSpecular*=.472+.528*max(lidFilm,smoothstep(.12,.639,max3(vColor.rgb)));
-        totalSpecular+=pool*vec3(.131,.147,.152)*(.023+.119*skyBand+.97*streak+1.84*glint)*(.293+.707*reflected);
+        totalSpecular+=pool*vec3(.131,.147,.152)*(.023+.119*skyBand+.97*streak+1.84*glint)*(.37+.63*reflected);
         #include <transmission_fragment>
       `);
   }

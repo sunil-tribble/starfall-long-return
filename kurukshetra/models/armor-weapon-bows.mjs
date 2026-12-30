@@ -329,7 +329,10 @@ export function arrow(g,F){
   F.rod(h,wood,[0,0,0],[0,base+.141,0],divine?.021:.029,.023,F.n(12,6,4));
   broadhead(group(h,[0,base,0],[0,pi*.461,0]),F,solar?.141:.122,4.53-base);
   if(!mid)return;
-  for(const y of [.122,.612,base-.012]){
+  // Leave room for the fingertips to roll forward over the nock. The
+  // forward binding still clears the riser when the string returns to brace.
+  const tail=.307,front=.724;
+  for(const y of [tail,front,base-.012]){
     F.rod(h,gold,[0,y-.037,0],[0,y+.029,0],.037,.034,8);
     binding(h,F,y-.036,y+.033,.035,4,brass);
   }
@@ -342,17 +345,26 @@ export function arrow(g,F){
     // Each feather wraps into the flight direction. The notches are cut
     // into the outer edge only, leaving an unbroken binding to the shaft.
     const at=(u,v)=>{
-      const r=.019+v*(.106*(1-u*u)+.01+.008*sin(63*u)*v);
-      return [r*cos(.324*u),.161+.401*u-v*(1-u)*.093,r*sin(.324*u)];
+      const notch=sin(42*u+2*j)*sin(23*u+j);
+      const barb=v*v*(.0017*sin(103*u+3*j)-.014*Math.max(0,notch)**5);
+      const quill=(.058+.03*sin(pi*u))*(1-u**2.1);
+      const r=.019+v*(quill+.004+barb);
+      const angle=.28*u+.08*v*(1-v)+.029*v*sin(19*u+j);
+      return [r*cos(angle),tail+.029+(front-tail-.061)*u-v*(1-u)*.054,r*sin(angle)];
     };
-    F.strip(blade,vane,F.range(high?32:5,(_,u)=>[at(u,0),at(u,.38),at(u,1)]));
-    if(high)for(let i=0;i<10;i++){
-      const u=.111+.086*i;
-      F.rod(blade,i===1?gold:F.light,at(u,0),at(u-.094,.963),i===1?.007:.002,.002,4);
+    const feather=F.strip(blade,vane,F.range(high?48:5,(_,u)=>[at(u,0),at(u,.38),at(u,1)]));
+    if(high){
+      feather.userData.course=3;
+      feather.userData.rims=[46,129,214];
+      for(let i=0;i<14;i++){
+        const u=.128+.061*i+.009*sin(i*3.86+j);
+        const end=at(u-.104,.86+.059*sin(i*1.67+j));
+        F.rod(blade,i===1?gold:vane,at(u,0),end,i===1?.0028:.0016,.00036,4);
+      }
     }
   }
   if(high){
-    for(const side of sides)F.rod(h,divine?F.light:brass,[side*.019,.656,0],[side*.02,base-.06,0],.004,.004,5);
+    for(const side of sides)F.rod(h,divine?F.light:brass,[side*.019,front+.031,0],[side*.02,base-.06,0],.004,.004,5);
     F.shell(h,brass,[[base-.155,.027],[base-.106,.039],[base-.055,.038],[base-.041,.047],[base+.017,.033]],12);
   }
 }

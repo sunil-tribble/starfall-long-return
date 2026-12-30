@@ -102,7 +102,12 @@ function kindle(f, event, weapon, c, age) {
   }
   f.light(center, 0.61, pearl, 0.75 * a, 0.041, age * 1.44);
   if (weapon === 'bow') {
-    f.ray(right, center, 0.009, c, 0.71 * a, 0.018);
+    // The fingers peel away from the cord before the wrist follows through.
+    // Pin the charge to the arrow until launch, never to the empty glove.
+    const charge = a * (1 - smooth(-.052, .012, age));
+    const { nock } = rig.sockets;
+    f.ray(nock, center, 0.009, c, 0.71 * charge, 0.018);
+    f.light(nock, .046, c, .78 * charge, 1, 0, .31);
     bowPower(f, event, age, a);
   }
   for (let i = 0; i < 14; i++) {

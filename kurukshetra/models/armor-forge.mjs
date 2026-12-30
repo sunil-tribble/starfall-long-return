@@ -5,14 +5,14 @@ import {bodySkin} from './faces-skin.mjs';
 import {finishes,burnish} from './armor-patina.mjs';
 const T = globalThis.THREE;
 
-// Shoulder width, plate, enamel, inlay, gem, and the shape of the emblazoned guard.
+// Shoulder width, plate, enamel, inlay, gem, guard shape and optional ceramic stock.
 // The physique controls reach from the ribcage, not the length of a fighter's arms.
 const suits={
-  P13:[1,0xdebfab,0x19356c,0xeeb865,0x09bde5,'lotus'],
-  K13:[1.029,0xd98c34,0x793016,0xf8b34f,0xff5716,'sun'],
+  P13:[1,0xc4b3ae,0x162e63,0xefb762,0x09bde5,'lotus','ivory'],
+  K13:[1.029,0xcf873f,0x702617,0xf8b550,0xff5716,'sun'],
   P18:[.92,0x2657a9,0x182953,0xf5ae42,0xff8f16,'spokes'],
   P19:[1.31,0x51375b,0x282035,0xc77837,0xe73cf7,'tusk'],
-  P20:[.958,0xded0b8,0x137679,0xecd6a1,0x23e0d5,'wing'],
+  P20:[.958,0xded0b8,0x137679,0xecd6a1,0x23e0d5,'wing','ivory'],
   P21:[.966,0x116355,0x172b4b,0xe4c584,0x68eccc,'star'],
   P22:[1.043,0xb47727,0x134e3c,0xf1b24b,0xf98a1e,'tiger'],
   P23:[1.097,0xa92b17,0x302343,0xea9645,0xff6503,'fire'],
@@ -44,21 +44,23 @@ export function forge(id,detail){
   const {weapon,archetype,high:stature}=byId[id]??{};
   const heavy=weapon==='mace',solar=id==='K13',elder=id==='K15',shade=type===8;
   const archer=type===3||weapon==='bow';
-  const [bulk=heavy?1.166:shade?.891:type===5?.914:1,plate,enamel,inlay,jewel,device]=suits[id]??[];
+  const [bulk=heavy?1.166:shade?.891:type===5?.914:1,plate,enamel,inlay,jewel,device,stock]=suits[id]??[];
   const n=(a,b,c)=>high?a:mid?b:c;
   const mat=(color,metalness=.65,roughness=.33,emissive=0,emissiveIntensity=1)=>
     new T.MeshStandardMaterial({color,metalness,roughness,emissive,emissiveIntensity});
   // Ivory ceramic and the lacquer over iron shift differently
   // in the two light rigs. Keep these linearized swatches common to all LODs.
-  const gold=mat(K?0xd49142:0xe5ac55,.8,.313), light=mat(0xffda85,.74,.24),
-    brass=mat(K?0x9c541f:0xa96925,.77,.36), steel=mat(K?0x665145:0xa49b89,.81,.32),
-    iron=mat(K?0x34272a:0x363546,.75,.33), dark=mat(0x14131b,.38,.57),
-    leather=mat(K?0x3c1712:0x291e1a,.18,.66), ivory=mat(0xd2b6a2,.462,.39),
-    blue=mat(K?(shade?0x542061:0x6f1b28):0x1c3071,.47,.367),
-    armor=solar?gold.clone():elder?mat(0xd2cac0,.64):shade?(K?mat(0x372937):blue):K?mat(0x79242b,.62,.373):device?ivory.clone():ivory,
-    accent=solar?brass.clone():elder?steel:shade?(K?blue:ivory):device?mat(enamel):K?iron:blue,
-    cloak=mat(K?(shade?0x64206a:0x891926):(shade||id==='P15'?0x1c3075:0xe67d08),.09,.72),
-    hem=mat(0xf4b64e,.51,.42),
+  const gold=mat(K?0xd49142:0xe5ac55,.84,.286), light=mat(0xffda85,.875,.232),
+    brass=mat(K?0x9c541f:0xa96925,.79,.392), steel=mat(K?0x665145:0xa49b89,.835,.361),
+    iron=mat(K?0x34272a:0x363546,.75,.33), dark=mat(0x14131b,.065,.591),
+    leather=mat(K?0x3c1712:0x33221c,.035,.683), ivory=mat(0xc8b5a5,.318,.42),
+    blue=mat(K?(shade?0x542061:0x6f1b28):0x1c3071,.29,.333),
+    // Planished solar plate takes broader hammer marks than polished trim.
+    armor=solar?mat(plate,.836,.359):stock==='ivory'?mat(plate,ivory.metalness,ivory.roughness):device?mat(plate,.574,.376):
+      elder?mat(0xd2cac0,.64):shade?(K?mat(0x372937):blue):K?mat(0x79242b,.62,.373):ivory,
+    accent=solar?mat(enamel,brass.metalness,brass.roughness):elder?steel:shade?(K?blue:ivory):device?mat(enamel,.296,.326):K?iron:blue,
+    cloak=mat(K?(shade?0x64206a:0x891926):(shade||id==='P15'?0x1c3075:0xe67d08),.044,.641),
+    hem=mat(0xf4b64e,.433,.457),
     energy=mat(K?(shade?0xf76cff:0xff650b):0x0389fa,.16,.23,K?(shade?0xcb16ff:0xff3703):0x03dfff,2.2),
     lens=mat(K?(shade?0xa944c8:0xdd3202):0x0089ae,.35,.17,K?(shade?0xa212e7:0xff2b00):0x00aede,.88),
     skin=bodySkin(id,complexion(id),false);
@@ -66,21 +68,29 @@ export function forge(id,detail){
   // upper arms keep a dedicated skin shader on the close rig.
   const skinDetail=high?bodySkin(id,complexion(id),true):skin;
   if(device){
-    armor.color.set(plate);
-    accent.color.set(enamel);
     gold.color.set(inlay);
     lens.color.set(jewel);lens.emissive.set(jewel);
     energy.color.set(jewel);energy.emissive.set(jewel);
     energy.emissiveIntensity=1.34;
-    armor.roughness=solar?.287:.369;
     // Selective copper patination remains visible beside the gilding.
     if(id==='K18'||id==='K21'||id==='P19')brass.color.set(0x854a26);
+  }
+  // The gada and its matching guards take direct blows. Work their
+  // softer gold and blued iron to a rougher finish than the filigree.
+  if(heavy){
+    ivory.metalness=.549;
+    blue.metalness=.493;blue.roughness=.412;
+    gold.roughness=.417;
+    brass.roughness=.438;
+    steel.roughness=iron.roughness=armor.roughness=.42;
   }
   const materials={gold,light,brass,steel,iron,dark,leather,ivory,blue,armor,accent,cloak,hem,energy,lens,skin};
   for(const [key,m] of Object.entries(materials)) m.name='Astra '+key;
   if(mid){
+    // Refract the coloured inlay set into the gada. Self-lit cord
+    // and shafts keep their own emission through a draw.
     finishes({gold:[gold,brass,light],plate:[steel,iron,ivory],enamel:[blue],
-      hide:[leather,dark],stone:[energy,lens],silk:[cloak,hem]});
+      hide:[leather,dark],stone:heavy?[lens,energy]:[lens],silk:[cloak,hem]});
     armor.userData.craft??=solar?gold.userData.craft:device||elder?steel.userData.craft:blue.userData.craft;
     accent.userData.craft??=solar?brass.userData.craft:blue.userData.craft;
   }

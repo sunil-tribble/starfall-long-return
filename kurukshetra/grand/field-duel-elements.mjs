@@ -97,9 +97,9 @@ function sun(f, center, axis, radius, t, alpha, count, depth) {
 }
 
 export function bowPower(f, e, age, alpha) {
-  const { bowTop, bowBottom, bowGrip, tip, right } = f.field.actors[e.from].sockets;
+  const { bowTop, bowBottom, bowGrip, tip, nock } = f.field.actors[e.from].sockets;
   if (!bowTop) return;
-  const axis = f.point().subVectors(tip, right).normalize();
+  const axis = f.point().subVectors(tip, nock).normalize();
   const clock = age + (e.sequence ?? 0);
   const heat = e.charged ? 1.42 : 1;
   const tension = 1 - smooth(-0.128, 0.064, age);
@@ -115,7 +115,7 @@ export function bowPower(f, e, age, alpha) {
     const q = f.point().lerpVectors(hinge, tip, 0.1 + 0.9 * smooth(-0.68, -0.18, age));
     // Energy heats both limbs first, then follows the drawn string
     // toward the nock. Keep the string itself legible in silhouette.
-    const pull = f.point().lerpVectors(end, right, 0.81 * smooth(-0.7, -0.19, age));
+    const pull = f.point().lerpVectors(end, nock, 0.81 * smooth(-0.7, -0.19, age));
     f.ray(end, pull, 0.018, c, 0.91 * power, 0.003);
     f.light(pull, 0.103, c, power);
     for (let i = 0; i < 3; i++) {

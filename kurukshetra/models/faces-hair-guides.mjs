@@ -44,7 +44,9 @@ function sections(path,steps,scale){
 // individual groups peel away along its full length.
 // Torsion and offset are continuous in the transported section frame.
 function layer(h,tone,points,angle,spread,depth,twist,flatten,phase,core=false){
-  const rows=points.length-1,columns=spread>.71?2:1;
+  // The buried cross only needs a pair of flat strips. Spend those
+  // vertices resolving the bends of the visible, tapering strands.
+  const rows=points.length-1,columns=!core&&spread>.76?2:1;
   const offset=.5+.5*cos(phase*4.752);
   const light=(core?.55:.79)+.41*offset;
   const start=h.hair.position.length;
@@ -56,9 +58,9 @@ function layer(h,tone,points,angle,spread,depth,twist,flatten,phase,core=false){
       const swirl=angle+twist*(v-.54)+.256*sin(arc+phase)+.124*cos(arc*1.61-phase);
       a=cos(swirl);b=sin(swirl);
       const ripple=sin(arc*1.87+phase)+.416*sin(arc*3.36-phase);
-      acrossShift=(core?.14:.33)*ripple*f;
-      margin=depth*(.77+.18*f+.18*cos(arc*1.265+phase)+.104*sin(arc*2.44-phase));
-      bow=(.181+.067*sin(arc+phase))*spread;
+      acrossShift=(core?.12:.45)*ripple*f;
+      margin=depth*(.76+.24*f+.24*cos(arc*1.265+phase)+.157*sin(arc*2.44-phase));
+      bow=columns===1?0:(.181+.067*sin(arc+phase))*spread;
       shade=light*(.61+.39*min(1,v*4.8))*(.916+.084*cos(phase+v*8));
     }
     const q=u*2-1;
@@ -72,7 +74,7 @@ function layer(h,tone,points,angle,spread,depth,twist,flatten,phase,core=false){
     return [x+dx*across.x+dy*normal.x,y+dx*across.y+dy*normal.y,
       z+dx*across.z+dy*normal.z,shade,uv,travel];
   },false);
-  h.streams.push([start,h.hair.position.length,phase,core?.18:.35+.55*offset]);
+  h.streams.push([start,h.hair.position.length,phase,core?.16:.38+.69*offset]);
 }
 
 function lock(h,tone,path,scale,segments,flatten){
@@ -83,12 +85,12 @@ function lock(h,tone,path,scale,segments,flatten){
   const steps=max(8,Math.ceil(segments*(crest?.76:thick?.96:.855)));
   const at=sections(path,steps,scale);
   const turn=(h.rand()-.5)*1.97,phase=h.rand()*tau;
-  const spread=.91+.21*h.rand(),depth=.67+.27*flatten;
+  const spread=.93+.19*h.rand(),depth=.67+.27*flatten;
   if(thick){
-    layer(h,tone,at,.1,1.02,0,turn*.38,depth,phase,true);
-    layer(h,tone,at,1.58,.84,.09,-turn*.35,depth,phase+1.8,true);
+    layer(h,tone,at,.1,1.09,0,turn*.38,depth,phase,true);
+    layer(h,tone,at,1.58,.92,.05,-turn*.35,depth,phase+1.8,true);
     for(let k=0;k<4;k+=crest?2:1){
-      layer(h,tone,at,k*PI*.5+.37*turn,spread*(k%2?.65:.823),.817,turn,depth,phase+2.366*k);
+      layer(h,tone,at,k*PI*.5+.37*turn,spread*(k%2?.57:.834),.879,turn,depth,phase+2.366*k);
     }
   }else{
     layer(h,tone,at,.12*turn,1.19,.32,turn,depth,phase);
