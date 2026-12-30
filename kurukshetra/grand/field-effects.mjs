@@ -1,0 +1,249 @@
+// Reconstruct visual time from the same committed volleys and losses that the
+// director sees. A pause, camera cut or speed change never advances the sparks.
+const T = globalThis.THREE;
+const beams = 4096,
+  bursts = 8192;
+
+function streaks(scene, uniforms) {
+  const geo = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1, 1));
+  const rows = new T.InstancedInterleavedBuffer(new Float32Array(beams * 8), 8).setUsage(T.DynamicDrawUsage);
+  geo.setAttribute('from', new T.InterleavedBufferAttribute(rows, 4, 0));
+  geo.setAttribute('to', new T.InterleavedBufferAttribute(rows, 4, 4));
+  const mesh = new T.Mesh(
+    geo,
+    new T.ShaderMaterial({
+      uniforms,
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+      blending: T.AdditiveBlending,
+      vertexShader: `
+      attribute vec4 from,to;
+      uniform vec2 screen;
+      varying vec4 glow;
+      void main(){
+        vec4 a=projectionMatrix*viewMatrix*vec4(from.xyz,1.);
+        vec4 b=projectionMatrix*viewMatrix*vec4(to.xyz,1.);
+        vec2 axis=(b.xy/b.w-a.xy/a.w)*screen;
+        vec2 perp=normalize(vec2(-axis.y,axis.x)+vec2(.00001));
+        vec4 clip=mix(a,b,uv.x);
+        vec2 scale=perp/screen;
+        float width=max(2.2,abs(from.w)*screen.y*projectionMatrix[1][1]/clip.w);
+        clip.xy+=clip.w*width*position.y*scale*2.;
+        gl_Position=clip;
+        glow=vec4(uv.x,2.*position.y,sign(from.w),to.w);
+      }`,
+      fragmentShader: `
+      varying vec4 glow;
+      void main(){
+        vec3 hue=glow.z>0.?vec3(.05,.57,1.):vec3(1.,.12,.018);
+        float edge=1.-abs(glow.y);
+        float core=smoothstep(.61,1.,edge);
+        float shine=smoothstep(.0,.76,glow.x)*.48+.52;
+        if(glow.w<0.) shine=glow.x*glow.x;
+        gl_FragColor=vec4(hue+core*.86,abs(glow.w)*edge*shine);
+      }`,
+    })
+  );
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 3;
+  scene.add(mesh);
+  return { mesh, rows };
+}
+
+function sparks(scene, uniforms) {
+  const geo = new T.BufferGeometry();
+  const rows = new T.InterleavedBuffer(new Float32Array(bursts * 6), 6).setUsage(T.DynamicDrawUsage);
+  geo.setAttribute('position', new T.InterleavedBufferAttribute(rows, 3, 0));
+  geo.setAttribute('light', new T.InterleavedBufferAttribute(rows, 3, 3));
+  const mesh = new T.Points(
+    geo,
+    new T.ShaderMaterial({
+      uniforms,
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+      vertexShader: `
+      uniform vec2 screen;
+      attribute vec3 light;
+      varying vec3 pulse;
+      void main(){
+        vec4 clip=projectionMatrix*viewMatrix*vec4(position,1.);
+        gl_Position=clip;
+        gl_PointSize=clamp(light.x*projectionMatrix[1][1]*.5*screen.y/clip.w,2.,360.);
+        pulse=light;
+      }`,
+      fragmentShader: `
+      varying vec3 pulse;
+      void main(){
+        vec2 p=gl_PointCoord*2.-1.;
+        float r=length(p);
+        if(r>=1.) discard;
+        vec3 color=pulse.y>0.?vec3(.03,.64,1.):vec3(1.,.23,.02);
+        float v=max(0.,1.-r);
+        float star=pow(max(v,0.),3.);
+        float edge=pulse.y==0.?.29*exp(-90.*abs(r-.61)):0.;
+        gl_FragColor=vec4(color+star*1.21,(star+edge)*pulse.z);
+      }`,
+    })
+  );
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 4;
+  scene.add(mesh);
+  return { mesh, rows };
+}
+
+export class BattleEffects {
+  constructor(scene) {
+    this.screen = new T.Vector2();
+    const uniforms = { screen: { value: this.screen } };
+    this.axis = new T.Matrix4();
+    this.angles = new T.Euler();
+    this.point = new T.Vector3();
+    this.streaks = streaks(scene, uniforms);
+    this.sparks = sparks(scene, uniforms);
+  }
+
+  begin() {
+    this.trace = this.plume = 0;
+  }
+
+  trail(rig, pose, drives) {
+    // Keep three quarters of the buffer free for live shots. Transform
+    // the sculpt's nozzle centers with the same YXZ basis as its armor.
+    const { axis, angles, point } = this;
+    const { x, z, base, yaw, pitch, roll, speed } = pose;
+    axis.makeRotationFromEuler(angles.set(pitch, yaw, roll, 'YXZ'));
+    const m = axis.elements,
+      sign = rig.side ? -1 : 1,
+      span = rig.unit.span;
+    const rays = this.streaks.rows.array,
+      lights = this.sparks.rows.array;
+    for (const { socket, radius } of drives) {
+      if (this.trace >= rays.length / 4) return;
+      point.copy(socket).multiplyScalar(span).applyMatrix4(axis);
+      const a = point.x + x,
+        b = point.y + base,
+        c = point.z + z;
+      const r = span * radius,
+        len = Math.min(0.63 * span, r * 11) * speed;
+      let i = this.trace;
+      rays[i++] = a - len * m[8];
+      rays[i++] = b - len * m[9];
+      rays[i++] = c - len * m[10];
+      rays[i++] = sign * r * 1.34;
+      rays[i++] = a;
+      rays[i++] = b;
+      rays[i++] = c;
+      rays[i++] = -speed * 0.72;
+      this.trace = i;
+      i = this.plume;
+      lights[i++] = a;
+      lights[i++] = b;
+      lights[i++] = c;
+      lights[i++] = r * 7;
+      lights[i++] = sign;
+      lights[i++] = speed * 0.93;
+      this.plume = i;
+    }
+  }
+
+  draw(feed, tick, field) {
+    field.renderer.getDrawingBufferSize(this.screen);
+    const { actors, projection, scene, distance } = field;
+    const floor = scene.userData.surfaceHeight;
+    const p = projection.elements;
+    const lines = this.streaks.rows.array,
+      points = this.sparks.rows.array;
+    let ray = this.trace,
+      light = this.plume;
+    const far = 2.6 / scene.fog.density;
+    const visible = (x, y, z, pad) => {
+      const d = p[3] * x + p[7] * y + p[11] * z + p[15];
+      return (
+        d > 0 &&
+        d < far &&
+        Math.abs(p[0] * x + p[4] * y + p[8] * z + p[12]) < d + pad &&
+        Math.abs(p[1] * x + p[5] * y + p[9] * z + p[13]) < d + pad
+      );
+    };
+    const flash = (x, y, z, size, hue, intensity) => {
+      if (light >= points.length) return;
+      points[light++] = x;
+      points[light++] = y;
+      points[light++] = z;
+      points[light++] = size;
+      points[light++] = hue;
+      points[light++] = intensity;
+    };
+    for (let t = Math.floor(tick); t > tick - 22 && t >= 1; t--) {
+      const sample = feed.get(t);
+      if (!sample) continue;
+      const age = tick - t;
+      for (const [type, id, x, z] of sample.events) {
+        if (type !== 1 || !visible(x, 1, z, 12)) continue;
+        const { lift, unit } = actors[id];
+        const y = floor(x, z) + Math.max(0.04, lift + 0.42 * unit.high - 0.014 * age * age);
+        const r = unit.span;
+        const glow = 1 - age / 22;
+        flash(x, y + 0.015 * age, z, r * (0.58 + 0.09 * age), 0, glow * glow * 2.3);
+        if (distance > 125) continue;
+        for (let k = 0; k < 5; k++) {
+          const a = id * 53.3 + k * 2.4;
+          const d = r * age * 0.048 * (1 + 0.45 * Math.cos(a * 1.3));
+          const rise = Math.max(0, 0.071 * age - 0.004 * age * age);
+          flash(x + Math.cos(a) * d, y + rise, z + Math.sin(a) * d, r * 0.113, -1, glow);
+        }
+      }
+      if (age >= 5.5) continue;
+      for (let i = 0; i < sample.shots.length && ray < lines.length; i++) {
+        const [from, to] = sample.shotIds[i];
+        const a = actors[from],
+          b = actors[to];
+        const shot = sample.shots[i],
+          x = shot[0] / 100,
+          z = shot[1] / 100,
+          tx = shot[2] / 100,
+          tz = shot[3] / 100;
+        if (!visible(0.5 * (x + tx), 0.5 * (a.lift + b.lift) + 0.45, 0.5 * (z + tz), 24)) continue;
+        const y = floor(x, z) + a.lift + a.unit.high * 0.62;
+        const ty = floor(tx, tz) + b.lift + b.unit.high * 0.55;
+        const sign = a.side ? -1 : 1;
+        const heavy = a.unit.kind === 4 || a.unit.kind === 9 || a.unit.kind === 7;
+        const time = heavy ? 3.1 : 2.15;
+        const dx = tx - x,
+          dy = ty - y,
+          dz = tz - z;
+        const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        const head = Math.min(1, 0.27 + age / time),
+          tail = Math.min(1, Math.max((0.18 * a.unit.span) / (len || 1), head - 0.45));
+        const strength = 1 - age / 5.5;
+        if (age <= time && head > tail) {
+          lines[ray++] = x + dx * tail;
+          lines[ray++] = y + dy * tail;
+          lines[ray++] = z + dz * tail;
+          lines[ray++] = sign * (heavy ? 0.126 : 0.057);
+          lines[ray++] = x + dx * head;
+          lines[ray++] = y + dy * head;
+          lines[ray++] = z + dz * head;
+          lines[ray++] = strength;
+        }
+        if (age < time * 0.78)
+          flash(x + dx * head, y + dy * head, z + dz * head, heavy ? 0.42 : 0.21, sign, strength * 1.42);
+        else flash(tx, ty, tz, heavy ? 0.72 : 0.38, sign, strength * 1.53);
+      }
+    }
+    this.streaks.mesh.geometry.instanceCount = ray / 8;
+    this.sparks.mesh.geometry.setDrawRange(0, light / 6);
+    for (const [group, count] of [
+      [this.streaks, ray],
+      [this.sparks, light],
+    ]) {
+      group.mesh.visible = count > 0;
+      if (count) {
+        group.rows.updateRange.count = count;
+        group.rows.needsUpdate = true;
+      }
+    }
+  }
+}

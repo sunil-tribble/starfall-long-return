@@ -1,0 +1,189 @@
+body.grand {
+  --rim: #e0b16d61;
+  --gold: #ffd584;
+  --edge: #dbb16a62;
+  --muted: #d1beac;
+  --ink: #fff3dd;
+  background: #120f17;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+.grand #boot {
+  background: radial-gradient(ellipse at 50% 75%, #182637ab, #100f18ee), url('../art/P13.webp') center 36% / cover;
+  color: var(--ink);
+}
+.grand #boot h2, .grand dialog h2 {
+  font-family: Georgia, serif;
+  letter-spacing: .055em;
+  font-weight: 500;
+}
+.grand #boot a, .grand dialog p { color: #e3d7c0 }
+.grand #phase { color: #f4e2c2 }
+.grand #command {
+  background: linear-gradient(#080715d6, #0a080c44 11%, transparent 22%, transparent 69%, #0f0a1280);
+}
+.grand #economy { font: 600 16px/1.2 Georgia, serif; color: #ffe4b3; letter-spacing: .14em }
+.grand #economy small { font-family: -apple-system, BlinkMacSystemFont, sans-serif; color: #fff3de }
+.grand #standings { left: min(50%, calc(89vw - 465px)) }
+.grand #standings button {
+  background: linear-gradient(112deg, #151724f5, #18131bf5);
+  border-color: var(--rim);
+  width: clamp(164px, 13.4vw, 202px);
+}
+.grand #standings button:hover { border-color: var(--accent) }
+.grand #tools.live button, .grand dialog button:not(.gold), .grand dialog a {
+  background: #120f1bed;
+  color: #ffe6c2;
+  border-color: var(--rim);
+}
+.grand #tools.live button:hover, .grand #tools.live button[aria-pressed=true],
+.grand dialog button:hover:not(.gold), .grand dialog a:hover {
+  color: var(--gold);
+  background: #352331;
+  border-color: var(--gold);
+}
+.grand #tools.live #pause[aria-pressed=true] { background: var(--gold); color: #211519 }
+.grand #dock {
+  background: linear-gradient(145deg, #242131f9, #120f1bf9 55%, #211724fc);
+  box-shadow: 0 12px 42px #0008, inset 0 1px #ffe4b02d;
+}
+.grand #radar { border-color: #ba985e }
+.grand #dock button {
+  color: #f7e6cb;
+  background: linear-gradient(165deg, #322b38, #191620);
+}
+.grand #dock button:hover:enabled, .grand #dock button[aria-pressed=true] {
+  background: linear-gradient(145deg, #444055, #191b23);
+  border-color: var(--own);
+  color: var(--own);
+}
+.grand #dock kbd { color: #c5ada0 }
+.grand #dock [data-command=charge],
+.grand #dock [data-command=charge][aria-pressed=true] {
+  color: #27120d;
+  background: linear-gradient(135deg, #eb9737, #ffdd96);
+  border-color: var(--gold);
+}
+.grand #dock [data-command=charge]:hover:enabled { background: #ffe5a8; color: #24100f }
+.grand #dock [data-command=charge] kbd { color: #64401e }
+.grand #dock .wings button { background: #18101c }
+.grand #dock .wings button span { color: #ffefd6 }
+.grand #dock .wings button::before { background: linear-gradient(#17091233, #17091216 36%, #100917fa 95%) }
+.grand .wings button b, .grand .wings button kbd { background: #100b17de }
+.grand .formation-status span { color: #dfc9b3 }
+.grand #notice { background: #150f1bec; border-color: var(--rim); color: #ffe2ae }
+.grand dialog { background: linear-gradient(133deg, #242131, #120f1b 65%); border-color: var(--rim); width: min(562px, 95vw) }
+.grand dialog .eyebrow { margin-bottom: 10px }
+.grand dialog p { font-size: 14px }
+.grand dialog p strong { color: var(--gold) }
+.grand dialog footer { gap: 8px; margin-top: 18px }
+.grand dialog footer > * { font-size: 13px; padding: 9px 13px }
+.tallies { display: flex; gap: 8px; margin: 14px 0 }
+.tallies > div { flex: 1; padding: 10px; border: 1px solid var(--rim); display: grid; gap: 5px }
+.tallies strong { color: #43c7ff }
+.tallies > :last-child strong { color: #ff5742 }
+.tallies span { font-size: 11px; color: #e1caa9 }
+@media (max-width: 1210px) {
+  .grand #standings { left: min(42%, calc(100vw - 512px)) }
+  .grand #standings button { width: 136px }
+}
+@media (max-width: 1010px), (max-height: 630px) {
+  .grand #standings { left: min(42%, calc(100vw - 445px)) }
+  .grand #standings button { width: 120px }
+  .grand #economy { font-size: 13px }
+}
+@media (max-width: 880px) {
+  .grand #standings { left: 50% }
+}
+@media (max-width: 505px) {
+  .grand #economy { font-size: 10px; letter-spacing: .065em }
+  .grand #economy small { font-size: 8px }
+  .grand dialog { padding: 15px }
+}
+@media (max-width: 380px) {
+  .grand #economy { font-size: 0 }
+  .grand #tools.live button { font-size: 9px }
+}
+@media (max-height: 480px) and (min-width: 550px) {
+  .grand #standings { left: var(--edge-gap) }
+  .grand #standings button { width: min(16vw, 112px) }
+}
+
+@media (max-width: 880px) and (min-height: 481px) {
+  body.grand #saarthi { top: 89px }
+}
+body.grand:has(#saarthi.on) dialog::backdrop { backdrop-filter: none; background: #0606118c }
+
+/* The champion always casts independently of the selected wing. */
+#summon, #omen {
+  position: absolute;
+  pointer-events: auto;
+  border: 1px solid #daab69b8;
+  box-shadow: 0 5px 18px #08071680;
+  border-radius: 3px;
+  background: #15131ff2;
+  color: #ffe5b0;
+}
+#summon {
+  --hero: clamp(44px, 6.2vh, 61px);
+  display: flex;
+  left: max(var(--edge-gap), 50vw - 570px);
+  bottom: calc(var(--dock) + var(--edge-gap) + 8px);
+}
+#summon button {
+  display: flex;
+  align-items: center;
+  position: relative;
+  border: none;
+  border-radius: 0;
+  background: none;
+  padding: 0;
+  color: var(--gold);
+  height: var(--hero);
+  overflow: hidden;
+}
+#summon button:hover:enabled, #summon #ultimate[aria-pressed=true] { background: #74552475; color: #fff4D8 }
+#summon button + button { border-left: 1px solid #ffd58463 }
+#summon button:disabled { opacity: .66; filter: saturate(.4) }
+#summon img { width: var(--hero); height: var(--hero); object-fit: cover; pointer-events: none }
+#summon i { position: absolute; bottom: 0; left: 0; right: 0; height: 3px; transform-origin: left; background: var(--own) }
+#summon kbd { font: 600 11px/1 system-ui; padding: 3px 5px; color: #fff2d0; background: #110a15bb; border-radius: 2px }
+#commander kbd { position: absolute; top: 2px; left: 2px }
+#summon #ultimate img { mask-image: linear-gradient(90deg, #000 67%, transparent) }
+#ultimate span { padding-left: 5px; margin-right: 12px; font: 500 18px/1.1 Georgia, serif; text-align: left }
+#ultimate small { display: block; text-transform: none; letter-spacing: .02em; margin-top: 3px; font: 500 11px/1.1 system-ui; color: #fff0d7 }
+#ultimate kbd { align-self: flex-start; margin: 5px; color: #18101b; background: var(--gold) }
+#summon #cancelPower { padding: 0 8px; font-size: 22px }
+#omen {
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff;
+  font-size: 13px;
+  letter-spacing: .02em;
+  padding: 8px 14px;
+  background: linear-gradient(90deg, #13131f, #251620);
+  border-color: var(--alert);
+  border-bottom-width: 3px;
+}
+#omen:hover { color: var(--alert) }
+@media (max-width: 1050px), (max-height: 615px) {
+  #summon { --hero: 39px }
+  #ultimate span { font-size: 15px }
+  #ultimate small { font-size: 10px }
+}
+@media (max-width: 940px) {
+  .grand #notice { left: auto; right: var(--edge-gap); max-width: calc(100vw - 260px); transform: none }
+  #summon { bottom: calc(var(--dock) + var(--edge-gap) + 5px) }
+}
+@media (max-width: 880px) and (min-height: 481px) {
+  #omen { left: var(--edge-gap); top: 91px; transform: none; font-size: 11px; padding: 8px }
+}
+@media (max-width: 535px), (max-height: 480px) {
+  #summon { --hero: 34px }
+  #ultimate span { font-size: 13px; margin-right: 6px }
+  #ultimate small { font-size: 9px; margin-top: 2px }
+  #summon kbd, #summon #ultimate img { display: none }
+  .grand #notice { max-width: calc(100vw - 175px); font-size: 10px; padding: 4px 5px }
+  #summon #cancelPower { padding: 0 5px }
+  #omen { top: auto; bottom: calc(var(--dock) + var(--edge-gap) + 45px); left: var(--edge-gap); font-size: 10px; padding: 4px 6px; transform: none }
+}

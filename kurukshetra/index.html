@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#120e0d" />
+    <title>Kurukshetra · Starfall</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./style.css" />
+    <link rel="preload" as="image" href="./art/war.webp" />
+  </head>
+  <body>
+    <div class="painting"></div>
+    <canvas id="cinders"></canvas>
+    <header>
+      <button id="home" aria-label="Kurukshetra home">
+        <svg width="40" height="40" viewBox="-25 -25 50 50" fill="none" stroke="currentColor">
+          <defs><path id="ray" d="M-2 -13 L0 -24 L2 -13 L0 -8Z M0 -15V-6" /></defs>
+          <circle r="15" />
+          <circle r="11" />
+          <circle r="5" />
+          <circle r="2" fill="currentColor" />
+          <g id="rays"></g></svg
+        ><span>STARFALL</span>
+      </button>
+      <nav>
+        <a class="film" href="prologue.html"><span>▶</span> Prologue</a
+        ><button id="help" aria-label="Field manual" title="Field manual">
+          <svg><path d="M12 6Q6 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14" /></svg>
+        </button>
+        <button id="sound" title="Hindi voice and sound" aria-label="Toggle sound">
+          <svg><path d="M3 9h4l5-5v16l-5-5H3Z M16 8q4 4 0 8M19 5q7 7 0 14" /></svg>
+        </button>
+        <button id="full" title="Fullscreen" aria-label="Fullscreen">
+          <svg><path d="M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5" /></svg>
+        </button>
+      </nav>
+    </header>
+    <main id="screen"></main>
+    <dialog>
+      <div id="page"></div>
+      <button class="gold" onclick="this.parentElement.close()">Return</button>
+    </dialog>
+    <script type="module" src="./menu.mjs"></script>
+  </body>
+</html>

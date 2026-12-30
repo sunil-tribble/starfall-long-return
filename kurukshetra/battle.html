@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Field command · Kurukshetra</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./battle.css" />
+  </head>
+  <body>
+    <canvas id="field" aria-label="Battlefield"></canvas>
+    <canvas id="signs" aria-hidden="true"></canvas>
+    <div id="loading">
+      <small>Kurukshetra</small>
+      <h2>Marshalling the armies</h2>
+    </div>
+    <div class="top">
+      <div id="mission"><small id="army"></small><span id="objective"></span></div>
+      <div id="supply"></div>
+      <div class="controls">
+        <button id="audio">Sound</button><button id="pace">1×</button
+        ><button id="pause">Pause</button><button id="menu">Menu</button>
+      </div>
+    </div>
+    <div id="cast"></div>
+    <div id="tip"></div>
+    <div class="hud">
+      <canvas id="map" width="288" height="288" aria-label="Minimap"></canvas>
+      <div id="tray">
+        <div id="quick">
+          <button data-cmd="base">Citadel</button><button data-cmd="builder">Builder</button
+          ><button data-cmd="all">Army</button><button data-cmd="heroes">Heroes</button
+          ><button data-cmd="divine" id="divine"></button><button data-cmd="focus">Focus</button>
+        </div>
+        <div id="commands">
+          <aside id="selection"></aside>
+          <div id="actions"></div>
+        </div>
+      </div>
+    </div>
+    <dialog id="modal">
+      <small id="heading"></small>
+      <h2 id="title"></h2>
+      <p id="story"></p>
+      <div id="links"></div>
+    </dialog>
+    <script src="tools/three147.min.js"></script>
+    <script type="module" src="./battle.mjs"></script>
+  </body>
+</html>

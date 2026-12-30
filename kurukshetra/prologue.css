@@ -1,0 +1,39 @@
+body{--bar:max(6.5dvh,(100dvh - 48vw)/2);background:#040305;min-height:100dvh}
+canvas,main{position:fixed;inset:var(--bar) 0;width:100vw;height:calc(100dvh - 2*var(--bar))}
+header,footer{height:var(--bar);padding:0 3vw}
+#home,#skip,footer{font:600 11px system-ui,sans-serif;color:#eedabb;letter-spacing:.2em;text-transform:uppercase}
+#home{gap:8px}
+#skip{display:flex;align-items:center;gap:6px;padding:10px 0 10px 15px}
+#skip:hover,#home:hover{color:white}
+nav button{width:34px;height:34px;border:none;background:none}
+#sound.off:after{transform:translate(4px,16px) rotate(-45deg)}
+main{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:6dvh;background:linear-gradient(transparent 40%,#03030518 54%,#080409e8);text-align:center}
+h1{font-size:min(6vw,10dvh);line-height:1.06;margin:.22em 0 .41em;filter:drop-shadow(0 3px 16px #140600)}
+.eyebrow{font-size:clamp(9px,1vw,14px)}
+#finish{display:none}
+.gold{padding:14px 32px}
+footer{display:none;position:fixed;bottom:0;width:100%;align-items:center;gap:16px;font-variant-numeric:tabular-nums;letter-spacing:.08em;font-size:10px}
+#pause{font-size:16px;font-weight:600;padding:6px}
+#track{height:2px;background:#302921;flex:1}
+#track div{background:#e0ba77;height:100%;transform:scaleX(0);transform-origin:left}
+[data-state="playing"] main,[data-state="paused"] main,[data-state="end"] #start,[data-state="end"] #skip{display:none}
+[data-state="playing"] footer,[data-state="paused"] footer{display:flex}
+[data-state="end"] main{animation:dawn .9s ease-out both}
+[data-state="end"] #finish{display:flex;align-items:center;gap:20px}
+@keyframes dawn{from{opacity:0;transform:translateY(10px)}}
+body #saarthi{top:auto;right:auto;bottom:calc(var(--bar) + 2dvh);left:3vw;background:linear-gradient(90deg,#0a0809e0,#0a0809ad,transparent);border:none;box-shadow:none;padding:7px 30px 7px 7px;text-shadow:0 1px 4px #000}
+body #saarthi video{width:64px;height:64px;border:1px solid var(--edge)}
+body #saarthi b{color:var(--gold)}
+@media(max-aspect-ratio:1/1){
+  body{--bar:10dvh}
+  h1{font-size:9.2vw;margin:.35em 0 .6em}
+  header,footer{padding-inline:5vw}
+  main{padding-bottom:7dvh}
+  body #saarthi{width:92vw}
+}
+@media(max-height:620px){
+  body{--bar:36px}
+  main{padding-bottom:4dvh}
+  .gold{padding:10px 18px}
+  body #saarthi video{width:42px;height:42px}
+}

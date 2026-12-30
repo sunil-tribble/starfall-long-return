@@ -1,0 +1,204 @@
+import { grandAltitude } from '../src/armada/catalog.mjs';
+import { clearPitch, landscape } from '../src/field/terrain.mjs';
+import { skyProbe } from '../src/field/armor.mjs';
+import { blockSize, rankBlocks, rankPose } from '../src/field/formation-render.mjs';
+import { spec } from './roster.mjs';
+import { Ranks } from './field-ranks.mjs';
+import { BattleEffects } from './field-effects.mjs';
+import { DivinePowers } from './field-powers.mjs';
+
+const T = globalThis.THREE;
+const clamp = (x, a, b) => Math.max(a, Math.min(x, b));
+
+export class GrandField {
+  constructor(canvas, s) {
+    const renderer = (this.renderer = new T.WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+    }));
+    renderer.outputEncoding = T.sRGBEncoding;
+    renderer.toneMapping = T.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.92;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = T.PCFSoftShadowMap;
+    this.scene = new T.Scene();
+    this.camera = new T.PerspectiveCamera(38, 1, 0.07, s.size * 6);
+    this.center = new T.Vector3();
+    this.pitch = 0.8;
+    this.yaw = 0;
+    this.distance = 18;
+    this.filming = false;
+    this.focalActor = this.focalTarget = 0;
+    this.projection = new T.Matrix4();
+    this.size = s.size;
+    this.capacity = s.nextId;
+    this.actors = new Array(s.nextId);
+    this.rigs = [];
+    for (const u of s.units) {
+      const { kind, side } = u;
+      const rig = (this.rigs[side * 16 + kind] ??= {
+        unit: spec(side, kind),
+        side,
+        lift: grandAltitude(kind),
+        count: 0,
+      });
+      this.actors[u.id] = rig;
+      rig.count++;
+    }
+    this.cull = rankBlocks(s.units.length, 6);
+    this.cursor = {};
+    this.picks = new Array(s.nextId);
+    this.projected = new Float32Array(s.nextId * 3);
+    this.visible = new Uint32Array(s.nextId);
+    this.frame = 0;
+    this.screen = { get: (id) => this.pick(id) };
+    this.resize();
+  }
+  resize() {
+    const w = innerWidth,
+      h = innerHeight;
+    this.renderer.setPixelRatio(Math.min(1.6, devicePixelRatio, Math.sqrt(3650000 / (w * h))));
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+  async init() {
+    const { scene, renderer, size } = this;
+    this.key = await landscape(scene, renderer, size, { grand: true, tiles: [] });
+    scene.background.set(0xe7c397);
+    scene.fog.color.set(0xc8b194);
+    scene.environment = skyProbe(renderer);
+    this.effects = new BattleEffects(scene);
+    this.powers = new DivinePowers(scene);
+    this.ranks = new Ranks(scene, this.capacity, this.effects);
+    await this.ranks.prepare(this.rigs.filter(Boolean));
+    // Three r147 compiles custom depth passes and binds their vertex
+    // buffers only on draw. Stage the two light rigs at one pixel before
+    // play. The first live frame then supplies all visible instance counts.
+    this.pose(0,0,.5);
+    for (const {body} of [...this.ranks.batches,this.ranks.contacts]) {
+      body.visible=body.castShadow=true;
+      body.geometry.instanceCount=0;
+    }
+    this.ranks.contacts.body.castShadow=false;
+    this.ranks.map.body.geometry.setDrawRange(0,0);
+    this.effects.streaks.mesh.geometry.instanceCount=0;
+    this.effects.sparks.mesh.geometry.setDrawRange(0,0);
+    this.powers.blue.root.visible=this.powers.red.root.visible=true;
+    renderer.setScissor(0,0,1,1);
+    renderer.setScissorTest(true);
+    for (const cast of [false,true]) {
+      this.key.castShadow=cast;
+      renderer.render(scene,this.camera);
+    }
+    renderer.setScissorTest(false);
+  }
+  pose(x, z, lift = 0.23) {
+    const { camera, center, distance, pitch, yaw, key, scene, size } = this;
+    center.set(clamp(x, 0, size), scene.userData.surfaceHeight(x, z) + lift, clamp(z, 0, size));
+    const angle = clearPitch(center, yaw, pitch, distance),
+      radius = distance * Math.cos(angle);
+    camera.near = Math.max(0.07, distance * 0.01);
+    camera.updateProjectionMatrix();
+    camera.position
+      .set(radius * Math.sin(yaw), distance * Math.sin(angle), radius * Math.cos(yaw))
+      .add(center);
+    camera.lookAt(center);
+    camera.updateMatrixWorld();
+    this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    const span = clamp(distance * 1.12, 3, 34);
+    key.shadow.camera.zoom = 19 / span;
+    key.shadow.camera.updateProjectionMatrix();
+    key.shadow.normalBias = span * 0.00096;
+    key.shadow.bias = -0.0000032 * span;
+    key.target.position.copy(center);
+    key.position.set(-34, 22, -14).add(center);
+    scene.fog.density = (this.filming ? 0.216 : 0.114) / distance;
+    key.castShadow = distance < 26;
+  }
+  // Input may arrive after a new simulation commit has recycled the display
+  // frame. Preserve projected positions until the next camera draw.
+  pick(id) {
+    if (!this.frame || this.visible[id] !== this.frame) return null;
+    const i = id * 3,
+      { span, high } = this.actors[id].unit;
+    const point = (this.picks[id] ??= { span, high });
+    const d = this.projected[i + 2];
+    const nx = this.projected[i] / d,
+      ny = this.projected[i + 1] / d;
+    if (Math.abs(nx) > 1.01 || Math.abs(ny) > 1.01) return null;
+    point.sx = (1 + nx) * innerWidth * 0.5;
+    point.sy = (1 - ny) * innerHeight * 0.5;
+    return point;
+  }
+  draw(feed, tick) {
+    const t = Math.floor(tick);
+    const a = feed.get(t),
+      b = feed.get(t + 1) ?? a,
+      alpha = tick - t;
+    const { camera, scene, ranks, renderer, actors, cursor, projected, visible } = this;
+    const p = this.projection.elements,
+      floor = scene.userData.surfaceHeight;
+    const { live } = a,
+      from = a.endpoints,
+      to = b.endpoints;
+    const focal = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
+    const transformed = this.powers.draw(a, b, tick, focal, this);
+    const blocks = this.cull(live.coords, p);
+    const far = 2.6 / scene.fog.density;
+    this.frame++;
+    ranks.begin();
+    this.effects.begin();
+    for (let i = 0; i < live.size; i++) {
+      if (!blocks[Math.floor(i / blockSize)]) {
+        i += blockSize - 1;
+        continue;
+      }
+      const id = live.details[4 * i],
+        rig = actors[id],
+        k = id * 12;
+      const f = to[k + 9] < 0 ? 0 : alpha;
+      const x = from[k] + f * (to[k] - from[k]),
+        z = from[k + 1] + f * (to[k + 1] - from[k + 1]);
+      const { span, high } = rig.unit,
+        y = 0.2 + rig.lift + high * 0.62;
+      const d = p[3] * x + p[7] * y + p[11] * z + p[15];
+      const margin = camera.projectionMatrix.elements[5] * span;
+      if (d <= 0 || d > far) continue;
+      const dx = p[0] * x + p[4] * y + p[8] * z + p[12];
+      const dy = p[1] * x + p[5] * y + p[9] * z + p[13];
+      if (Math.abs(dx) > d + margin || Math.abs(dy) > d + margin) continue;
+      visible[id] = this.frame;
+      const j = id * 3;
+      projected[j] = dx;
+      projected[j + 1] = dy;
+      projected[j + 2] = d;
+      if (id === transformed) continue;
+      const pixels = (span * focal) / d;
+      if (pixels < 6.5) {
+        ranks.dot(rig, x, y, z, pixels);
+        continue;
+      }
+      const pose = rankPose(from, to, id, alpha, rig, floor, cursor);
+      if (rig.unit.kind === 0) this.powers.poseCaster(rig, pose, a, tick);
+      const offset = pose.base - 0.2 - rig.lift;
+      projected[j] += p[4] * offset;
+      projected[j + 1] += p[5] * offset;
+      projected[j + 2] += p[7] * offset;
+      ranks.add(
+        rig,
+        id,
+        pose,
+        floor(x, z),
+        pixels,
+        tick,
+        id === this.focalActor || id === this.focalTarget,
+        (dx * dx + dy * dy) / (d * d)
+      );
+    }
+    ranks.finish(this.key.castShadow);
+    this.effects.draw(feed, tick, this);
+    renderer.render(scene, camera);
+  }
+}

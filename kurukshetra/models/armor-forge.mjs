@@ -1,0 +1,200 @@
+// Dimensions are in head lengths. A positive Z coordinate faces the enemy.
+const T = globalThis.THREE;
+export const {sin, cos, PI:pi} = Math;
+export const sides = [-1,1], tau=pi*2;
+export const vec = a => new T.Vector3(...a);
+export const mix = (a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+const origin=[0,0,0];
+export function group(parent,pos=origin,rot=origin,joint=false){
+  const g=new T.Group(); parent.add(g);
+  g.position.set(...pos); g.rotation.set(...rot);
+  if(joint) g.userData.joint=true;
+  return g;
+}
+export function forge(id,detail){
+  const high=detail===2, mid=detail>0;
+  const K=id[0]==='K', type=Number(id.slice(1)), hero=type>=13, heavy=type===14,
+    solar=id==='K13', elder=id==='K15', shade=type===8, archer=type===3||type===13||elder;
+  const n=(a,b,c)=>high?a:mid?b:c;
+  const mat=(color,metalness=.65,roughness=.33,emissive=0,emissiveIntensity=1)=>
+    new T.MeshStandardMaterial({color,metalness,roughness,emissive,emissiveIntensity});
+  const gold=mat(K?0xd49142:0xe6a94a,.82,.31), light=mat(0xffda85,.74,.24),
+    brass=mat(K?0x9c541f:0xa96925,.77,.36), steel=mat(K?0x665145:0xa49b89,.81,.32),
+    iron=mat(K?0x34272a:0x363546,.75,.33), dark=mat(0x14131b,.38,.57),
+    leather=mat(K?0x3c1712:0x291e1a,.18,.66), ivory=mat(0xcabda9,.435,.378),
+    blue=mat(K?(shade?0x542061:0x721023):0x142c75,.48,.32),
+    armor=solar?gold:elder?mat(0xd2cac0,.64):shade?(K?mat(0x372937):blue):K?mat(0x7f1a26):ivory,
+    accent=solar?brass:elder?steel:shade?(K?blue:ivory):K?iron:blue,
+    cloak=mat(K?(shade?0x64206a:0x970d1f):(shade||id==='P15'?0x1c3075:0xe67d08),.09,.72),
+    hem=mat(0xf4b64e,.51,.42),
+    energy=mat(K?(shade?0xf76cff:0xff650b):0x0389fa,.16,.23,K?(shade?0xcb16ff:0xff3703):0x03dfff,2.2),
+    lens=mat(K?(shade?0xa944c8:0xdd3202):0x0089ae,.35,.17,K?(shade?0xa212e7:0xff2b00):0x00aede,.88),
+    skin=mat(({P13:0x9f603c,P14:0x925335,P15:0xae7047,P16:0x54669b,K13:0x995539,K14:0xae5f33,K15:0x925737,K16:0x8a5031})[id]||0x945633,.01,.5);
+  skin.color.multiplyScalar(.57);
+  const materials={gold,light,brass,steel,iron,dark,leather,ivory,blue,armor,accent,cloak,hem,energy,lens,skin};
+  for(const [key,m] of Object.entries(materials)) m.name='Astra '+key;
+  function mesh(g,m,geo,p=origin){
+    const obj=new T.Mesh(geo,m); g.add(obj); obj.position.set(...p); return obj;
+  }
+  // Cross sections go from the bottom to the top. Shared vertices keep the
+  // broad sweeps smooth. Closely spaced rows form rolled metal edges.
+  function strip(g,m,rows,wrap=false,caps=false){
+    const w=rows[0].length, end=(rows.length-1)*w, ix=[];
+    for(let i=0;i<end;i+=w){
+      for(let j=0;j<(wrap?w:w-1);j++){
+        const a=i+j,b=i+(j+1)%w;
+        ix.push(a,b,b+w,a,b+w,a+w);
+      }
+    }
+    if(caps) {
+      // Duplicate both rims to keep the cap normals out of the curved walls.
+      const lo=end+w,hi=lo+w;
+      rows.push(rows[0],rows.at(-1));
+      for(let i=1;i<w-1;i++) ix.push(lo,lo+i+1,lo+i,hi,hi+i,hi+i+1);
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(rows.flat(2),3));
+    geo.setIndex(ix); geo.computeVertexNormals();
+    if(high&&caps) {
+      // Broad plates sit over shadowed seams. Bake the ambient occlusion
+      // into their inset rows so even tiny crevices survive mesh batching.
+      const color=new Float32Array(rows.length*w*3);
+      for(let i=0;i<rows.length;i++){
+        const occlusion=i===0||i===rows.length-2?.49:i===1?.83:1;
+        color.fill(occlusion,i*w*3,(i+1)*w*3);
+      }
+      geo.setAttribute('color',new T.BufferAttribute(color,3));
+    }
+    return mesh(g,m,geo);
+  }
+  const range=(count,f)=>Array.from({length:count},(_,i)=>f(i,i/(count-1)));
+  function shell(g,m,profile,steps=n(22,10,6),sculpt=null){
+    // At tactical zoom a rolled edge can be thinner than a pixel. Keep the
+    // silhouette but merge its adjacent support loops on small turnings.
+    if(!mid&&!sculpt&&profile.length>=4){
+      profile=profile.filter(([y],i)=>i===0||i===profile.length-1||y-profile[i-1][0]>.093);
+    }
+    return strip(g,m,profile.map(([y,x,z=x,dz=0,dx=0,keel=0],r)=>range(steps,j=>{
+      const a=j*tau/steps, u=sin(a),v=cos(a);
+      const p=[dx+x*u,y-keel*Math.abs(v)**4,dz+z*v];
+      return sculpt?sculpt(p,u,v,r,a):p;
+    })),true,true);
+  }
+  function orb(g,m,p,x,y=x,z=x,steps=n(12,6,4)){
+    const a=mesh(g,m,new T.SphereGeometry(1,steps,Math.ceil(steps*.66)),p);
+    a.scale.set(x,y,z); return a;
+  }
+  function stud(g,m,p,r){
+    return mesh(g,m,new T.OctahedronGeometry(r),p);
+  }
+  function rod(g,m,a,b,r,r2=r,k=n(10,5,4)){
+    const v=vec(b).sub(vec(a));
+    const o=mesh(g,m,new T.CylinderGeometry(r2,r,v.length(),k),mix(a,b,.5));
+    o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.normalize());
+    return o;
+  }
+  function ring(g,m,p,r,w,rot=origin,k=n(30,14,8)){
+    const o=mesh(g,m,new T.TorusGeometry(r,w,n(6,3,3),k),p);
+    o.rotation.set(...rot); return o;
+  }
+  function thread(g,m,points,w,k=(points.length-1)*n(3,1,1)){
+    const curve=new T.CatmullRomCurve3(points.map(vec));
+    return mesh(g,m,new T.TubeGeometry(curve,k,w,n(5,4,3),false));
+  }
+  // Extrude a variable-radius horn or strand along a parallel-transport frame.
+  function horn(g,m,path,radii,count=n(18,9,5),slices=n(10,6,4)){
+    const curve=new T.CatmullRomCurve3(path.map(vec)), frame=curve.computeFrenetFrames(count,false);
+    return strip(g,m,range(count+1,(i,t)=>{
+      const pt=curve.getPointAt(t), q=t*(radii.length-1), a=Math.floor(q);
+      const r=radii[a]+((radii[a+1]??0)-radii[a])*(q-a);
+      return range(slices,j=>pt.clone().addScaledVector(frame.normals[i],r*cos(j*tau/slices))
+        .addScaledVector(frame.binormals[i],r*sin(j*tau/slices)).toArray());
+    }),true,true);
+  }
+  // Convex repousse work, outlined in the local XY plane. The center ridge
+  // and the chamfer follow the depth of the surrounding breastplate.
+  function panel(g,m,pts,rise=.06,depth=.055){
+    let row=pts.map(([x,y,z=0])=>[x,y,z]);
+    if(row.reduce((v,[x,y],i)=>{const p=row[(i+1)%row.length];return v+x*p[1]-p[0]*y},0)<0)row.reverse();
+    const center=origin.map((_,j)=>row.reduce((sum,p)=>sum+p[j],0)/row.length);
+    if(!mid){
+      // At a distance only the ridge and outline matter. Collapse the
+      // chamfer and cap of each side into a fan around a single apex.
+      const ix=[], w=row.length;
+      for(let i=0;i<w;i++){
+        const j=(i+1)%w;
+        ix.push(i,j,w*2,w+j,w+i,w*2+1);
+      }
+      const geo=new T.BufferGeometry(), [x,y,z]=center;
+      geo.setAttribute('position',new T.Float32BufferAttribute(
+        [...row,...row,[x,y,z+rise],[x,y,z-depth]].flat(),3));
+      geo.setIndex(ix); geo.computeVertexNormals();
+      return mesh(g,m,geo);
+    }
+    const layer=(f,d)=>row.map(p=>{const a=mix(p,center,f);a[2]+=d;return a;});
+    const rows=[layer(.01,-depth),row];
+    if(high) rows.push(layer(.07,.018));
+    rows.push(layer(.96,rise));
+    return strip(g,m,rows,true,true);
+  }
+  function leaf(g,m,p,len,width,angle=0,bend=0,vein=false){
+    const h=group(g,p,[0,0,angle]);
+    const edge=[[0,0,0],[width*.83,len*.29,bend*.1],[width,len*.53,bend*.24],
+      [width*.71,len*.75,bend*.55],[0,len,bend],[-width*.71,len*.75,bend*.55],
+      [-width,len*.53,bend*.24],[-width*.83,len*.29,bend*.1]];
+    panel(h,m,mid?edge:[edge[0],edge[2],edge[4],edge[6]],width*.48,.023);
+    if(high&&vein){
+      thread(h,light,[[0,len*.05,.018],[0,len*.5,bend*.27+width*.51],[0,len*.93,bend*.92+.012]],.011);
+      thread(h,gold,[...edge,edge[0]],.013);
+    }
+    return h;
+  }
+  function lotus(g,p,r,m=gold,count=n(7,5,3)){
+    const h=group(g,p);
+    for(let i=-Math.floor(count/2);i<=Math.floor(count/2);i++){
+      const a=i*2.8/count;
+      leaf(h,m,[0,0,-Math.abs(a)*r*.09],r*(1-.21*Math.abs(a)),r*.19,a,0,high&&r>.38);
+    }
+    orb(h,light,[0,0,.025],r*.145,r*.12,r*.075,6);
+    return h;
+  }
+  function seal(g,p,r,kind='gem'){
+    const h=group(g,p);
+    if(kind==='sun'||kind==='wheel'){
+      const count=kind==='wheel'?n(12,10,7):n(16,12,8);
+      for(let i=0;i<count;i++){
+        const a=i*tau/count, j=group(h,origin,[0,0,a]);
+        if(kind==='sun') leaf(j,i%2?gold:brass,[0,r*.63,0],r*(i%2?1.5:1.13),r*(high?.26:.361),.12,-r*.38,high&&r>.24);
+        else {
+          rod(j,gold,[0,r*.65,0],[0,r*2.4,0],r*.14);
+          if(mid)rod(j,energy,[0,r*1.09,r*.115],[0,r*2.15,r*.115],r*.056);
+        }
+      }
+      if(kind==='wheel')ring(h,gold,origin,r*2.31,r*.15);
+    }
+    orb(h,brass,origin,r*1.08,r*1.08,r*.41);
+    if(mid)ring(h,light,[0,0,r*.29],r*.9,r*.09);
+    const sun=kind==='sun';
+    orb(h,sun?gold:lens,[0,0,r*.28],r*.74,r*.74,r*.32,n(16,8,5));
+    if(mid){
+      ring(h,sun?brass:gold,[0,0,r*.52],r*.46,r*.052);
+      orb(h,sun?light:energy,[0,0,r*.55],r*.29,r*.29,r*.13,8);
+    }
+    if(high)for(let i=0;i<18;i++) stud(h,light,[sin(i*tau/18)*r*.67,cos(i*tau/18)*r*.67,r*.44],r*.073);
+    return h;
+  }
+  // Pleat coordinates carry the gold edging, even as a streamer curves away.
+  function cloth(g,m,fn,nu=n(20,10,5),nv=n(12,6,3),trim=hem){
+    const rows=range(nu+1,(_,u)=>range(nv+1,(_,v)=>fn(u,v)));
+    // The field's shared finish is double-sided.
+    m.side=T.DoubleSide;
+    strip(g,m,rows);
+    if(mid&&trim)for(const edge of [0,1]){
+      const line=rows.map(r=>r[edge*nv]);
+      thread(g,trim,line,.018,nu);
+      if(high)thread(g,trim,range(nu+1,(_,u)=>fn(u,edge?.93:.07)),.009,nu);
+    }
+  }
+  return {id,K,type,hero,heavy,solar,elder,shade,archer,n,mid,high,mat,mesh,range,strip,shell,orb,stud,
+    rod,ring,thread,horn,panel,leaf,lotus,seal,cloth,...materials};
+}

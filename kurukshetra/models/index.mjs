@@ -1,0 +1,176 @@
+// The same sculpts drive the articulated viewer, close battles and the army batches.
+import { build as divine } from "./divine.mjs";
+import { finishCairn } from "../src/armada/cairn.mjs";
+import { patinate } from "./armor-patina.mjs";
+import { build as armor } from "./armor.mjs";
+import { build as beasts } from "./beasts.mjs";
+import { build as fleet } from "./fleet.mjs";
+import { build as machines } from "./machines.mjs";
+import { build as palaces } from "./palaces.mjs";
+const T = globalThis.THREE;
+T.ColorManagement.legacyMode = false;
+const builders = [
+  null,
+  machines,
+  armor,
+  armor,
+  beasts,
+  armor,
+  machines,
+  fleet,
+  armor,
+  beasts,
+  machines,
+  fleet,
+  fleet,
+  armor,
+  armor,
+  armor,
+  armor,
+  divine,
+];
+
+function sculpt(id, detail, side) {
+  const factory = builders[+id.slice(1)];
+  const raw = factory ? factory(id, detail) : palaces(id, side, detail);
+  if (detail === 2) {
+    // Starfall's volume bake shades the seams under armor. Preserve pigments
+    // already painted by the sculptor and keep shared source geometry clean.
+    const painted = new Map();
+    raw.traverse((o) => {
+      if (!o.isMesh) return;
+      o.geometry = o.geometry.clone();
+      if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals();
+      if (o.geometry.attributes.color) painted.set(o.geometry, o.geometry.attributes.color);
+    });
+    finishCairn(raw, true);
+    for (const [g, c] of painted) {
+      const ao = g.attributes.color;
+      if (c === ao) continue;
+      for (let i = 0; i < ao.count; i++) {
+        const k = ao.getX(i);
+        ao.setXYZ(i, k * c.getX(i), k * c.getY(i), k * c.getZ(i));
+      }
+    }
+  }
+  const box = new T.Box3().setFromObject(raw),
+    c = box.getCenter(new T.Vector3()),
+    size = box.getSize(new T.Vector3());
+  const k = 1 / Math.max(size.x, size.y, size.z),
+    root = new T.Group(),
+    pivot = new T.Group();
+  pivot.scale.setScalar(k);
+  pivot.position.set(-c.x * k, -box.min.y * k, -c.z * k);
+  root.name = id;
+  root.add(pivot);
+  pivot.add(raw);
+  root.userData.animate = raw.userData.animate ?? (() => {});
+  root.userData.size = size.multiplyScalar(k);
+  root.updateMatrixWorld(true);
+  return root;
+}
+
+function batch(parent, meshes) {
+  let n = 0,
+    m = 0;
+  for (const { geometry: g } of meshes) {
+    n += g.attributes.position.count;
+    m += g.index?.count ?? g.attributes.position.count;
+  }
+  const pos = new Float32Array(n * 3),
+    norm = new Float32Array(n * 3),
+    col = new Float32Array(n * 3),
+    surface = new Float32Array(n * 3);
+  const index = n > 65535 ? new Uint32Array(m) : new Uint16Array(m);
+  const base = parent.matrixWorld.clone().invert(),
+    mat = new T.Matrix4(),
+    normal = new T.Matrix3(),
+    p = new T.Vector3();
+  let v = 0,
+    i = 0;
+  for (const obj of meshes) {
+    const g = obj.geometry,
+      a = obj.material,
+      { position } = g.attributes;
+    // A UV portrait supplies its own vertex paint for textureless rank batches.
+    const color = g.attributes.batchColor ?? g.attributes.color;
+    if (!g.attributes.normal) g.computeVertexNormals();
+    mat.multiplyMatrices(base, obj.matrixWorld);
+    normal.getNormalMatrix(mat);
+    const flip = mat.determinant() < 0,
+      ix = g.index?.array;
+    const end = ix?.length ?? position.count;
+    for (let j = 0; j < end; j += 3) {
+      index[i++] = v + (ix ? ix[j] : j);
+      const b = j + (flip ? 2 : 1),
+        c = j + (flip ? 1 : 2);
+      index[i++] = v + (ix ? ix[b] : b);
+      index[i++] = v + (ix ? ix[c] : c);
+    }
+    const tint =
+        obj.userData.baseTone != null
+          ? new T.Color(obj.userData.baseTone)
+          : (a.color ?? { r: 1, g: 1, b: 1 }),
+      e = a.emissive;
+    const intensity = e ? Math.max(e.r, e.g, e.b) * (a.emissiveIntensity ?? 1) : 0;
+    for (let j = 0; j < position.count; j++) {
+      const o = v++ * 3;
+      p.fromBufferAttribute(position, j).applyMatrix4(mat).toArray(pos, o);
+      p.fromBufferAttribute(g.attributes.normal, j).applyNormalMatrix(normal).toArray(norm, o);
+      col[o] = tint.r * (color ? color.getX(j) : 1);
+      col[o + 1] = tint.g * (color ? color.getY(j) : 1);
+      col[o + 2] = tint.b * (color ? color.getZ(j) : 1);
+      surface[o] = a.metalness ?? 0.2;
+      surface[o + 1] = a.roughness ?? 0.5;
+      surface[o + 2] = intensity;
+    }
+  }
+  const geom = new T.BufferGeometry();
+  for (const [key, data] of Object.entries({ position: pos, normal: norm, color: col, surface }))
+    geom.setAttribute(key, new T.BufferAttribute(data, 3));
+  geom.setIndex(new T.BufferAttribute(index, 1));
+  geom.computeBoundingSphere();
+  return geom;
+}
+
+export function finish() {
+  const m = new T.MeshStandardMaterial({
+    vertexColors: true,
+    side: T.DoubleSide,
+    envMapIntensity: 1.2,
+  });
+  m.onBeforeCompile = patinate;
+  return m;
+}
+const metal = finish();
+export function model(id, detail = 1, side = 0) {
+  const root = sculpt(id, detail, side),
+    groups = new Map();
+  // Keep the actual pivots referenced by animation closures. Static trim between
+  // two pivots is welded in the upper pivot's rest space.
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = o.receiveShadow = true;
+    if (o.userData.joint || o.material.map || o.material.transparent || o.children.length) return;
+    let joint = o.parent;
+    while (joint !== root && !joint.userData.joint) joint = joint.parent;
+    if (!groups.has(joint)) groups.set(joint, []);
+    groups.get(joint).push(o);
+  });
+  for (const [joint, meshes] of groups) {
+    const mesh = new T.Mesh(batch(joint, meshes), metal);
+    mesh.castShadow = mesh.receiveShadow = true;
+    for (const o of meshes) o.removeFromParent();
+    joint.add(mesh);
+  }
+  return root;
+}
+export function modelGeometry(id, detail = 0, side = 0, capture) {
+  const root = sculpt(id, detail, side),
+    meshes = [];
+  root.traverse((o) => {
+    if (o.isMesh) meshes.push(o);
+  });
+  capture?.(root, meshes);
+  return batch(root, meshes);
+}

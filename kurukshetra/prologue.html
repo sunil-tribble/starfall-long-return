@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#060506">
+<title>The First Conch · Kurukshetra</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./prologue.css">
+</head>
+<body data-state="opening">
+<canvas aria-label="Arjuna faces the Kaurava army at dawn"></canvas>
+<header>
+  <a id="home" href="./" aria-label="Return to menu"><svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" fill="none"><path d="M10 5l-7 7 7 7M3 12h18"/></svg>Menu</a>
+  <nav>
+    <button id="sound" aria-label="Toggle sound" title="Hindi voice and sound"><svg><path d="M3 9h4l5-5v16l-5-5H3Z M16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button>
+    <a id="skip" href="./?day=1" title="Skip to day one (Esc)">Skip <svg><path d="m6 6 7 6-7 6M16 6v12"/></svg></a>
+  </nav>
+</header>
+<main>
+  <div class="eyebrow"><i></i><span>Prologue</span><i></i></div>
+  <h1>The First Conch</h1>
+  <div id="start"><button id="play" class="gold" disabled>Gathering armies…</button></div>
+  <div id="finish"><a class="gold" href="./?day=1">Start campaign</a><button class="replay">Replay</button></div>
+</main>
+<footer>
+  <button id="pause" aria-label="Pause" title="Pause (Space)">Ⅱ</button>
+  <span id="time">0:00</span>
+  <div id="track"><div></div></div>
+  <span>0:26</span>
+</footer>
+<script src="tools/three147.min.js"></script>
+<script type="module" src="./prologue.mjs"></script>
+</body>
+</html>

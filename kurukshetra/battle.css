@@ -1,0 +1,405 @@
+:root {
+  --glass: linear-gradient(125deg, #211a1afd, #100e13f5);
+  --h: clamp(140px, 19vh, 183px);
+}
+#field,
+#signs,
+#loading {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  touch-action: none;
+}
+#signs {
+  pointer-events: none;
+}
+#field {
+  cursor: default;
+}
+#field.aim {
+  cursor: crosshair;
+}
+#loading {
+  background:
+    linear-gradient(#09070999, #0e0b0fdf),
+    url(art/war.webp) center/cover;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  z-index: 50;
+}
+.top,
+.hud {
+  position: fixed;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  left: 1.4vw;
+  right: 1.4vw;
+  top: 14px;
+  pointer-events: none;
+  gap: 8px;
+}
+.top > *,
+.hud > * {
+  pointer-events: auto;
+}
+#mission,
+#supply,
+.controls,
+.hud > *,
+#tip,
+#cast {
+  border: 1px solid var(--edge);
+  box-shadow: 0 4px 20px #210e1044;
+  background: var(--glass);
+}
+#mission {
+  padding: 10px 18px;
+  display: grid;
+  gap: 3px;
+  min-width: 20vw;
+}
+#mission small {
+  color: var(--faction);
+  letter-spacing: 0.12em;
+}
+#objective {
+  font-size: 17px;
+}
+#supply {
+  padding: 12px 18px;
+  font: 600 14px system-ui;
+  color: #ffedc5;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#supply span {
+  color: var(--dim);
+  font-weight: 400;
+  margin-right: 16px;
+}
+button,
+.controls a,
+dialog a {
+  font: 600 12px system-ui;
+  letter-spacing: 0.01em;
+  padding: 12px 15px;
+  color: #ffebc9;
+}
+button:hover,
+.controls a:hover,
+dialog a:hover,
+.chosen {
+  background-color: #c49b5944;
+  border-color: var(--gold);
+}
+.controls {
+  display: flex;
+  align-items: center;
+}
+.hud {
+  top: auto;
+  bottom: 14px;
+  justify-content: center;
+  align-items: flex-end;
+}
+#map {
+  width: var(--h);
+  height: var(--h);
+  touch-action: none;
+  cursor: crosshair;
+}
+#tray {
+  width: min(850px, calc(100% - var(--h) - 12px));
+  min-height: var(--h);
+  display: flex;
+  flex-direction: column;
+}
+#quick {
+  display: flex;
+  gap: 1px;
+  border-bottom: 1px solid var(--edge);
+  padding: 0 5px;
+}
+#quick button {
+  flex: 1;
+  padding: 9px;
+  white-space: nowrap;
+}
+#quick #divine {
+  background: linear-gradient(105deg, #5830078a, #78582f65);
+  color: var(--gold);
+  flex: 1.55;
+}
+#commands {
+  display: flex;
+  align-items: stretch;
+  padding: 7px;
+  gap: 8px;
+  flex: 1;
+}
+#selection {
+  display: flex;
+  align-items: center;
+  min-width: 30%;
+  gap: 10px;
+  max-width: 37%;
+  padding: 0 7px;
+}
+#selection img {
+  width: clamp(55px, 5vw, 95px);
+  aspect-ratio: 1;
+  object-fit: cover;
+  border: 1px solid var(--edge);
+}
+#selection b {
+  display: block;
+  font: normal clamp(16px, 1.35vw, 24px) Georgia;
+  color: var(--gold);
+}
+#selection span,
+#selection em {
+  display: block;
+  font: 12px/1.32 system-ui;
+  color: #fff0d8;
+  margin-top: 4px;
+}
+#selection em {
+  color: #a7d7cd;
+}
+#actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(86px, 1fr));
+  gap: 4px;
+  flex: 1;
+  align-content: center;
+}
+#actions button {
+  background: linear-gradient(#6f614833, #49313944);
+  border: 1px solid #e6be7c44;
+  line-height: 1.13;
+  padding: 6px;
+  min-height: 45px;
+}
+#actions button:hover,
+#actions button.chosen {
+  border-color: #ffe7a1;
+  background: #9e672956;
+}
+#actions button small {
+  display: block;
+  font-size: 10px;
+  color: #edc783;
+  letter-spacing: 0;
+  font-weight: 400;
+  text-transform: none;
+}
+#actions .costly {
+  color: #c1ae9d;
+}
+#actions .costly small {
+  color: #f0997f;
+}
+#tip,
+#cast {
+  display: none;
+  text-align: center;
+  position: fixed;
+  padding: 9px 18px;
+  max-width: min(88vw, 670px);
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(var(--h) + 38px);
+  font: 500 14px/1.35 system-ui;
+  color: #ffe2a5;
+  pointer-events: none;
+}
+#cast {
+  top: 88px;
+  height: fit-content;
+  font-weight: 650;
+}
+#tip:not(:empty),
+#cast:not(:empty) {
+  display: block;
+}
+dialog {
+  max-width: 560px;
+}
+#links {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+@media (max-width: 1000px), (max-height: 600px) {
+  :root {
+    --h: 130px;
+  }
+  .top,
+  .hud {
+    left: 4px;
+    right: 4px;
+    gap: 4px;
+  }
+  .hud {
+    bottom: 5px;
+  }
+  .top {
+    top: 5px;
+  }
+  #mission {
+    padding: 6px 9px;
+    min-width: 0;
+  }
+  #objective {
+    font-size: 13px;
+  }
+  #mission small {
+    font-size: 9px;
+  }
+  #commands {
+    gap: 3px;
+  }
+  #selection {
+    min-width: 23%;
+    max-width: 30%;
+  }
+  #selection img {
+    display: none;
+  }
+  #actions {
+    grid-template-columns: repeat(auto-fit, minmax(69px, 1fr));
+  }
+  #actions button {
+    font-size: 11px;
+    padding: 3px 2px;
+    min-height: 37px;
+  }
+  #quick button,
+  .controls button {
+    font-size: 11px;
+    padding: 7px 6px;
+  }
+  #supply {
+    font-size: 11px;
+    padding: 9px;
+  }
+  #supply span {
+    margin-right: 6px;
+  }
+  #tray {
+    width: calc(100% - var(--h) - 5px);
+  }
+  #tip {
+    font-size: 12px;
+    bottom: calc(var(--h) + 22px);
+  }
+}
+@media (max-width: 650px) {
+  .top {
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  #mission {
+    width: 100%;
+    padding: 8px;
+    gap: 1px;
+  }
+  #supply {
+    padding: 7px 4px;
+  }
+  #supply span {
+    font-size: 10px;
+  }
+  #supply span:first-child {
+    display: none;
+  }
+  .controls button {
+    padding: 7px 5px;
+  }
+  #cast {
+    top: 100px;
+    font-size: 12px;
+  }
+  #tray {
+    width: 100%;
+    min-height: 0;
+  }
+  #map {
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: 1px;
+    width: 92px;
+    height: 92px;
+  }
+  #quick button {
+    font-size: 10px;
+    padding: 6px 3px;
+  }
+  #commands {
+    display: block;
+    padding: 4px;
+  }
+  #selection {
+    max-width: 100%;
+    gap: 0;
+    padding: 2px 5px 5px;
+  }
+  #selection b {
+    font-size: 14px;
+  }
+  #selection div {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    column-gap: 9px;
+  }
+  #selection span,
+  #selection em {
+    font-size: 10px;
+    margin: 0;
+  }
+  #actions {
+    grid-template-columns: repeat(auto-fit, minmax(59px, 1fr));
+  }
+  #actions button {
+    font-size: 10px;
+  }
+  #tip {
+    width: 66vw;
+    left: 63%;
+    bottom: 170px;
+    padding: 6px 9px;
+  }
+  dialog {
+    padding: 18px;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  :root {
+    --h: 97px;
+  }
+  #commands {
+    padding: 3px;
+  }
+  #selection span,
+  #selection em {
+    font-size: 10px;
+  }
+  #actions button {
+    min-height: 27px;
+    padding: 1px;
+  }
+  #quick button {
+    padding: 5px;
+  }
+  #tip {
+    bottom: 118px;
+  }
+  #tray {
+    min-height: 0;
+  }
+}
