@@ -222,7 +222,11 @@ function intent(u, index, frame, shots) {
       shots.push([u.id, enemy.id]);
       u.cooldown = period;
       if (frame.skirmish && speed) {
-        if (u.faction === 0) u.cooldown *= supplied(frame, u) ? 0.92 : 1.08;
+        if (u.faction === 0) {
+          // Out beyond base supply, the same uncontested ground that grants
+          // plating also halves the reload penalty. A cut removes both.
+          u.cooldown *= supplied(frame, u) ? 0.92 : frame.effects.get(u.id) === 0 ? 1.04 : 1.08;
+        }
         if (u.faction === 1) frame.focusFire.set(enemy.id, (frame.focusFire.get(enemy.id) ?? 0) + 1);
       }
     }
@@ -618,7 +622,7 @@ export function tacticsTick(s) {
     for (const u of live) {
       if (u.hp <= 0) continue;
       let heal = frame.effects.get(u.id) === 1 ? REGEN : 0;
-      if (frame.skirmish && u.faction === 1 && fighter(u) && u.hp < u.max && inPack(frame, u)) heal += 2;
+      if (frame.skirmish && u.faction === 1 && fighter(u) && u.hp < u.max && inPack(frame, u)) heal++;
       if (heal) u.hp = Math.min(u.max, u.hp + heal);
     }
   }

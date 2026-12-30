@@ -13,7 +13,7 @@ import { siteRotation, siteVertex, emitCitadel } from './citadel.js';
 import { BattleEffects } from './combat.js';
 import { wreckDetail } from './salvage.js';
 import { poseWindow, unitMotion, formationMotion, plateHeat } from './motion.js';
-import { columnDetail, prepareDetails, prepareFlyby, unitDetailLevels } from './lod.js';
+import { columnDetail, formationLimit, poseBounds, prepareDetails, prepareFlyby, unitDetailLevels } from './lod.js';
 import { skyProbe } from './armor.js';
 import { height, landscape, clearPitch } from './terrain.js';
 const T = globalThis.THREE;
@@ -236,7 +236,7 @@ function drawRanks(field, samples, tick, selected, focal, frame, following) {
     entire = depth < camera.far && Math.abs(p[0] * x + p[4] * y + p[8] * z + p[12]) <= depth &&
       Math.abs(p[1] * x + p[5] * y + p[9] * z + p[13]) <= depth;
   }
-  let count = 0;
+  let count = 0, packedAir = false;
   near.length = 0;
   // For a full overview the worker already supplies a live ID index.
   // Borrow that index directly and batch just once per new snapshot.
@@ -286,6 +286,7 @@ function drawRanks(field, samples, tick, selected, focal, frame, following) {
         // This id needs no CPU pose unless picked or firing. Preserve
         // the effect fringe around the lens but submit only visible hulls.
         screen.set(id, true);
+        if (air) packedAir = true;
         const margin = (span + .6) * camera.projectionMatrix.elements[5] * 1.7;
         if (dx <= d + margin && dy <= d + margin) gpu.add(slot, id, resolved / d);
         continue;
@@ -362,7 +363,7 @@ function drawRanks(field, samples, tick, selected, focal, frame, following) {
     if (trail) fx.trail(u, hull, speed, tick, span, high, samples);
   }
   contacts.flush(count);
-  gpu?.finish(packed, samples, tick);
+  gpu?.finish(packedAir, samples, tick);
   return near;
 }
 
@@ -524,6 +525,7 @@ export class Field {
       const state = this.condition[slot];
       for (const pixels of [0, Infinity])
         for (const geo of rig.select(pixels)) geo.setAttribute('surfaceState', state);
+      if (this.grand && rig.armada) rig.inView = poseBounds([...rig.select(0), ...rig.select(Infinity)]);
       return rig.armada ? unitDetailLevels(rig.parts, rig.unit.span, rig.select, trails?.grand) : rig.select;
     });
     this.projected = new Float32Array(roster.length);
@@ -725,6 +727,12 @@ export class Field {
         else tip.copy(socket);
         visible.tip = tip.applyMatrix4(axis && elevation ? muzzle : hull);
       }
+      // A long ship can miss the frame even when its broad sphere hits.
+      // Refine only independently animated, indexed tiers. Keep shadows,
+      // sockets, HUD positions and trails even for offscreen hulls.
+      if (formation && (submit & 1) && rig.inView && !shared && Math.fround(detail) > formationLimit &&
+          (Math.abs(delta.x) > 1 || Math.abs(delta.y) > 1) &&
+          !rig.inView(this.world.visibility.view.planes, hull, rig.animation.bones)) this.columns[slot].hidden.add(actor);
       // A nearby off-camera caster must not promote an entire formation
       // in the color pass. The sun has its own orthographic footprint.
       if (submit & 1) projected[slot] = Math.max(projected[slot], detail);

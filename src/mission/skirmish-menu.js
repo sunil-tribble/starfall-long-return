@@ -43,6 +43,14 @@ export function openMenu(title, copy, actions, onClose = () => {}) {
   }
   dialog.oncancel = onClose;
   if (!dialog.open) dialog.showModal();
+  // On a long guide the browser focuses Return and scrolls past the
+  // instructions. Start at the heading and leave Return one Tab away.
+  if (dialog.scrollTop) {
+    const heading = $('modalTitle');
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+    dialog.scrollTop = 0;
+  }
 }
 export function showRules(done) {
   openMenu(
@@ -52,8 +60,8 @@ export function showRules(done) {
   <p><strong>Expand.</strong> Press E to place a defensive Spire or an outpost. Each outpost adds 20 supply and a queue. Build at a linked relay to earn an extra ${fieldRate.ore} ore and ${fieldRate.gas} gas per second. A home outpost stays online through supply cuts. Select the resource bar for a breakdown.</p>
   <p><strong>Research.</strong> A tier upgrade occupies one queue and unlocks units at all bases. Tier 2 adds siege and air support. Tier 3 brings heavy armor and capital ships.</p>
   <p><strong>Siege.</strong> Tier 2 guns gain ${siegeRangeBonus} tiles of range and deal ${siegeFactor}× base damage against buildings. Use Focus fire on a Spire or Citadel. On the way, guns stop to fire at nearby ground troops and then resume the attack. Keep infantry on your relays.</p>
-  <p><strong>Cairn.</strong> Fight within 9 tiles of a connected base. Your guns reload 8% faster there and 8% slower outside.</p>
-  <p><strong>Serein.</strong> Keep fighters within 5 tiles of a squadmate to heal 2 HP per second. Hit one target together for 10% more damage.</p>
+  <p><strong>Cairn.</strong> Reload 8% faster within 9 tiles of a connected base. Outside, reload 8% slower. Ground troops on your uncontested territory halve that penalty.</p>
+  <p><strong>Serein.</strong> Keep fighters within 5 tiles of a squadmate to heal 1 HP per second. Hit one target together for 10% more damage.</p>
   <p><strong>Oruun.</strong> Stay within 5 tiles of another fighter for 8% more range. If enemies get behind you, crossfire deals 12% more damage.</p>
   <p><strong>Orders.</strong> Click or box-select, Shift to add, double-click for the same type. Right-click ground to move, an enemy to attack or a relay to capture. Q then click to attack-move. Shift queues waypoints. On touch, select an order and tap the map.</p>
   <p><strong>Reinforce.</strong> H selects your Citadel. Click a portrait to train. Shift-click orders five. Right-click terrain with a base selected to rally new troops. F selects your army. Ctrl + 1–9 saves a group, number recalls it.</p>
@@ -224,7 +232,7 @@ function battleGuide(done) {
     <p><strong>Timing.</strong> Each wing needs time to form up when it leaves the line. Sending the fleet alone can draw both rivals toward your reserves. Keep an escort screen and time the ground advance to meet it.</p>
     <p><strong>Cairn.</strong> Keep a heavy, siege battery, battleship or carrier near your front line to supply ammunition. Isolated troops reload more slowly.</p>
     <p><strong>Serein.</strong> Close with both wings. After reloading, fighters regenerate within 5 tiles of a squadmate. Pull back to heal. Synchronized volleys still deal extra damage.</p>
-    <p><strong>Oruun.</strong> Use your longer range to fire first. Guard the rear of each formation. Enemies within 5 tiles behind a target amplify incoming fire.</p>
+    <p><strong>Oruun.</strong> Use your longer range to fire first. Guard your rear. You take 6% more damage if a second unit from the attacking army gets at least 1 tile behind you and stays within 5 tiles.</p>
     <p><strong>Take command.</strong> Tap a group or press 1–4 for left, center, right or support. <strong>5</strong> selects the air wing. <strong>6</strong> selects the fleet. F selects everyone. Drag a box for a smaller force. Hold Shift to add units.</p>
     <p><strong>Orders.</strong> Tap Attack (Q), then an enemy or destination. You can also right-click to attack or right-drag to set facing. Move (M) avoids combat. H holds position and R regroups. L, B and N form a line, wedge or column.</p>
     <p><strong>View.</strong> Scroll or pinch to zoom. Pan with WASD, two fingers or the minimap. Press C or tap a group twice to center it. Tab shows the field. <strong>Cinema (J)</strong> follows the action. Space pauses for orders.</p>`,

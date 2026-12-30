@@ -375,11 +375,10 @@ export class FormationRenderer {
     }
   }
 
-  finish(active, samples, tick) {
+  finish(packedAir, samples, tick) {
     if (!this.full) this.flush();
-    if (!active) return;
     const { screen, roster, fx } = this.field;
-    for (const id of fx.formation.exhaustIds(this.field)) {
+    for (const id of fx.formation.exhaustIds(this.field, packedAir)) {
       if (this.full ? !screen.has(id) : screen.rows[id] !== true) continue;
       // A healthy stationary aircraft emits neither wake nor smoke.
       // Test both endpoints before unpacking its draw row or joint basis.

@@ -18,6 +18,8 @@ const formationTiers = [
   [2, 2.6], [3, 3], [4, 4], [6, 5.5], [8, 7], [11, 9], [16, 13], [20, 16], [25, 20], [31, 24], [40, 31], [56, 44],
 ];
 
+export const formationLimit = formationTiers.at(-1)[0];
+
 // From orbit, a single visor or the seams between neighboring plates can
 // cost more triangles than a whole squad. Cluster in the volume of the
 // authored mesh so even the smallest ranks still turn, bank and articulate.
@@ -220,6 +222,40 @@ export function detailLevels(parts, span, schedule = tiers, indexOnly = false, g
   return select;
 }
 
+// Skinning blends the two endpoint positions. A plane can discard an
+// entire actor only if both endpoints of every blend lie beyond it.
+export function poseBounds(surfaces) {
+  const { Box3, Matrix4, Vector3 } = globalThis.THREE;
+  const boxes = [], point = new Vector3(), world = new Matrix4();
+  for (const { attributes: { position, joint } } of surfaces) {
+    for (let i = 0; i < position.count; i++) {
+      point.fromBufferAttribute(position, i);
+      (boxes[joint.getX(i)] ??= new Box3()).expandByPoint(point);
+      if (joint.getZ(i) > 0) (boxes[joint.getY(i)] ??= new Box3()).expandByPoint(point);
+    }
+  }
+  return (planes, hull, bones) => {
+    outer: for (const plane of planes) {
+      const { x, y, z } = plane.normal;
+      for (let i = 0; i < boxes.length; i++) {
+        if (!boxes[i]) continue;
+        const { min, max } = boxes[i];
+        const m = world.multiplyMatrices(hull, bones[i]).elements;
+        // Transform the plane normal into joint space to choose the
+        // extreme corner. Keep grazing faces through Float32 rounding.
+        point.set(
+          x * m[0] + y * m[1] + z * m[2] > 0 ? max.x : min.x,
+          x * m[4] + y * m[5] + z * m[6] > 0 ? max.y : min.y,
+          x * m[8] + y * m[9] + z * m[10] > 0 ? max.z : min.z,
+        );
+        if (plane.distanceToPoint(point.applyMatrix4(world)) >= -.005) continue outer;
+      }
+      return false;
+    }
+    return true;
+  };
+}
+
 // Armada rigs already provide a deliberately authored silhouette tier. Keep
 // that cutoff intact, but contract each source independently on either side
 // so repeated columns do not redraw subpixel near-surface detail.
@@ -236,10 +272,9 @@ export function unitDetailLevels(parts, span, select, grand = false) {
   // Formation cutoffs are inclusive whole pixels. Reuse the prepared geometry
   // for each projected pixel size across ranks without walking the tier list
   // for every actor. Leave the authored close-up transition unquantized.
-  const limit = formationTiers.at(-1)[0];
-  const ranks = formation && new Array(limit + 1);
+  const ranks = formation && new Array(formationLimit + 1);
   const detail = (pixels) => {
-    if (ranks && pixels <= limit) {
+    if (ranks && pixels <= formationLimit) {
       const size = Math.max(0, Math.ceil(pixels));
       return ranks[size] ??= formation(size);
     }
@@ -698,6 +733,7 @@ export function columnDetail(scene, bodies, condition, select) {
       mesh.receiveShadow = bodies[i].receiveShadow;
       if (mesh.material.transparent)
         mesh.renderOrder = select.tiers.findIndex(([limit]) => select(limit) === level) - select.tiers.length;
+      mesh.visible = false;
       mesh.count = 0;
       scene.add(mesh);
       return mesh;
@@ -727,9 +763,30 @@ export function columnDetail(scene, bodies, condition, select) {
     buffer.updateRange.count = count * buffer.itemSize;
     buffer.needsUpdate = true;
   }
+  // Prune after tier selection and facing analysis. Dropping an actor
+  // earlier can reorder transparent wings and change another hull's index.
+  const hidden = new Set();
+  function trim(meshes, state, count) {
+    if (!hidden.size) return count;
+    let n = 0;
+    for (let i = 0; i < count; i++) {
+      if (hidden.has(state.getX(i))) continue;
+      if (n !== i) {
+        state.copyAt(n, state, i);
+        for (let j = 0; j < meshes.length; j++) {
+          const m = meshes[j].instanceMatrix;
+          if (!j || m !== meshes[0].instanceMatrix) m.copyAt(n, m, i);
+        }
+      }
+      n++;
+    }
+    for (const b of meshes) b.count = n;
+    return n;
+  }
   return {
-    spans,
+    spans, hidden,
     reset() {
+      hidden.clear();
       for (const { meshes } of cache.values())
         for (const b of meshes) {
           b.visible = false;
@@ -744,7 +801,7 @@ export function columnDetail(scene, bodies, condition, select) {
           const b = bodies[j];
           b.geometry = facingGeometry(b, near[j], camera?.position);
         }
-        return count;
+        return trim(bodies, condition, count);
       }
       let kept = 0;
       for (let i = 0; i < count; i++) {
@@ -769,18 +826,20 @@ export function columnDetail(scene, bodies, condition, select) {
         b.geometry = facingGeometry(b, near[j], camera?.position);
       }
       for (const { meshes, state, sources } of cache.values()) {
-        const n = meshes[0].count;
+        if (!meshes[0].count) continue;
+        for (let j = 0; j < meshes.length; j++)
+          meshes[j].geometry = facingGeometry(meshes[j], sources[j], camera?.position);
+        const n = trim(meshes, state, meshes[0].count);
         if (!n) continue;
         upload(state, n);
         for (let j = 0; j < meshes.length; j++) {
           const mesh = meshes[j];
-          mesh.geometry = facingGeometry(mesh, sources[j], camera?.position);
           mesh.visible = true;
           if (!j || mesh.instanceMatrix !== meshes[0].instanceMatrix) upload(mesh.instanceMatrix, n);
           if (mesh.geometry.attributes.gait) upload(mesh.geometry.attributes.gait, n);
         }
       }
-      return kept;
+      return trim(bodies, condition, kept);
     },
   };
 }

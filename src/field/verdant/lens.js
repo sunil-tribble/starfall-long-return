@@ -697,12 +697,12 @@ export function lens(field) {
     const height = Math.max(0, camera.matrixWorld.elements[13]);
     u.eyeMist.value.set(height, Math.exp(-mistFalloff * height));
     u.occluders.value = key.shadow.map.texture;
-    // At the reflection cutoff even the longest off-axis ray must fall
-    // short of the highest ridge. Leave one view unit for depth rounding.
-    // Warm the shader and initialize the sampler on first use and resize.
-    const aboveRange = region?.steppe && height > region.ceiling + (reflectionDepth + 1) *
-      Math.hypot(1, Math.abs(r[0]) + Math.abs(r[12]), Math.abs(r[5]) + Math.abs(r[13]));
-    if (resized || !aboveRange) pass(trace, reflections);
+    // The steppe has no water mask. Only rain makes it reflective.
+    // Allow one unit of depth rounding for the longest off-axis ray.
+    // Warm the shader and sampler on first use and resize.
+    const dryOrDistant = region?.steppe && (weather.rain === 0 || height > region.ceiling + (reflectionDepth + 1) *
+      Math.hypot(1, Math.abs(r[0]) + Math.abs(r[12]), Math.abs(r[5]) + Math.abs(r[13])));
+    if (resized || !dryOrDistant) pass(trace, reflections);
     pass(volume, fog);
     u.sheet.value = fog.texture;
     u.axis.value.set(1.36 / fog.width, 0);

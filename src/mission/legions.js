@@ -576,8 +576,8 @@ function inPack(f, u) {
   return false;
 }
 
-// A second enemy must be on the far side of the defender. Test the
-// rear half-disc even across cell boundaries and at the edge of the map.
+// Oruun shields are vulnerable to a pincer by one army. An unrelated
+// rival behind the defender cannot complete the attacker's crossfire.
 function outflanked(f, u, v) {
   const dx = v.x - u.x, dz = v.z - u.z;
   const left = Math.max(0, Math.floor((v.x - 5) / cell));
@@ -588,12 +588,12 @@ function outflanked(f, u, v) {
     for (let x = left; x <= right; x++) {
       const farX = (x + (dx > 0)) * cell, farZ = (z + (dz > 0)) * cell;
       if ((farX - v.x) * dx + (farZ - v.z) * dz <= 0) continue;
-      for (let side = 0; side < 3; side++) {
-        if (side === v.side) continue;
-        for (let id = f.heads[side * area + z * stride + x]; id; id = f.next[id]) {
-          const w = f.live[id];
-          if ((w.x - v.x) * dx + (w.z - v.z) * dz > 0 && distance2(w, v) <= 25) return true;
-        }
+      for (let id = f.heads[u.side * area + z * stride + x]; id; id = f.next[id]) {
+        const w = f.live[id];
+        // Require a full tile behind the defender along the shot axis.
+        // Compare projections squared to avoid normalizing every attack.
+        const dot = (w.x - v.x) * dx + (w.z - v.z) * dz;
+        if (dot > 0 && dot * dot >= dx * dx + dz * dz && distance2(w, v) <= 25) return true;
       }
     }
   }

@@ -33,7 +33,7 @@ const cycle = takes.at(-1).end;
 // lanes instead of chasing the old assembly points through empty sky.
 const returnTakes = takes.map(take => {
   if (take.focus === 'escort')
-    return { ...take, focus: 'fleet', d: [20, 32], pitch: [1.11, .65], arc: -.92, slide: 5.4 };
+    return { ...take, focus: 'fleet', d: [29, 32], pitch: [1.11, .65], arc: -.92, slide: 5.4 };
   if (take.focus === 'launch')
     return { ...take, focus: 'line', fov: 25, d: [23, 15], pitch: [.72, .54], slide: -5 };
   if (take.focus === 'wing')
@@ -60,16 +60,17 @@ function engagement(frame, feed, focus, side) {
   const { live } = frame;
   const lanes = new Map();
   const cell = 4, cells = Math.ceil(SIZE / cell) + 2;
-  // Favor breaks in the ranks for tight inserts. An escort needs a clear
-  // view past neighboring shields, even above a busy ground battle.
+  // For escorts and fleet duels, score cover on the flight decks.
+  // A crowd on the ground below won't obstruct a broadside.
+  const naval = focus === 'screen' || focus === 'fleet';
   let sky;
-  if (focus === 'line' || focus === 'impact' || focus === 'screen') {
+  if (focus === 'line' || focus === 'impact' || naval) {
     sky = new Float32Array(cells * cells);
     const point = {};
     for (let id = 1; id < live.order.length; id++) {
       if (!live.position(id, point)) continue;
       const lift = grandAltitude(live.roster[id].kind);
-      if (focus === 'screen' && lift < grandAltitude(11)) continue;
+      if (naval && lift < grandAltitude(11)) continue;
       const index = (1 + Math.floor(point.x / cell)) * cells + 1 + Math.floor(point.z / cell);
       sky[index] += lift || .36;
     }

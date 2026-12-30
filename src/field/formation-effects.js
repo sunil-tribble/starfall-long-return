@@ -202,7 +202,7 @@ export class FormationEffects {
   // An orbital view can interpolate entire ranks on the GPU. Query
   // only this prefix for engine matrices. The fixed deployment includes
   // casualties, so the caller still checks the current live roster.
-  exhaustIds(field) {
+  exhaustIds(field, packedAir) {
     const { deployed } = field.formation;
     if (this.deployed !== deployed) {
       this.deployed = deployed;
@@ -211,9 +211,12 @@ export class FormationEffects {
       this.flying = new Set(this.aircraftIds);
       this.visibleIds = [];
     }
-    if (this.exhaustLimit >= 4294967296) return this.aircraftIds;
+    // Warm the deployment index even on a close opening shot. CPU
+    // actors emit their own trails, so only packed aircraft need a scan.
     const ids = this.visibleIds;
     ids.length = 0;
+    if (!packedAir) return ids;
+    if (this.exhaustLimit >= 4294967296) return this.aircraftIds;
     for (const id of this.aircraftIds) {
       if (rank(id) >= this.exhaustLimit) break;
       ids.push(id);

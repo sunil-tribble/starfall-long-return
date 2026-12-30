@@ -1,6 +1,6 @@
 // The simulation can run two ticks ahead while the other worker poses
 // the previous step. An order invalidates both speculative steps.
-import { copyLegionPursuit, createLegions, legionOrder, stepLegions } from './legions.js?v=ef7b33d42f06';
+import { copyLegionPursuit, createLegions, legionOrder, stepLegions } from './legions.js?v=226c006cd233';
 import { checkpointRanks, LiveFeed } from './live-feed.js?v=18f79b067068';
 import { fillFormationPoses, formationLength } from '../armada/formation.js?v=c80d9a6d0ec1';
 
