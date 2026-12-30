@@ -8,7 +8,7 @@ const T = globalThis.THREE;
 // Shoulder width, plate, enamel, inlay, gem, and the shape of the emblazoned guard.
 // The physique controls reach from the ribcage, not the length of a fighter's arms.
 const suits={
-  P13:[1,0xd6d0be,0x143265,0xeeb865,0x09bde5,'lotus'],
+  P13:[1,0xdebfab,0x19356c,0xeeb865,0x09bde5,'lotus'],
   K13:[1.029,0xd98c34,0x793016,0xf8b34f,0xff5716,'sun'],
   P18:[.92,0x2657a9,0x182953,0xf5ae42,0xff8f16,'spokes'],
   P19:[1.31,0x51375b,0x282035,0xc77837,0xe73cf7,'tusk'],
@@ -48,14 +48,16 @@ export function forge(id,detail){
   const n=(a,b,c)=>high?a:mid?b:c;
   const mat=(color,metalness=.65,roughness=.33,emissive=0,emissiveIntensity=1)=>
     new T.MeshStandardMaterial({color,metalness,roughness,emissive,emissiveIntensity});
-  const gold=mat(K?0xd49142:0xe6a94a,.82,.31), light=mat(0xffda85,.74,.24),
+  // Ivory ceramic and the lacquer over iron shift differently
+  // in the two light rigs. Keep these linearized swatches common to all LODs.
+  const gold=mat(K?0xd49142:0xe5ac55,.8,.313), light=mat(0xffda85,.74,.24),
     brass=mat(K?0x9c541f:0xa96925,.77,.36), steel=mat(K?0x665145:0xa49b89,.81,.32),
     iron=mat(K?0x34272a:0x363546,.75,.33), dark=mat(0x14131b,.38,.57),
-    leather=mat(K?0x3c1712:0x291e1a,.18,.66), ivory=mat(0xcabda9,.435,.378),
-    blue=mat(K?(shade?0x542061:0x721023):0x142c75,.48,.32),
-    armor=solar?gold.clone():elder?mat(0xd2cac0,.64):shade?(K?mat(0x372937):blue):K?mat(0x7f1a26):device?ivory.clone():ivory,
+    leather=mat(K?0x3c1712:0x291e1a,.18,.66), ivory=mat(0xd2b6a2,.462,.39),
+    blue=mat(K?(shade?0x542061:0x6f1b28):0x1c3071,.47,.367),
+    armor=solar?gold.clone():elder?mat(0xd2cac0,.64):shade?(K?mat(0x372937):blue):K?mat(0x79242b,.62,.373):device?ivory.clone():ivory,
     accent=solar?brass.clone():elder?steel:shade?(K?blue:ivory):device?mat(enamel):K?iron:blue,
-    cloak=mat(K?(shade?0x64206a:0x970d1f):(shade||id==='P15'?0x1c3075:0xe67d08),.09,.72),
+    cloak=mat(K?(shade?0x64206a:0x891926):(shade||id==='P15'?0x1c3075:0xe67d08),.09,.72),
     hem=mat(0xf4b64e,.51,.42),
     energy=mat(K?(shade?0xf76cff:0xff650b):0x0389fa,.16,.23,K?(shade?0xcb16ff:0xff3703):0x03dfff,2.2),
     lens=mat(K?(shade?0xa944c8:0xdd3202):0x0089ae,.35,.17,K?(shade?0xa212e7:0xff2b00):0x00aede,.88),
@@ -76,18 +78,20 @@ export function forge(id,detail){
   }
   const materials={gold,light,brass,steel,iron,dark,leather,ivory,blue,armor,accent,cloak,hem,energy,lens,skin};
   for(const [key,m] of Object.entries(materials)) m.name='Astra '+key;
-  if(high){
+  if(mid){
     finishes({gold:[gold,brass,light],plate:[steel,iron,ivory],enamel:[blue],
       hide:[leather,dark],stone:[energy,lens],silk:[cloak,hem]});
     armor.userData.craft??=solar?gold.userData.craft:device||elder?steel.userData.craft:blue.userData.craft;
     accent.userData.craft??=solar?brass.userData.craft:blue.userData.craft;
+  }
+  if(high){
     lens.color.multiplyScalar(.67);
     energy.color.multiplyScalar(.87);
   }
   let serial=type*71;
   function mesh(g,m,geo,p=origin){
     const obj=new T.Mesh(geo,m);
-    if(high&&m.userData.craft)obj.userData.temper=(serial+=103)&255;
+    if(mid&&m.userData.craft)obj.userData.temper=(serial+=103)&255;
     g.add(obj); obj.position.set(...p); return obj;
   }
   // Cross sections go from the bottom to the top. Shared vertices keep the
@@ -133,7 +137,7 @@ export function forge(id,detail){
       const p=[dx+x*u,y-keel*Math.abs(v)**4,dz+z*v];
       return sculpt?sculpt(p,u,v,r,a):p;
     })),true,true);
-    if(high&&m.userData.craft)burnish(piece,profile,steps);
+    if(mid&&m.userData.craft)burnish(piece,profile,steps);
     return piece;
   }
   function orb(g,m,p,x,y=x,z=x,steps=n(12,6,4)){
@@ -192,10 +196,8 @@ export function forge(id,detail){
     if(high)rows.push(layer(.075,Math.min(.018,.49*rise)),layer(.435,.83*rise));
     rows.push(layer(.96,rise));
     const piece=strip(g,m,rows,true,true);
-    if(high){
-      piece.userData.band=row.length;
-      piece.userData.rims=[24,216,231,91,144,40,130];
-    }
+    piece.userData.band=row.length;
+    piece.userData.rims=high?[24,216,231,91,144,40,130]:[24,216,144,40,130];
     return piece;
   }
   function leaf(g,m,p,len,width,angle=0,bend=0,vein=false){

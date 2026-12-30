@@ -1,4 +1,4 @@
-import {PI,tau,sin,cos,sides,span,joint} from './beasts-forge.mjs'
+import {PI,tau,sin,cos,sides,span,node,joint} from './beasts-forge.mjs'
 
 const T=globalThis.THREE
 const surfaces=new Map()
@@ -97,28 +97,65 @@ export function chasing(k,mesh,cols){
   mesh.material=surfaces.get(key)
 }
 
-// A dark aperture reads against the glowing slit even when the mount
-// is backlit. The brass iris follows the gaze, the socket stays fixed.
+
+// The glass rides inside a split brass lid. Sections normal to the long
+// axis are circular, so the moving lid can close over the cornea without
+// clipping it. The narrow grooves in the iris catch the army colour.
 export function aperture(k,mask,s,elephant){
-  const {m,wire,oval,motion}=k,r=elephant?.037:.024
-  const z=elephant?.104:.035, y=elephant?-.005:.009
-  const eye=joint(mask,[0,y,z],'Iris')
-  const rim=(a,b,d)=>span(24,t=>[a*r*cos(t*tau),b*r*sin(t*tau),d*r])
-  wire(eye,m.old,rim(1.16,.96,0),r*.13,5)
-  wire(eye,m.trim,rim(1.061,.91,.07),r*.066,4)
-  oval(eye,m.dark,[0,0,.004*r],[r,r*.89,r*.173],16)
-  for(let i=0;i<14;i++){
-    const a=i*tau/14
-    wire(eye,i%2?m.light:m.glass,[[.58*r*cos(a),.48*r*sin(a),.154*r],
-      [.9*r*cos(a+.21),.74*r*sin(a+.21),.091*r]],r*.077,4)
+  const {p,m,wire,patch,oval,motion}=k
+  const r=elephant?.054:.034
+  const frame=node(mask,[-s*.005,elephant?-.006:.009,elephant?.079:.027],[0,0,s*(elephant?.115:.227)])
+  frame.scale.setScalar(r)
+  const eye=joint(frame,[0,0,0],'Iris'),lid=joint(frame,[0,0,0],'Brow')
+  const width=elephant?1.86:2.43
+  const lens=m.black.clone()
+  lens.color.set(0x08080b);lens.metalness=.23;lens.roughness=.116
+  const iris=m.glass.clone()
+  iris.emissiveIntensity=1.79
+  const shell=(u,v,d=0)=>{
+    const t=PI*(u-.5),a=sin(t),h=cos(t)*(1.055+d)
+    return [width*a,h*sin(v),h*cos(v)]
   }
-  oval(eye,m.arc,[-s*.053*r,.021*r,r*.174],[r*.29,r*.54,r*.176],12)
-  oval(eye,m.trim,[-s*.42*r,.46*r,r*.231],[r*.13,r*.117,r*.08],8)
-  motion.push(({breath,move,phase,recoil,attack,brace})=>{
-    eye.position.x=r*(.23*sin(breath*.71)+.106*move*sin(tau*phase)-s*(.279*brace+.451*attack))
-    eye.position.y=y+r*(.112*cos(breath*1.6)-.091*attack)
-    eye.scale.y=1-.33*recoil-.17*brace
-    eye.rotation.z=s*(.17+.063*sin(breath)-.236*attack)
+  oval(frame,lens,[0,0,0],[width,1,1],21)
+  const dx=elephant?.399:.451,dy=elephant?.418:.223
+  const ray=(u,v,d=0)=>{
+    const a=tau*u, x=(dx+(.985-dx)*v)*cos(a),y=(dy+(.936-dy)*v)*sin(a)
+    return [x,y,Math.sqrt(1.191-x*x/(width*width)-y*y)+d]
+  }
+  const fibres=patch(eye,iris,ray,84,5,true)
+  enamel(fibres,85,(u,v)=>{
+    const grain=.53+.23*cos(31*u*tau+v)+.18*cos(43*u*tau+2*v)+.19*cos(15*u*tau+v*v)
+    return .075+grain*(1.64-.51*sin(u*tau))*sin(PI*v)**.63
+  })
+  for(let i=0;i<39;i++){
+    const u=i/39,v=.151+.134*sin(3*i)
+    wire(eye,i%4===0?m.gold:i%3?m.glass:m.light,span(3,t=>ray(u+.011*t,v+t*(.479+.188*sin(1.73*i)),.018)),.012,3)
+  }
+  oval(eye,m.light,[0,0,.902],[dx+.092,dy+.082,.248],24)
+  wire(eye,m.old,span(36,u=>ray(u,.96,.019)),.028)
+  // The sun and horizon reflected in the glass stay on the mask as
+  // the gaze shifts beneath them.
+  oval(frame,m.ivory,[-.268,.271,1.132],[.174,.069,.038],10,[0,0,.192])
+  oval(frame,m.light,[-.494,.216,1.088],[.062,.044,.036],8)
+  wire(frame,iris,span(14,t=>[(t-.5)*1.38,-.513+.128*sin(PI*t),.889+.128*sin(PI*t)]),.027)
+  for(const upper of [false,true]){
+    const g=upper?lid:frame
+    const shape=(u,v,d=0)=>shell(u,(upper?1:-1)*(.879-.29*sin(PI*u)+1.32*v),.154+d)
+    const panel=patch(g,upper?m.plate:m.dark,shape,22,5,!upper)
+    enamel(panel,23,(u,v)=>.39+.577*sin(PI*u)*sin(PI*v))
+    wire(g,m.black,span(22,u=>shape(u,0,.012)),.071,4)
+    wire(g,upper?m.gold:m.old,span(22,u=>shape(u,.102,.012)),.062,4)
+    wire(g,m.trim,span(22,u=>shape(u,.172,.014)),.022,4)
+    if(upper)for(const i of sides)for(let j=0;j<3;j++)
+      oval(g,p?m.old:m.gold,shape(.5+i*(.222+j*.054),.242,.022),[.046,.046,.046],6)
+  }
+  motion.push(({breath,move,phase,recoil,attack,brace,input})=>{
+    const blink=Math.max(0,cos(.91*breath+1.736+.252*sin(.73*breath)+s*.011))**164
+    const dart=sin(breath*.71)**5*(1-attack)
+    eye.rotation.y=.106*dart+.034*move*sin(tau*phase)-s*(.092*brace+.138*attack)
+    eye.rotation.x=-.036*cos(breath*1.6)+.035*attack
+    lid.rotation.x=-.112+.072*sin(breath)+.185*brace+.093*attack+
+      1.415*Math.max(blink,recoil,input?.fall??0)
   })
 }
 

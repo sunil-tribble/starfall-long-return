@@ -1,4 +1,7 @@
 import {PI,tau,sin,cos,abs,min,max,sides,X,Y,mul,offset,node,joint,span,cat} from './beasts-forge.mjs'
+import {atelier} from './faces-atelier.mjs'
+import {groom,growth} from './faces-hair-guides.mjs'
+import {strands} from './faces-strands.mjs'
 import {livery} from './armor-cloth-weave.mjs'
 import {enamel} from './beasts-inlay.mjs'
 
@@ -119,12 +122,50 @@ export function banner(k,g,origin,l,h,flag=false,phase=0){
   return n
 }
 
+// Coat and flyaways share the portrait strand shader and shadow map.
+// Bake one groom per pivot, keeping the loose tips free to lag the mane.
+function mane(p,pivot){
+  const h=atelier(p?'P04':'K04',2)
+  h.hair=h.finish('horsehair',0,.57)
+  h.hairTone=p?0xffb632:0xc81829
+  const close=groom(h),fiber=strands(h)
+  return {
+    lay(guide,i,w,a){
+      const colour=i%4===3?(p?0xffed8a:0xe83345):i%3?h.hairTone:p?0xc46626:0x761829
+      const widths=guide.map(pt=>pt[4]*1.386)
+      h.sweep(h.hair,colour,guide,widths,15,4,.797,true)
+      // Crossed strips under the comb keep the roots opaque when the
+      // finest strands shrink to a fraction of a pixel.
+      if(i%2===0)h.grid(h.hair,colour,2,12,(u,v,j,k)=>{
+        const [x,y,z,,r]=guide[k],side=(2*u-1)*r
+        return [x+.774*side*sin(a),y+side*cos(a),z,.784+.196*sin(v*PI),.652*u+.2,v]
+      },false)
+      for(let j=0;j<3;j++){
+        const ph=a+j*2.39996
+        const points=guide.map(([x,y,z,r,q],index)=>{
+          const v=index/(guide.length-1)
+          const loose=w*v*(.34+.59*v)*(.79+.21*sin(ph+v*17.93))
+          const wave=sin(ph+v*7.6)
+          return [x+sin(ph)*r+loose*wave,y+q*cos(ph)+loose*cos(ph+v*5.81),z-w*(.48+.27*wave)*v*v]
+        })
+        fiber(points,w*(.007+.002*j),17,colour,w*.074)
+      }
+    },
+    bake(){
+      close()
+      h.hair.shaft=growth(h.hair)
+      pivot.add(h.bake())
+    }
+  }
+}
+
 // Make clumps with a common comb direction and finer detached points.
 // Changing the wave length with clump number avoids parallel tube ends.
 export function locks(k,g,origin,path,w,count,phase=0){
   const {pick,full,mid,m,sweep,motion}=k
   const o=joint(g,origin,'Crest')
   const flyaways=full?joint(o,[0,0,0],'Loose strands'):null
+  const coat=full?mane(k.p,o):null,tips=full?mane(k.p,flyaways):null
   const c=pick(count,Math.ceil(count*.347),max(2,Math.ceil(count*.121)))
   const n=pick(12,7,4)
   for(let i=0;i<c;i++){
@@ -139,36 +180,14 @@ export function locks(k,g,origin,path,w,count,phase=0){
       const taper=(1-t**2)*w*d*((full?.161:.585)+.61*(1-r))*(mid?1:1.35)+.0006
       return [x+xOff,y+yOff,z,taper*.71,taper]
     })
-    const group=full&&r>.84?flyaways:o
-    const sides=pick(7,4,3)
-    const lock=sweep(group,i%4===3?m.gleam:i%3?m.hair:m.fold,strand,sides)
-    enamel(lock,sides,(u,v)=>.433+.612*v+.157*cos(PI*v)+.127*sin(u*tau*2+a))
-    if(full){
-      const glint=i%4===0?m.trim:m.gleam
-      const side=sin(a)<0?-1:1
-      sweep(group,glint,strand.map(([x,y,z,r,q])=>[x+side*r*.971,y+q*.312,z,q*.117+.0004]),4)
-      // A thinning ribbon parts from each lock at a different point,
-      // catches the light and trails slightly beyond its parent clump.
-      k.patch(group,i%3?glint:m.hair,(u,v)=>{
-        const [x,y,z,r,q]=strand[Math.round(v*n)]
-        const fan=.342*w*v*sin(v*6.1+a)
-        return [x+r*side+fan,y+u*q*.61+w*.46*v*cos(a+v*6.13),z-w*v*v*.89]
-      },1,n)
-      // Split ends are thin strands combed in the direction of the
-      // parent lock. Keep their first station buried under the root.
-      for(let j=0;j<3;j++){
-        const ph=a+j*2.39996
-        k.patch(group,j===2?m.fold:j===1?m.hair:m.gleam,(u,v)=>{
-          const [x,y,z,r,q]=strand[Math.round(v*n)]
-          const loose=w*v*(.256+.391*v)*(.79+.21*sin(ph+v*17.93))
-          const width=w*(.021+.021*cos(v*PI))*(2*u-1)
-          const wave=sin(ph+v*7.6)
-          return [x+side*r*.943+loose*wave+width*cos(ph),
-            y+q*cos(ph)+loose*cos(ph+v*5.81)+width*sin(ph),z-w*(.48+.27*wave)*v*v]
-        },1,n)
-      }
+    if(full)(r>.84?tips:coat).lay(strand,i,w,a)
+    else{
+      const sides=pick(7,4,3)
+      const lock=sweep(o,i%4===3?m.gleam:i%3?m.hair:m.fold,strand,sides)
+      enamel(lock,sides,(u,v)=>.433+.612*v+.157*cos(PI*v)+.127*sin(u*tau*2+a))
     }
   }
+  if(full){coat.bake();tips.bake()}
   motion.push(({breath,phase:run,move,attack,brace,recoil})=>{
     o.rotation.x=.065*sin(breath+phase)+.121*move*cos(run*tau+phase)+.068*(attack-brace)-.105*recoil
     o.rotation.y=.15*sin(breath*.81+phase)+.044*move*sin(run*tau+phase)

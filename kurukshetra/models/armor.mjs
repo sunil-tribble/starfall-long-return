@@ -98,16 +98,32 @@ export function build(id,detail=2){
   if(reins){
     sockets.tip=sockets.weapon=group(R,[0,.21,.153]);
     for(const {hand,s} of arms){
-      F.seal(hand,[0,0,.163],.111);
+      // Pass the bar through the fist. Both lines leave outside the
+      // knuckles and close on opposite ends of a single swivel.
+      F.rod(hand,F.leather,[0,-.307,.045],[0,.305,.045],.073);
+      const end=group(hand,[.169*s,-.187,1.553]);
+      F.rod(end,F.gold,[0,-.128,0],[0,.128,0],.033,.033,6);
       for(const strand of sides){
-        F.thread(hand,F.energy,[[0,strand*.076,.146],[.107*s,strand*.131-.221,.623],
-          [.212*s,strand*.183-.241,1.009],[.141*s,strand*.149-.203,1.533]],.018);
+        const y=.268*strand;
+        F.rod(hand,F.gold,[0,y-.032,.045],[0,y+.032,.045],.091);
+        const path=[[0,y,.074],[.029*s,y,.238],[.111*s,.179*strand-.147,.629],
+          [.204*s,.129*strand-.221,1.121],[.169*s,.109*strand-.187,1.553]];
+        F.thread(hand,F.energy,path,.018,n(21,8,4));
+        if(F.mid){
+          F.seal(hand,[0,y,.132],.071);
+          F.ring(end,F.brass,[0,.111*strand,0],.041,.013,[pi/2,0,0],12);
+        }
+        if(F.high){
+          F.thread(hand,F.light,path.map(([x,y,z])=>[x+s*.018,y,z]),.006,21);
+          F.horn(hand,F.brass,path.slice(0,3),[.053,.034,.012],15,7);
+        }
       }
-      F.seal(hand,[.141*s,-.192,1.549],.119,'wheel');
+      if(F.mid)F.seal(end,[0,0,.015],.079,'wheel');
+      else F.ring(end,F.gold,[0,0,0],.13,.028);
     }
   }
 
-  function animate(time,move=0,attack=0,seed=0,cast=0,motion){
+  function animate(time,move=0,attack=0,seed=0,cast=0,motion,stepPhase){
     const fall=motion?.fall??0;
     if(fall){
       const stop=ease(.207,0,fall);
@@ -120,7 +136,7 @@ export function build(id,detail=2){
       move*=rest;
       attack*=rest;
     }
-    const t=time+seed*6.089, phase=t*(shade?11.85:heavy?7.5:9.58);
+    const t=time+seed*6.089, phase=stepPhase??t*(shade?11.85:heavy?7.5:9.58);
     const rest=sin(t*2.46), sway=sin(phase)*move, stride=cos(phase*2)*move;
     const height=(shade?3.081:heavy?3.59:drawn?3.648:3.737)+rest*.024+stride*.087-move*.146-attack*.154;
     body.position.set(0,height,0);
@@ -188,7 +204,6 @@ export function build(id,detail=2){
     neck?.(head,chest,t,cast,motion);
     crest?.(t,move,attack);
     face.userData.animate?.(time,move,attack,seed,cast,motion);
-    silks(t,move,attack,cast,fall,motion);
     const step=(F.type===16&&F.K===false?0:weight)*ease(.094,.285,cast)*ease(.936,.796,cast);
     for(const pose of legs)pose(body.position.y,phase,move,attack,body.position,step,fall,cast,motion);
     for(const {shoulder,socket} of arms)shoulder.position.copy(socket).applyQuaternion(chest.quaternion);
@@ -213,7 +228,15 @@ export function build(id,detail=2){
       sockets.tip.rotation.set(.461+t*.618,t*1.27+cast*6.28,.733-.148*sin(t*2.2));
       left.flex?.(ease(.294,.64,cast)*ease(.976,.738,cast));
     }else if(id==='P23')left.flex?.(.7-.4*attack-.418*weight);
-    for(const {s,shoulder,guide,hand,pose,lower,biceps} of arms){
+    const pressure=Math.max(attack,motion?.block??0,ease(.246,.531,cast)*ease(.765,.613,cast));
+    for(const {s,shoulder,guide,hand,pose,lower,contract,flex} of arms){
+      if(flex&&!drawn&&!conjurer&&!reins&&!(s>0&&(staff||id==='P23'))){
+        // A relaxed grip retains the haft. Middle/ring fingers tighten
+        // first, then the index and thumb clamp as the stroke accelerates.
+        const grip=pressure*(1-fall);
+        const rest=.277+.062*sin(t*3.21+.317*s)+.064*move;
+        flex((1-grip)*rest+.46*fall,grip);
+      }
       if(!heavy) {
         const reach=2.654;
         guide.copy(hand.position).sub(shoulder.position).clampLength(0,reach);
@@ -240,6 +263,7 @@ export function build(id,detail=2){
         guide.set(s*1.679,-1.31+1.437*reach,(id==='P14'?.04:-.638)-.216*reach);
       }else guide.set(s*1.24,-1,-.871);
       pose(shoulder.position,hand.position,guide);
+      contract?.(shoulder.position.distanceToSquared(hand.position),pressure*(1-fall));
       if(hero&&drawn){
         // Pronation rolls the forearm guard about the radius. Rotation
         // around the local bone axis leaves both elbow and wrist fixed.
@@ -248,14 +272,20 @@ export function build(id,detail=2){
         const guard=motion?.block??0;
         const twist=s>0?-.137*set-.171*loose+.228*guard:.248*set-.361*loose-.176*guard;
         lower.rotateY(twist*(1-fall));
-        if(type===13){
-          const swell=(1-fall)*(s<0?.072*set-.049*loose:.026*set);
-          biceps.scale.x=bulk*(1+swell);
-          biceps.scale.z=bulk*(1+.79*swell);
-        }
       }
       shoulder.quaternion.copy(chest.quaternion);
-      shoulder.rotateZ(s*(drawn?.224:heavy?.149:.083)+s*.088*attack);
+      // The pauldron rides up on the deltoid and turns toward the elbow.
+      // Offset only the plate after solving the arm, never the IK socket.
+      let lift=0;
+      if(detail===2){
+        delta.subVectors(lower.position,shoulder.position);
+        lift=ease(-.998,.684,delta.y);
+        shoulder.position.addScaledVector(delta,.118*lift);
+        shoulder.position.y+=.129*lift;
+        const turn=axis.set(0,0,1).applyQuaternion(chest.quaternion).dot(delta);
+        shoulder.rotateX(-.228*turn*lift);
+      }
+      shoulder.rotateZ(s*((drawn?.224:heavy?.149:.083)+.088*attack+.283*lift));
     }
     if(drawn){
       bowPose.loose(attack,cast,fall||victor,motion?.duel,motion?.victory??0);
@@ -264,6 +294,8 @@ export function build(id,detail=2){
       right.flex?.(opening);
       left.flex?.(opening*.878);
     }
+    // Drape only after both the leg and elbow constraints are final.
+    silks(t,move,attack,cast,fall,motion);
   }
   root.userData.animate=animate;
   animate(0);

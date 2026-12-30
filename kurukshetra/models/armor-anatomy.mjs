@@ -1,4 +1,6 @@
+import {powerGrip,palmShell,phalanx,opposedThumb} from './armor-gauntlet.mjs';
 import {group,sides,pi,sin,cos} from './armor-forge.mjs';
+import {cranium} from './faces-likeness.mjs';
 
 const relief=(value,width)=>Math.exp(-(value*value)/(width*width));
 
@@ -25,22 +27,33 @@ export function neckline(chest,F){
   const profile=[
     [2.418,.559,.409,-.048],[2.497,.481,.366,-.041],[2.536,.393,.326,-.034],
     [2.581,.352,.293,-.021],[2.631,.315,.272,-.014],[2.689,.277,.249,-.003],
-    [2.728,.257,.239,.006],[2.767,.241,.227,.013],[2.805,.236,.22,.025],
-    [2.836,.233,.218,.042],[2.878,.242,.218,.055],[2.942,.248,.222,.057],
-    [3.018,.198,.189,.059],[3.129,.141,.147,.073],[3.209,.089,.091,.099],
+    [2.714,.257,.235,.004],[2.737,.241,.224,.009],[2.757,.23,.218,.013],
+    [2.78,.22,.213,.018],[2.806,.213,.212,.025],[2.834,.206,.212,.034],
+    [2.867,.199,.214,.042],[2.902,.195,.21,.046],[2.942,.19,.207,.051],
+    [2.976,.183,.194,.056],[3.018,.171,.182,.061],[3.096,.14,.154,.073],
+    [3.179,.106,.127,.094],
   ];
-  const neck=shell(chest,skin,high?profile:profile.filter((_,i)=>!(i%2)),n(42,17,7),([x,y,z],u,v)=>{
-    const sweep=Math.acos(v)-(.378+(y-2.582)*3.736);
-    const tendon=relief(sweep,.226)*relief(y-2.759,.192);
-    const throat=relief(u,.267)*Math.max(0,v);
-    const bulge=.031*tendon+.022*throat*relief(y-2.713,.057);
-    return [(x+bulge*u)*width,y,z+bulge*v];
+  const middle=[0,2,4,5,8,10,13,16,18];
+  const neck=shell(chest,skin,high?profile:middle.map(i=>profile[i]),n(56,17,7),([x,y,z],u,v)=>{
+    const sweep=Math.acos(v)-(.337+(y-2.591)*4.191);
+    const tendon=relief(sweep,.268)*relief(y-2.786,.173);
+    const groove=relief(sweep+.333,.169)*relief(y-2.773,.136);
+    const larynx=relief(u,.272)*Math.max(0,v);
+    const band=relief(Math.abs(u)-.271,.139)*Math.max(0,v)*relief(y-2.719,.118);
+    const bulge=.024*tendon-.0065*groove+.006*band+larynx*(.018*relief(y-2.717,.036)
+      -.006*relief(y-2.754,.019)+.011*relief(y-2.812,.073));
+    // A broad cuirass needn't have a correspondingly broad jaw. Return
+    // to the anatomical width of the head above the collar.
+    const top=Math.max(0,Math.min(1,(y-2.688)/.202));
+    const fit=width+(1/F.bulk-width)*top*top*(3-2*top);
+    return [(x+bulge*u)*fit,y,(z+bulge*v)*(1+(1/F.bulk-1)*top)];
   });
   if(high)tint(neck,(x,y,z)=>{
-    const jaw=relief(y-2.906+.23*z,.117);
-    const shade=.628-.411*jaw-.203*relief(y-2.59,.083);
-    const fiber=.051*sin(x*64+z*28-y*13)+.03*sin(z*89-y*54);
-    return [shade+fiber+.042,shade+fiber,shade+fiber-.013];
+    const jaw=relief(y-2.848+.262*z,.104);
+    const shadow=Math.max(0,Math.min(1,(y+.33*z-2.718)/.176));
+    const shade=.645-.246*jaw-.261*shadow-.196*relief(y-2.596,.074);
+    const fiber=.024*sin(x*64+z*28-y*13)+.013*sin(z*89-y*54);
+    return [shade+fiber+.027,shade+fiber,shade+fiber-.014];
   });
   // A close-fitting torc follows the low point at the base of the throat.
   const loop=(a,dy=0,r=0)=>[width*(.313+r)*sin(a),2.726-.076*cos(a)+dy,(.299+r)*cos(a)-.009];
@@ -55,44 +68,64 @@ export function neckline(chest,F){
       orb(link,pearl?iron:brass,[0,0,0],.034,.039,.02,7);
       orb(link,pearl?lens:ivory,[0,.006,.015],.023,.031,.017,7);
     }
-    if(F.type===13)return throat(neck,F.bulk);
+    return throat(neck,F.bulk,cranium(F.id)[0]);
   }
 }
 
 // Blend the upper neck into the head frame above the collar. Every row
 // keeps its radius under twist, unlike linear blends of vertex positions.
 // Keep rest data separately because the detail bake clones each geometry.
-function throat(mesh,width){
+function throat(mesh,width,jaw){
   const T=globalThis.THREE;
   const turn=new T.Quaternion(),q=new T.Quaternion();
   const inv=new T.Quaternion(),p=new T.Vector3(),offset=p.clone();
+  const intoHead=new T.Quaternion(),local=p.clone(),under=p.clone();
   const {position,normal}=mesh.geometry.attributes;
   const rest=position.array.slice(),normals=normal.array.slice();
   const weights=new Float32Array(position.count);
+  const flex=new Float32Array(position.count),rise=new Float32Array(position.count);
   for(let i=0;i<weights.length;i++){
-    const f=Math.max(0,Math.min(1,(position.getY(i)-2.668)/.444));
+    const y=position.getY(i),z=position.getZ(i),x=position.getX(i);
+    const f=Math.max(0,Math.min(1,(y-2.681)/.326));
     weights[i]=f*f*(3-2*f);
+    flex[i]=relief(Math.abs(x)-.162,.071)*relief(y-2.789,.081);
+    rise[i]=relief(x,.081)*relief(y-2.733,.064)*Math.max(0,z*4);
   }
   mesh.userData.joint=true;
   return (head,chest,t,cast,m)=>{
     const {position,normal}=mesh.geometry.attributes;
     inv.copy(chest.quaternion).invert();
     turn.multiplyQuaternions(inv,head.quaternion);
+    intoHead.copy(turn).invert();
     offset.copy(head.position).applyQuaternion(inv);
-    offset.set(offset.x/width,offset.y-2.781,(offset.z-.154)/width);
-    const stress=(m?.strain??0)*.014+(m?.exhale??0)*.009+.006*sin(t*2.29+cast);
+    offset.set(offset.x,offset.y-2.781,offset.z-.154);
+    const strain=Math.max(m?.strain??0,m?.brace??0,m?.shock??0);
+    const breath=.0042*sin(t*2.29+cast)+.006*strain-.006*(m?.exhale??0);
     let last=-1;
     for(let i=0;i<weights.length;i++){
       const f=weights[i];
       if(f===0)continue;
-      if(f!==last)q.identity().slerp(turn,.639*f);
+      if(f!==last)q.identity().slerp(turn,f);
       last=f;
-      const k=i*3,base=.044;
-      p.set(rest[k],rest[k+1]-2.934,rest[k+2]-base).applyQuaternion(q);
+      // Twist in the head's frame. Undo the trunk's nonuniform scale
+      // first so a turn never pulls the far tendon through the cheek.
+      const k=i*3,tension=.009*strain*flex[i];
+      p.set((rest[k]+tension*normals[k])*width,rest[k+1]-2.781+breath*rise[i],
+        (rest[k+2]+tension*normals[k+2]+breath*rise[i])*width-.154).applyQuaternion(q);
       p.addScaledVector(offset,f);
-      const moving=stress*4*f*(1-f)*Math.max(0,p.z+.016);
-      position.setXYZ(i,p.x,p.y+2.934,p.z+base+moving);
-      p.fromArray(normals,k).applyQuaternion(q);
+      position.setXYZ(i,p.x/width,p.y+2.781,(p.z+.154)/width);
+      local.copy(p).sub(offset).applyQuaternion(intoHead);
+      p.set(normals[k]/width,normals[k+1],normals[k+2]/width).applyQuaternion(q);
+      // Follow the under-jaw slope through a turn. This cross-section
+      // approximates the submental curve of the head in its own space.
+      const x=local.x/jaw,run=.043-local.z,arc=Math.sqrt(run*run+.0011);
+      const floor=-.013+x*x*(1.898+6.56*x*x)+.446*(run+arc);
+      const edge=Math.max(0,Math.min(1,1-(floor-local.y)/.097));
+      if(edge){
+        under.set(x*(3.796+26.24*x*x)/jaw,-1,-.446*(1+run/arc)).normalize().applyQuaternion(turn);
+        p.lerp(under,.751*edge*edge*(3-2*edge));
+      }
+      p.set(p.x*width,p.y,p.z*width).normalize();
       normal.setXYZ(i,p.x,p.y,p.z);
     }
     position.needsUpdate=normal.needsUpdate=true;
@@ -100,199 +133,148 @@ function throat(mesh,width){
 }
 
 export function upperArm(g,s,F){
-  const {n,mid,high,K,heavy,solar,skinDetail:skin,brass,gold,dark,lens,light,energy,ivory,
-    shell,panel,orb,rod,thread,range}=F;
-  // One continuous skin, from the tip of the elbow to the deltoid insertion.
-  // Cross sections narrow between biceps and triceps, then roll over the
-  // upper arm where the band compresses the underlying muscle.
-  const profile=[
-    [-1.344,.165,.179],[-1.297,.204,.207],[-1.229,.231,.249,.006],
-    [-1.133,.244,.251,.016],[-1.04,.256,.269,.015],[-.961,.279,.297,.009],
-    [-.883,.297,.311,-.007],[-.784,.316,.323,-.023],[-.698,.325,.331,-.031],
-    [-.614,.326,.332,-.03],[-.532,.309,.324,-.025],[-.436,.31,.324,-.022],
-    [-.367,.332,.347,-.016],[-.236,.358,.364,-.014],[-.129,.374,.365,-.004],
-    [.013,.357,.344],[.181,.24,.254],
-  ];
-  const muscle=shell(g,skin,high?profile:profile.filter((_,i)=>!(i%2)),n(32,13,7),([x,y,z],u,v)=>{
-    const side=u*s;
-    const line=relief(y+.768,.241);
-    const biceps=relief(side-.288-.434*(y+.77),.518)*Math.max(0,-v);
-    const brachialis=relief(v+.284,.264)*Math.max(0,side);
-    const triceps=relief(side-.288,.684)*Math.max(0,v);
-    const ridge=.071*biceps*line+.038*brachialis*relief(y+.934,.25)+.046*triceps*relief(y+.68,.394);
-    return [x+u*ridge,y,z+v*ridge];
+  const {n,mid,high,heavy,archer,skinDetail,brass,gold,accent,light,shell,thread,range}=F;
+  // The bend plane of the chain points along +Z. Put the two biceps heads
+  // on the opposite side, crossing under the anterior edge of the deltoid.
+  const mass=heavy?1.21:F.shade?.79:archer?.932:1;
+  const radius=y=>.226+.108*relief(y+.619,.474)+.109*relief(y+.081,.237)
+    -.033*relief(y+.537,.084)-.061*relief(y+1.351,.092)-.084*relief(y-.222,.116);
+  const run=range(n(33,10,7),(_,t)=>{
+    const y=-1.347+t*1.532,r=radius(y);
+    return [y,r,r+.012,-.019*relief(y+.718,.381)];
+  });
+  const vessel=(a,y)=>relief(a-1.908-.422*(y+.873)-.052*sin(17*y+s),.078)*relief(y+.879,.247);
+  const muscle=shell(g,skinDetail,run,n(44,12,7),([x,y,z],u,v)=>{
+    const a=Math.atan2(s*u,v),twist=.468*(y+.796);
+    const along=(centre,width)=>Math.exp((cos(a-centre)-1)/(width*width));
+    const long=along(2.684+twist,.381)*relief(y+.817,.257);
+    const short=along(-2.71+twist,.457)*relief(y+.751,.302);
+    const lateral=along(.871-twist,.381)*relief(y+.832,.273);
+    const triceps=along(-.211+twist,.576)*relief(y+.652,.426);
+    const brachialis=along(1.967+twist,.31)*relief(y+.958,.203);
+    const deltoid=along(1.339,.818)*relief(y+.238-.228*(v-.2)**2,.257);
+    const tendon=along(2.943,.298)*relief(y+1.143,.172);
+    const groove=along(1.543+twist,.141)*relief(y+.871,.281);
+    const crest=.069*long+.054*short+.04*lateral+.054*triceps+.04*brachialis
+      +.05*deltoid+.018*tendon-.023*groove;
+    const inset=relief(y+.52-.021*s*u,.112);
+    const shape=mass*crest*(1-.78*inset)+(high?.008*vessel(a,y):0);
+    return [x+u*shape,y,z+v*shape];
   });
   if(high)tint(muscle,(x,y,z)=>{
-    const angle=Math.atan2(x,z);
-    const vein=relief(angle*s-1.214-.53*(y+.883),.071)*relief(y+.869,.238);
-    const shade=.948-.325*relief(y+.537,.145)-.24*relief(y+1.33,.102)+.042*sin(angle*9+y*2.3);
-    return [shade-.18*vein,shade-.077*vein-.014,shade-.055*vein-.032];
+    const a=Math.atan2(x*s,z),vein=vessel(a,y);
+    const occlusion=.974-.239*relief(y+1.302,.115)-.362*relief(y+.529-.021*sin(a),.123)
+      -.067*relief(a-1.544-.468*(y+.796),.152)*relief(y+.871,.267);
+    return [occlusion-.144*vein,occlusion-.05*vein,occlusion-.017*vein];
   });
-  shell(g,gold,[[-.611,.359,.371,-.027],[-.582,.37,.396,-.022],[-.486,.368,.384,-.029],[-.437,.354,.36,-.028]]);
-  if(!mid)return;
-  shell(g,brass,[[-.632,.344,.367,-.022],[-.594,.372,.389,-.028]]);
-  if(!high)return;
-  const band=(a,u,r)=>[(.356+r)*sin(a),u,(.382+r)*cos(a)-.023];
-  for(const y of [-.589,-.477])thread(g,light,range(32,(_,u)=>band(u*2*pi,y,.021)),.012,33);
-  for(let i=0;i<12;i++){
-    const a=i*pi/6;
-    const link=group(g,band(a,-.531,.022),[0,a,0]);
-    panel(link,i%3===0?dark:brass,[[0,-.057],[.084,0],[0,.062],[-.084,0]],.018,.018);
-    if(i%3===0)orb(link,lens,[0,0,.014],.042,.043,.022,8);
-    else rod(link,light,[-.036,0,.021],[.036,0,.021],.008);
+  const at=(a,y,d=0)=>[(.361+d)*sin(a),y+.021*s*sin(a),(.371+d)*cos(a)-.018];
+  if(!high){
+    shell(g,gold,[[-.612,.366,.385,-.016],[-.441,.352,.368,-.016]],n(24,10,6));
+    if(mid)shell(g,brass,[[-.629,.341,.36,-.012],[-.585,.372,.397,-.018]]);
+    return;
   }
-  const clasp=group(g,band(1.404*s,-.479,.023),[0,1.404*s,0]);
-  panel(clasp,gold,[[0,-.232],[.127,-.028],[0,.121],[-.127,-.018]],.061);
-  panel(clasp,solar?brass:K?dark:ivory,[[0,-.187,.027],[.091,-.022,.028],[0,.076,.032],[-.09,-.019,.024]],.052);
-  orb(clasp,heavy?light:energy,[0,-.058,.074],.042,.064,.027,10);
-  for(const d of sides)thread(clasp,gold,[[.089*d,0,.061],[.152*d,.044,0],[.211*d,.136,-.08]],.016);
+  // A chased armband bears against the compressed waist of the muscle.
+  // Raised beads and the boss sit on that same elliptical course.
+  const course=[[-.621,-.042],[-.609,.009],[-.58,.018],[-.542,.019],[-.47,.015],[-.451,.002],[-.436,-.048]];
+  F.strip(g,F.solar?brass:accent,course.map(([y,d])=>range(32,i=>at(i*pi/16,y,d))),true);
+  for(const sign of sides)thread(g,gold,range(33,(_,t)=>at(t*2*pi,-.531+.065*sign,.016)),.014,32);
+  for(let i=0;i<20;i++){
+    const a=pi*i*.1;
+    const bead=group(g,at(a,-.531,.02),[0,a,0]);
+    if(i%5===0&&F.device==='beads')F.orb(bead,light,[0,0,0],.049,.051,.033,7);
+    else F.stud(bead,i%2?gold:brass,[0,0,0],.033);
+  }
+  const yaw=1.316*s, clasp=group(g,at(yaw,-.54,.03),[0,yaw,0]);
+  F.ring(clasp,brass,[0,0,0],.106,.022,undefined,16);
+  F.ring(clasp,light,[0,0,.017],.082,.009,undefined,16);
+  F.rosette(clasp,[0,0,.019],.075);
+  return contraction(muscle,s);
 }
 
-// The four articulated fingers share one draw value, with independent lengths,
-// abduction and curl per joint. A single open pose fits neither a bowstring nor
-// a spell held in the hollow of a palm.
+// Derive a contracted shape once. The brass band never scales with the
+// muscle, and the tendon narrows as the two heads shorten towards it.
+function contraction(mesh,s){
+  const {position,normal}=mesh.geometry.attributes;
+  const rest=position.array.slice(),normals=normal.array.slice();
+  mesh.userData.joint=true;
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
+    const span=relief(y+.807,.148),crease=relief(y+1.109,.098);
+    const biceps=relief(x*s-.036,.259)*Math.max(0,-z);
+    const triceps=relief(x*s-.031,.244)*Math.max(0,z);
+    position.setXYZ(i,x*(1+.082*span-.048*crease),y+.073*span*biceps,
+      z-(.237*span-.108*crease)*biceps-.044*span*triceps);
+  }
+  mesh.geometry.computeVertexNormals();
+  const delta=position.array.map((v,i)=>v-rest[i]),slope=normal.array.map((v,i)=>v-normals[i]);
+  let last=-1;
+  return (lengthSq,load)=>{
+    // Squared shoulder-wrist distance varies linearly with elbow cosine.
+    const f=Math.min(1,.68*Math.max(0,(7.065-lengthSq)/5.95)+.32*load);
+    if(f===last)return;
+    last=f;
+    const {position:p,normal:n}=mesh.geometry.attributes;
+    for(let i=0;i<rest.length;i++){
+      p.array[i]=rest[i]+f*delta[i];
+      n.array[i]=normals[i]+f*slope[i];
+    }
+    p.needsUpdate=n.needsUpdate=true;
+  };
+}
+
+// The grip is the rig origin. Draw and casting hands need three moving
+// joints per finger. A fist can carry its bent phalanges on one pivot.
 export function fingers(g,s,open,F){
-  const {skin,armor,iron,brass,gold,light,dark,rod,panel,orb,ring,horn,stud}=F;
   const palm=group(g);
   palm.scale.x=s;
   const draw=F.archer&&F.id!=='K03'&&s<0;
-  const wand=open?skin:armor;
+  const reins=F.id==='P16';
+  if(!open&&!draw&&!reins)return powerGrip(palm,s,F);
+  const spans=draw?[.191,.12,.132]:open?[.178,.129,.113]:[.149,.156,.121];
   const lengths=draw?[.963,1.049,.952,.781]:[1,1.072,.991,.793];
-  const spans=draw?[.191,.12,.097]:[.149,.156,.121];
-  const exposed=draw&&(F.type===13||F.id==='P03');
-  const nail=exposed?F.mat(F.solar?0xba7554:0xad7458,.017,.389):null;
-  const x=[-.147,-.049,.051,.15];
-  // Index finger above the shaft, middle and ring below. Keep a
-  // channel for the nock and the first row of fletching under load.
-  const y=draw?[.103,-.064,-.171,-.262]:[.16,.046,-.074,-.18];
-  const tendons=[];
-  if(open){
-    orb(palm,dark,[0,-.023,.012],.216,.122,.245,17);
-    for(const sign of sides)orb(palm,iron,[.094*sign,.007,.026],.14,.124,.172,10);
-    const h=group(palm,[0,.129,.061],[-pi/2,0,0]);
-    F.seal(h,[0,0,0],.116);
-  }else{
-    if(draw){
-      orb(palm,dark,[.119,-.048,-.126],.172,.269,.156,18);
-      // The padded heel of the glove rounds over the end of the cuff.
-      orb(palm,F.leather,[.027,-.053,-.131],.146,.229,.121,18);
-      orb(palm,F.leather,[-.064,.061,-.107],.084,.113,.119,15);
-      F.thread(palm,dark,[[-.061,.077,.007],[-.036,.028,-.012],[-.057,-.061,-.033],[-.088,-.106,-.067]],.012,7);
-      F.thread(palm,F.brass,[[-.007,-.181,-.041],[.061,-.144,-.008],[.101,-.096,-.004]],.006,7);
-      orb(palm,F.leather,[.197,-.063,-.027],.085,.219,.119,12);
-      for(let i=0;i<4;i++){
-        const tendon=group(palm,[.221,y[i]*.824,-.118],[0,pi/2,0]);
-        const h=.051*lengths[i];
-        panel(tendon,brass,[[-.141,0],[-.082,-h],[.092,-h*.59],[.149,0],[.092,h*.59],[-.082,h]],.041,.031);
-        F.thread(tendon,gold,[[-.094,-.021,.028],[-.05,0,.039],[.099,.007,.023]],.007,6);
-      }
-    }else orb(palm,dark,[.082,-.017,-.072],.193,.25,.193,16);
-    const back=group(palm,[.248,.009,-.058],[0,pi/2,0]);
-    panel(back,armor,[[-.142,-.177],[-.091,-.23],[.154,-.18],[.219,.001],[.143,.168],[-.099,.209],[-.139,.149]],.049);
-    panel(back,brass,[[-.086,-.154,.036],[.096,-.109,.034],[.158,-.028,.047],[.135,.083,.049],[-.076,.135,.033]],.032);
-    for(const d of sides)stud(back,gold,[-.098,d*.154,.031],.021);
-    F.leaf(back,armor,[.021,-.148,.062],.261,.065);
-  }
+  const x=[-.16,-.046,.069,.173];
+  const y=draw?[.106,-.104,-.208,-.293]:[.16,.046,-.074,-.18];
+  const moves=[];
+  palmShell(palm,open,draw,false,F);
   for(let i=0;i<4;i++){
-    const root=draw?[.171-.011*Math.abs(i-1),y[i],-.052-.008*i]:[.183-.013*Math.abs(i-1),y[i],.032];
-    const a=group(palm,open?[x[i],.005,.137]:root,undefined,true);
-    const length=lengths[i],radius=(draw?.057:.063)*length**.42;
+    // Oppose the index above the nock. Keep an empty channel to the
+    // middle finger below so the vanes can pass during release.
+    const root=open?[x[i],-.014*Math.abs(i-1),[.141,.156,.136,.098][i]]:
+      draw?[.171-.011*Math.abs(i-1),y[i],-.052-.008*i]:[.183-.013*Math.abs(i-1),y[i],.032];
+    const length=lengths[i],r=(draw?.054:.057)*length**.58;
+    const a=group(palm,root,undefined,true);
     const b=group(a,[0,0,spans[0]*length],undefined,true);
     const c=group(b,[0,0,spans[1]*length],undefined,true);
-    const nodes=[a,b,c];
-    for(const [k,j] of nodes.entries()){
-      const span=spans[k]*length;
-      const tip=exposed&&k===2;
-      const base=(tip||open&&k===2)?skin:draw?F.leather:dark;
-      const r=radius*(1-k*.074);
-      orb(j,base,[0,0,.004],r,r,r,9);
-      if(tip){
-        // An open glove leaves the fleshy pad free to feel the string.
-        const finger=group(j,undefined,[pi/2,0,0]);
-        F.shell(finger,skin,[[0,r,r],[span*.43,r*1.087,r*1.021],[span*.84,r,r*.94],
-          [span+.017,r*.892,r*.794],[span+.033,r*.611,r*.566],[span+.041,r*.166,r*.293]],12);
-        const cap=orb(j,nail,[r*.961,0,span*.776],.011,r*.793,span*.416,11);
-        cap.rotation.y=-.156;
-        ring(j,brass,[0,0,.008],r*1.011,.007,undefined,12);
-        continue;
-      }
-      rod(j,base,[0,0,0],[0,0,span],r,r*.902,10);
-      if(k<2||draw){
-        const plate=group(j,[0,0,0],open?[pi/2,0,0]:[0,pi/2,0]);
-        const forward=group(plate,undefined,[0,0,open?0:pi/2]);
-        const d=r*.785;
-        if(draw){
-          const lip=.014,w=d*1.036;
-          panel(forward,brass,[[-w,.009,d],[-w*.63,-.011,d],[w*.61,-.011,d],[w,.012,d],
-            [w*.844,span-lip,d],[w*.62,span+.001,d],[-w*.62,span+.001,d],[-w*.842,span-lip,d]],.022,.028);
-          panel(forward,armor,[[-d*.93,.015,d+.017],[0,.002,d+.017],[d*.91,.017,d+.017],
-            [d*.751,span-.031,d+.01],[0,span-.006,d+.009],[-d*.751,span-.031,d+.01]],.016,.015);
-          if(k===0){
-            F.thread(forward,gold,[[0,.051,d+.033],[-.012,span*.661,d+.031],[0,span-.016,d+.018]],.005,6);
-            for(const side of sides)rod(j,brass,[0,r*.949*side,.019],[0,r*.882*side,span-.012],.005,.004,5);
-          }
-          if(k<2)F.thread(forward,F.solar?gold:F.steel,[[-d*.78,.03,d+.028],[0,.017,d+.034],[d*.72,.03,d+.028]],.004,6);
-          if(k===2)orb(j,F.leather,[0,0,span],r*.908,r*.952,r*.938,9);
-        }else panel(forward,open?iron:armor,[[-d,.012,d],[0,-.009,d],[d,.015,d],[d,span-.012,d],[0,span,d],[-d,span-.012,d]],.035,.033);
-        rod(j,brass,[0,0,.011],[0,0,.039],r+.004,r+.002,8);
-        stud(forward,gold,[0,.042,d+.031],.013);
-      }else{
-        orb(j,base,[0,0,span],r*.94,r*.94,r,8);
-        if(open){
-          const nail=orb(j,F.mat(0xae6952,.056,.421),[0,-r*.873,span-.012],r*.64,.014,.041,8);
-          nail.rotation.x=-.213;
-        }else{
-          rod(j,wand,[0,0,.029],[0,0,span*.733],r+.003,r+.001,8);
-        }
-      }
+    a.name=['Index','Middle','Ring','Little'][i];
+    for(const [k,node] of [a,b,c].entries()){
+      phalanx(node,r*(1-.061*k),spans[k]*length,k,open?-pi/2:0,F);
     }
-    if(i===0||i===2){
-      ring(a,light,[0,0,.096],radius,.01,undefined,12);
-      ring(a,gold,[0,0,.076],radius,.011,undefined,12);
-    }
-    tendons.push((amount,load)=>{
-      const taper=amount*(1-.081*i),f=i-1.5;
+    const f=i-1.5;
+    moves.push((amount,load)=>{
       if(draw){
-        // The string rolls off three finger pads. The little finger
-        // stays curled, maintaining contact with the heel of the palm.
-        const release=Math.max(0,Math.min(1,(amount-.097*i)/(1-.097*i)));
-        const free=release*release*(3-2*release);
-        const spread=free*[1,.91,.764,.382][i];
-        const hold=(1-free)*load;
-        // First extend the last phalanx, then open the middle joint as
-        // the index and ring finger fan away at different speeds.
-        const slip=1-(1-spread)**2;
+        // The fingertip uncurls first, the little finger stays tucked.
+        const t=Math.max(0,Math.min(1,(amount-.097*i)/(1-.097*i)));
+        const free=t*t*(3-2*t),spread=free*[1,.91,.764,.382][i];
+        const hold=(1-free)*load,slip=1-(1-spread)**2;
         const curl=(i===0?.026:i===1?-.022:0)*(1-spread);
         a.rotation.set(f*.107*spread+curl,-.441+.473*spread-.03*hold,0);
         b.rotation.set(.039*f*spread,-1.235+1.052*spread-.071*hold-(i===3?.169:0),0);
         c.rotation.y=-1.088+.993*slip-.102*hold;
       }else if(open){
-        a.rotation.set(-.36+.556*taper,.058*f+.137*f*taper,0);
-        b.rotation.x=-.666+.619*taper;
-        c.rotation.x=-.691+.523*taper;
+        const fan=amount*(1-.056*i);
+        a.rotation.set(-.24-.064*i+.422*fan,.101*f+.169*f*fan,0);
+        b.rotation.x=-.497-.09*i+.541*fan;
+        c.rotation.x=-.518-.056*i+.455*fan;
       }else{
-        a.rotation.set(f*.157*taper,-.267+.276*taper,0);
-        b.rotation.y=-1.115+.826*taper;
-        c.rotation.y=-1.071+.789*taper;
+        const spread=amount*(1-.081*i);
+        a.rotation.set(f*.157*spread,-.267+.276*spread,0);
+        b.rotation.y=-1.115+.826*spread;
+        c.rotation.y=-1.071+.789*spread;
       }
     });
   }
-  const thumb=group(palm,open?[-.123,-.008,-.132]:[-.04,.162,-.189],undefined,true);
-  const path=open?[[0,0,0],[-.138,.053,.134],[-.198,.22,.238],[-.146,.331,.227]]:
-    [[0,0,0],[-.111,.019,.093],[-.152,-.062,.196],[-.122,-.126,.296]];
-  horn(thumb,draw?F.leather:dark,path,[.103,.086,.072,.06],14,8);
-  rod(thumb,armor,path[1],path[2],.082,.071,9);
-  orb(thumb,open||exposed?skin:gold,path[3],.056,.064,.061,9);
-  if(exposed){
-    rod(thumb,brass,path[2],[-.15,-.074,.213],.074,.071,12);
-    orb(thumb,nail,[-.205,-.121,.291],.009,.036,.046,9).rotation.x=.51;
-  }
+  moves.push(opposedThumb(palm,open,draw,F));
   return (amount,load=0)=>{
-    for(const move of tendons)move(amount,load);
-    thumb.rotation.z=(open?.324:-.378)*amount;
-    if(draw){
-      thumb.rotation.x=.107*load-.439*amount;
-      thumb.rotation.y=.066-.221*amount;
-    }
+    for(const move of moves)move(amount,load);
   };
 }

@@ -1,10 +1,12 @@
 import { catalog } from "./data.mjs";
 import { clipGeometry, skinShader, poseRow } from "./grand/field-palette.mjs";
 import { finish, model } from "./models/index.mjs";
+import { strikeWeight } from "./models/armor-casts.mjs";
+import { strideLength } from "./models/footwork.mjs";
 import { light, shade } from "./light.mjs";
 import { ground } from "./ground.mjs";
 import { effects } from "./fx.mjs";
-import { visible, find } from "./sim.mjs";
+import { DT, visible, find } from "./sim.mjs";
 
 const T = THREE;
 const spans = [
@@ -178,7 +180,9 @@ export function battlefield(s, canvas, overlay) {
       v.lastZ = v.z;
       v.x = u.x;
       v.z = u.z;
-      v.move = Math.min(1, Math.hypot(dx, dz) * 11);
+      v.step = Math.hypot(dx, dz);
+      v.travel += v.step;
+      v.move = Math.min(1, v.step * 11);
       const target = find(s, u.focus);
       if (target) v.heading = Math.atan2(target.x - u.x, target.z - u.z);
       else if (v.move > 0.015) v.heading = Math.atan2(dx, dz);
@@ -248,6 +252,8 @@ export function battlefield(s, canvas, overlay) {
             ang: a,
             heading: a,
             move: 0,
+            travel: 0,
+            step: 0,
             last: -10,
             time: t,
           }),
@@ -261,7 +267,11 @@ export function battlefield(s, canvas, overlay) {
       rec.ang +=
         Math.atan2(Math.sin(facing - rec.ang), Math.cos(facing - rec.ang)) *
         (1 - Math.exp(-dt * 13));
-      const phase = t * 1.51 + u.id * 0.271;
+      const seed = u.id * 0.271;
+      const phase = t * 1.51 + seed;
+      // Interpolate the odometer across the same simulation tick as XZ.
+      // It advances even while the camera is looking elsewhere.
+      const travel = rec.travel - (1 - frac) * rec.step;
       const y = u.air ? 2.4 + 0.108 * Math.sin(phase * 2) : 0;
       const size = buildings[code] ?? spans[+code.slice(1)];
       const p = project(x, y + 0.37 * size, z);
@@ -278,8 +288,7 @@ export function battlefield(s, canvas, overlay) {
       const sel = selected.has(u.id),
         hot = hover?.id === u.id;
       shown.push({ x: p.x, y: p.y, r: Math.max(10, 0.49 * extent), u });
-      const strike = clamp((t - rec.last) / 0.44),
-        attack = Math.sin(strike * Math.PI);
+      const elapsed = t - rec.last;
       const growth = u.building?.seconds
         ? clamp(1 - u.building.remaining / u.building.seconds)
         : 1;
@@ -297,7 +306,9 @@ export function battlefield(s, canvas, overlay) {
         actor.position.set(x, y, z);
         actor.rotation.y = rec.ang;
         actor.scale.setScalar(size);
-        actor.userData.animate(t, rec.move, attack, u.id * 0.271);
+        const stride = u.form ? 0 : (rec.stride ??= strideLength(code, actor.children[0].scale.x * size));
+        const gait = stride ? 2 * Math.PI * (seed + travel / stride) : undefined;
+        actor.userData.animate(t, rec.move, strikeWeight(elapsed / DT), seed, 0, undefined, gait);
       } else {
         const detail = extent > 98 || u.code === "Citadel" ? 1 : 0;
         const key = code + detail + (u.structure ? u.side : "");
@@ -311,11 +322,12 @@ export function battlefield(s, canvas, overlay) {
         if (u.structure) {
           if (!mesh.count) rows.setX(0, mesh.geometry.userData.portrait(0, t, 0, 0, 0));
           rows.setX(mesh.count++, rows.getX(0));
-        } else
-          rows.setX(
-            mesh.count++,
-            poseRow(rec.move > 0.16 ? phase : phase * 0.17, rec.move, attack > 0.01 ? attack : 0),
-          );
+        } else {
+          const stride = (rec.stride ??= mesh.geometry.userData.strideLength * size);
+          const cycle = rec.move <= 0.15 ? phase * 0.17 : stride ? seed + travel / stride : phase;
+          const attack = stride ? strikeWeight(elapsed / DT) : Math.sin(clamp(elapsed / 0.44) * Math.PI);
+          rows.setX(mesh.count++, poseRow(cycle, rec.move, attack > 0.01 ? attack : 0));
+        }
       }
       blob(x, z, size * 1.16, size * 0.94);
       const own = u.side === s.player,

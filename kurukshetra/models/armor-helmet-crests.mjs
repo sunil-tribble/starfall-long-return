@@ -1,0 +1,215 @@
+import {group,vec,pi,tau,sin,cos} from './armor-forge.mjs';
+
+const T=globalThis.THREE;
+
+// Kalinga's black horns are grown in sections. The moulding and the horn
+// share one transported frame so the narrow gold cuffs never float off a bend.
+export function ram(h,F,halves){
+  const {n,high,mid,range,strip,iron,brass,armor,gold,thread,panel}=F;
+  // Curl up and inward before the raised pauldron passes under the tip.
+  const path=[[.297,.792,-.084],[.588,1.181,-.096],[.987,1.238,-.117],
+    [1.28,1.056,-.013],[1.308,.793,.124],[1.147,.693,.19],[.963,.828,.215]];
+  const blade=[[0,.636,.554],[.133,.772,.446],[.106,1.044,.384],
+    [0,1.465,.334],[-.106,1.044,.384],[-.133,.772,.446]];
+  panel(h,iron,blade,.113,.108);
+  if(mid){
+    panel(h,armor,[[0,.702,.606],[.077,1.018,.471],[0,1.398,.354],[-.077,1.018,.471]],.039,.021);
+    thread(h,gold,[[0,.686,.613],[0,.977,.521],[0,1.414,.371]],.007,11);
+  }
+  const curve=new T.CatmullRomCurve3(path.map(vec));
+  const count=n(16,9,6),steps=n(16,7,4);
+  const frame=curve.computeFrenetFrames(count,false);
+  const radius=t=>.222*(1-t**1.89)+.004;
+  function section(t,w){
+    const o=curve.getPointAt(t),i=Math.min(count-1,Math.floor(t*count));
+    const x=frame.normals[i].clone().lerp(frame.normals[i+1],t*count-i).normalize();
+    const z=curve.getTangentAt(t).cross(x).normalize();
+    return range(steps,j=>{
+      const a=tau*j/steps+.57*t,r=w*radius(t)*(1+.033*cos(4*a+.263*t));
+      return o.clone().addScaledVector(x,r*cos(a)).addScaledVector(z,r*sin(a)).toArray();
+    });
+  }
+  for(const half of halves){
+    if(!high)strip(half,iron,range(count+1,(_,t)=>section(t,1)),true,true);
+    if(!mid)continue;
+    for(let j=0;j<count;j++){
+      const slice=(t,r)=>section((j+t)/count,r);
+      if(high){
+        const rib=strip(half,j===0?armor:iron,[slice(0,.922),slice(.12,1.005),slice(.29,1.03),
+          slice(.914,1.004),slice(1,.922)],true);
+        rib.userData.band=steps;
+        rib.userData.rims=[27,185,167,106,31];
+      }
+      if(!j||j===2||high&&j<count-2){
+        strip(half,j<3?gold:brass,[slice(.051,.99),slice(.12,1.026),slice(j<3?.384:.197,1.039)],true);
+      }
+    }
+    const flare=[[.052,.679,.498],[.278,.739,.398],[.513,.857,.113],[.788,1.04,.071],
+      [.477,1.016,.263],[.214,.953,.348]];
+    panel(half,armor,flare,.054,.065);
+    thread(half,brass,flare.slice(0,4),.013,12);
+    if(high){
+      thread(half,gold,flare.slice(3),.009,9);
+      panel(half,iron,[[.123,.728,.499],[.327,.775,.409],[.693,1.012,.139],[.4,.952,.33]],.024,.071);
+      F.horn(half,iron,[[.38,.596,-.011],[.527,.722,-.014],[.778,.766,.035]],[.116,.074,.001],11,8);
+    }
+  }
+}
+
+function mane(crest,F){
+  const {n,range,high}=F;
+  const bundles=n(12,8,3),fibres=high?8:1,length=n(26,8,5);
+  const pigments=[0x102263,0x142d86,0x1e409f,0x224db2].map(color=>F.mat(color,.051,.483));
+  // Comb into distinct locks before fanning the ends. The free length
+  // keeps moving aft as it falls, even when viewed past the guard's shield.
+  for(let lock=0;lock<bundles;lock++){
+    const lift=2*lock/(bundles-1)-1;
+    const fan=.25*sin(2.4*lock+.42)+.58*lift,wave=cos(lock*4.29);
+    for(let k=0;k<fibres;k++){
+      const a=2.4*k+lock*.71,r=(k+.25)/fibres;
+      const x=fan+.119*r*sin(a),y=lift+.139*r*cos(a);
+      const breakaway=.167*r*sin(5.12*a),flick=.075*wave+.092*r*cos(4.16*a);
+      const reach=.122*fan+.149*wave+breakaway;
+      const curve=new T.CatmullRomCurve3([
+        [.048*x,-.013,.052*y],
+        [.103*x,.267+.125*y,-.197],
+        [.128*x+.057,.492+.233*y,-.676-.053*y],
+        [.156*x+.183,.435+.314*y,-1.152-.083*y],
+        [.204*x+.328,.137+.366*y+.017*wave,-1.677-.097*y],
+        [.257*x+.481,-.272+.371*y+.60*flick,-2.194-.141*y+.38*reach],
+        [.298*x+.643+breakaway,-.566+.388*y+flick,-2.778-.195*y+reach],
+      ].map(vec));
+      const width=high?.069-.061*r:F.mid?.115:.206;
+      const rows=range(length+1,(_,t)=>{
+        const axis=curve.getTangent(t),center=curve.getPoint(t);
+        const angle=a*.921+t*(1.04+flick*2);
+        const cross=new T.Vector3(cos(angle),sin(angle),.217).cross(axis).normalize();
+        const normal=cross.clone().cross(axis);
+        const w=width*(.733+.446*sin(t*pi))*(1-.996*t**3);
+        return range(high?3:2,(_,v)=>center.clone().addScaledVector(cross,w*(2*v-1))
+          .addScaledVector(normal,w*.57*sin(pi*v)).toArray());
+      });
+      const ribbon=F.strip(crest,pigments[(lock+3*k)%4],rows);
+      if(!high)continue;
+      // A cool highlight crosses the bend, then dies out into indigo
+      // tips. Vary its travel slightly to keep a soft edge across locks.
+      const tint=new Float32Array(rows.length*9);
+      for(let j=0;j<rows.length;j++){
+        const t=j/length,shine=Math.exp(-((t-.354-.051*sin(a))**2)/.039);
+        const tone=.403+.492*sin(t*2.597)+.491*shine;
+        for(let v=0;v<3;v++){
+          const f=tone*(v===1?1:.603);
+          tint.set([f*(.731+.48*shine),f,f*1.142],j*9+v*3);
+        }
+      }
+      ribbon.geometry.setAttribute('color',new T.BufferAttribute(tint,3));
+    }
+  }
+}
+
+export function guard(h,F,halves){
+  const {mid,high,brass,gold,blue,light,thread,range}=F;
+  const mount=group(h,[0,1.063,-.088],[-.346,0,0]);
+  F.shell(mount,gold,[[-.063,.175],[.011,.161],[.039,.131],[.122,.108],[.146,.118]],F.n(22,10,5));
+  const crest=group(mount,[0,.116,0],undefined,true);
+  crest.userData.rankRole='plume';
+  // Compensate for the socket tilt once, at the pin. All locks then swing
+  // as a single batch in the same pivot as the formation's baked motion.
+  mane(group(crest,undefined,[.346,0,0]),F);
+  for(const half of halves){
+    const gilded=group(half,[0,.753,.499],[-.335,0,0]);
+    const outline=[[0,0,0],[.161,.173,.006],[.167,.342,.018],[.077,.547,.028],[0,.728,.038]];
+    const inside=[[0,.072,0],[.116,.21,.009],[.114,.324,.012],[.067,.455,.021],[0,.612,.027]];
+    if(mid){
+      const outer=new T.CatmullRomCurve3(outline.map(vec)),inner=new T.CatmullRomCurve3(inside.map(vec));
+      // The openwork crest has an actual hole and a rolled return along
+      // both sides, so the blue horsehair shows through in profile.
+      const rails=range(high?21:9,(_,t)=>{
+        const a=outer.getPoint(t),b=inner.getPoint(t);
+        return [[0,-.042],[0,0],[.24,.021],[.78,.016],[1,0],[1,-.042]].map(([v,d])=>{
+          const p=a.clone().lerp(b,v);p.z+=d;return p.toArray();
+        });
+      });
+      F.strip(gilded,gold,rails,true);
+      if(high){
+        thread(gilded,light,rails.map(r=>r[1]),.006,21);
+        thread(gilded,brass,rails.map(r=>r[4]),.008,21);
+        for(let j=3;j<16;j+=3)F.stud(gilded,light,rails[j][2],.012);
+      }
+      const leaf=[[.042,.739,.476],[.227,.773,.42],[.353,.906,.243],[.194,.881,.369]];
+      F.panel(half,gold,leaf,.029,.031);
+      thread(half,brass,leaf.slice(0,3),.008,8);
+    }else F.strip(gilded,gold,[outline,inside]);
+  }
+  F.leaf(h,blue,[0,.813,.483],.365,.061,0,-.044,high);
+  F.seal(h,[0,.813,.524],.092);
+  return (time,move,attack)=>{
+    crest.rotation.x=.079*cos(3.63*time)+.136*move*sin(9.58*time-.71)+.186*attack;
+    crest.rotation.y=.084*sin(2.36*time)+.088*move*cos(9.58*time)-.153*attack;
+    crest.rotation.z=.035*sin(4.16*time)-.087*attack;
+  };
+}
+
+export function archer(h,F,halves){
+  const {n,mid,high,panel,gold,ivory,brass,blue,thread}=F;
+  for(const half of halves){
+    const wing=group(half,[.377,.662,.093],[0,1.214,-.263]);
+    // The primary flight feathers break upwards while the last sweeps
+    // below the ear. Their inset flutes follow the length of the vanes.
+    for(let j=0;j<n(5,4,3);j++){
+      const length=1.062-.086*j;
+      const quill=group(wing,[.012*j,.022*j,.056-j*.032],[0,0,-.539-j*n(.358,.478,.713)]);
+      const edge=[[0,0],[-.111,.196],[-.122,.436],[-.076,.661*length],[-.031,length],
+        [.077,.65*length],[.132,.469],[.125,.242]].map(([x,y])=>[x,y,-.077*y*y]);
+      const pigment=j===0?blue:ivory;
+      panel(quill,pigment,edge,.061,.043);
+      if(!mid)continue;
+      thread(quill,gold,edge.slice(0,5),.011,n(12,5));
+      if(!high)continue;
+      const spine=[[0,.125,.034],[.009,.364,.059],[-.02,.63*length,.016],edge[4]];
+      thread(quill,brass,spine,.007,9);
+      thread(quill,gold,[edge[4],edge[5],edge[6]],.006,6);
+    }
+    F.seal(wing,[0,.027,.091],.091);
+  }
+  const peak=group(h,[0,.661,.51],[-.474,0,0]);
+  const edge=[[0,0],[.172,.274],[.117,.452],[0,.785],[-.117,.452],[-.172,.274]];
+  panel(peak,gold,edge,.055,.066);
+  if(mid){
+    F.leaf(peak,blue,[0,.047,.046],.604,.112,0,-.029,true);
+    F.leaf(peak,ivory,[0,.121,.103],.434,.044,0,-.03);
+    F.seal(peak,[0,.158,.111],.065);
+  }
+}
+
+export function conch(h,F,halves){
+  const {n,high,mid,range,gold,ivory,brass,thread,rod,orb}=F;
+  F.seal(h,[0,.759,.484],.083);
+  for(const half of halves){
+    const spiral=group(half,[.426,.482,.026],[0,1.301,0]);
+    orb(spiral,brass,[0,0,0],.187,.199,.074,n(18,9,5));
+    if(mid){
+      orb(spiral,ivory,[0,0,.036],.155,.165,.061,n(16,8));
+      thread(spiral,gold,range(n(44,17),(_,u)=>[.147*u*cos(13*u),.159*u*sin(13*u),.104-.041*u*u]),.011,n(44,17));
+      if(high)F.rosette(spiral,[0,0,.104],.042);
+      thread(half,gold,[[.023,.778,.486],[.233,.883,.352],[.337,.823,.232],[.433,.586,.153]],.016,n(15,6));
+      for(let i=0;i<n(5,2);i++){
+        F.horn(half,i%2?F.dark:F.iron,[[.122,.449,-.347],[.166+.031*i,.301,-.395],
+          [.249-.038*i,.064,-.43],[.305-.068*i,-.635,-.689-.038*i]],[.102,.083,.068,.001],n(11,5),n(7,4));
+      }
+    }
+    const arch=[[.063,.808,.452],[.189,1.083,.233],[.212,1.16,-.189],[.317,1.091,-.511],[.373,.781,-.816]];
+    const rail=(w,t)=>[arch[t][0]+w*(t?1:.41),arch[t][1]-(t?0:.013),arch[t][2]];
+    const end=arch.at(-1);
+    thread(half,gold,arch,.027,n(24,11,5));
+    if(high){
+      thread(half,brass,arch.map((_,j)=>rail(.071,j)),.018,24);
+      for(let i=1;i<4;i++)rod(half,gold,rail(-.027,i),rail(.097,i),.036,.032,9);
+    }
+    orb(half,brass,end,.063,.063,.063,n(12,6,4));
+    if(mid){
+      rod(half,gold,end,[.373,.459,-.816],.009);
+      for(let j=0;j<3;j++)orb(half,j===1?F.lens:gold,[.373,.69-j*.112,-.816],.044,.061,.044,n(9,5));
+    }
+  }
+}

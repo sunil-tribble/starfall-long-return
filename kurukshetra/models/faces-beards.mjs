@@ -1,3 +1,4 @@
+import {bristle,chinGrowth} from './faces-strands.mjs';
 import {sides,tau} from './faces-atelier.mjs';
 
 const {sin,cos,PI,abs,min,max,exp}=Math;
@@ -36,9 +37,13 @@ function moustache(h,span,bend){
       const curl=bend*(bend>0?u**4:u**2);
       const x=.002+(span-.002)*u-(bend>0?.019*u**6:0);
       const y=y0-(elder?.026:.042)*sin(u*1.92)+curl+.005*sin(u*PI)+layer*width*(1-u**3);
-      const root=surface(side*Math.asin(x/.273),y);
-      const lift=.001+.009*sin(u*PI)+.002*u+.013*(bend>0?u**4:0);
-      return [side*x,y,root[2]+lift];
+      // Follow the actual upper lip and cheek instead of projecting a
+      // generic moustache across different jaw widths and bridge depths.
+      const origin=surface(side*Math.asin(x/.276),y);
+      const angle=Math.asin(min(.959,x*x/(.276*abs(origin[0]))));
+      const root=surface(side*angle,y);
+      const lift=.002+.011*sin(u*PI)+.002*u+.016*(bend>0?u**4:0);
+      return [root[0],y,root[2]+lift];
     }
     if(high&&elder)for(let i=0;i<11;i++){
       const q=i/10;
@@ -59,12 +64,12 @@ function moustache(h,span,bend){
     // like matching tubes suspended in front of the philtrum.
     const count=id==='P15'?59:106;
     for(let i=0;i<count;i++){
-      const start=(i+rand())/count*.688;
+      const start=(i+rand())/count*.741;
       const layer=rand()*2-1,phase=rand()*tau;
-      const length=.126+.887*rand();
-      const end=min(1,start+length);
+      const length=.126+.779*rand()**1.26;
+      const end=min(.786+.214*rand(),start+length);
       const root=arc(start);
-      const p=surface(side*Math.asin(abs(root[0])/.275),y0+.014*rand()-.004*start);
+      const p=surface(side*Math.asin(abs(root[0])/.275),y0+.021*rand()-.009*start);
       p[2]-=.003;
       const path=[p];
       for(let j=0;j<=6;j++){
@@ -75,8 +80,13 @@ function moustache(h,span,bend){
         path.push([x+side*t*t*(.015*layer+spread),y+.007*layer*t+spread+.006*(1-t)**3,
           z+lift*(1-layer*layer*.75)*(.82+t*.18)]);
       }
-      const tone=i%6===0&&id!=='K21'?undefined:elder&&i%3===1?0x9c8a7e:color;
-      h.fiber(path,.0011+rand()*.0012,12,tone,.0024);
+      const tone=i%6===0&&id!=='K21'&&id!=='K23'?undefined:elder&&i%3===1?0x9c8a7e:color;
+      h.fiber(path,.00064+rand()*.00091,11,tone,.0021);
+      if(i%2===0){
+        const t=i/count;
+        bristle(h,color,side*(.012+.359*t),.251-.026*t*t-.009*rand(),
+          side*(.017+.067*t),.017+.016*rand(),.006+.007*rand(),.00047+.00045*rand());
+      }
     }
   }
 }
@@ -90,46 +100,64 @@ function jaw(h,form,length,reach,rise,drift) {
   const silver=id==='K20'||form==='king';
   const long=length>.16,elder=form==='sage'||form==='K15';
   const width=min(1,reach*1.3);
+  const chin=binding||form==='spike';
   const rootLine=u=>{
     const d=abs(u);
-    const patch=.039*exp(-((d*5)**2));
-    return .089+patch+rise*d**1.84+.007*sin(22*u)+.003*cos(57*u);
+    const patch=(chin?.037:.027)*exp(-((d*reach*4.7)**2));
+    return .084+patch+rise*d**1.84+.004*sin(22*u)+.003*cos(57*u);
   };
   function guide(u,t,relief=0,phase=0) {
-    const a=reach*u,d=abs(u),base=.042+.086*d*d;
-    const f=limit(t*(long?3.13:1.91));
+    // Stagger the bend around the chin. Parallel guides turning together
+    // would catch the key light as one horizontal band across the beard.
+    const a=reach*u,d=abs(u);
+    const turn=high?.011*sin(26*u+phase)+.007*cos(43*u+2*phase):0;
+    const base=.042+.086*d*d+turn;
+    const bend=(long?.32:.525)+turn*3.17;
+    const f=limit(t/bend);
     const v=rootLine(u)*(1-f)+base*f;
     const [x,y,z]=surface(a,v);
-    const r=limit((t-(long?.32:.525))/(long?.68:.475));
+    const r=limit((t-bend)/(1-bend));
     const depth=(long?.052:id==='P15'?.019:.031)*(.85+.15*sin(19*u))*sin(f*PI*.57);
-    const offset=depth-.012*(1-f)+relief;
+    const offset=depth-(chin?.005:.012)*(1-f)+relief;
     const strand=split?.069*Math.sign(u):binding?.071*Math.round(2*u):0;
     const gather=pointed?.96:split?.893:binding?.923:form==='king'?.31:elder?(id==='K15'?.581:.771):.179;
     const taper=(1-r*gather);
-    const wave=(elder?.048:.019)*sin(7*r+u*8+phase)*sin(PI*r);
+    const wave=(elder?.049:.023)*sin(7*r+u*8+phase)*sin(PI*r);
+    const curl=sin(PI*t)*(.008*sin(8*t+phase+u*21)+.007*cos(13*u));
+    const comb=u*r*(elder?.058:.027)*sin(t*3.42+phase);
     const lift=(.007+.014*long)*sin(u*17+phase);
     const fall=length*(1-.526*d*d)+.028+lift;
     const tip=elder?.143:long?.035:-.061;
     return [
-      (x+sin(a)*offset)*taper+strand*r+drift*r*r+wave,
-      y-fall*r-.041*min(1,t*1.64)+.006*r*sin(9*u+phase),
-      z+cos(a)*offset+tip*r*r+(long?.056:.014)*sin(r*PI)*cos(u*5+phase),
+      (x+sin(a)*offset)*taper+strand*r+drift*r*r+wave+curl+comb,
+      y-fall*r-.041*min(1,t*1.64)+.009*r*sin(9*u+phase),
+      z+cos(a)*offset+tip*r*r+(long?.056:.014)*sin(r*PI)*cos(u*5+phase)+.57*curl,
     ];
   }
   // A continuous undercoat only reaches the start of the separated tips.
   h.grid(hair,hairTone,n(68,24,12),n(11,5,3),(u,v)=>{
-    const a=u*2-1,t=(1-v)*(long?.504:.854);
-    const p=guide(a,t,-.005);
+    // Let longer beards taper below the chin before pulling the final
+    // row back. This keeps the reflective collar from showing through.
+    const a=u*2-1,q=1-v;
+    const t=q*(long?.504:.854)+(high&&long?.254*q**3:0);
+    const p=guide(a,t,-.008);
+    if(high&&long){
+      p[2]-=.023*q*q;
+      p[0]*=1-.137*q*q;
+    }
     if(v===0){p[0]*=.85;p[2]-=long?.016:.049;p[1]+=.029;}
     if(v===1){p[0]*=.92;p[2]-=.019;}
-    return [...p,.54+.12*cos(37*a+6*v),u,1-v];
+    // The first visible section emerges through the cheek at different
+    // depths. Stretch the feathered end of the atlas across that section.
+    const density=high?.54*q**1.46:q;
+    return [...p,.54+.12*cos(37*a+6*v),u,density];
   },false);
   const locks=n(pointed?23:41,pointed?7:11,pointed?4:7);
   for(let i=0;i<locks;i++){
-    const u=i*2/(locks-1)-1;
-    const phase=.63*sin(12*u)+.52*rand();
+    const u=(i+.23*sin(4*i))*2/(locks-1)-1;
+    const phase=.63*sin(12*u)+1.12*rand();
     const r=n(id==='P15'?.011:.015,long?.043:.031,long?.072:.055)*width*(.81+.31*rand());
-    const extent=.848+.202*rand();
+    const extent=.806+.242*rand();
     const path=Array.from({length:10},(_,j)=>{
       const t=j/9;
       const p=guide(u,t*extent,.003,phase);
@@ -140,40 +168,37 @@ function jaw(h,form,length,reach,rise,drift) {
     const tone=elder&&i%3===1?0x9f9084:silver&&i%5===1?(form==='king'?0xbda694:0x9b7f68):hairTone;
     sweep(hair,tone,path,[.001,.78*r,1.13*r,r,.79*r,.0004],n(long?18:13,6,3),n(6,4,3),1,true);
     if(!high)continue;
-    for(let j=0;j<6;j++) {
-      const phase=rand()*tau,fuzz=.005+rand()*.012;
+    for(let j=0;j<4;j++) {
+      const phase=rand()*tau,fuzz=.004+rand()*.014;
       const line=path.map(([x,y,z],k)=>{
-        const t=k/9,lift=(long?.025:.019)*sin(PI*t*.843);
-        return [x+fuzz*cos(k*1.4+phase)+sin(reach*u)*lift,
-          y+.017*sin(phase+k*.831)-t*t*rand()*.021,
-          z+lift*cos(reach*u)+.009*cos(k*1.22+phase)];
+        const t=k/9,lift=(long?.024:.015)*sin(PI*t*.843);
+        const fork=(long?.031:.013)*sin(phase)*t*t;
+        return [x+fuzz*cos(k*1.01+phase)+sin(reach*u)*lift+fork,
+          y+.013*sin(phase+k*.831)-t*t*rand()*.021,
+          z+lift*cos(reach*u)+.009*cos(k*1.22+phase)+.53*fork];
       });
-      h.fiber(line,.001+.0015*rand(),long?17:11,j%3?undefined:tone,.0061);
+      line[0]=surface(reach*u,min(.143+.24*max(0,abs(reach*u)-.52),rootLine(u)));
+      h.fiber(line,.00068+.0011*rand(),long?17:11,j%3?undefined:tone,.0047);
     }
   }
   if(high){
-    // Follow the skin below the ear before entering the long guides.
-    // Stagger the short growth beyond the jaw to soften the cheek edge.
-    const count=pointed?162:376;
+    // Interleave close-cut follicles with longer shafts. The latter
+    // overlap the first curl so the dark undercoat never meets bare skin.
+    const count=pointed?295:678;
     for(let i=0;i<count;i++){
       const u=2*(i+rand())/count-1;
       const a=reach*u;
-      const patch=.51+.43*abs(u);
-      const v=rootLine(u)+(-.016+.086*rand()**1.52)*patch;
-      const dx=(rand()-.5)*.149-.098*u;
-      const depth=.012+.011*rand();
-      const span=(.019+.054*rand())*(1+abs(u)*.19);
-      const path=Array.from({length:5},(_,k)=>{
-        const f=k/4,angle=a+dx*f+.019*sin(5*f+u*21);
-        const p=surface(angle,max(.024,v-span*f));
-        const d=depth*sin(2.4*f)-.0017;
-        p[0]+=sin(angle)*d;
-        p[1]-=.021*f*f;
-        p[2]+=cos(angle)*d;
-        return p;
-      });
-      h.fiber(path,.00081+.00128*rand(),5,i%4?hairTone:undefined,.0038);
+      const short=i%3===0;
+      const lift=short?.008:.031;
+      const growth=short?.017:.056;
+      const y=rootLine(u)+(short?.043:.027)*rand()**1.6-.013*rand();
+      const v=min(.14+.243*max(0,abs(a)-.52),y);
+      const lean=rand()-.5;
+      const dx=.123*lean-.094*u+.011*sin(13*u);
+      const size=(.51+.64*rand())*(1+.17*abs(u));
+      bristle(h,hairTone,a,v,dx*(short?.51:1),growth*size,lift*size,.00036+.00056*rand(),short?2:3);
     }
+    chinGrowth(h,pointed?79:138,chin?.062:.049,.00069);
   }
   // A few long, pale locks lift away from the body of the beard.
   // These loose sweeps carry the beard away from the throat and let the
@@ -241,24 +266,58 @@ export function braids(h){
     }
   }
 }
+// Short undercut hairs establish the footprint of the crest. Its spine
+// runs over the sagittal ridge and curves down to the nape. The shorter
+// outer rows lean in towards the central row before they bend back.
 export function mohawk(h){
-  const {n,hair,hairTone,sweep,high}=h;
-  const count=n(26,9,5);
+  const {n,hair,hairTone,sweep,high,surface,rand}=h;
+  const count=n(27,9,5);
+  function guide(t,row,v,phase){
+    const a=-.963+2.978*t;
+    const c=cos(a),s=sin(a);
+    const arc=.523+.475*c;
+    const back=a>0;
+    const base=surface(back?PI:0,arc);
+    const envelope=sin(t*PI);
+    const footprint=.035+.061*envelope;
+    const span=footprint*row;
+    const root=.979-3.48*span*span;
+    const lift=(.124+.225*sin(t*PI*.923)+.031*sin(21*t+row))*(1-.48*row*row);
+    const wave=.048*sin(8*t+.5*phase+4.27*v)+.021*sin(6.5*v+phase);
+    const curl=.022*sin(7.1*v+phase)*v;
+    return [
+      span*(1-.32*sin(PI*v))+.013*sin(11*t)+(wave+.061*row)*v,
+      .523+(base[1]-.523)*root+lift*(.174+.826*c)*v-.099*v*v*t+curl,
+      -.059+(base[2]+.059)*root-(.107+.229*v+.113*s)*v+curl*.55,
+    ];
+  }
   for(let i=0;i<count;i++){
-    const t=i/(count-1);
-    const a=2.88*t-.51;
-    const line=Array.from({length:7},(_,j)=>{
-      const v=j/6;
-      const x=.06*sin(9*t+4*v)*(.71+v);
-      const r=.251+(.368+.039*sin(18*t))*v;
-      return [x,.64+cos(a)*r+.053*sin(i+v),.019-r*sin(a)-.231*v*v];
-    });
-    sweep(hair,hairTone,line,[.024,.088,.075,.043,.003],n(17,6,4),n(7,4,3),1,true);
-    if(high)for(let j=0;j<8;j++){
-      const line2=line.map(([x,y,z],k)=>[x+.068*sin(j+.67*k),y+.052*cos(i+j),z+.051*sin(j)-.008*k]);
-      h.fiber(line2,.0025,16,undefined,.012);
-      if(j<4)sweep(hair,hairTone,line2,[.004,.013,.014,.001],15,4,.7,true);
+    const t=(i+.32*rand())/(count-.68),phase=rand()*tau;
+    const row=((i+1)%3-1)*.42;
+    const line=Array.from({length:9},(_,j)=>guide(t,row,j/8,phase));
+    const r=n(.047+.016*rand(),.068,.084);
+    sweep(hair,hairTone,line,[r*.58,r,r*.79,r*.47,.0005],n(15,6,4),n(7,4,3),.71,true);
+    if(!high)continue;
+    for(const side of sides)for(let j=0;j<3;j++){
+      const off=side*(.33+.26*j+.096*rand());
+      const lock=line.map((_,k)=>guide(t,off,k/8,phase+side*j*.39));
+      const w=.022-.004*j;
+      if(j<2)sweep(hair,hairTone,lock,[.008,w,w*.74,.001],12,4,.71,true);
+      for(let z=0;z<2;z++) {
+        const d=side*(.003+.014*rand());
+        const path=lock.map(([x,y,z],k)=>[
+          x+d*(1+sin(.78*k+phase)),y+.017*cos(.53*k+i),z+.015*sin(k+j),
+        ]);
+        h.fiber(path,.0014+rand()*.001,13,undefined,.006);
+      }
     }
+  }
+  if(high)for(const side of sides)for(let j=0;j<139;j++){
+    const t=(j+rand())/139;
+    const u=side*(.73+.72*rand());
+    const length=.074+.311*(1.43-abs(u));
+    const path=Array.from({length:5},(_,k)=>guide(t,u,k*.25*length,j));
+    h.fiber(path,.00091+.0013*rand(),5,hairTone);
   }
 }
 

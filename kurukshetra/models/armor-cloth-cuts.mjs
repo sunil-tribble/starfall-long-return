@@ -29,8 +29,8 @@ export function dress({id,mid},{tab,skirts,shoulder,sash,face,lining}){
       tab(.97,1.93,lining);skirts(.91,1.67,lining);
       shoulder(-1,1.438,3.02,3.51,2.834);
       if(mid)shoulder(-1,.617,2.06,3.12,2.163,face,2.74);
-      sash(1,1.18,2.17,2.44,1.53);
-      if(mid)sash(-1,.82,2.19,1.84,.69,lining);
+      sash(1,1.18,1.86,2.44,2.016);
+      if(mid)sash(-1,.826,1.468,2.673,2.542,face,1.96);
       break;
     case 'P14':
       tab(1.14,1.81,lining);skirts(1.31,1.61,lining);
@@ -54,8 +54,8 @@ export function dress({id,mid},{tab,skirts,shoulder,sash,face,lining}){
       tab(1.08,2.07);skirts(1.06,1.88,lining);
       shoulder(-1,1.89,4.75,2.81,1.06);
       if(mid)shoulder(-1,.72,3.16,3.17,1.76,lining,2.38);
-      sash(1,1.09,2.49,2.62,1.5);
-      if(mid)sash(-1,.91,2.34,1.97,.78,lining);
+      sash(1,1.192,2.128,2.62,2.07);
+      if(mid)sash(-1,1.064,1.684,2.785,2.221,face,2.702);
       break;
     case 'K14':
       tab(1.16,2.14);skirts(1.37,2.32);

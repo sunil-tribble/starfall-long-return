@@ -1,4 +1,5 @@
 import {cos,pi,sin} from './armor-forge.mjs';
+import {footfall} from './footwork.mjs';
 
 // Ranks share the field clock. attack is 1 on contact and decays to zero
 // over the next six ticks. Keep the curves stateless so the live model and
@@ -30,6 +31,9 @@ export function troopMotion(F,body,hip,chest,head,right,left){
     body.position.x=rock+(melee?.143:.046)*attack-.14*prepare;
     body.position.z=force-.236*prepare+.043*breath+.164*load;
     body.position.y+=.078*breath-.159*follow-.225*prepare-.178*move-.114*catchStep;
+    // Match the crossbowman's stance to the same reach as the bowman.
+    // At full extension the stock and muzzle still reach the authored key.
+    if(id==='K03')body.position.y-=.094*rest;
     hip.rotation.x=.039*breath+.062*move+.111*attack;
     hip.rotation.y+=.069*shift+.141*lift+.19*force-.257*prepare;
     hip.rotation.z=-.058*drive+.053*shift*rest-.056*attack;
@@ -240,27 +244,19 @@ export function troopMotion(F,body,hip,chest,head,right,left){
 }
 
 export function march(F,s,foot,front,phase,move,attack,prepare,style=0){
-  const swing=s*sin(phase),air=Math.max(0,s*cos(phase));
-  // Keep the planted boot moving back at nearly ground speed. Only the
-  // swinging leg lifts its heel. Contact stays at .25 and .75 of a cycle.
-  const travel=air>0?swing*(1+.218*air*air)-.093*air*air:Math.asin(swing)*2/pi;
-  const melee=F.shade||F.type===2;
+  const air=Math.max(0,s*cos(phase));
+  const melee=F.shade||F.type===2, lead=s>0;
   const advance=(1-move)*(melee?.479:.113);
-  const push=s>0?advance*attack:-advance*.188*prepare;
-  const follow=sin(pi*attack);
-  // Forward phase comes from the odometer. A slow advance still takes
-  // a near-full step, with a lower knee and more time in support.
-  const stride=F.shade?1.407*move:(F.K?1.944:1.814)*(1-(1-move)**3);
-  const plant=(1-move)*(1-attack)*(style===1?.21:style===2?-.27:style===3?.11:0);
-  const spread=(F.shade?1.245:F.archer?1.137:.669)*(1-move)+plant;
-  // Combine the step with the lunge before lifting either heel. If the
-  // soldier attacks mid-stride, the opposite boot must still carry weight.
-  const balance=move*s*cos(phase)+advance*.202*s*(follow-prepare);
-  const lift=Math.max(0,balance)*(.946-.254*swing);
-  const ankle=lift*(.47-.587*swing);
-  foot.position.set(s*((F.shade?1.076:F.archer?.768:.94)-move*.256+.043*follow),
-    .314+lift,spread*s+stride*travel+push);
-  foot.position.x+=s*plant*.48;
-  foot.rotation.set(ankle,.162*s+(F.archer&&s<0?-.931:.163*s)*(1-move)-.117*lift,0);
-  front.set(s*((F.archer?.83:.594)*(1-.621*move)+.176*air),0,1);
+  const push=lead?advance*attack:-advance*.188*prepare;
+  const plant=(1-move)**3;
+  const offset=plant*(1-attack)*(style===1?.21:style===2?-.27:style===3?.11:0);
+  const spread=(F.shade?1.245:F.archer?1.137:.669)*plant+offset;
+  const stance=F.shade?1.076:F.archer?.768:.94;
+  const width=stance*plant+(F.shade?.717:.54)*(1-plant)+offset*.48;
+  const yaw=.162*s+(F.archer&&!lead?-.931:.163*s)*plant;
+  const press=lead?attack:prepare;
+  const step=advance*.283*sin(pi*press);
+  const pitch=lead?-.59*step:advance*.319*attack;
+  footfall(F,s,foot,phase,move,s*width,spread*s+push,yaw,step,pitch);
+  front.set(s*((F.archer?.83:.594)*(1-.621*move)+.176*air*move),0,1);
 }

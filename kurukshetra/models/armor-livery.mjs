@@ -1,6 +1,7 @@
 // The infantry wear silk around the clasp, through the collar and over
 // the breastplate. Static folds share the same dyed weave as the banners.
 import {group,sides,pi,tau,sin,cos} from './armor-forge.mjs';
+import {dhoti} from './armor-cloth-dhoti.mjs';
 import {livery} from './armor-cloth-weave.mjs';
 
 function silk(g,F,at,rows,cols){
@@ -222,8 +223,8 @@ export function badge(g,F){
 // The tassets hang from the waistband but travel on the thigh. Keeping
 // them in leg space stops the knee crossing the plates during a stride.
 export function legPlates(thigh,shin,foot,side,F){
-  const {mid,high,shade,K,archer,accent,armor,iron,brass,light,gold,leather,
-    panel,thread,stud,leaf,rod,shell,range}=F;
+  if(F.high)return dhoti(thigh,F,side);
+  const {mid,archer,K,accent,armor,brass,gold,panel,thread}=F;
   const h=group(thigh,undefined,[0,side*1.201,0]);
   for(let i=0;i<(mid?3:1);i++){
     const p=group(h,[0,-.263-i*.361,-.059*i],[0,0,-.081*side]);
@@ -232,44 +233,6 @@ export function legPlates(thigh,shin,foot,side,F){
       [0,.092,.515],[-.385,-.006,.369],[-.469,-.381,.352]],.115,.081);
     if(!mid)continue;
     thread(p,i===1?brass:gold,[[-.463,-.379,.368],[-.247,-.524,.539],[0,-.678,.594],
-      [.263,-.508,.538],[.429,-.394,.395]],.018,high?16:2);
-    if(high){
-      leaf(p,i===1?light:gold,[0,-.592,.624],.343,.056,0,.008);
-      for(const sign of sides){
-        thread(p,brass,[[.063*sign,-.569,.621],[.305*sign,-.406,.533],[.372*sign,-.289,.467]],.011,7);
-        for(let j=0;j<4;j++)stud(p,gold,[sign*(.087+j*.079),-.509+.053*j,.636-.03*j-.004*j*j],.014);
-      }
-    }
+      [.263,-.508,.538],[.429,-.394,.395]],.018,2);
   }
-  if(!high)return;
-  // Overlapping bands at the calf and two sliding plates over the
-  // instep. The deepest points clear both the heel and the rolling toe.
-  for(const s of sides){
-    const p=group(shin);p.scale.x=s;
-    thread(p,brass,[[.021,-1.647,.311],[.177,-1.326,.279],[.233,-.781,.331]],.011,9);
-    thread(p,gold,[[0,-.503,.447],[.171,-.364,.46],[.293,-.176,.384],[.261,.097,.372]],.013,12);
-    for(let i=0;i<5;i++)stud(p,gold,[.112+.037*i,-.442+.073*i,.462-.015*i],.014);
-    const outside=group(p,undefined,[0,1.68,.071]);
-    thread(outside,leather,[[0,-1.536,.271],[.083,-1.001,.327],[.083,-.612,.397]],.045);
-    for(let i=0;i<5;i++){
-      const y=-1.427+.159*i,z=.273+i*.031;
-      rod(outside,gold,[-.044,y,z],[.191,y+.056,z],.015,.015,6);
-      stud(outside,light,[.133,y+.042,z+.011],.027);
-    }
-  }
-  leaf(shin,shade?iron:accent,[0,-1.433,.371],.553,.068,0,.153);
-  leaf(shin,gold,[0,-1.376,.389],.459,.031,0,.133);
-  for(const [y,x,z] of [[-1.496,.281,.295],[-1.354,.296,.317],[-.786,.376,.391]]){
-    shell(shin,brass,[[y,x,z,-.029],[y+.028,x+.006,z+.005,-.026]],16);
-  }
-  for(let i=0;i<2;i++){
-    const p=group(foot,[0,.056*i,-.152*i]);
-    panel(p,i?accent:armor,[[-.282,-.094,.616],[0,-.041,.763],[.279,-.092,.612],
-      [.28,.091,.47],[0,.176,.453],[-.292,.092,.476]],.032,.061);
-    thread(p,brass,[[-.281,-.081,.611],[0,-.032,.764],[.28,-.087,.617]],.016,13);
-    thread(p,gold,range(15,(_,u)=>[.511*(u-.5),.124-.301*(u-.5)**2,.539-.265*(u-.5)**2]),.012,14);
-    for(const sign of sides)stud(p,light,[.206*sign,.083,.536],.019);
-  }
-  shell(foot,leather,[[.062,.327,.261,-.096],[.131,.316,.249,-.072],[.18,.284,.245,-.069]],17);
-  shell(foot,brass,[[.091,.331,.267,-.089],[.126,.326,.26,-.073]],17);
 }

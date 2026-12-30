@@ -299,8 +299,8 @@ export function fallPose(F,u,body,hip,chest,head,R,L,motion){
   const lag=ease(.418,.682,u)*ease(.881,.749,u);
   const headBounce=ease(.848,.921,u)*ease(1,.921,u);
   if(motion){
-    motion.gazeX*=1-yieldArm;
-    motion.gazeY*=1-yieldArm;
+    motion.gazeX=(motion.gazeX??0)*(1-yieldArm);
+    motion.gazeY=(motion.gazeY??0)*(1-yieldArm);
   }
   const approach=(o,x,y,z,t)=>o.set(o.x+(x-o.x)*t,o.y+(y-o.y)*t,o.z+(z-o.z)*t,o.order);
   body.position.y+=(2.081-body.position.y)*sink;
@@ -351,8 +351,8 @@ export function recover(F,u,body,hip,chest,head,R,L,motion){
   const {heavy,archer,solar}=F;
   const humble=F.id==='P13'||F.id==='K18'||F.elder;
   if(motion){
-    motion.gazeX*=1-blend;
-    motion.gazeY=motion.gazeY*(1-blend)+blend*(.103*chin-.152*nod);
+    motion.gazeX=(motion.gazeX??0)*(1-blend);
+    motion.gazeY=(motion.gazeY??0)*(1-blend)+blend*(.103*chin-.152*nod);
     motion.exhale=Math.max(motion.exhale??0,nod,.812*sigh);
   }
   const set=(p,x,y,z)=>p.set(p.x+blend*(x-p.x),p.y+blend*(y-p.y),p.z+blend*(z-p.z),p.order);

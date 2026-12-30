@@ -2,6 +2,7 @@
 // Keep the sole in contact through a pivot about the ball of the foot.
 import {sin,cos} from './armor-forge.mjs';
 import {ease} from './armor-duel.mjs';
+import {footfall,roll} from './footwork.mjs';
 
 const {min,max,abs}=Math;
 
@@ -156,6 +157,15 @@ export function clavicle(F,s,socket,u,motion){
 // this weight back before the attacking foot leaves the ground.
 export function carry(F,t,phase,move,attack,weight,body,hip,chest,head,R,L){
   const free=(1-weight)*(1-attack);
+  if(attack&&!weight){
+    // The rear leg drives the ribcage over a braced front knee. The
+    // archer takes the string load backward through both planted legs.
+    const press=attack*(1-move);
+    body.position.z+=press*(F.archer?-.096:F.heavy?.238:.187);
+    body.position.x+=press*(F.archer?.058:.146);
+    hip.rotation.y+=press*(F.archer?-.035:.126);
+    hip.rotation.z-=press*.053;
+  }
   if(!free)return;
   const walk=move*free,stand=(1-move)*free;
   const breath=t*(F.heavy?1.77:F.elder?1.48:2.031);
@@ -164,14 +174,26 @@ export function carry(F,t,phase,move,attack,weight,body,hip,chest,head,R,L){
   const plant=walk*cos(phase),trail=walk*cos(phase-.719);
   const counter=walk*sin(phase-.434);
   body.position.x+=shift-(F.heavy?.173:.132)*plant;
-  body.position.z+=.036*lift+.057*trail;
-  body.position.y+=.027*lift+.025*walk*cos(2*phase-.974);
+  body.position.z+=.036*lift+.057*trail+.081*walk;
+  // The ground reaction compresses the planted leg, then pushes
+  // the pelvis up between supports. The boot crosses below on recovery.
+  body.position.y+=.027*lift-walk*(.128*cos(2*phase-.396)+(F.archer||F.heavy?.107:.18));
+  // Let the pelvis follow the forward knee.
+  hip.rotation.x+=.077*walk;
+  hip.rotation.y-=.085*walk*sin(phase);
   hip.rotation.z+=.069*plant-.194*shift;
   hip.rotation.y+=.074*counter+.211*shift;
-  chest.rotation.x+=.021*lift+.058*walk+.032*counter;
+  chest.rotation.x+=.021*lift+.173*walk+.032*counter;
   chest.rotation.z-=.043*trail-.128*shift;
   chest.rotation.y-=.172*shift+.037*counter;
-  head.rotation.x-=.012*lift+.027*walk;
+  if(F.archer){
+    // Square up during the run. The hips untwist before the drawing
+    // shoulder opens back out to the firing line.
+    hip.rotation.y+=.234*walk;
+    chest.rotation.y+=.378*walk;
+    head.rotation.y+=.086*walk;
+  }
+  head.rotation.x-=.012*lift+.078*walk;
   head.rotation.y-=.037*counter-.128*shift;
   head.rotation.z+=.028*trail-.105*shift;
   // A two-handed gada rises with the trunk. A free arm swings past the
@@ -186,23 +208,25 @@ export function carry(F,t,phase,move,attack,weight,body,hip,chest,head,R,L){
   }
 }
 
-function roll(foot,a){
-  foot.rotation.x+=a;
-  const r=a>0?.818:.421;
-  foot.position.y+=r*abs(sin(a))-.314*(1-cos(a));
-  const slip=Math.sign(a)*r*(1-cos(a))+.314*sin(a);
-  foot.position.x+=slip*sin(foot.rotation.y);
-  foot.position.z+=slip*cos(foot.rotation.y);
+export function heroStride(F,s,foot,phase,move,attack){
+  const width=F.heavy?1.189:F.archer?.768:.94;
+  const reach=F.archer?1.137:F.heavy?.81:.669;
+  const standing=(1-move)**3;
+  const push=(1-move)*attack;
+  const lead=s>0;
+  const step=lead&&!F.archer?sin(Math.PI*attack)*(1-move):0;
+  const x=s*(width*standing+(F.heavy?.721:.545)*(1-standing));
+  const z=s*reach*standing+(lead&&!F.archer?.396*push:0);
+  const yaw=s*.136+standing*(F.archer&&!lead?-.994:.226*s);
+  footfall(F,s,foot,phase,move,x,z,yaw,.162*step,lead?-.084*step:.151*push);
 }
 
-export function plant(F,s,foot,knee,hip,cast,step,fall,motion){
+export function plant(F,s,foot,knee,hip,cast,_step,fall,motion){
   const lead=s>0,archer=F.archer,power=F.id==='P16',weight=F.heavy;
   const sink=ease(.181,.706,fall);
   const u=cast||0,dodge=motion?.dodge??0,hit=motion?.hit??0;
   const p=foot.position;
-  // Replace the symmetric field lunge with one moving foot. The rear
-  // heel carries the weight until the advancing foot has found the ground.
-  p.x-=s*.19*step;p.z-=s*.413*step;
+  // The rear heel bears the load until the advancing foot lands.
   const approach=archer?.084:weight?.286:.203,contact=archer?.275:weight?.519:.429;
   const plant=ease(approach,contact,u),back=ease(.829,.972,u);
   const shift=power?0:(plant-back)*(1-sink);
@@ -245,11 +269,11 @@ export function plant(F,s,foot,knee,hip,cast,step,fall,motion){
     p.y=max(p.y,.314*c+.405*h,.276*c+.451*h);
     foot.rotation.y+=s*.229*collapse;
   }
-  // Release the weighted heel only if the planted leg would lock out.
+  // Roll onto the leading heel or trailing toe before the knee locks.
   const x=p.x-hip.x,z=p.z-hip.z;
   const limit=Math.sqrt(max(.16,3.661**2-x*x-z*z));
   const over=hip.y-p.y-limit;
-  if(over>0&&!fall)roll(foot,min(.39,over*1.31));
+  if(over>0&&!fall)roll(foot,z>0?-min(.31,over*2.29):min(.39,over*1.31));
 }
 
 // The base of the throat remains seated in the collar. The chin translates

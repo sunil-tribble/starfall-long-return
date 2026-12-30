@@ -1,6 +1,7 @@
 import { rankPose } from '../src/field/formation-render.mjs';
 import { DT } from '../src/mission/state.mjs';
-import { release } from '../models/armor-casts.mjs';
+import { release, strikeWeight } from '../models/armor-casts.mjs';
+import { strideLength } from '../models/footwork.mjs';
 import { model } from '../models/index.mjs';
 import { departure, heroBearing } from './field-heroes.mjs';
 import { duelPose, celebration } from './field-duel-rig.mjs';
@@ -54,6 +55,8 @@ export class HeroRigs {
     rig.motion = { duel: true, aim: 0, block: 0, hit: 0, dodge: 0, fall: 0, blocked: false, victory: 0 };
     rig.hero = rig.full = figure(rig.unit, 2);
     rig.distant = figure(rig.unit, 0);
+    // Use one physical cadence across LOD changes and camera cuts.
+    rig.stride = strideLength(rig.unit.id, rig.full.scale.x * rig.full.children[0].scale.x);
     rig.joints = Object.keys(rig.full.userData.sockets);
     rig.sockets = { center: new T.Vector3(), restChest: new T.Vector3(), launch: new T.Vector3() };
     for (const name of rig.joints) rig.sockets[name] = new T.Vector3();
@@ -102,7 +105,13 @@ export class HeroRigs {
         pose.base = floor(pose.x, pose.z);
         pose.pitch = pose.roll = pose.speed = 0;
       } else if (a.live.has(id)) {
-        rankPose(a.endpoints, b.endpoints, id, tick - Math.floor(tick), rig, floor, pose);
+        const fraction = tick - Math.floor(tick);
+        rankPose(a.endpoints, b.endpoints, id, fraction, rig, floor, pose);
+        const k = 12 * id + 10;
+        const alive = b.live.has(id);
+        if (alive && b !== a && b.endpoints[12 * id + 8] === 0) pose.fireAge = fraction - 1;
+        const travel = a.endpoints[k] + (alive ? fraction * (b.endpoints[k] - a.endpoints[k]) : 0);
+        rig.stepPhase = 2 * Math.PI * (rig.seed + travel / rig.stride);
       } else continue;
       sockets.restChest.set(pose.x, pose.base + 0.67 * unit.high, pose.z);
       const d = field.camera.position.distanceTo(
@@ -133,14 +142,15 @@ export class HeroRigs {
     this.recoil(pose, rig, id);
     hero.position.set(pose.x, pose.base, pose.z);
     hero.rotation.set(pose.pitch, pose.yaw, pose.roll, 'YXZ');
-    const attack = rig.duelist || rig.cast ? 0 : Math.max(0, 1 - pose.fireAge * 0.24);
+    const attack = rig.duelist || rig.cast ? 0 : strikeWeight(pose.fireAge);
     hero.userData.animate(
       (tick - 1) * DT,
       pose.speed,
       attack,
       rig.seed,
       phase,
-      rig.duelist ? rig.motion : undefined
+      rig.duelist ? rig.motion : undefined,
+      rig.stepPhase
     );
     hero.updateMatrixWorld(true);
     for (const name of rig.joints)

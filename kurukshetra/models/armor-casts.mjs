@@ -6,6 +6,13 @@ import {performance} from './armor-motion.mjs';
 export const release=.62;
 export {ease};
 
+// Ordinary weapon contacts are known one interpolation tick ahead.
+// Reach the impact pose when the shot is committed, then take the next
+// third of a second to absorb the recoil and return to guard.
+export function strikeWeight(ageTicks){
+  return ageTicks>=7?0:ease(-1,0,ageTicks)*ease(7,.34,ageTicks);
+}
+
 // Shape-preserving Hermite interpolation. Unequal key intervals give the mace
 // time to gather momentum without rounding off the sudden stop at the ground.
 function track(keys){

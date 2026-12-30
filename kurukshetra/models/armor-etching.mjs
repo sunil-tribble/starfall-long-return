@@ -58,101 +58,49 @@ function scroll(g,F,path,count,span,material){
   }
 }
 
-export function vambraceDetail(g,F){
-  if(!F.high)return;
-  const {solar,device,heavy,hero,light,brass,gold,accent,dark,steel,iron,
-    ring,rod,thread,leaf,stud,range,panel,orb}=F;
-  const patina=solar?brass:gold;
-  for(const y of [-1.296,-1.224,-1.142]){
-    ring(g,y===-1.224?patina:iron,[0,y,0],.186,.016,[pi/2,0,0],23);
-  }
-  if(!hero)return;
-  // Closely fitted guard on the outside of the forearm. Follow the
-  // anatomical taper towards the wrist and flare over the ulnar head.
-  for(const s of sides){
-    const c=group(g,[0,0,0],[0,s*1.931,0]);
-    const edge=[[0,-1.093,.229],[.146,-.843,.246],[.173,-.317,.294],
-      [.113,-.165,.312],[0,-.097,.296],[-.116,-.271,.301],[-.128,-.856,.223]];
-    panel(c,solar?gold:steel,edge,.056,.062);
-    thread(c,brass,edge.slice(1,6),.014);
-    panel(c,accent,[[-.074,-.851,.273],[.014,-1.027,.26],[.106,-.753,.291],
-      [.097,-.316,.342],[.036,-.246,.353],[-.051,-.41,.361]],.021);
-    for(let i=0;i<5;i++)stud(c,gold,[.069,-.814+i*.091,.296+.019*i],.014);
-    leaf(c,patina,[.022,-.917,.304],.579,.038,.058,.072,true);
-    const q=group(g);q.scale.x=s;
-    thread(q,gold,[[.041,-1.037,.306],[.119,-.89,.286],[.209,-.316,.346],[.137,-.079,.291]],.012);
-    for(let j=0;j<8;j++){
-      const u=j/7;
-      stud(q,light,[.061+.079*u,-.981+.693*u,.331+.064*u],.015);
-    }
-    if(!solar&&device!=='lotus')continue;
-    // Two embossed petals run out from a tapered enamel channel on either
-    // side of the wrist, different emblems for the two dueling brothers.
-    const wing=group(g,[0,0,0],[0,s*2.769,0]);wing.scale.x=s;
-    panel(wing,solar?gold:F.ivory,[[0,-1.087,.231],[.19,-.824,.223],[.223,-.233,.298],[.072,-.061,.278],[0,-.183,.306]],.054);
-    panel(wing,accent,[[.061,-.894,.285],[.167,-.696,.291],[.16,-.288,.348],[.087,-.224,.357]],.019);
-    thread(wing,patina,[[.031,-.978,.279],[.075,-.727,.313],[.063,-.307,.362],[.021,-.212,.333]],.009);
-    if(solar){
-      for(let j=0;j<5;j++){
-        leaf(wing,j%2?brass:gold,[.048,-.891+j*.123,.297+.014*j],.217,.046,-.657,.007,true);
-      }
-    }else{
-      leaf(wing,gold,[.073,-.904,.287],.601,.038,.075,.071,true);
-      for(let i=0;i<4;i++)stud(wing,light,[.109,-.801+i*.116,.314+i*.018],.014);
-    }
-  }
-  const cap=group(g,[0,-.168,.419],[-.051,.003,0]);
-  orb(cap,dark,[0,0,.003],.126,.139,.027,13);
-  ring(cap,gold,[0,0,.023],.12,.019);
-  if(heavy){
-    orb(cap,iron,[0,0,.033],.087,.096,.028,17);
-    orb(cap,brass,[0,0,.051],.042,.054,.016,9);
-  }else{
-    F.rosette(cap,[0,0,.033],.091);
-    for(let j=0;j<6;j++)stud(cap,light,[.098*sin(j*pi/3),.098*cos(j*pi/3),.038],.018);
-  }
-  if(F.type===13){
-    // A brass chase encloses the enamel strip, above an articulated
-    // band of links between the elbow cup and the glove.
-    for(const s of sides){
-      thread(g,gold,[[0,-.892,.352],[s*.036,-.79,.38],[s*.044,-.55,.417],
-        [s*.036,-.308,.428],[0,-.236,.415]],.009,16);
-      const edge=group(g);edge.scale.x=s;
-      const field=(u,v)=>[.07+.089*u+v,-.912+.576*u,.314+.073*u-v*.47];
-      scroll(edge,F,field,5,.022,solar?brass:gold);
-    }
-    for(const y of [-.834,-.326]){
-      const z=y<-.5?.368:.435;
-      rod(g,patina,[-.029,y,z],[.029,y,z],.017,.017,7);
-      stud(g,light,[0,y,z+.011],.017);
-    }
-    mail(g,F,(u,j)=>{
-      const a=pi*(.588+.835*u);
-      return [.199*sin(a),-1.29+.037*j,.201*cos(a),a];
-    },12,4,.029,steel);
-    const end=range(41,(_,u)=>[.256*sin(u*tau),-1.117,.248*cos(u*tau)]);
-    thread(g,light,end,.009,41);
-    for(let i=0;i<28;i++){
-      const a=i*tau/28;
-      rod(g,i%3?patina:light,[.253*sin(a),-1.137,.244*cos(a)],
-        [.256*sin(a+.061),-1.082,.246*cos(a+.061)],.008,.008,4);
-    }
-  }
-}
-
 export function coatDetail(g,F){
   if(!F.high)return;
   const {device,solar,hero,type,gold,brass,light,ivory,accent,iron,steel,
     thread,horn,range,leaf,stud,orb,rod,ring}=F;
-  const main=type===13,plating=main?gold:brass;
+  const main=type===13;
   // Flexible side panels behind the lower edge of the breastplate.
-  if(hero)for(const s of sides){
+  for(const s of sides){
     const side=group(g);side.scale.x=s;
     const at=(u,j)=>{
       const a=.763+u*1.651,y=.29+j*.074;
       return [(.741+.127*y)*sin(a),y,.538*cos(a),a];
     };
-    mail(side,F,at,main?19:12,main?15:10,main?.055:.071,solar?brass:steel);
+    // A dark gambeson behind the links keeps the open weave from
+    // revealing daylight or pale steel through the side of the torso.
+    F.strip(side,F.leather,range(8,(_,t)=>range(17,(_,u)=>{
+      const y=.24+t*(main?1.113:.964),a=.834+u*1.487;
+      const fold=.012*sin(t*24+u*1.47);
+      return [(.733+.126*y+fold)*sin(a),y,(.529+fold)*cos(a)];
+    })));
+    if(hero)mail(side,F,at,main?19:12,main?15:10,main?.055:.071,solar?brass:steel);
+    else mail(side,F,(u,j)=>at(.172+u*.678,j+.54),9,11,.066,iron);
+    // The leather backing wraps around each rail. The tabs bridge the
+    // flexible mail to the rigid breastplate at both ends of the opening.
+    const cross=(u,y,d)=>{
+      const a=.824+u*1.504;
+      return [(.779+.128*y+d)*sin(a),y+.059*sin(pi*u),(.557+d)*cos(a)];
+    };
+    for(const y of [.34,hero&&!main?.997:1.173]){
+      const strap=(r,w,material)=>F.strip(side,material,range(5,(_,v)=>range(19,(_,u)=>
+        cross(u,y+w*(v-.5),r-.014*(2*v-1)**4))));
+      strap(.038,.17,F.leather);
+      strap(.053,.097,solar?brass:iron);
+      thread(side,brass,range(21,(_,u)=>cross(u,y-.058,.043)),.009,20);
+      for(const u of [.046,.122,.902,.972]){
+        const at=cross(u,y,.057);
+        orb(side,gold,at,.021,.023,.022,8);
+      }
+      const buckle=group(side,cross(.434,y,.054),[0,1.467,0]);
+      thread(buckle,brass,[[-.093,-.076,0],[.078,-.076,0],[.107,-.056,0],[.107,.056,.013],
+        [.079,.077,.017],[-.078,.077,.017],[-.092,.061,.013],[-.093,-.076,0]],.016,20);
+      rod(buckle,gold,[-.097,0,.023],[.051,0,.026],.011,.014,8);
+    }
+    if(!hero)continue;
     for(const x of [.028,.062]){
       thread(side,F.leather,[[.618+x,.212,-.286],[.767+x,.824,-.244],[.9+x,1.39,-.146]],.031);
     }
@@ -166,26 +114,8 @@ export function coatDetail(g,F){
         stud(h,gold,[0,-.031,.053],.021);
       }
     }
-    if(type===13||F.heavy){
-      // Split riveted lamellae above the armhole catch thin rim lights.
-      const rim=range(24,(_,u)=>[.242+.598*u,2.424+.167*u,.603-.284*u*u]);
-      thread(side,plating,rim,.013,26);
-      scroll(side,F,(u,v)=>[.261+.506*u,2.394+.142*u+v,.614-.193*u*u],8,.031,plating);
-      thread(side,brass,[[.484,1.456,.601],[.761,1.647,.546],[.951,1.697,.418]],.021);
-      for(let i=0;i<11;i++){
-        const u=i*.1;
-        stud(side,gold,[.491+.421*u,1.453+.23*u,.592-.165*u*u],.022);
-      }
-    }
   }
   if(!main)return;
-  const rim=(a,r,z)=>[(.545+r)*sin(a),2.594-.037*cos(a)+z,(.514+r)*cos(a)];
-  for(let j=-13;j<=13;j++){
-    const a=j*.111;
-    const link=group(g,rim(a,.012,0),[0,a,0]);
-    rod(link,solar?brass:gold,[0,-.079,0],[0,.079,0],.024,.022,6);
-    orb(link,j%3?gold:ivory,[0,-.058,.018],.024,.036,.027,7);
-  }
   for(const s of sides){
     const cap=group(g);cap.scale.x=s;
     for(let i=0;i<6;i++){

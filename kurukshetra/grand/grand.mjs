@@ -384,7 +384,11 @@ async function start() {
     // The opening duel introduces posed archers on the second snapshot.
     // Bind its real geometry and light passes under the loading screen,
     // before the playback clock starts or the announcer enters.
-    if (openingDuel) frame(0, true);
+    if (openingDuel) {
+      frame(0, true);
+      if (failed) return;
+      await field.finishOpeningDraw();
+    }
   }
   $('load').value = 4;
   // Use the browser's animation clock from the first presentation. An

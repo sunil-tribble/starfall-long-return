@@ -1,7 +1,5 @@
-// A compact version of Starfall's tools/alloy.mjs coating, roughness and
-// height masks. A fourth channel keeps scoring separate from oxide so that a
-// dark scratch can have a bright worn lip without bleaching the entire suit.
-const T=globalThis.THREE;
+import { field } from './surface-field.mjs';
+
 // Shared by the armorer and the saddler. Order matches kind in the
 // fragment shader. Keep the stock classification when a suit reuses it.
 export function finishes({gold,plate,enamel,hide,stone,silk}){
@@ -20,66 +18,15 @@ export function burnish(piece,profile,steps){
   piece.userData.rims=[...exposure,38,117];
 }
 
+// Keep the same GPU object while the atlas decodes. The flat height
+// and mid-grey optical channels are neutral on every material class.
 let tile;
-function makeTile(){
-  const size=512, mask=size-1;
-  const data=new Uint8ClampedArray(size*size*4);
-  let seed=0x51f0ac03;
-  function random(){
-    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-    return seed/4294967296;
-  }
-  const field=Float32Array.from({length:256*256},()=>2*random()-1);
-  // Integer periods keep the opposite edges and every mip in register.
-  function noise(x,y,w,h=w){
-    const a=x/w,b=y/h,i=a|0,j=b|0,r=a-i,s=b-j;
-    const u=r*r*(3-2*r),v=s*s*(3-2*s);
-    const sx=(size/w-1)&255,sy=(size/h-1)&255;
-    const x0=i&sx,x1=(i+1)&sx,y0=(j&sy)*256,y1=((j+1)&sy)*256;
-    return (1-v)*((1-u)*field[y0+x0]+u*field[y0+x1])+v*((1-u)*field[y1+x0]+u*field[y1+x1]);
-  }
-  let i=0;
-  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-    const sheet=.5*noise(x,y,128)+.33*noise(x,y,64)+.22*noise(x,y,32);
-    const oxide=.41*noise(x+31,y+74,16,32)+.32*noise(x,y,8)+.24*noise(x,y,4)+.21*noise(x,y,2);
-    const brush=.56*noise(x,y,64,2)+.44*noise(x,y,16,1);
-    const grit=2*random()-1;
-    const pit=Math.max(0,oxide+.51*grit-.591)*2.97;
-    data[i++]=128+sheet*61+oxide*73+grit*17-pit*52;
-    data[i++]=128+sheet*49-oxide*77+brush*72+grit*21+pit*43;
-    data[i++]=128+noise(x,y,16)*48+brush*21+grit*11+oxide*23-pit*62;
-    data[i++]=pit*27;
-  }
-  for(let row=0;row<127;row++){
-    const u=random()*size,v=random()*size,angle=Math.PI*2*random();
-    const count=1+Math.floor(5*random()**3),depth=.3+.7*random();
-    for(let j=0;j<count;j++){
-      const a=angle+.31*random(),dx=Math.cos(a),dy=Math.sin(a);
-      const x=u+12*random(),y=v+12*random(),length=4+random()**2*65;
-      let offset=0;
-      for(let k=0;k<length;k++){
-        offset+=.19*(random()-.5);
-        const px=Math.round(x+k*dx-offset*dy),py=Math.round(y+k*dy+offset*dx);
-        const p=((py&mask)*size+(px&mask))*4;
-        const t=depth*Math.min(1,k*.28,(length-k)*.19)*(.64+.46*random());
-        data[p]-=83*t;
-        data[p+1]-=67*t;
-        data[p+2]-=142*t;
-        data[p+3]+=242*t;
-        const edge=(((py+Math.round(dx))&mask)*size+((px-Math.round(dy))&mask))*4;
-        data[edge]+=86*t;
-        data[edge+2]+=77*t;
-      }
-    }
-  }
-  const tex=new T.DataTexture(new Uint8Array(data.buffer),size,size);
-  tex.name='Astra alloy';
-  tex.wrapS=tex.wrapT=T.RepeatWrapping;
-  tex.minFilter=T.LinearMipmapLinearFilter;
-  tex.magFilter=T.LinearFilter;
-  tex.generateMipmaps=true;
-  tex.needsUpdate=true;
-  return tex;
+const metalwork = () => tile ??= field(new URL('../art/metalwork.webp', import.meta.url),
+  [128, 127, 130, 128], true);
+
+export async function prepareMetalwork(renderer) {
+  const texture = await metalwork().loaded;
+  if (texture) renderer.initTexture(texture);
 }
 
 const varyings=`
@@ -91,6 +38,7 @@ varying vec4 vInlay;
 const coating=`
   float roughnessFactor,metalnessFactor,astraHeight;
   float astraGlow=vAlloy.z;
+  float astraCavity=1.;
   {
   // Local projections stick to a turning helmet or moving arm. Mipmap the
   // three projections independently before blending across curved seams.
@@ -127,8 +75,9 @@ const coating=`
   float pores=fine.r-.5;
   // A bare nick in the enamel exposes the warm substrate. Abrasion
   // accumulates on rolled edges, dark tarnish in sheltered seams.
-  float scuff=clamp(.29+.91*lip+.62*brush-.41*patina,.14,1.);
-  float score=plate*scuff*smoothstep(.062,.46,field.a+.38*fine.a)*closeUp;
+  float scuff=clamp(.17+.91*lip+.48*brush-.26*patina,.08,1.);
+  // Scored metal has a bright-polished lip next to a dark incision.
+  float score=plate*scuff*smoothstep(.31,.68,field.g-field.r+.21*(fine.g-fine.r))*closeUp;
   float oxide=plate*(.26+.65*recess)*(1.-lip)*smoothstep(.052,.35,brush-.71*patina+.19*recess);
   vec3 brass=vec3(.64,.313,.098);
   vec3 bare=mix(diffuseColor.rgb*1.38,brass,.29*gold+.85*glaze);
@@ -153,10 +102,40 @@ const coating=`
   astraHeight=((plate+.84*hide)*(.00171*(field.b-.5)+.00049*(fine.b-.5)-.00037*score)
               +.000071*yarn)*closeUp;
   #ifdef ASTRA_CHASED
+    // Worked bronze has a tight rolled lip and a darker, rougher
+    // shoulder. The exposed enamel shows a finer, shallower polish.
+    // The large ochre lotus scroll is chased into gilding. A lower
+    // relief in the coloured enamel has been filled with translucent dye.
+    float chase=(field.a-.502)*closeUp;
+    float border=(gold+.42*glaze)*(1.-.76*lip);
+    float cut=max(-chase,0.)*border;
+    float ridge=max(chase,0.)*border;
+    float contact=clamp(plate*recess+cut*.87,0.,1.);
+    float rubbed=plate*clamp(.72*lip+.24*patina+score,0.,1.);
+    astraCavity=1.-.61*contact-.31*hide*recess;
+    metalnessFactor=mix(metalnessFactor,.89,.46*rubbed);
+    roughnessFactor=clamp(roughnessFactor+.064*contact+.042*glaze
+        +.021*gold-.057*rubbed,.168,.92);
+    diffuseColor.rgb*=1.-.13*plate-.14*glaze-.17*contact;
+    diffuseColor.rgb*=1.+ridge*.95-cut*1.21;
+    roughnessFactor=clamp(roughnessFactor+cut*.26-ridge*.15,.16,.92);
+    astraHeight*=1.-.34*plate-.09*glaze;
+    astraHeight+=.0029*chase*border;
+    // Cut stones have a small bright table, deep core and a refracted
+    // crescent opposite the key. The facet response follows the viewer.
     if(jewel>.5){
-      metalnessFactor=.291;
-      roughnessFactor=.135;
-      astraGlow*=.38;
+      vec3 N=normalize(vNormal);
+      vec3 V=normalize(vViewPosition);
+      vec3 ray=refract(-V,N,.578);
+      vec3 pavilion=reflect(ray,N);
+      float caustic=pow(max(0.,dot(pavilion,normalize(vec3(.39,-.62,.68)))),12.);
+      float rim=pow(max(0.,1.-abs(dot(N,V))),2.);
+      float facet=.82+.18*field.g;
+      float fire=(.23+3.6*caustic)*facet+rim*.38;
+      metalnessFactor=.18;
+      roughnessFactor=.128;
+      astraGlow*=.22+fire;
+      diffuseColor.rgb*=.44+.32*fire;
     }
   #endif
   }
@@ -176,7 +155,7 @@ const relief=`
 `;
 
 export function patinate(shader){
-  shader.uniforms.astraAlloy={value:tile??=makeTile()};
+  shader.uniforms.astraAlloy={value:metalwork().texture};
   shader.vertexShader=`attribute vec3 surface;
   #ifdef ASTRA_CHASED
     attribute vec4 inlay;
@@ -194,5 +173,9 @@ export function patinate(shader){
     .replace('#include <roughnessmap_fragment>',coating)
     .replace('#include <metalnessmap_fragment>','')
     .replace('#include <normal_fragment_maps>',relief)
+    .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+      // Vertex occlusion in the albedo alone leaves the sky reflected
+      // full-strength inside metal sockets and under plate overhangs.
+      reflectedLight.indirectSpecular*=astraCavity;`)
     .replace('#include <emissivemap_fragment>','totalEmissiveRadiance += diffuseColor.rgb * astraGlow;');
 }

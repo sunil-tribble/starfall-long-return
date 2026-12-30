@@ -1,6 +1,7 @@
 import {diadem} from './faces-diadem.mjs';
 import {gemstone,peacock,chase,tie} from './faces-crown.mjs';
 import {sides,tau} from './faces-atelier.mjs';
+const T=globalThis.THREE;
 const {sin,cos,PI,abs}=Math;
 const gold=0xe6a338,sun=0xffdc81,bronze=0x985327,pearl=0xfff0cc;
 const ruby=0xe30f25,azure=0x1449bf,emerald=0x03ae94;
@@ -105,11 +106,35 @@ function orbital(h) {
     }
   }
 }
+// These are short physical pendulums. A large sun disc hangs lower and
+// returns more slowly than a pearl. Evaluate the damped release directly
+// from the draw phase so seeking a duel restores the same instant.
+function suspension(head,pair,length) {
+  const frequency=Math.sqrt(9.81/(length*.24));
+  const gravity=new T.Vector3(),orientation=new T.Quaternion();
+  return (t,move,attack,cast,release,shock,recover)=>{
+    head.getWorldQuaternion(orientation);
+    gravity.set(0,-1,0).applyQuaternion(orientation.invert());
+    const after=Math.max(0,cast-.65)*1.45;
+    const kick=.17*Math.exp(-5.5*after)*sin(frequency*after);
+    const swing=.084*move*sin(9.58*t-.91)+.013*sin(2.19*t);
+    for(let i=0;i<2;i++){
+      const side=i*2-1;
+      const pitch=-gravity.z*.76+kick+swing+.067*attack-.16*shock+.06*recover;
+      const lean=gravity.x*.77+.071*move*cos(4.79*t)+side*(.035+.031*release+.061*shock);
+      pair[i].rotation.set(Math.max(-.34,Math.min(.38,pitch)),
+        .049*sin(2.9*t+side)+side*(.13*attack-.17*recover),
+        side*Math.max(-.065,Math.min(.37,side*lean)));
+    }
+  };
+}
 function earrings(h) {
-  const {id,n,metal,high,mid,sweep,jewel,stone,brow}=h;
+  const {id,n,high,mid,sweep,jewel,brow}=h;
   if(id==='K15'||id==='K16'||id==='K18'||id==='K23')return;
   const sunDisc=id==='K13'||id==='P18',bell=id==='K14'||id==='K22'||id==='P19',lotus=id==='P16'||id==='P24',broad=id==='P14'||id==='K21';
+  const pair=[];
   for(const side of sides) {
+    let metal=h.metal,stone=h.stone;
     const point=(x,y,z)=>[side*(.31*brow+.022+.76*x+.65*z),.308+y,.032+.76*z-.65*x];
     const at=(x,y,z)=>point(side*x,y,z);
     const ring=(y,r,width,tone)=>{
@@ -118,6 +143,27 @@ function earrings(h) {
     };
     if(mid)ring(-.011,.029,.008,gold);
     jewel(metal,sun,at(0,-.032,.029),.022,.022,.022,n(7,5,4),n(4,3,2));
+    if(high){
+      const mount=new T.Group();
+      mount.name=id+(side<0?' left pendant':' right pendant');
+      mount.position.fromArray(at(0,-.032,.026));
+      mount.userData.joint=true;
+      pair.push(mount);
+      h.group.add(mount);
+      // Leave the stud on the ear. The suspended stone and its fine
+      // jump ring weld together into one rigid part per ear.
+      metal=h.finish('setting',.86,.28);
+      stone=h.finish('cabochon',.19,.14);
+      metal.material.userData.craft=1;
+      stone.material.userData.craft=5;
+      metal.mount=stone.mount=mount;
+      const end=sunDisc?-.047:broad?-.069:bell?-.058:lotus?-.046:-.067;
+      const path=Array.from({length:17},(_,i)=>{
+        const a=i*tau/16;
+        return at(0,-.031+(end+.031)*(.5-.5*cos(a)),.024+.012*sin(a));
+      });
+      sweep(metal,gold,path,.0034,16,5);
+    }
     if(sunDisc||broad) {
       const r=sunDisc?.091:.064;
       h.grid(metal,bronze,n(16,9,5),n(6,3,2),(u,v)=>{
@@ -158,9 +204,16 @@ function earrings(h) {
     }
     if(!sunDisc&&!bell) {
       const r=id==='P13'?.019:.03;
+      if(high){
+        const top=lotus?-.137:broad?-.181:-.116;
+        const bottom=lotus||broad?-.183:-.15;
+        sweep(metal,bronze,[point(0,top,.017),point(0,bottom,.018)],.0053,1,6);
+        ring(bottom+.72*r,.73*r,.0033,gold);
+      }
       jewel(lotus?stone:metal,lotus?pearl:sun,point(0,lotus||broad?-.183:-.15,.018),r,r*1.19,r,n(9,6,4),n(6,3,2));
     }
   }
+  if(high)h.swing=suspension(h.group,pair,sunDisc||broad?.126:.094);
 }
 export function regalia(h) {
   if(h.gear)diadem(h);

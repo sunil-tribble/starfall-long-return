@@ -1,3 +1,4 @@
+import { prepareMetalwork } from '../models/armor-patina.mjs';
 import { grandAltitude } from '../src/armada/catalog.mjs';
 import { clearPitch, landscape } from '../src/field/terrain.mjs';
 import { blockSize, rankBlocks, rankPose } from '../src/field/formation-render.mjs';
@@ -99,7 +100,7 @@ export class GrandField {
     this.powers = new DivinePowers(scene);
     this.ranks = new Ranks(scene, this.capacity, this.effects);
     await this.ranks.prepare(this.rigs.filter(Boolean), this.heroes);
-    await preparePortraits(renderer);
+    await Promise.all([preparePortraits(renderer), prepareMetalwork(renderer)]);
     const horse = this.rigs.find((r) => r?.unit.id === 'K04')?.ranks[4].body;
     this.heroEffects = new HeroEffects(scene, horse, this.sky.noiseMap);
     this.ranks.dust = this.heroEffects;
@@ -135,6 +136,19 @@ export class GrandField {
     linear.dispose();
     renderer.setScissorTest(false);
   }
+  async finishOpeningDraw() {
+    // Submitting the posed archers does not finish their initial upload or
+    // shader compilation. Drain that one draw before the film clock starts.
+    const gl = this.renderer.getContext();
+    if (!gl.fenceSync) return;
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!fence) return;
+    gl.flush();
+    while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) {
+      await new Promise(requestAnimationFrame);
+    }
+    gl.deleteSync(fence);
+  }
   pose(x, z, lift = 0.23) {
     const { camera, center, distance, pitch, yaw, key, scene, size } = this;
     center.set(clamp(x, 0, size), scene.userData.surfaceHeight(x, z) + lift, clamp(z, 0, size));
@@ -151,7 +165,10 @@ export class GrandField {
     const span = clamp(distance * 1.12, 3, 34);
     key.shadow.camera.zoom = 19 / span;
     key.shadow.camera.updateProjectionMatrix();
-    key.shadow.normalBias = Math.max(.0075, span * .00108);
+    // Scale the angular penumbra by the world width of the orthographic
+    // shadow frustum. One texel covers far more ground at army height.
+    key.shadow.radius = 2130 / span;
+    key.shadow.normalBias = Math.max(.0041, span * .00104);
     key.shadow.bias = -Math.max(.000042, .000004 * span);
     key.target.position.copy(center);
     key.position.set(10, 10, -38).add(center);

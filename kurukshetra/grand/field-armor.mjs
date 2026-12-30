@@ -2,6 +2,7 @@ import { detailLevels, orbitalSurface } from '../src/field/lod.mjs';
 
 import { skinShader, stride } from './field-palette.mjs';
 import { finish } from '../models/index.mjs';
+import { skinGrain, skinRelief } from '../models/faces-skin-texture.mjs';
 
 const T = globalThis.THREE;
 
@@ -16,7 +17,6 @@ const pose =
     attribute vec4 flex;
   #endif
   #ifdef RANK_PORTRAIT
-    attribute vec3 rankUV;
     varying vec3 vPortrait;
   #endif
   vec3 weathered(vec3 pigment,float height){
@@ -129,6 +129,47 @@ const pose =
   }
 `;
 
+// Close infantry and riders use the same tissue maps and alloy tile as
+// their articulated counterparts. Their single draw also contains metal,
+// cloth and jewels, so keep the extra tissue samples inside the skin mask.
+const tissue = `
+  if(rankFlesh()){
+    bool painted=vPortrait.z>.5;
+    vec2 uv=painted?vPortrait.xy*2.1:9.*(vGrain.xy+vGrain.z*vec2(.83,-.56));
+    vec4 cells=texture2D(rankSkin,uv);
+    vec4 mask=painted?texture2D(rankRelief,vPortrait.xy):vec4(0.,.19,.45,1.);
+    float value=dot(diffuseColor.rgb,vec3(.26,.63,.11));
+    float exposed=mask.a*smoothstep(.012,.079,value);
+    float oil=mask.g*exposed;
+    float flush=mask.b-.45+.8*(cells.a-.5);
+    // Match the Armory's pigment response under warm sunlight. The
+    // underside of the visor sits inside the shadow map's normal bias.
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(value),.075*exposed);
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.814,.88,.919),exposed);
+    if(painted) diffuseColor.rgb*=1.-.38*smoothstep(.48,.64,vPortrait.y);
+    diffuseColor.rgb*=1.+exposed*(vec3(.14,-.105,-.13)*flush-vec3(.37,.47,.53)*(cells.b-.49));
+    // A thinner, smoother film over the brow, cheek and bridge.
+    roughnessFactor=clamp(.601-.184*oil-.21*(cells.g-.33)+.091*(1.-exposed),.33,.75);
+    astraHeight=exposed*(.00041*(cells.r-.51)-.000061*mask.r);
+  }
+`;
+
+// Wrap the terminator in warm light without blurring eyes or moving
+// highlights. Three has already applied the actor's directional shadow.
+const scatter = `
+  bool rankFlesh(){ return vInlay.x>6.5/255.; }
+  void illuminateRank(const in IncidentLight light,const in GeometricContext g,
+                      const in PhysicalMaterial m,inout ReflectedLight lit){
+    RE_Direct_Physical(light,g,m,lit);
+    if(rankFlesh()){
+      float edge=max(0.,1.-2.4*abs(dot(g.normal,light.direction)));
+      lit.directDiffuse+=light.color*BRDF_Lambert(m.diffuseColor)*vec3(.127,.053,.019)*edge*edge;
+    }
+  }
+  #undef RE_Direct
+  #define RE_Direct illuminateRank
+`;
+
 export function material(rig, air, haze, palette, faces) {
   const uniforms = {
     ...air,
@@ -193,18 +234,7 @@ export function material(rig, air, haze, palette, faces) {
     shader.vertexShader =
       pose +
       shader.vertexShader
-        .replace(
-          '#include <color_vertex>',
-          `#include <color_vertex>
-          vColor.rgb=weathered(vColor.rgb,position.y);
-          #ifdef RANK_PORTRAIT
-            vPortrait=vec3(rankUV.xy,4.*rankUV.z);
-            #ifdef FOOT_SOLDIER
-              if(rankUV.z>0.) vPortrait.z=1.+floor(4.*fract(variant.x*(12.69+variant.x*47.4)));
-            #endif
-          #endif
-`
-        )
+        .replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb=weathered(vColor.rgb,position.y);')
         .replace(
           '#include <beginnormal_vertex>',
           `
@@ -215,8 +245,24 @@ export function material(rig, air, haze, palette, faces) {
         )
         .replace('#include <begin_vertex>', 'vec3 transformed=world;');
     if (palette.userData.portraits) {
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <morphtarget_vertex>',
+        `#include <morphtarget_vertex>
+        // Inlay uses three normalized words, with implicit unit exposure.
+        // Decode the UV slot after patinate sets the default finish.
+        vPortrait=vec3(0.);
+        if(inlay.z>.18) {
+          vPortrait=vec3(inlay.xy,4.*inlay.z);
+          #ifdef FOOT_SOLDIER
+            vPortrait.z=1.+floor(4.*fract(variant.x*(12.69+variant.x*47.4)));
+          #endif
+          vInlay=vec4(7./255.,.45,0.,1.);
+        }
+        vGrain+=vec3(.419,.673,1.119)*(7.*inlay.z+variant.x);
+        `
+      );
       shader.fragmentShader =
-        `uniform sampler2D rankFaces[4];
+        `uniform sampler2D rankFaces[4], rankSkin, rankRelief;
         varying vec3 vPortrait;
         ` +
         shader.fragmentShader.replace(
@@ -232,12 +278,32 @@ export function material(rig, air, haze, palette, faces) {
             diffuseColor.rgb*=skinTone;
           }
         `
-        );
+        )
+        .replace('#include <normal_fragment_begin>', tissue + '\n#include <normal_fragment_begin>')
+        .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + scatter)
+        .replace('#include <lights_physical_fragment>', `
+          #include <lights_physical_fragment>
+          if(rankFlesh()){
+            material.specularColor=vec3(.023);
+            material.specularF90=.61;
+          }
+        `)
+        .replace('#include <transmission_fragment>', `
+          if(rankFlesh()){
+            float level=dot(totalDiffuse,vec3(.26,.63,.11));
+            totalDiffuse+=reflectedLight.indirectDiffuse*(.31*(1.-smoothstep(.026,.15,level)));
+            totalDiffuse/=1.+.36*smoothstep(.112,.62,level);
+            totalSpecular/=1.+1.1*max3(totalSpecular);
+          }
+          #include <transmission_fragment>
+        `);
     }
   };
   if (palette.userData.portraits) {
-    metal.defines = { ...metal.defines, RANK_PORTRAIT: 1 };
+    metal.defines = { ...metal.defines, RANK_PORTRAIT: 1, ASTRA_CHASED: 1 };
     uniforms.rankFaces = { value: faces };
+    uniforms.rankSkin = { value: skinGrain() };
+    uniforms.rankRelief = { value: skinRelief() };
   }
   const { landmarks } = palette.userData;
   if (landmarks) {

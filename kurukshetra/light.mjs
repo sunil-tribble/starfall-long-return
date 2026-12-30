@@ -1,4 +1,5 @@
 import { skyProbe } from "./src/field/armor.mjs";
+import { portraitProbe } from "./models/studio.mjs";
 const T = globalThis.THREE;
 export function light(canvas, studio = false) {
   const renderer = new T.WebGLRenderer({
@@ -10,7 +11,7 @@ export function light(canvas, studio = false) {
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.outputEncoding = T.sRGBEncoding;
   renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = studio ? 1 : 0.93;
+  renderer.toneMappingExposure = studio ? .94 : 0.93;
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(studio ? 32 : 39, 1, studio ? 0.008 : 0.18, studio ? 55 : 240);
   const resize = () => {
@@ -29,13 +30,13 @@ export function light(canvas, studio = false) {
   };
   resize();
   window.addEventListener("resize", resize);
-  scene.environment = skyProbe(renderer, studio);
+  scene.environment = studio ? portraitProbe(renderer).texture : skyProbe(renderer);
   scene.background = new T.Color(studio ? 0x151922 : 0xf6d3a5);
   scene.fog = new T.FogExp2(studio ? 0x1a1d22 : 0xdeb688, studio ? 0.116 : 0.012);
-  const sun = new T.DirectionalLight(studio ? 0xffecd4 : 0xffe0ae, studio ? 2.35 : 2.1);
+  const sun = new T.DirectionalLight(studio ? 0xffebd7 : 0xffe0ae, studio ? 2.17 : 2.1);
   sun.castShadow = true;
   sun.target.position.setScalar(0);
-  const span = studio ? 1.4 : 18;
+  const span = studio ? .92 : 18;
   Object.assign(sun.shadow.camera, {
     left: -span,
     right: span,
@@ -45,20 +46,21 @@ export function light(canvas, studio = false) {
     near: 0.1,
   });
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.normalBias = studio ? 0.0015 : 0.014;
-  sun.shadow.bias = -0.00019;
+  sun.shadow.normalBias = studio ? 0.00096 : 0.014;
+  sun.shadow.bias = studio ? -.000061 : -.00019;
+  sun.shadow.radius = studio ? 1280 : 1;
   const follow = (x, z) => {
-    sun.position.set(x - 1.2 * span, 1.85 * span, z + (studio ? 1.65 : -1.26) * span);
+    sun.position.set(x - (studio ? 2.5 : 1.2) * span, (studio ? 1.61 : 1.85) * span, z + (studio ? 2.02 : -1.26) * span);
     sun.target.position.set(x, 0, z);
   };
   follow(0, 0);
-  const rim = new T.DirectionalLight(studio ? 0x92bcff : 0xffe8c6, studio ? 2.55 : 0.45);
+  const rim = new T.DirectionalLight(studio ? 0xa6caff : 0xffe8c6, studio ? 1.43 : 0.45);
   rim.position.set(4, 2, studio ? -4 : 3);
   scene.add(
     sun,
     sun.target,
     rim,
-    new T.HemisphereLight(studio ? 0xfff6eb : 0xffeed9, 0xae806b, studio ? 0.62 : 0.89),
+    new T.HemisphereLight(studio ? 0xfff6eb : 0xffeed9, 0xae806b, studio ? 0.24 : 0.89),
   );
   return { renderer, scene, camera, sun, follow };
 }

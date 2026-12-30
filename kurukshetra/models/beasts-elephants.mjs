@@ -1,3 +1,4 @@
+import {torso,cranium} from './beasts-anatomy.mjs'
 import {PI,tau,sin,cos,abs,max,sides,X,Y,sub,add,mul,unit,cross,mix,node,joint,frame,span,cat} from './beasts-forge.mjs'
 import {bell,barding} from './beasts-textiles.mjs'
 import {blade,aperture,enamel,chasing} from './beasts-inlay.mjs'
@@ -67,7 +68,7 @@ function trunk(k,head){
   const path=p?
     [[0,.033,.41,.312],[0,-.267,.659,.271],[0,-.598,.818,.235],[0,-.946,1.017,.191],[0,-1.203,1.274,.154],[0,-1.346,1.587,.117],[0,-1.293,1.819,.094],[0,-1.099,1.866,.088],[0,-1.024,1.721,.082]]:
     [[0,.027,.418,.323],[0,-.235,.693,.291],[0,-.418,.991,.255],[0,-.418,1.312,.226],[0,-.238,1.573,.194],[0,.115,1.716,.164],[0,.492,1.734,.144],[0,.741,1.89,.127],[0,.752,2.169,.122]]
-  const at=spine(path), n=pick(18,9,6), segments=pick(16,12,8), pieces=4
+  const at=spine(path), n=pick(18,9,6), segments=pick(16,12,8), pieces=full?8:4
   let g=head
   for(let j=0;j<pieces;j++){
     const pivot=at(j/pieces).point
@@ -127,14 +128,22 @@ function trunk(k,head){
         }
       }
     }
+    if(j&&mid){
+      const r=at(lo).r*.948
+      k.oval(g,m.black,pivot,[r,r,r],pick(10,6))
+    }
+    const strength=4/pieces,lag=(j+.5)*strength-.5
     motion.push(({time,phase,breath,move,attack,style,recoil,brace})=>{
       // The base supports the load while a loose tip curls back toward
       // the tusks. Let the charge straighten the trunk before impact.
       const curl=(style===1?-.16:style===2?.118:style===3?.071:0)*(1-attack)*(1-.44*move)
-      hinge.rotation.y=(j-.6)*curl*.74+(.052+j*.019)*sin(.92*breath-.71*j)+move*.052*sin(tau*phase-.63*j)
-      const drive=attack-(.29+j*.086)*brace
-      hinge.rotation.x=(.34+j*.72)*curl+(.054+j*.018)*cos(.85*breath-.61*j)+move*.062*cos(tau*phase-.75*j)+(p?-.144:.229)*drive-.062*recoil
-      hinge.rotation.z=.051*cos(time*1.26-j*.29)+.049*move*sin(tau*phase-.764*j)-.056*recoil
+      hinge.rotation.y=(lag-.6)*curl*.74+(.052+lag*.019)*sin(.92*breath-.71*lag)+move*.052*sin(tau*phase-.63*lag)
+      const drive=attack-(.29+lag*.086)*brace
+      hinge.rotation.x=(.34+lag*.72)*curl+(.054+lag*.018)*cos(.85*breath-.61*lag)+move*.062*cos(tau*phase-.75*lag)+(p?-.144:.229)*drive-.062*recoil
+      hinge.rotation.z=.051*cos(time*1.26-lag*.29)+.049*move*sin(tau*phase-.764*lag)-.056*recoil
+      hinge.rotation.x*=strength
+      hinge.rotation.y*=strength
+      hinge.rotation.z*=strength
     })
   }
   const tip=at(1)
@@ -163,7 +172,7 @@ function ear(k,head,s){
     const q=cat(edge,u)
     const [x,y,z]=mix([.526+.116*sin(u*PI),.306-.399*u,-.258+.33*u],q,v)
     const ridge=sin(v*PI)*(.205+.035*cos(2*PI*u*subdivisions))
-    return [s*(x+ridge+d),y+(.183-.144*u)*sin(v*PI),z+ridge*.43+d]
+    return [s*(x+ridge+d+v*(p?.054:.142)),y+(.183-.144*u)*sin(v*PI)+v*(.5-u)*.103,z+ridge*.43+d]
   }
   const seg=pick(48,12,6)
   const shell=patch(g,m.shell,face,seg,pick(16,4,2),s===-1)
@@ -306,9 +315,8 @@ function crown(k,g){
   loft(g,p?m.gold:m.dark,[[.622,.198],[.683,.191],[.714,.104],[.803,.053],[.887,.006]],pick(17,8,5))
 }
 function face(k,head) {
-  const {p,m,pick,full,mid,shell,oval,hub,relief,wire,sweep,rod}=k
-  shell(head,m.dark,[[-.718,.355,.291,.048],[-.424,.528,.494,.069],[-.106,.622,.582,.006],[.211,.556,.517,-.009],[.363,.486,.416,-.007],[.476,.376,.342,-.041],[.541,.169,.214,-.052]],pick(26,13,8),.87)
-  oval(head,m.plate,[0,-.281,.216],[.471,.263,.311],pick(19,9,5))
+  const {p,m,pick,full,mid,oval,hub,relief,wire,sweep,rod}=k
+  cranium(k,head)
   crown(k,head)
   for(const s of sides){
     const cheek=frame(head,[s*.424,-.106,.282],[s*.551*s,0,-s*.834],Y)
@@ -317,8 +325,8 @@ function face(k,head) {
     const eye=frame(head,[s*.366,.074,.445],[.763,0,-s*.646],Y)
     const socket=[[-.139,.042],[-.091,-.054],[.015,-.091],[.124,-.033],[.169,.064],[.054,.096]]
     relief(eye,m.black,socket.map(([x,y])=>[s*x,y]),.066,.125,m.plate)
-    relief(eye,m.glass,socket.map(([x,y])=>[.67*s*x,y*.657]),.079)
-    oval(eye,m.light,[0,-.005,.089],[.062,.031,.014],pick(11,6,4),[0,0,s*.253])
+    relief(eye,full?m.pit:m.glass,socket.map(([x,y])=>[.67*s*x,y*.657]),.079)
+    if(!full)oval(eye,m.light,[0,-.005,.089],[.062,.031,.014],pick(11,6,4),[0,0,s*.253])
     if(full)aperture(k,eye,s,true)
     if(mid){
       sweep(eye,m.shell,[[-.191*s,.029,.065,.036],[-.047*s,.111,.071,.064],[.162*s,.136,.071,.072],[.272*s,.101,.014,.028]])
@@ -347,22 +355,8 @@ function face(k,head) {
 }
 
 function barrel(k){
-  const {p,m,pick,body,mid,full,shell,rod,hub,wire,patch,oval,rivet,sweep,lotus,motion}=k
-  const sections=[[-1.883,.192,.293,1.98],[-1.794,.461,.521,1.981],[-1.563,.725,.719,2.004],[-1.167,.813,.836,1.977],[-.777,.786,.842,1.949],[-.373,.825,.853,1.919],[.041,.812,.877,1.931],[.581,.825,.881,1.952],[.981,.854,.843,1.984],[1.314,.729,.718,2.054],[1.579,.517,.536,2.222]]
-  shell(body,m.dark,sections,pick(24,12,8),.872)
-  const flank=(t,a,d=0)=>{
-    const [z,w,h,y]=cat(sections,t)
-    return [(w+d)*sin(a),y+(h+d)*cos(a),z]
-  }
-  const count=pick(9,5,3)
-  for(let j=0;j<count;j++){
-    const belt=(u,v,d=0)=>flank((j+.042+.925*u)/count,tau*v,.042+d+.043*(1-u))
-    patch(body,j%3===0?m.plate:m.black,belt,1,pick(20,10,6),true)
-    if(mid){
-      patch(body,m.under,(u,v)=>belt(.023+.081*u,v,.008),1,pick(20,10),true)
-      if(full)wire(body,m.old,span(20,v=>belt(.026,v,.009)),.012)
-    }
-  }
+  const {p,m,pick,body,mid,full,rod,hub,wire,patch,oval,rivet,sweep,lotus,motion}=k
+  const flank=torso(k,true)
   for(const s of sides){
     const side=mul(X,s)
     for(const f of sides){
@@ -442,6 +436,7 @@ function barrel(k){
 }
 export function howdah(k){
   const head=joint(k.body,[0,2.342,1.748],'Gaja')
+  head.scale.setScalar(1.104)
   barrel(k)
   face(k,head)
   fort(k)

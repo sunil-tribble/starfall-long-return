@@ -1,6 +1,7 @@
 // Kurukshetra air wing. Sections run aft to bow. Each shell also serves
 // as a coordinate system for its own armour, ribs and enamel work.
 import { finishes } from './armor-patina.mjs'
+import { keels } from './fleet-keels.mjs'
 const { sin, cos, PI, abs, pow } = Math
 const tau = 2*PI, zero = [0,0,0]
 const mix = (a,b,t) => a + (b-a)*t
@@ -48,12 +49,12 @@ export function build(id,detail=2) {
     materials.set(color,m)
     return color
   }
-  const gold=alloy(light?0xe0a64e:0xc78a48,.82,.31), gilt=alloy(light?0xffd886:0xe9ac6a,.75,.24)
+  const gold=alloy(light?0xdf9d3f:0xcb8647,.78,.31), gilt=alloy(light?0xffd886:0xe9ac6a,.75,.24)
   const copper=alloy(light?0x905923:0x7d4130,.72,.41), iron=alloy(0x262732,.73,.37)
   const deep=alloy(0x080b16,.54,.37), steel=alloy(light?0x657288:0x554654,.77,.36)
-  const silk=alloy(light?0xff9717:0xb00d20,.07,.58), glass=alloy(light?0x153778:0x650719,.47,.115)
-  const white=alloy(0xc6beb0,.44,.389), pearl=alloy(0xe6dccb,.38,.339), blue=alloy(0x14337b,.56,.33)
-  const navy=alloy(0x0c1f51,.52,.36), black=alloy(0x302731,.67,.45), red=alloy(0x901926,.56,.41)
+  const silk=alloy(light?0xff9504:0xb00d20,.07,.63), glass=alloy(light?0x163787:0x7f0d19,.47,.115)
+  const white=alloy(0xd9cebd,.41,.389), pearl=alloy(0xe6dccb,.38,.339), blue=alloy(0x14337b,.56,.33)
+  const navy=alloy(0x0c1f51,.52,.36), black=alloy(0x302731,.67,.45), red=alloy(0x9f1d27,.53,.417)
   const garnet=alloy(0x6a101c,.49,.39), trim=light?gold:copper, main=light?white:red
   const armor=light?blue:black
   const glow=alloy(light?0x3ddfff:0xff6914,.15,.24,light?0x14ceff:0xff4303,2.1)
@@ -114,7 +115,7 @@ export function build(id,detail=2) {
     // The low-detail ranks retain one baked shade per panel. Only the
     // close model carries the wear mask sampled by the armor shader.
     const sheet=n>=4 && m>=3, edge=!sheet && (n>=4 || m>=4)
-    const panel=.948+.075*cos(start*1.937+n*2.44+color*.31)
+    const panel=.951+.101*cos(start*1.937+n*2.44+color*.31)
     for(let j=0;j<=m;j++) for(let i=0;i<=n;i++){
       pt.fromArray(fn(i/n,j/m)).applyMatrix4(matrix)
       positions.push(pt.x,pt.y,pt.z)
@@ -123,7 +124,8 @@ export function build(id,detail=2) {
         // oxide tint than the rubbed high points of the same metal.
         const margin=Math.min(i,n-i,j,m-j)
         const stain=sheet ? margin===0?.238:margin===1?.089:.016 : .023
-        const wear=high?sin(16*pt.x+6*pt.z)*sin(7*pt.z-15*pt.y)*.058:0
+        const wear=high ? sin(16*pt.x+6*pt.z)*sin(7*pt.z-15*pt.y)*.079
+          +.048*cos(pt.x*31+pt.y*8-pt.z*19) : 0
         const tone=panel-stain+wear
         tint.push(tone,tone-stain*.18,tone-stain*.32)
         if(rims)rims.push(sheet?(margin===0?38:margin===1?163:107):edge?(j===0?102:213):121)
@@ -306,7 +308,7 @@ export function build(id,detail=2) {
   function fan(ark) {
     // Linked sets of flight feathers unfold in sequence as the load
     // shifts outboard. The spars stay on the main wing hinge.
-    const count=ark?7:11, mirror=Math.sign(matrix.determinant())
+    const count=ark?7:10, mirror=Math.sign(matrix.determinant())
     const bands=mid?3:1
     for(let k=0;k<bands;k++) {
       const first=Math.floor(count*k/bands),end=Math.floor(count*(k+1)/bands)
@@ -322,25 +324,27 @@ export function build(id,detail=2) {
     function feather(i) {
       const t=i/(count-1)
       const p0=ark?[1.52+t*.43,.02,.2-t*1.8]:[1.53+t*.49,.084,.205-t*.97]
-      const p1=ark?[3.63+t*.38,.68-t*.43,-.88-t*1.55]:[3.48+t*.38,.56-t*.43,-.43-t*1.7]
-      const p2=ark?[8.1-5.63*pow(t,1.54),1.35-.9*t,-1.42-4.46*sin(1.53*t)]:[8.36-5.93*pow(t,1.31),1.17-1.25*t,-2.26-1.48*sin(2.1*t)]
-      const phi=Math.atan2(p1[2]-p2[2],p2[0]-p1[0]),w=ark?.73:.436
+      const p1=ark?[3.63+t*.38,.911-t*.679,-.88-t*1.55]:[3.48+t*.38,.772-t*.73,-.43-t*1.7]
+      const p2=ark?[8.1-5.63*pow(t,1.54),2.184-2.31*t,-1.42-4.46*sin(1.53*t)]:[8.36-5.93*pow(t,1.31),1.866-2.092*t,-2.03-2.09*sin(2.1*t)]
+      const phi=Math.atan2(p1[2]-p2[2],p2[0]-p1[0]),w=ark?.779:.477
       const a=lerp(p0,p1,.86), b=lerp(a,p2,.566), c=lerp(a,p2,.834)
       b[1]+=.135
       blade([[...p0,w*.46,.097,phi*.45,-.051],[...a,w*.93,.121,phi,-.082],[...b,w*.767,.084,phi,-.047],[...c,w*.35,.047,phi,-.018],[...p2,.003,.004,phi,0]],i%3?white:pearl,gold,phi,true)
     }
     for(let i=0;i<(ark?6:8);i++){
       const t=i/(ark?5:7),x=(ark?2.1:1.83)+t*(ark?2.19:3.22),z=.43-t*(ark?1.83:1.32)
-      const y=.39+t*.39, phi=1.08-t*.55
+      const y=.433+t*.744, phi=1.08-t*.55
       blade([[x-.44,y-.054,z,.25,.081],[x,y,z-.42,.392,.118],[x+.57,y-.03,z-.88,.28,.09],[x+1.04,y-.19,z-1.27,.006,.006]],ark?(i%2?blue:white):gold,ark?gold:copper,phi)
     }
     const wing=blade(ark?[
-      [.7,-.06,.08,1.02,.26],[1.84,.16,-.31,1.074,.302],[3.53,.664,-.83,1.053,.27],[5.238,.92,-1.18,.57,.151],[7.352,1.27,-1.625,.012,.013]
+      [.7,-.06,.08,1.02,.26],[1.84,.16,-.31,1.074,.302],[3.53,.789,-.83,1.053,.27],[5.238,1.337,-1.18,.57,.151],[7.352,1.938,-1.625,.012,.013]
     ]:[
-      [.51,.01,.42,.97,.28],[1.97,.26,.149,.92,.346],[3.36,.542,-.228,.843,.298],[5.481,.86,-1.109,.615,.202],[7.906,1.081,-2.119,.009,.012]
+      [.51,.01,.42,.97,.28],[1.97,.26,.149,.92,.346],[3.36,.633,-.228,.843,.298],[5.481,1.232,-1.109,.615,.202],[7.906,1.74,-2.119,.009,.012]
     ],blue,gold,.27)
     plate(wing,[[.066,.12,.66],[.363,.065,.915],[.536,.094,.803],[.929,.43,.595]],ark?white:blue,.052,gold,.064,3,5)
     flightMechanism(wing,ark)
+    pinionGuard(wing,ark)
+
     lotus(wing,.456,.48,.165,.294,.084)
     const shoulder=blade([[.54,.24,.838,.993,.19],[1.47,.54,.41,.947,.194],[2.393,.643,.222,.721,.178],[3.36,.801,-.369,.049,.04]],white,gold,.39)
     plate(shoulder,[[.052,.18,.7],[.33,.04,.931],[.674,.087,.794],[.97,.32,.57]],pearl,.035,gold,.074)
@@ -367,13 +371,18 @@ export function build(id,detail=2) {
       g.rotation.x=.093*sin(t*3.56+s+p[1])+.09*m
     },()=>{
       const f=(u,v,h=0)=>{
-        const amp=w*(flag?.15:.57), phase=tilt+(flag?.33:.87)*sin(u*8.31+tilt)+.22*u
-        const across=(v-.5)*w*(flag?1:1-.84*u*u), k=u*(1-(1-abs(v*2-1))*(flag?.21:.078)*u*u)
-        return [p[0]+k*((flag?.133:.286)*sin(k*8)+tilt)+across*sin(phase)+h*cos(phase),
-          p[1]+k*amp*sin(7*k+tilt)+across*cos(phase)-h*sin(phase),p[2]-k*len]
+        const wave=sin(u*10.61+tilt),flutter=sin(u*21.76+tilt+v*1.4)
+        const amp=w*(flag?.146:.711), phase=tilt+(flag?.24:.638)*wave+.26*flutter+.21*u
+        const across=(v-.5)*w*(flag?1:1-.483*u*u)
+        const k=u*(1-(1-abs(v*2-1))*(flag?.27:.093)*u*u)
+        return [p[0]+k*((flag?.149:.288)*sin(k*8)+tilt)+.163*wave*u+across*sin(phase)+h*cos(phase),
+          p[1]+k*amp*(wave+.173*flutter)+across*cos(phase)-h*sin(phase),p[2]-k*len]
       }
+      grid(c,lod(5,9,25),high?5:mid?2:1,(u,v)=>f(u,v))
+      // Palette instances draw front faces only. The close material
+      // already draws both sides of its single, thin silk membrane.
+      if(!high)grid(c,mid?9:5,mid?2:1,(u,v)=>f(u,v),true)
       for(const side of [-1,1]){
-        grid(c,lod(5,11,22),mid?3:1,(u,v)=>f(u,v),side<0)
         if(mid)for(const v of [0,.92])grid(gold,high?19:9,1,(a,b)=>f(a,v+b*.078,.004*side),side<0)
       }
       if(high && flag) {
@@ -488,6 +497,88 @@ export function build(id,detail=2) {
     })
   }
 
+  // Structural upper and lower lips of the leading edge. Between them
+  // the retracting intake vanes sit below the shield on the shoulder.
+  function pinionGuard(wing,ark) {
+    const sweep=curve(light?[
+      [1.072,.546,1.238,.514,.662],[1.57,.739,1.232,.619,.751],
+      [2.192,.798,.926,.672,.589],[2.849,.794,.686,.714,.554],
+      [3.422,.781,.514,.629,.414],[4.226,.89,.201,.563,.351],
+      [4.903,1.061,-.182,.359,.281],[5.668,1.203,-.721,.127,.067]
+    ]:[
+      [.668,.364,2.851,.224,.307],[1.23,.533,2.361,.479,.552],
+      [1.923,.558,1.838,.836,.615],[2.414,.509,1.341,.981,.644],
+      [3.26,.387,.636,.892,.543],[3.823,.358,-.017,.75,.404],
+      [4.47,.279,-.791,.431,.326],[5.541,.03,-2.09,.063,.116]
+    ])
+    const guard=(u,v,h=0)=>{
+      const [x,y,z,d,w]=sweep(u)
+      return [x+.188*v,y+(ark?.077:0)-(w+h)*(1-cos(1.422*v))+h,
+        z+(ark?-.268:0)+h-d*(1-sin(1.422*v))]
+    }
+    const under=(u,v,h=0)=>{
+      const [x,y,z,d,w]=sweep(u)
+      return [x+.188-.225*v,y+(ark?.077:0)-.852*w-(h+w*.487)*sin(1.552*v),
+        z+(ark?-.268:0)+h-d*(.014+.729*v)]
+    }
+    const n=lod(7,13,34)
+    // u moves outboard, v wraps down around the nose of the wing.
+    // Reverse that winding before stamping upper and lower panels.
+    const stamped=(s,rows,...args)=>{
+      const panel=plate((u,v,h)=>s(u,1-v,h),rows.map(([a,b,c])=>[a,1-c,1-b]),...args)
+      return (u,v,h)=>panel(u,1-v,h)
+    }
+    grid(deep,n,mid?5:2,(u,v)=>guard(u,v),true)
+    grid(iron,n,mid?3:1,(u,v)=>under(u,v),true)
+    const shield=stamped(guard,[[.006,.104,.891],[.131,.037,.936],[.279,.031,.961],
+      [.392,.136,.671],[.507,.277,.58],[.757,.221,.698],[.976,.318,.369]],
+      main,.069,gold,.062,lod(1,2,5),lod(2,3,6))
+    stamped(under,[[.005,.018,.691],[.291,.026,.916],[.429,.146,.931],[.536,.081,.816],
+      [.785,.044,.756],[.971,.032,.186]],light?white:garnet,.046,trim,.079,lod(1,2,4),lod(1,2,4))
+    if(!mid)return
+    if(light)lotus(shield,.176,.642,.103,.263,.013)
+    else crest(shield,.179,.468,.242,.586)
+    for(let j=0;j<4;j++){
+      const u=.474+j*.104
+      stripe(guard,u,u+.057,.747,.842,j%3?glow:steel,.022,2,2)
+    }
+    if(!high)return
+    for(const u of [.107,.218,.39,.473,.596,.742,.861]){
+      stripe(shield,u,u+.005,.069,.971,deep,.009,1,8)
+      stripe(shield,u+.008,u+.011,.076,.939,gilt,.011,1,8)
+      for(const v of [.131,.862])fastener(shield,u+.021,v,.011,.018)
+    }
+    for(const j of [0,1,2]){
+      const x=.294+.168*j
+      const cap=stamped(guard,[[x,.117,.189],[x+.075,.031,.324],[x+.146,.148,.413],[x+.194,.287,.291]],
+        light?blue:black,.106,gold,.113,4,5)
+      stripe(cap,.152,.846,.219,.31,gilt,.013,8)
+      plate(wing,[[x,.173,.356],[x+.079,.096,.604],[x+.137,.107,.441],[x+.181,.079,.222]],
+        light?pearl:red,.139,trim,.051,4,5)
+    }
+    // Blue compression chambers on Garuda and the Ark. Shyena has a
+    // bank of extended ember vents recessed behind the lower mandible.
+    if(light) {
+      const p=guard(.39,.838,.092)
+      turbine(p,.191)
+      for(const t of [.496,.569,.644,.739])fastener(guard,t,.644,.084,.023)
+    }else{
+      radiator(guard,.378,.617,.129,.279,.078,6)
+      const fin=blade([[1.477,-.207,1.414,.581,.158,.407],[1.676,-.476,1.628,.689,.178,.377],
+        [1.944,-.826,1.819,.461,.131,.35],[2.219,-1.122,1.967,.017,.013,.413]],iron,copper)
+      plate(fin,[[.113,.041,.37],[.453,.084,.807],[.946,.201,.711]],black,.036,trim,.052)
+      for(let j=0;j<3;j++){
+        const v=.197+j*.117
+        plate(fin,[[.113,v,v+.079],[.416,v+.011,v+.086],[.826,v+.141,v+.182]],glow,.058,false,.04,4,2)
+      }
+    }
+    for(let j=0;j<12;j++){
+      const u=.074+j*.069
+      stripe(under,u,u+.019,.319,.871,iron,.051,1,6)
+      stripe(under,u+.006,u+.011,.359,.771,gilt,.059,1,6)
+    }
+  }
+
   function flightMechanism(wing,ark=false) {
     const back=(u,v,h)=>wing(u,1-v,h,-1)
     if(mid)for(let i=0;i<7;i++){
@@ -560,6 +651,7 @@ export function build(id,detail=2) {
       [4.385,.182,-1.571,.914,.163,.691],[5.617,.012,-2.436,.482,.119,.649],[7.34,-.42,-4.277,.005,.009,.72]
     ],black,copper)
     flightMechanism(wing)
+    pinionGuard(wing,false)
     const a=plate(wing,[[.019,.127,.734],[.204,.057,.518],[.443,.033,.686],[.693,.051,.631],[.973,.146,.615]],red,.062,gold,.034,4,6)
     plate(wing,[[.061,.531,.953],[.265,.451,.937],[.426,.651,.932],[.714,.594,.914],[.87,.65,.765]],garnet,.069,copper,.046)
     plate(wing,[[.273,.115,.135],[.402,.079,.474],[.61,.207,.48],[.731,.22,.33]],garnet,.095,trim)
@@ -620,13 +712,11 @@ export function build(id,detail=2) {
     }
   }
 
-  function mask(bird) {
-    // Eagle, falcon and swan have distinct culmen and gape profiles.
-    const beak=hull(bird?[
-      [-.24,.076,.435,.296],[.26,.064,.41,.237],[.72,.008,.272,.157],[1.02,-.079,.141,.107],[1.298,-.194,.005,.005]
-    ]:[
-      [-.483,.062,.56,.351],[.036,.067,.501,.374],[.59,.038,.359,.269],[.915,-.093,.226,.208],[1.134,-.316,.117,.137],[1.259,-.662,.006,.008]
-    ],light?gold:copper,.843)
+  function bill() {
+    const beak=hull([
+      [-.24,.076,.435,.296],[.26,.064,.41,.237],[.72,.008,.272,.157],
+      [1.02,-.079,.141,.107],[1.386,-.244,.005,.005]
+    ],gold,.843)
     pair(()=>{
       plate(beak,[[.032,.016,.26],[.346,.006,.319],[.727,.004,.246],[.957,.031,.176]],light?gold:copper,.027,trim,.032)
       if(mid) {
@@ -647,37 +737,8 @@ export function build(id,detail=2) {
   }
 
   function interceptor() {
-    const fighter=hull([
-      [-4.26,.159,.114,.121],[-3.21,.11,.749,.363],[-1.754,-.051,1.09,.603],[.267,-.029,1.258,.721],[1.96,-.031,.869,.621],
-      [2.74,.009,.673,.46],[3.352,-.032,.411,.262]
-    ],deep,.825)
-    const canopy=hull([
-      [.771,.428,.206,.087],[1.427,.545,.595,.318],[2.029,.556,.573,.394],[2.654,.432,.472,.309],[3.068,.294,.241,.124]
-    ],glass,.861)
-    for(const t of [0,.316,.721,.947])stripe(canopy,t,t+.036,-.288,.288,iron,.022,1,lod(6,12,24))
-    const dorsal=hull([[-4.42,.091,.018,.027],[-3.191,.37,.418,.29],[-1.093,.513,.481,.357],[.314,.599,.589,.245],[1.484,.555,.35,.163]],armor,.671)
-    place([0,.008,3.236],zero,light?1:[.86,.893,1.12],()=>mask(false))
+    body.fighter()
     pair(side=>{
-      plate(fighter,[[.072,.046,.338],[.336,.04,.384],[.553,.032,.296],[.764,.101,.267],[.973,.16,.185]],armor,.068,trim,.081,5,7)
-      const fairing=plate(fighter,[[.415,.054,.38],[.571,.038,.346],[.728,.062,.321],[.789,.104,.352],[.883,.143,.225]],main,.133,gold,.066,4,6)
-      plate(fighter,[[.722,.029,.169],[.783,.044,.188],[.941,.069,.204],[.995,.088,.117]],main,.149,trim)
-      plate(fighter,[[.691,.265,.38],[.822,.23,.39],[.899,.322,.424],[.976,.317,.427]],light?white:garnet,.094,copper)
-      plate(fighter,[[.2,.331,.499],[.53,.324,.491],[.673,.332,.42],[.75,.34,.419],[.864,.398,.451]],iron,.079,steel)
-      plate(dorsal,[[.08,.025,.305],[.407,.013,.263],[.659,.013,.327],[.872,.097,.202]],main,.043,trim)
-      if(mid){
-        stripe(canopy,.034,.98,.23,.264,gold,.033,14)
-        stripe(canopy,.027,.973,.009,.022,steel,.016,17)
-        for(let i=0;i<7;i++){
-          const u=.088+i*.039
-          stripe(dorsal,u,u+.015,.107,.296,iron,.068,1,5)
-          if(high)stripe(dorsal,u,u+.01,.13,.213,i%3?steel:glow,.074,1,4)
-        }
-        if(light)lotus(fairing,.447,.5,.207,.298,.018)
-        else crest(fairing,.453,.497,.508,.782)
-        plate(fighter,[[.789,.212,.215],[.873,.152,.286],[.975,.233,.253]],deep,.121,gold,.084,5,4)
-      }
-      plate(fighter,[[.818,.202,.217],[.874,.202,.245],[.951,.235,.241]],glow,.165,false,.02,4,3)
-      if(high)plate(fighter,[[.831,.213,.217],[.874,.218,.23],[.936,.231,.237]],fire,.17,false,.02,4,2)
       const engine=hull([[-3.55,-.098,.368,.369,.767],[-2.66,-.086,.498,.486,.836],[-1.421,-.047,.546,.511,.896],[-.46,-.081,.507,.367,1.039],[.628,-.034,.078,.092,1.09]],iron,.856)
       for(const v of [-.136,.102,.348]){
         plate(engine,[[.006,v+.018,v+.175],[.305,v,v+.228],[.614,v+.046,v+.212],[.896,v+.061,v+.138]],v===.102?armor:main,.045,trim,.1,4,4)
@@ -690,7 +751,7 @@ export function build(id,detail=2) {
       },()=>{
         if(!light){
           rod([1.037,1.009,-2.437],[1.107,1.712,-2.898],.031,gold,.013)
-          streamer([1.097,1.512,-2.811],3.491,.439,side*.393)
+          streamer([1.097,1.512,-2.811],3.491,.613,side*.393)
         }
         place([.769,.179,-1.373],[0,.159,1.156],1,()=>{
           const s=blade([[0,0,0,.957,.106],[.373,.012,-.51,.861,.111],[1.039,.052,-1.09,.413,.069],[1.638,.079,-1.546,.03,.025]],armor,trim)
@@ -718,19 +779,10 @@ export function build(id,detail=2) {
         }
         gun([1.681,-.23,.947],.168)
       })
-      if(high) {
-        for(const z of [-2.88,-2.53,-2.19]){
-          rod([.393,.383,z],[.756,.401,z+.109],.045,steel)
-          rod([.421,.397,z],[.649,.415,z+.069],.025,gilt)
-        }
-        for(let i=0;i<5;i++){
-          const u=.369+i*.047
-          stripe(fighter,u,u+.018,.392,.471,deep,.103,2,5)
-          stripe(fighter,u,u+.009,.405,.458,i%2?gold:glow,.11,1,4)
-        }
+      if(light&&side===1){
+        rod([.036,1.121,-1.054],[.036,1.776,-1.302],.053,gold,.026)
+        streamer([.036,1.708,-1.248],4.912,.489,.711)
       }
-      if(high) interceptorTrim(fighter,canopy,dorsal)
-      if(light&&side===1)streamer([.036,.869,-.532],5.539,.259,.393)
     })
   }
 
@@ -822,7 +874,7 @@ export function build(id,detail=2) {
     rod(p,[x,y+h,z],.039*scale,steel,.02*scale)
     spire([x,y+h-.046,z],.08*scale,.226*scale)
     streamer([x,y+h-.347*scale,z],1.117*scale,.634*scale,.11,true)
-    streamer([x,y+h-.052*scale,z],(light?3.45:2.49)*scale,.133*scale,.25)
+    streamer([x,y+h-.052*scale,z],(light?3.45:2.49)*scale,(light?.344:.322)*scale,.25)
   }
 
   function citadel(x,y,z,r,h) {
@@ -849,15 +901,16 @@ export function build(id,detail=2) {
       return [-(w+h)*sin(v*tau),y-rho*sin(tilt),z+rho*cos(tilt)]
     }
     grid(cobra?black:navy,lod(7,16,38),lod(6,12,32),(u,v)=>s(u,v))
-    const count=lod(4,6,11)
+    const count=lod(4,6,cobra?9:11)
     for(let i=0;i<count;i++){
       const u=i/count, len=.982/count
-      const breast=plate(s,[[u,-.043,.043],[u+len*.304,-.148,.148],[u+len*.685,-.181,.181],[u+len*1.03,-.132,.132]],cobra?black:i%2?white:pearl,.046,trim,.056,high?2:1,lod(3,5,10))
+      const breast=plate(s,[[u,-.043,.043],[u+len*.304,-.148,.148],[u+len*.685,-.181,.181],[u+len*1.03,-.132,.132]],cobra?copper:i%2?white:pearl,.046,trim,.056,high?2:1,lod(3,5,10))
       if(high) {
         stripe(breast,.056,.109,.057,.951,gilt,.009,1,8)
         if(cobra)for(const side of [1,-1]){
-          const scroll=[[.061,.478],[.236,.348],[.471,.162],[.729,.082],[.922,.174],[.937,.308],[.788,.391],[.636,.33],[.661,.223],[.768,.243]]
-          vein(breast,scroll.map(([a,b])=>[a,.5+(b-.5)*side]),.012,gold,.015)
+          const scroll=[[.037,.478],[.208,.346],[.413,.172],[.586,.098],[.721,.093],[.876,.144],[.937,.223],
+            [.924,.313],[.854,.364],[.754,.376],[.659,.336],[.632,.276],[.684,.229],[.741,.24],[.759,.273]]
+          vein(breast,scroll.map(([a,b])=>[a,.5+(b-.5)*side]),.012,gilt,.015)
         }
       }
       if(!cobra) pair(()=>{
@@ -869,21 +922,40 @@ export function build(id,detail=2) {
   }
   function eyes(s,cobra) {
     pair(()=>{
-      const orbit=plate(s,[[.219,.052,.241],[.487,.119,.356],[.712,.19,.342],[.907,.207,.266]],deep,.058,trim,.046,lod(1,2,4),lod(2,3,6))
-      const iris=plate(orbit,[[.307,.179,.224],[.447,.217,.597],[.609,.349,.613],[.805,.459,.473]],glow,.024,false,.02,lod(1,2,4),lod(1,2,3))
-      if(mid) {
-        if(cobra)plate(iris,[[.402,.507,.53],[.443,.053,.934],[.545,.462,.543]],deep,.016,false,.01,3,2)
-        stripe(iris,.261,.387,.392,.634,fire,.021,2,2)
+      // Inset lens under a stepped orbital ridge. The pupil follows the
+      // curvature of the face rather than lying on a tangent billboard.
+      const orbit=plate(s,[[.219,.093,.204],[.402,.131,.316],[.543,.149,.343],[.732,.186,.319],[.872,.246,.264]],
+        deep,.057,copper,.044,lod(1,2,4),lod(2,3,6))
+      const u=cobra?.538:.519, v=cobra?.496:.456
+      const lens=(a,b,h=0)=>{
+        const phi=a*tau, r=b*.994+.006
+        return orbit(u+cos(phi)*r*(cobra?.108:.212),v+r*(.157*sin(phi)+.074*cos(phi)),
+          h+.009+.037*(1-r*r))
       }
-      plate(s,[[.133,.063,.202],[.447,.031,.154],[.783,.004,.186],[.93,.022,.231]],cobra?black:white,.079,gold,.076,lod(1,2,5),lod(2,3,5))
-      plate(s,[[.035,.178,.213],[.254,.128,.368],[.51,.258,.421],[.789,.306,.391]],cobra?iron:pearl,.074,copper,.058,lod(1,2,4),lod(2,3,5))
-      if(high)stripe(s,.163,.87,.043,.053,gilt,.096,9)
+      grid(glow,lod(6,10,23),lod(1,2,5),(a,b)=>lens(a,b),true)
+      if(mid){
+        grid(fire,high?19:9,2,(a,b)=>lens(a,b*.548,.006),true)
+        grid(trim,high?22:10,1,(a,b)=>lens(a,1+.162*b,.004),true)
+        if(cobra)grid(deep,2,5,(a,b)=>orbit(u+.018*(2*a-1)*sin(PI*b),v+.262*(b-.5),.057-.026*((b-.5)*2)**2))
+      }
+      const brow=plate(s,[[.047,.04,.163],[.289,.029,.143],[.433,.023,.169],[.631,.034,.221],
+        [.732,.068,.211],[.858,.095,.249],[.965,.091,.171]],cobra?iron:white,.091,gold,.041,lod(1,2,4),lod(2,3,5))
+      const cheek=plate(s,[[.051,.153,.271],[.289,.182,.362],[.424,.272,.401],[.631,.313,.39],[.847,.289,.331]],
+        cobra?black:pearl,.071,copper,.05,lod(1,2,4),lod(2,3,5))
+      if(high){
+        stripe(brow,.107,.941,.886,.926,gilt,.011,16)
+        for(const t of [.163,.344,.61,.696,.826])stripe(brow,t,t+.009,.106,.837,steel,.008,1,6)
+        stripe(cheek,.053,.829,.731,.772,gold,.008,13)
+        for(const t of [.192,.497,.713])fastener(cheek,t,.317,.008,.014)
+        plate(s,[[.024,.132,.19],[.134,.172,.289],[.268,.169,.343],[.389,.236,.274]],
+          cobra?iron:white,.103,gold,.071,3,5)
+      }
     })
   }
   function swan() {
     const shaft=neck([
-      [-.338,-.59,1.016,.714,.73],[.094,.024,.799,.669,.682],[.876,.342,.59,.5,-.044],
-      [1.562,.098,.444,.369,-.499],[2.188,-.278,.365,.303,-.296],[2.738,-.324,.357,.304,.348],
+      [-.338,-.59,1.016,.714,.73],[.094,.024,.799,.669,.682],[.876,.346,.642,.593,-.044],
+      [1.562,.098,.444,.369,-.499],[2.188,-.393,.402,.339,-.296],[2.738,-.324,.357,.304,.348],
       [3.214,.123,.412,.321,1.027],[3.31,.579,.427,.357,1.57]
     ],false)
     if(mid)lotus(shaft,.257,0,.117,.122,.083)
@@ -895,14 +967,15 @@ export function build(id,detail=2) {
       g.rotation.x=.1*sin(t*1.67+s*4)+.081*m-.114*a
       g.rotation.y=.118*cos(t*1.29+s*7)
     },()=>{
-      const face=hull([[.132,3.24,.319,.29],[.507,3.375,.49,.402],[.913,3.342,.442,.355],[1.234,3.243,.289,.232],[1.403,3.19,.16,.158]],white,.84)
+      const face=hull([[.132,3.24,.319,.29],[.449,3.344,.469,.374],[.746,3.375,.51,.411],
+        [1.019,3.329,.446,.333],[1.278,3.236,.313,.251],[1.41,3.19,.141,.129]],navy,.854)
       eyes(face,false)
-      place([0,3.161,1.124],[.171,0,0],.789,()=>mask(true))
+      place([0,3.161,1.124],[.171,0,0],.789,bill)
       pair(()=>{
         for(let i=0;i<4;i++){
           const x=.117+i*.123,y=3.638-.123*i,z=.899-.165*i
           place([x,y,z],[.353-.221*i,1.327,.021],1,()=>{
-            blade([[0,.036,0,.1,.047],[.53,.091,.046,.137,.112],[.874,.115,.084,.123,.081],[1.616-i*.08,.329-.139*i,.088,.007,.009]],gold,gilt)
+            blade([[0,.036,0,.1,.047],[.53,.091,.046,.137,.112],[.874,.115,.084,.123,.081],[1.554-i*.079,.258-.131*i,.088,.007,.009]],gold,gilt)
           })
         }
       })
@@ -964,20 +1037,8 @@ export function build(id,detail=2) {
     }))
   }
   function ark() {
-    const keel=hull([[-3.782,-.597,.877,.484],[-3.38,-.567,1.625,.79],[-1.617,-.532,1.95,.94],[.311,-.48,1.786,.832],[1.729,-.413,1.385,.792],[2.67,-.381,.706,.619],[3.06,-.272,.038,.059]],navy,.627)
+    body.ark()
     pair(side=>{
-      if(high) arkTrim(keel)
-      plate(keel,[[.005,.028,.248],[.311,.011,.214],[.568,.033,.233],[.864,.063,.216],[.969,.098,.194]],white,.053,gold,.073,5,7)
-      plate(keel,[[.012,.282,.36],[.326,.248,.361],[.556,.311,.387],[.72,.24,.415],[.879,.257,.334]],white,.077,gold,.086,5,5)
-      plate(keel,[[.094,.36,.489],[.378,.391,.483],[.708,.433,.488],[.892,.347,.407]],pearl,.052,trim,.096,4,5)
-      if(mid) {
-        stripe(keel,.091,.746,.236,.253,steel,.059,14)
-        for(let j=0;j<13;j++){
-          const u=.129+j*.044
-          stripe(keel,u,u+.027,.238,.251,energy,.075,2)
-          if(high)stripe(keel,u,u+.014,.359,.421,trim,.084,1,5)
-        }
-      }
       joint('Pinion',[1.032,-.074,0],(g,t,m,a,s)=>{
         g.rotation.z=side*(.074*sin(t*1.12+s*6)+.088*m+.13*a)
         g.rotation.y=side*(m*.117-a*.086)
@@ -993,7 +1054,7 @@ export function build(id,detail=2) {
     joint('Aegis neck',[0,-.345,2.092],(g,t,m,a,s)=>{
       g.rotation.x=.037*sin(t*1.707+s*3)+.061*m-.079*a
       g.rotation.z=.036*sin(t*.907+s*4)
-    },()=>place([0,-.134,2.211],zero,.875,swan))
+    },()=>place([0,-.176,2.069],zero,1.089,swan))
     place([0,.198,-.958],zero,1,()=>{
       plinth(1.367,2.341,.208,0,gold)
       plinth(1.271,2.326,.132,.122,white)
@@ -1006,84 +1067,98 @@ export function build(id,detail=2) {
     if(mid){
       const disc=(u,v,h=0)=>[v*1.592,-1.797-h,u*1.286-.873]
       lotus(disc,0,0,.761,.603,.016,fire)
-      for(let j=0;j<13;j++){
-        const u=.198+.047*j
-        pair(()=>stripe(keel,u,u+.005,.087,.209,copper,.082,1,6))
-      }
     }
   }
 
   function cobra() {
     const path=[
-      [-.51,-.42,.613,.439,.8],[.072,.091,.486,.467,.71],[.731,.391,.333,.346,-.064],
-      [1.431,.156,.296,.342,-.519],[2.113,-.169,.326,.341,-.382],[2.526,-.193,.37,.341,.463],
+      [-.51,-.42,.706,.529,.8],[.072,.091,.594,.489,.71],[.731,.391,.446,.386,-.064],
+      [1.431,.09,.388,.365,-.519],[2.113,-.281,.354,.361,-.382],[2.526,-.193,.37,.341,.463],
       [2.916,.127,.389,.386,1.036],[2.989,.498,.417,.32,1.57]
     ]
     const bib=neck(path,true)
     if(high)pair(()=>fuelLine(bib,.091,.799,.156,-.008,.051))
-    const hoodWidths=[.403,.589,.626,.871,1.216,1.123,.773,.372]
-    const fanShape=curve(path.map(([y,z,,r,tilt],i)=>[y,z-.059,hoodWidths[i],r*.7,tilt]))
+    // Wrap a fan of pressed metal around the throat. Behind the shoulder
+    // the shell hooks back over the spine, leaving a rolled outer edge.
+    const hoodWidths=[.43,.588,.726,1.012,1.297,1.159,.771,.39]
+    const fanShape=curve(path.map(([y,z,,r,tilt],i)=>[y,z-.087,hoodWidths[i],r*.704,tilt]))
     const hood=(u,v,h=0)=>{
       const [y,z,w,r,tilt]=fanShape(u), x=-(w+h)*sin(v*tau)
-      const bow=(r+h)*cos(v*tau)+x*x*.324
+      const bow=(r+h)*cos(v*tau)+x*x*.349
       return [x,y-bow*sin(tilt),z+bow*cos(tilt)]
     }
-    grid(iron,lod(6,12,32),lod(8,14,38),(u,v)=>hood(u,v))
-    const count=lod(4,6,11)
-    for(let j=0;j<count;j++){
-      const u=.071+.924*j/count,l=.894/count
-      pair(()=>{
-        for(const [v,end] of high?[[.024,.213],[.212,.377],[.37,.486]]:[[.019,.248],[.247,.477]]){
-          const color=!mid||v>.3||v<.1?red:garnet
-          const tile=plate(hood,[[u,v,end-.036],[u+.367*l,v,end],[u+l,v+.008,end]],color,.032,copper,.036,high?3:1,lod(2,3,6))
-          if(high){
-            stripe(tile,.046,.084,.053,.928,gold,.006,1,5)
-            stripe(tile,.934,.979,.03,.978,black,.007,1,5)
-            if(v<.1 || v>.3){
-              // Keel-shaped scales laid on the flaring face of the hood.
-              for(let n=0;n<3;n++){
-                const t=.191+.314*n
-                grid(n===1?garnet:black,3,2,(x,y)=>{
-                  const w=sin(PI*x)
-                  return tile(.109+.741*x,t+.239*w*(y-.5),.009+w*.026*(1-abs(2*y-1)))
-                })
-                stripe(tile,.241,.762,t-.013,t+.013,n===1?gilt:copper,.031,3)
-              }
-            }
-          }
+    grid(iron,lod(6,12,26),lod(8,14,32),(u,v)=>hood(u,v))
+    const count=lod(4,6,10)
+    pair(()=>{
+      for(let j=0;j<count;j++){
+        const u=.023+.949*j/count, l=.938/count
+        const s=(x,v,h=0)=>hood(u+l*x+l*.551*sin(PI*v*1.106),.037+v*.438,h)
+        const tile=plate(s,[[0,.006,.911],[.317,.002,.984],[.997,.011,.94]],j%3?red:garnet,
+          .037,copper,.019,high?2:1,lod(3,6,11))
+        if(mid)stripe(tile,.049,.112,.041,.496,gold,.011,1,high?8:3)
+        if(!high)continue
+        for(const v of [.12,.271,.423,.582,.723,.852]) {
+          const divider=(a,b,h)=>tile(a,v+.013*b-.041*a,h)
+          stripe(divider,0,1,0,1,black,.01,5)
+          stripe(divider,.106,.908,1,1.56,gilt,.013,5)
         }
-      })
-    }
+        stripe(tile,.829,.973,.055,.92,black,.009,1,12)
+        // A shallow V ridge turns across the scutes as the hood bends.
+        for(const v of [.168,.348,.678]){
+          grid(j%3?garnet:red,4,2,(x,y)=>{
+            const w=sin(PI*x)
+            return tile(.106+.736*x,v+.093*w*(y-.5),.009+w*.027*(1-abs(2*y-1)))
+          })
+        }
+      }
+      if(mid) {
+        stripe(hood,.097,.917,.228,.257,copper,.053,high?26:11,2)
+        stripe(hood,.11,.897,.236,.243,gilt,.063,high?26:11)
+      }
+    })
     if(mid) {
-      const spine=plate(hood,[[.014,.427,.573],[.347,.451,.549],[.717,.463,.537],[.973,.432,.568]],black,.067,gold,.089,high?8:5,5)
-      pair(()=>stripe(hood,.071,.964,.228,.244,gold,.05,23))
+      const spine=plate(hood,[[.014,.427,.573],[.347,.451,.549],[.717,.463,.537],[.973,.432,.568]],black,.067,gold,.089,high?7:3,5)
       if(high)for(const u of [.203,.439,.711,.878]) crest(spine,u,.5,.252,.768)
     }
     joint('Cobra skull',[0,2.925,.332],(g,t,m,a,s)=>{
       g.rotation.x=.085*sin(t*1.91+s*3)-a*.163+.19*stroke(.71,.987,a)
       g.rotation.y=.139*cos(t*1.42+s*8)
     },()=>{
-      const skull=hull([[.161,2.901,.285,.292],[.572,3.039,.576,.366],[1.024,3.032,.517,.308],[1.382,2.936,.345,.216],[1.51,2.907,.156,.095],[1.591,2.886,.045,.019]],black,.685)
+      const skull=hull([
+        [.043,2.892,.304,.318],[.361,3.037,.518,.379],[.691,3.084,.644,.378],
+        [.982,3.052,.603,.352],[1.19,3.038,.502,.298],[1.374,2.996,.392,.246],
+        [1.524,2.957,.251,.157],[1.565,2.927,.063,.043]
+      ],black,.684,lod(6,12,24),lod(1,1,3))
       eyes(skull,true)
-      plate(skull,[[.042,-.132,.132],[.439,-.106,.106],[.667,-.083,.083],[.934,-.009,.009]],iron,.057,copper,.083,lod(1,2,4),lod(2,4,6))
-      if(high)crest(skull,.364,0,.58,.114)
+      const casque=plate(skull,[[.013,-.119,.119],[.277,-.123,.123],[.467,-.064,.064],
+        [.552,-.082,.082],[.723,-.043,.043],[.928,-.008,.008]],iron,.085,copper,.071,lod(1,2,4),lod(2,4,6))
+      if(high){
+        stripe(casque,.012,.911,.474,.526,gilt,.014,17)
+        for(let j=0;j<4;j++){
+          const u=.032+j*.169
+          plate(casque,[[u,.051,.947],[u+.127,.139,.861],[u+.233,.51,.519]],j%2?black:steel,.027,gold,.047,3,4)
+        }
+      }
       hull([[.543,2.774,.284,.138],[.917,2.738,.427,.088],[1.297,2.729,.301,.076],[1.394,2.74,.151,.044]],garnet,.778,lod(6,10,16),high?3:1)
       pair(()=>{
-        const tooth=gilt
-        rod([.234,2.799,1.286],[.226,2.549,1.286],.072,tooth,.038)
-        rod([.226,2.549,1.286],[.194,2.358,1.146],.039,tooth,.002)
-        if(mid)for(let j=0;j<6;j++){
-          const x=.398-j*.021,z=.787+j*.074
-          rod([x,2.789,z],[x*.957,2.584-.039*(j%2),z-.024],.038,gold,.002,5)
+        const fang=curve([[.257,2.841,1.336,.089],[.248,2.696,1.391,.073],
+          [.228,2.51,1.346,.037],[.199,2.329,1.264,.002]])
+        grid(gilt,lod(2,4,9),lod(4,6,11),(a,b)=>{
+          const [x,y,z,r]=fang(a)
+          return [x+r*sin(tau*b),y,z+r*cos(tau*b)]
+        },true)
+        if(mid)for(let j=0;j<5;j++){
+          const x=.413-j*.022,z=.819+j*.084
+          rod([x,2.799,z],[x*.949,2.629-.039*(j%2),z-.017],.039,gold,.002,5)
         }
         if(high) {
-          // A recessed sensor sits under the swept upper orbital plate.
-          const visor=plate(skull,[[.145,.051,.066],[.273,.087,.189],[.481,.121,.201],[.663,.124,.142]],black,.105,steel,.093,3,5)
-          stripe(visor,.231,.821,.791,.849,gilt,.007,8)
-          rod([.139,2.973,1.46],[.119,2.951,1.502],.036,deep,.012,6)
-          for(let j=0;j<5;j++){
-            const u=.09+j*.083
-            stripe(skull,u,u+.009,.05,.235,steel,.089,1,6)
+          const cheek=plate(skull,[[.147,.03,.061],[.31,.078,.182],[.491,.071,.161],[.651,.159,.197]],black,.112,steel,.096,3,5)
+          stripe(cheek,.231,.821,.779,.869,gilt,.007,8)
+          const nostril=plate(skull,[[.687,.073,.076],[.757,.071,.189],[.867,.123,.143]],deep,.078,copper,.137,4,5)
+          for(const t of [.36,.51,.67])stripe(nostril,t,t+.046,.199,.809,steel,.012,2)
+          for(let j=0;j<4;j++){
+            const u=.019+.071*j
+            stripe(skull,u,u+.009,.106,.279,steel,.113,1,7)
           }
         }
       })
@@ -1141,8 +1216,8 @@ export function build(id,detail=2) {
     }))
   }
   function naga() {
-    const bottom=hull([[-3.747,-.509,1.183,.684],[-2.37,-.428,2.617,1.028],[-.413,-.49,3.051,1.007],[1.461,-.419,2.73,.879],[2.541,-.467,1.62,.69],[3.123,-.421,.18,.152]],iron,.581)
-    const positions=[[0,.013,2.573,1.037],[-2.138,-.127,1.489,.784],[2.138,-.127,1.489,.784]]
+    body.naga()
+    const positions=[[0,.013,2.573,1.079],[-2.138,-.127,1.489,.887],[2.138,-.127,1.489,.887]]
     for(const [x,y,z,r] of positions){
       joint('Coil array',[x,y,z],(g,t,m,a,s)=>{
         const phase=t*1.619+x*1.167+s*4
@@ -1156,15 +1231,6 @@ export function build(id,detail=2) {
       lightning(x*.869,z-.84,.709*r)
     }
     pair(()=>{
-      plate(bottom,[[.016,.044,.306],[.361,.014,.279],[.712,.036,.24],[.961,.079,.258]],black,.038,copper,.07,lod(1,3,6),lod(2,4,8))
-      plate(bottom,[[.083,.207,.222],[.346,.207,.269],[.71,.169,.235],[.951,.167,.207]],red,.072,gold,.073,lod(1,2,4),lod(2,3,4))
-      plate(bottom,[[.093,.294,.357],[.384,.311,.406],[.61,.276,.413],[.897,.297,.398]],black,.054,steel,.046,lod(1,2,4),lod(2,3,5))
-      if(mid)for(let j=0;j<16;j++){
-        const u=.145+.047*j
-        stripe(bottom,u,u+.033,.255,.28,deep,.057,1,2)
-        stripe(bottom,u,u+.012,.268,.275,j%3?glow:gold,.073,1,2)
-        if(high)stripe(bottom,u+.019,u+.026,.206,.4,copper,.084,1,6)
-      }
       const pod=hull([[-3.382,-.418,.743,.693,2.01],[-2.349,-.347,.91,.819,2.115],[-.587,-.312,.763,.731,2.266],[.777,-.38,.71,.637,2.304],[1.517,-.237,.461,.428,2.18]],iron,.843)
       plate(pod,[[.035,-.156,.139],[.629,-.217,.256],[.942,-.24,.201]],black,.045,copper,.036,lod(1,3,7),lod(3,4,8))
       const dorsal=hull([[-4.291,.039,.031,.039,1.26],[-3.141,.468,.488,.266,1.16],[-1.287,.664,.756,.301,1.211],[.732,.589,.659,.296,1.628],[1.451,.069,.426,.324,2.084]],black,.718)
@@ -1174,7 +1240,7 @@ export function build(id,detail=2) {
         stripe(dorsal,u,u+.009,-.179,.178,iron,.084,1,9)
         if(high)stripe(dorsal,u+.015,u+.019,-.16,.167,copper,.089,1,9)
       }
-      if(high)nagaTrim(bottom,pod,dorsal)
+      if(high)nagaTrim(pod,dorsal)
       drive([2.021,-.414,-3.858],.846)
       if(mid) {
         coil([2.143,.53,-2.579],.401)
@@ -1182,15 +1248,24 @@ export function build(id,detail=2) {
         coil([2.403,.407,.156],.384)
         rod([2.143,.46,-2.436],[2.411,.406,.077],.087,violet)
         citadel(1.001,.912,-.583,.369,1.953)
-        mast([1.542,.798,-1.309],1.575,.761)
+        mast([1.542,.798,-1.309],2.087,.887)
       } else coil([2.143,.53,-2.579],.424)
       if(mid)place([1.399,-1.284,-1.765],[PI,0,0],1,()=>spire(zero,.243,.979))
       streamer([2.753,-.199,-1.388],2.961,.507,.844)
     })
     drive([0,-.408,-4.333],1.098)
-    citadel(0,.447,.648,.839,1.684)
-    citadel(0,.535,-1.621,.686,1.839)
-    mast([0,.569,-2.571],2.229,1)
+    citadel(0,.747,.648,.841,1.864)
+    citadel(0,.983,-1.621,.866,2.064)
+    mast([0,.569,-2.571],3.342,1.173)
+    if(high)pair(()=>{
+      for(let j=0;j<3;j++){
+        const x=.631+j*.157,z=1.574-j*.443
+        coil([x,.712,z],.193+j*.03)
+        rod([x,.621,z],[x+.196,.66,z-.488],.06,copper)
+      }
+      citadel(1.286,.894,-2.241,.346,2.59)
+      spire([1.124,.619,.764],.176,.687)
+    })
     if(mid)coil([0,.592,-2.974],.511)
     // Preserve the keel datum across LOD changes. The field draws every
     // wake from the normalized drive sockets on the far mesh.
@@ -1303,20 +1378,20 @@ export function build(id,detail=2) {
     for(let j=0;j<n;j++) {
       const radius=1-j*(.572/n), h=1.876/n
       place([0,.169+j*h,0],zero,[radius,h,radius],()=>{
-        plinth(.964,.879,.901,.025,mid?navy:copper,1.073)
+        plinth(.964,.879,.901,.025,mid?copper:gold,1.073)
         plinth(1.06,.961,.216,.8,gilt,.843)
         if(!mid)return
         radial(4,()=>{
           if(high){
             box(0,.141,1.018,1.739,.085,.089,gold)
-            box(0,.836,1.021,1.756,.047,.042,blue)
+            box(0,.836,1.021,1.756,.047,.042,pearl)
           }
           const count=high?7:5
           for(let i=0;i<count;i++){
             const t=(i-(count-1)/2)/count, x=t*1.728
             if(high){
               const broad=i===3
-              box(x,.427,.946,.247,.756,.157,broad?jade:navy)
+              box(x,.427,.946,.247,.756,.157,broad?jade:copper)
               arch(x,.506,1.047,.084,.236,.038,broad?pearl:gold)
               box(x-.119,.396,1.045,.056,.569,.059,gilt)
               box(x-.119,.537,1.046,.081,.084,.083,gold)
@@ -1367,58 +1442,8 @@ export function build(id,detail=2) {
     })
   }
   function vimana() {
-    // The chine is deliberately a hard break. The inlaid rails on the
-    // two faces meet over a dark service trench.
-    const sheer=curve([[-4.469,.019,1.646,1.073],[-3.518,.044,2.831,1.376],[-1.601,.017,3.063,1.719],[.891,.025,2.874,1.776],[2.663,.106,2.041,1.392],[4.659,.343,.037,.089]],false)
-    const beam=curve([[.906,0],[1,.176],[.973,.477],[.823,.68],[.692,.952],[.503,1]],false)
-    const flank=(u,v,h=0)=>{
-      const [z,y,w,d]=sheer(u)
-      const [x,k]=beam(v)
-      return [x*w+h,y-d*k-h*v,z]
-    }
+    body.temple()
     pair(()=>{
-      for(let i=0;i<5;i++) {
-        const f=(u,v,h=0)=>flank(u,(v+i)/5,h)
-        grid(i<2?white:i===2?navy:iron,5,1,(u,v)=>f(u,v))
-        if(i<3)stripe(f,0,1,.886,.999,i===2?copper:gold,.014,5)
-      }
-      for(const top of [0,1])grid(top?pearl:iron,5,1,(u,v)=>{
-        const [x,y,z]=flank(u,top?0:1)
-        return [x*v,y,z]
-      },!top)
-      for(const end of [0,1]) grid(white,1,5,(u,v)=>{
-        const [x,y,z]=flank(end,v)
-        return [x*u,y,z]
-      },!!end)
-      for(const [a,b] of [[.043,.297],[.358,.626],[.689,.924]]){
-        plate(flank,[[a,.173,.199],[a+.039,.096,.218],[b-.042,.091,.211],[b,.105,.129]],blue,.054,gold,.126,high?3:1,3)
-        if(mid)for(let i=0;i<5;i++) {
-          const u=mix(a,b,.187+i*.15)
-          stripe(flank,u,u+.012,.137,.16,gilt,.064,1)
-        }
-      }
-      plate(flank,[[.005,.262,.469],[.224,.223,.469],[.354,.273,.707],[.476,.278,.707],[.529,.212,.487]],white,.062,gold,.067,4,4)
-      const ram=plate(flank,[[.506,.223,.429],[.622,.225,.611],[.791,.207,.684],[.919,.199,.443],[.975,.204,.283]],pearl,.071,gold,.061,4,5)
-      lotus(ram,.528,.472,.174,.411,.024)
-      plate(flank,[[.038,.585,.717],[.22,.571,.693],[.362,.781,.896],[.51,.656,.83],[.559,.563,.703],[.741,.726,.837],[.864,.632,.708]],white,.069,gold,.131,3,3)
-      if(mid) {
-        for(let j=0;j<15;j++){
-          const u=.037+j*.056
-          stripe(flank,u,u+.005,.019,.383,copper,.076,1,6)
-          stripe(flank,u,u+.021,.518,.575,steel,.042,1,3)
-          stripe(flank,u,u+.013,.54,.558,glow,.051,1,2)
-          if(high) {
-            stripe(flank,u+.028,u+.039,.718,.897,steel,.033,1,4)
-            stripe(flank,u+.046,u+.052,.684,.896,gold,.044,1,4)
-            stripe(flank,u+.024,u+.033,.351,.363,gilt,.084,1)
-          }
-        }
-      }
-      place([1.969,-1.061,-.319],[.084,.171,-1.332],1,()=>{
-        const skeg=blade([[0,0,0,1.749,.159],[.597,.016,-.163,1.596,.199],[1.03,.024,-.431,1.091,.121],[1.747,.087,-1.664,.006,.009]],white,gold)
-        plate(skeg,[[.069,.136,.822],[.314,.084,.896],[.813,.212,.826],[.957,.482,.503]],blue,.032,trim)
-      })
-      vimanaTrim(flank,sheer)
       drive([1.121,-1.794,1.546],.762,[PI,0,0])
       drive([1.346,-1.739,-2.261],.727,[PI,0,0])
       bombBay(.522,-1.731,-.427,.478,1.121)
@@ -1454,7 +1479,16 @@ export function build(id,detail=2) {
         }
       }
     })
-    if(high)processionalGate()
+    if(high){
+      processionalGate()
+      // The ceremonial banner reaches past the roofline, with a thinner
+      // forked fly beneath the silk and a finial above the halyard.
+      pair(()=>{
+        rod([1.83,1.09,-.564],[1.83,2.694,-.564],.039,gold,.023)
+        spire([1.83,2.663,-.564],.073,.219)
+        streamer([1.83,2.543,-.564],3.797,.416,.746)
+      })
+    }
     if(mid)pavilion(0,.224,-3.265,.468)
     // The aft pennant defines the stern bound used to center the hull.
     mast([0,.421,-3.48],1.63,.661)
@@ -1489,7 +1523,7 @@ export function build(id,detail=2) {
 
   function crescent(side) {
     const bow=blade([
-      [.44,-.042,.102,3.234,.684,.034],[1.428,.094,-.411,2.713,.622,.234],[2.463,.094,-.977,1.962,.416,.357],
+      [.676,-.042,.102,2.663,.684,.034],[1.428,.094,-.411,2.713,.622,.234],[2.463,.094,-.977,1.962,.416,.357],
       [3.847,.058,-1.449,1.336,.312,.183],[5.374,.082,-1.565,.829,.237,.037],[6.419,.123,-1.46,.467,.176,.025]
     ],black,steel)
     const mantle=plate(bow,[[.022,.037,.703],[.196,.057,.81],[.39,.082,.865],[.612,.091,.796],[.954,.163,.801]],iron,.067,copper,.042,5,9)
@@ -1514,7 +1548,7 @@ export function build(id,detail=2) {
       radiator(under,.254,.622,.327,.131,.119,9)
       fuelLine(under,.219,.56,.521,-.164,.097)
     }
-    const chevron=blade([[.407,.243,1.163,1.731,.36,.316],[1.116,.44,.999,1.267,.36,.543],[2.127,.496,-.003,.737,.216,.713],[3.122,.467,-1.172,.183,.102,.843],[4.433,.399,-1.924,.022,.034,.684]],black,trim)
+    const chevron=blade([[.578,.243,1.163,1.489,.36,.316],[1.116,.44,.999,1.267,.36,.543],[2.127,.496,-.003,.737,.216,.713],[3.122,.467,-1.172,.183,.102,.843],[4.433,.399,-1.924,.022,.034,.684]],black,trim)
     plate(chevron,[[.124,.084,.114],[.307,.039,.308],[.461,.123,.56],[.611,.103,.633],[.921,.307,.517]],red,.059,gold,.061,high?5:2,4)
     if(high) {
       for(const u of [.176,.317,.445,.611,.771]) panelLine(chevron,u,.027,.939,.074)
@@ -1562,6 +1596,27 @@ export function build(id,detail=2) {
     })
     if(mid) {
       place([3.336,-.107,-1.378],[.103,-.347,-1.217],1,()=>blade([[0,0,0,.717,.097],[.736,.061,.955,.013,.028]],black,trim))
+      if(high) {
+        // Chased gold wire follows the feathered edges even on the
+        // crescent's reverse sweep. The gutters between bays stay dark.
+        for(let i=0;i<8;i++){
+          const u=.134+.095*i
+          const port=plate(bow,[[u,.009,.074],[u+.048,.004,.166],[u+.086,.017,.096]],
+            i%3?garnet:black,.206,gold,.051,4,5)
+          for(let j=0;j<4;j++){
+            const x=.093+.227*j
+            stripe(port,x,x+.061,.264,.661,i%2?trim:gilt,.009,2,3)
+          }
+          for(const v of [.106,.784])fastener(port,.494,v,.017,.017)
+        }
+        for(let i=0;i<13;i++){
+          const u=.283+i*.043
+          plate(mantle,[[u,.546,.553],[u+.039,.379,.601],[u+.088,.481,.703]],red,.13,copper,.044,4,5)
+          stripe(mantle,u+.051,u+.061,.403,.591,steel,.159,1,6)
+        }
+        fuelLine(bow,.236,.541,.798,-.063,.189)
+        fuelLine(bow,.293,.452,.749,-.061,.196)
+      }
       citadel(3.92,.371,-1.637,.389,1.181)
       mast([3.946,.597,-1.947],1.114,.608)
     }
@@ -1570,14 +1625,15 @@ export function build(id,detail=2) {
   }
 
   function eclipse() {
-    const ridge=hull([[-3.587,-.062,.269,.412],[-2.869,-.057,1.653,.799],[-1.293,.103,1.817,.994],[.816,.11,1.363,.991],[1.917,-.037,.984,.843],[2.627,-.294,.392,.446]],iron,.672)
+    body.eclipse()
     const spear=hull([[.481,-.343,1.084,.664],[1.659,-.557,.916,.563],[2.774,-.684,.511,.347],[3.377,-.839,.291,.233],[4.461,-1.377,.006,.009]],black,.723)
     pair(side=>{
-      plate(ridge,[[.017,.011,.238],[.214,.006,.304],[.673,.02,.243],[.858,.029,.257],[.955,.131,.225]],black,.047,copper,.074,high?8:2,6)
-      plate(ridge,[[.359,.037,.068],[.522,.014,.129],[.762,.061,.179],[.897,.019,.047]],red,.112,gold,.071,4,4)
       plate(spear,[[.038,.133,.309],[.331,.108,.378],[.514,.121,.318],[.917,.028,.247]],black,.083,trim,.097)
       stripe(spear,.251,.978,.061,.097,gold,.067,13)
-      if(high)eclipseTrim(ridge,spear)
+      if(high){
+        for(let j=0;j<8;j++)panelLine(spear,.121+.084*j,.083,.399,.128,steel)
+        radiator(spear,.187,.275,.296,.104,.141,8)
+      }
       crescent(side)
       bombBay(.817,-.973,-.617,.72,1.338)
       const talon=hull([[.412,-.213,.471,.537,1.374],[1.758,-.293,.389,.431,1.086],[2.981,-.616,.166,.183,.689],[3.774,-1.09,.014,.011,.437]],iron,.693)
@@ -1592,40 +1648,70 @@ export function build(id,detail=2) {
       citadel(1.386,.779,-1.771,.511,1.497)
       mast([1.838,.704,-1.794],1.511,.791)
     })
-    drive([0,.053,2.686],.761,[PI/2,0,0])
-    muzzle([0,.053,2.938],.697,true)
+    drive([0,.053,2.686],.799,[PI/2,0,0])
+    muzzle([0,.053,3.013],.83,true)
     drive([0,-.097,-3.54],.822)
     citadel(0,1.054,-.878,.604,1.891)
     if(mid) {
       citadel(0,.87,-2.043,.401,1.496)
-      place([0,.053,2.706],[PI/2,0,0],1,()=>{
-        turn([[.007,.473],[.083,.446,copper],[.109,.411,iron],[.106,.397,gold],[.076,.382,deep],[.078,0,glow]],iron,high?32:16)
-        radial(high?19:11,i=>{
-          box(0,.11,.436,.019,.041,.113,i%3?trim:steel)
-          if(high)box(0,.132,.469,.012,.017,.049,gilt)
-        })
-      })
-      joint('Solar lance',[0,.053,2.772],(g,t,m,a,s)=>{
-        g.rotation.z=-t*.673-s
-        g.scale.setScalar(.956+.039*sin(t*6.41+s)+a*.176)
-      },()=>place([0,.053,2.772],[PI/2,0,0],1,()=>{
-        // The hot centre comes forward through the iris on the firing stroke.
-        const plasma=alloy(0xff4909,.19,.35,0xff3501,1.19)
-        const sqrtCore=v=>Math.sqrt(v*(2-v))
-        grid(plasma,high?32:16,high?10:6,(u,v)=>{
-          const t=u*tau, r=.381*(1-v)
-          return [sin(t)*r,.014+.161*sqrtCore(v),cos(t)*r]
-        })
-        radial(high?23:13,i=>{
-          const span=.087+.059*sin(i*3.32), drift=.39*cos(i*7)
-          grid(i%3?glow:fire,high?7:4,2,(u,v)=>{
-            const t=v*.191+u*(.921+drift), r=.017+u*(i%3?.33:.195)+v*span*.083
-            return [sin(t)*r,.023+.161*sqrtCore(1-r/.381),cos(t)*r]
-          })
-        })
-        turn([[.167,.104],[.183,.068],[.194,0]],fire,high?17:8)
-      }))
+      solarIris()
     }
+  }
+
+  function solarIris() {
+    const seat=[0,.053,2.813], axis=[PI/2,0,0]
+    const ember=alloy(0xff4009,.13,.412,0xff4b00,.784)
+    const plum=alloy(0x792010,.26,.377,0xff4a10,.174)
+    const core=alloy(0xffb43f,.13,.196,0xffaf21,2.38)
+    place(seat,axis,1,()=>{
+      turn([[-.396,.93],[-.214,.98,copper],[.041,.867,iron],[.147,.792,steel],
+        [.166,.717,black],[.188,.654,copper],[.159,.618,gilt],[.073,.589,deep]],iron,high?52:22)
+      radial(high?18:12,i=>{
+        const width=high?.297:.461
+        const petal=(u,v,h=0)=>{
+          const a=(v-.5)*width+u*.319, r=.662+.269*u
+          return [r*sin(a),.214-.241*u*u+.058*sin(PI*v)+h,r*cos(a)]
+        }
+        const tile=plate(petal,[[0,.016,.851],[.416,.004,.97],[.96,.063,.914]],
+          i%3?black:garnet,.021,copper,.067,high?3:1,high?5:2)
+        if(high){
+          fastener(tile,.331,.491,.016,.016)
+          stripe(tile,.516,.879,.411,.559,i%2?ember:gilt,.011,5)
+          stripe(tile,.031,.076,.076,.921,gilt,.003,1,5)
+        }
+      })
+    })
+    joint('Solar lance',seat,(g,t,m,a,s)=>{
+      g.rotation.z=-t*.673-s
+      g.position.z=seat[2]+a*.126
+      g.scale.setScalar(.962+.026*sin(t*6.41+s)+a*.084)
+    },()=>place(seat,axis,1,()=>{
+      // Broken molten cells sit on the same convex surface as their
+      // filament edges. A shorter wavelength of cracks surrounds the core.
+      const plasma=(a,r,h=0)=>[r*sin(a),.087+.174*Math.sqrt(Math.max(0,1-(r/.654)**2))+h,r*cos(a)]
+      grid(plum,high?48:20,high?13:6,(u,v)=>plasma(u*tau,.644*(1-v)))
+      const bands=high?7:4
+      for(let j=0;j<bands;j++){
+        const n=(high?8:4)+j*(high?5:2)
+        for(let i=0;i<n;i++){
+          const cell=(u,v,h=0)=>{
+            const a=(i+.891*u+.067*v)*tau/n+j*1.913
+            const r=.064+.541*(j+.075+.861*v+.167*sin(a*11+v*.91)+.061*cos(a*23))/bands
+            return plasma(a+.093*v+.034*sin(6*a+v*1.4),r,.009+h+.006*sin(PI*u)*sin(PI*v))
+          }
+          const hot=sin(i*3.689+j*1.621)>.136
+          grid(j===0?core:j===1?glow:hot?ember:plum,high?4:2,high?3:1,(u,v)=>cell(u,v))
+          if(high&&hot){
+            stripe(cell,.081,.886,.848,.977,j<3?core:glow,.004,4)
+            stripe(cell,.016,.086,.139,.893,ember,.004,1,4)
+          }
+        }
+      }
+      grid(core,high?32:14,3,(u,v)=>plasma(u*tau,.077*(1-v),.031))
+      if(high)for(let i=0;i<5;i++){
+        grid(i%2?ember:glow,42,1,(u,v)=>plasma(i*1.24+u*3.382,.119+.45*u+.011*sin(u*68)+v*.012,.029))
+      }
+    }))
   }
 
   // Access panels inherit the shell's own stand-off direction. This keeps
@@ -1680,54 +1766,6 @@ export function build(id,detail=2) {
       })
     })
   }
-  function interceptorTrim(fighter,canopy,dorsal) {
-    // Reflective panels between the dark canopy ribs.
-    for(const [a,b] of [[.062,.296],[.359,.704],[.763,.921]]){
-      const pane=plate(canopy,[[a,.031,.143],[a+.018,.028,.154],[b-.024,.03,.159],[b,.051,.139]],jade,.017,steel,.047,4,9)
-      for(let j=0;j<9;j++){
-        const u=.112+j*.088
-        stripe(pane,u,u+.031,.848,.921,j%4===1?glow:iron,.005,1)
-      }
-      stripe(pane,.027,.912,.089,.12,glass,.004,11)
-      for(const u of [.08,.857])fastener(pane,u,.782,.009,.012)
-    }
-    stripe(canopy,.012,.973,.171,.186,steel,.024,17)
-    stripe(canopy,.036,.969,.159,.168,gold,.031,17)
-    stripe(canopy,.082,.904,.132,.141,deep,.022,17)
-    for(const u of [.052,.329,.739,.936]) {
-      stripe(canopy,u,u+.006,.008,.212,gold,.036,1,7)
-      fastener(canopy,u+.018,.193,.041,.019)
-    }
-    for(const u of [.161,.248,.349,.472,.594,.72,.803]){
-      panelLine(fighter,u,.052,.389,.159,copper)
-      panelLine(dorsal,u,.023,.292,.058)
-    }
-    plate(dorsal,[[.083,.023,.071],[.402,.047,.139],[.618,.019,.122],[.856,.031,.042]],light?navy:black,.09,gold,.089,6,4)
-    radiator(dorsal,.426,.104,.153,.139,.119,7)
-    fuelLine(dorsal,.071,.74,.323,.008,.054)
-    fuelLine(fighter,.16,.54,.306,.083,.171)
-    radiator(fighter,.378,.137,.162,.114,.156,8)
-    const cowl=plate(fighter,[[.531,.127,.318],[.629,.072,.329],[.673,.052,.263],[.809,.179,.271]],light?white:red,.208,trim,.049,5,6)
-    panelLine(cowl,.397,.058,.867,.019)
-    for(const v of [.099,.832])for(const u of [.204,.521,.646,.8])fastener(cowl,u,v)
-    plate(fighter,[[.677,.198,.318],[.757,.169,.283],[.857,.126,.154]],light?navy:black,.163,gold,.077,5,4)
-    stripe(fighter,.819,.941,.265,.28,gilt,.149,9)
-    const cheek=plate(fighter,[[.742,.292,.342],[.852,.299,.386],[.956,.284,.363]],main,.138,copper,.123,5,5)
-    radiator(cheek,.224,.179,.532,.591,.044,5)
-    for(let i=0;i<3;i++){
-      const u=.492+.047*i
-      plate(fighter,[[u,.271,.364],[u+.011,.27,.374],[u+.04,.266,.303]],steel,.21,copper,.098,2,4)
-    }
-    const pinion=hull([[-2.789,.408,.058,.041,.893],[-1.898,.462,.228,.17,.998],[-.516,.533,.267,.218,1.147],[.664,.552,.058,.029,1.133]],iron,.847,16,3)
-    plate(pinion,[[.07,-.173,.123],[.354,-.229,.156],[.691,-.178,.134],[.87,-.098,.104]],main,.057,trim,.088,4,5)
-    radiator(pinion,.341,-.077,.397,.141,.089,9)
-    for(let i=0;i<3;i++){
-      const z=-2.091+.419*i
-      rod([.857,.478,z],[1.171,.533,z+.261],.061,steel)
-      rod([.973,.498,z+.088],[1.089,.546,z+.189],.071,gold)
-    }
-  }
-
   function liftCollar(power) {
     turn([[-.493,.998],[-.384,1.166],[-.317,1.143,steel],[-.287,1.037,gold],[-.103,1.025],[.041,.951,copper],[.116,.852],[.127,.759,gilt]],iron,28)
     turn([[.128,.756],[.142,.731,power],[.152,.679,power],[.128,.645,steel]],power,28)
@@ -1737,30 +1775,7 @@ export function build(id,detail=2) {
       box(0,.087,.88,.083,.078,.164,i%2?copper:gold)
     })
   }
-  function arkTrim(keel) {
-    const side=plate(keel,[[.021,.163,.273],[.176,.173,.224],[.472,.146,.193],[.669,.152,.197],[.835,.141,.236],[.931,.193,.271]],white,.117,trim,.109,6,6)
-    for(let i=0;i<9;i++)panelLine(side,.049+i*.107,.079,.91,.017)
-    radiator(side,.247,.307,.136,.374,.053,7)
-    radiator(side,.623,.224,.193,.512,.049,8)
-    fuelLine(keel,.106,.67,.272,.034,.082)
-    fuelLine(keel,.164,.596,.339,.044,.064)
-    for(let i=0;i<8;i++){
-      const u=.109+i*.089
-      panelLine(keel,u,.329,.488,.083)
-      fastener(keel,u,.291,.093,.029)
-    }
-    turbine([1.183,-.741,2.167],.193)
-    const deck=(u,v,h)=>[v,.449+h,u]
-    for(let j=0;j<8;j++)stripe(deck,-3.077+j*.561,-3.061+j*.561,0,1.217,copper,.013,1)
-    for(const x of [.658,1.161,1.23])stripe(deck,-3.091,1.211,x,x+.031,gold,.017,1)
-    for(let j=0;j<6;j++) {
-      const z=-2.856+j*.698
-      spire([1.229,.473,z],.049,.142)
-      if(j===5)continue
-      rod([1.228,.537,z],[1.229,.537,z+.698],.013,trim)
-    }
-  }
-  function nagaTrim(bottom,pod,dorsal) {
+  function nagaTrim(pod,dorsal) {
     plate(pod,[[.111,.095,.316],[.337,.112,.273],[.583,.103,.314],[.887,.161,.256]],black,.124,trim,.052,6,7)
     for(const u of [.156,.268,.473,.574,.771])panelLine(pod,u,.028,.331,.147)
     for(const u of [.171,.449,.67])radiator(pod,u,.179,.161,.081,.179,6,violet)
@@ -1768,73 +1783,8 @@ export function build(id,detail=2) {
     fuelLine(dorsal,.051,.761,.136,.083,.067)
     stripe(dorsal,.044,.937,-.018,.018,copper,.089,23)
     stripe(dorsal,.107,.914,-.005,.005,gilt,.093,20)
-    const rib=plate(bottom,[[.294,.032,.112],[.661,.038,.173],[.857,.079,.249],[.962,.123,.187]],black,.111,copper,.067,8,7)
-    for(const u of [.26,.398,.507,.628,.719,.834])panelLine(rib,u,.083,.867,.018)
-    radiator(rib,.352,.247,.251,.237,.049,7)
-    radiator(rib,.672,.316,.143,.204,.048,7)
-    const bow=plate(bottom,[[.124,.329,.406],[.387,.336,.428],[.791,.328,.473],[.951,.245,.392]],iron,.084,copper,.089,6,5)
-    for(let i=0;i<7;i++)panelLine(bow,.086+i*.134,.094,.895,.013)
-    fuelLine(bottom,.129,.678,.406,.056,.097)
     for(let i=0;i<3;i++)coil([.97+i*.214,-1.151+.037*i,.244-i*.38],.22)
   }
-  function vimanaTrim(flank,sheer) {
-    const floor=(u,v,h=0)=>{
-      const [z,y,w]=sheer(u)
-      return [v*w,y+h,z]
-    }
-    const bow=plate(floor,[[.724,.007,.668],[.807,.006,.839],[.944,.013,.777],[.994,.016,.38]],blue,.046,gold,.082,lod(1,3,6),lod(2,3,7))
-    if(!high)return
-    const base=(u,v,h=0)=>{
-      const [z,y,w,d]=sheer(u)
-      return [v*w*.504,y-d-h,z]
-    }
-    for(let j=0;j<20;j++){
-      const t=.008+j*.048
-      stripe(floor,t,t+.0019,.002,.904,copper,.018,1)
-      stripe(base,t,t+.004,.001,.978,steel,.042,1)
-    }
-    for(const v of [.019,.291,.53,.77,.836]){
-      stripe(floor,.04,.981,v,v+.009,gold,.019,17)
-      stripe(base,.04,.963,v,v+.024,copper,.057,17)
-    }
-    for(const u of [.19,.331,.593,.873])panelLine(bow,u,.064,.942,.031)
-    stripe(bow,.024,.967,.109,.133,gilt,.048,18)
-    for(const t of [.11,.256,.446,.594,.713,.824])fastener(bow,t,.754,.042,.026)
-    for(const u of [.041,.23,.334,.478,.655,.811]){
-      panelLine(flank,u,.014,.552,.109)
-      fastener(flank,u+.028,.19,.117,.029)
-    }
-    const windows=plate(flank,[[.133,.448,.538],[.299,.468,.578],[.376,.541,.624],[.563,.421,.526],[.736,.483,.583],[.884,.389,.489]],navy,.097,trim,.112,5,5)
-    for(let j=0;j<36;j++) {
-      const t=.031+j*.026
-      stripe(windows,t,t+.014,.291,.583,j%5?glow:gilt,.031,1,2)
-    }
-    fuelLine(flank,.071,.667,.743,.134,.079)
-    radiator(base,.12,.171,.186,.223,.092,9)
-    radiator(base,.619,.321,.231,.279,.111,10)
-    for(const t of [.11,.193,.284,.53,.598])panelLine(base,t,.12,.932,.08)
-    const seam=[[-3.387,1.719],[-2.012,1.826],[-.471,1.787],[.763,1.594],[2.283,1.282]]
-    for(let i=1;i<seam.length;i++) {
-      const [a,x]=seam[i-1],[b,z]=seam[i]
-      rod([x,-1.173,a],[z,-1.267,b],.094,steel)
-      rod([x,-1.247,a],[z,-1.337,b],.026,glow)
-    }
-  }
-  function eclipseTrim(ridge,spear) {
-    const brow=plate(ridge,[[.124,.029,.202],[.294,.013,.29],[.542,.017,.236],[.681,.135,.232],[.937,.15,.182]],black,.129,trim,.056,6,6)
-    for(const u of [.147,.243,.434,.586,.696,.853]){
-      panelLine(ridge,u,.011,.349,.143,copper)
-      panelLine(brow,u,.046,.967,.024)
-    }
-    radiator(brow,.198,.396,.159,.257,.068,6)
-    radiator(brow,.629,.517,.203,.171,.044,9)
-    stripe(ridge,.347,.954,.007,.016,gilt,.139,18)
-    fuelLine(spear,.079,.593,.318,-.172,.109)
-    radiator(spear,.187,.275,.296,.104,.141,8)
-    for(let j=0;j<9;j++)panelLine(spear,.121+.084*j,.083,.399,.128,steel)
-    turbine([.944,-.416,1.994],.213)
-  }
-
   function processionalGate() {
     // The stairs climb to an open arcade set into the temple's front wall.
     place([0,.661,.883],zero,1,()=>{
@@ -1879,6 +1829,10 @@ export function build(id,detail=2) {
       for(let j=0;j<7;j++)stripe(walk,-2.836+j*.611,-2.82+j*.611,.134,1.682,copper,.002,1)
     })
   }
+  const body=keels({curve, grid, pair, plate, stripe, hull, blade, rod, lotus,
+    fastener, radiator, turbine, lod, light, mid, high, gold, gilt, copper,
+    iron, deep, steel, white, pearl, navy, blue, black, red, garnet,
+    glass, glow, fire, violet, trim, main, armor, lamp})
   if(id==='P07' || id==='K07')interceptor()
   else if(id==='P11')ark()
   else if(id==='K11')naga()

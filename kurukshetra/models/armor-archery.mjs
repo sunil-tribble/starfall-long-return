@@ -1,6 +1,7 @@
 import {group,sides,vec,sin,cos} from './armor-forge.mjs';
 import {ease,release} from './armor-casts.mjs';
-import {arrow,bow} from './armor-weapons.mjs';
+import {bow,brace,hingeY} from './armor-weapon-bows.mjs';
+import {arrow} from './armor-weapons.mjs';
 
 const T=globalThis.THREE;
 const up=vec([0,1,0]),down=vec([0,-1,0]);
@@ -15,7 +16,6 @@ const form={
   K18:[3.65,.046,.011,.11,.16,3.98], K23:[3.52,-.111,.086,.087,-.386,3.61],
   K25:[3.59,.576,-.043,.06,-.413,3.48],
 };
-const brace=.835;
 // The accelerating stroke lasts roughly one film frame. The hand binds
 // the nock up to this point, even if a hit interrupts the draw.
 const cut=release-.014;
@@ -28,7 +28,7 @@ function fold(draw,reach,x,y){
   if(Math.abs(draw-brace)<.00001&&Math.abs(x)<.00001)return 0;
   for(let j=0;j<14;j++){
     const a=(lo+hi)*.5,c=cos(a),s=sin(a);
-    const h=.516+(reach-.516)*c-brace*s,z=draw-brace*c-(reach-.516)*s;
+    const h=hingeY+(reach-hingeY)*c-brace*s,z=draw-brace*c-(reach-hingeY)*s;
     const r=x*x+z*z;
     if(Math.sqrt(r+(h-y)**2)+Math.sqrt(r+(h+y)**2)>reach*2)lo=a;
     else hi=a;
@@ -49,7 +49,7 @@ export function bowRig(body,left,right,F,sockets){
   sockets.weapon=F.solar?sockets.tip:grip;
   const strings=sides.map(s=>{
     const h=group(body,undefined,undefined,true);
-    F.rod(h,F.hero?F.light:F.energy,[0,0,0],[0,s,0],F.hero?.012:.009,F.hero?.012:.009,5);
+    F.rod(h,F.type===13||!F.hero||F.elder?F.energy:F.light,[0,0,0],[0,s,0],F.hero?.012:.009,F.hero?.012:.009,5);
     if(F.high&&F.hero){
       F.rod(h,F.brass,[0,0,0],[0,s*.069,0],.018,.017,7);
       for(let i=0;i<5;i++)F.rod(h,F.gold,[0,s*(.021+i*.009),0],[0,s*(.023+i*.009),0],.019,.019,7);

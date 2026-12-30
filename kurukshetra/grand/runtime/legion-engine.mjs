@@ -122,7 +122,9 @@ export function copyRanks(frame, spare) {
 }
 
 export function legionPoses(player, factions) {
-  const feed = new LiveFeed({ ...createLegions(player, factions), events: [] }, { worker: true });
+  const opening = createLegions(player, factions);
+  const champions = opening.heroes.flat().map(u => u.id);
+  const feed = new LiveFeed({ ...opening, events: [] }, { worker: true });
   const nextId = feed.get(feed.latest).live.order.length;
   return (result, { buffer, endpoints }) => {
     const { frame, changes } = result;
@@ -138,6 +140,11 @@ export function legionPoses(player, factions) {
     packed.duelDelay = frame.duelDelay;
     packed.steering.data = packMotion(current.steering.data, buffer);
     packed.endpoints = fillFormationPoses(current, new Float32Array(endpoints ?? formationLength(current)));
+    // These champions have no infantry gait in the shared formation
+    // table. Keep their odometers in a spare channel for seekable motion.
+    for (const id of champions) {
+      packed.endpoints[12 * id + 10] = current.steering.sample(id)?.travel ?? 0;
+    }
     return result;
   };
 }

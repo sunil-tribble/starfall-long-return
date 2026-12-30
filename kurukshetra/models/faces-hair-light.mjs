@@ -20,10 +20,14 @@ function strandMap() {
     const x=i+shift+half,t=x%1;
     const tone=shaft[(x|0)%half]*(1-t)+shaft[(x+1|0)%half]*t;
     const p=(i+w*j)*4;
-    bytes[p]=68+148*tone+24*sin(x*.13)+21*sin(.56*x+2*v);
-    bytes[p+1]=47+159*tone+36*cos(.225*x+8*v);
-    bytes[p+2]=61+177*shaft[(x|0)%half];
-    bytes[p+3]=255;
+    // Gaps along the first few millimetres break up the solid edge of
+    // the undercoat. Group short follicles under longer combed locks.
+    const threshold=.017+.031*shaft[(x|0)%half]+.014*sin(x*.519)+.009*cos(x*.227);
+    const opacity=clamp((v-threshold)*14);
+    bytes[p]=(66+121*tone+32*sin(x*.147)+28*sin(.41*x+4*v))*opacity;
+    bytes[p+1]=(74+106*tone+31*cos(.225*x+8*v))*opacity;
+    bytes[p+2]=(75+147*tone)*opacity;
+    bytes[p+3]=255*opacity;
   }
   // Unequal bundles leave channels between locks at a viewing distance
   // where single fibers would all be averaged into one smooth surface.
@@ -33,11 +37,11 @@ function strandMap() {
     const u=centers[cluster]+(random()-.5)*.082,phase=random()*2*PI;
     const pitch=7+8*random(),lean=(random()-.5)*42;
     const streak=.5+.5*sin(7.126*cluster+1.37);
-    const sheen=27+129*streak+93*random();
-    const shift=132+74*sin(cluster*5.713)+91*(random()-.5),hue=random()*255;
+    const sheen=51+82*streak+87*random();
+    const shift=127+47*sin(cluster*5.713)+53*(random()-.5),hue=58+random()*157;
     const start=.002+random()**2*.181,end=1-.31*random()**2;
     const edge=Math.abs(2*u-1);
-    const width=(.724+random()*.86)*(1-.36*edge**4);
+    const width=(1.037+random()*.692)*(1-.53*edge**3);
     for(let j=Math.floor(start*h);j<end*h;j++){
       const v=j/h;
       const wind=sin(PI*v)*(6*sin(8*v+9*u)+5*cos(pitch*v+phase)+2*sin(17*v+cluster));
@@ -69,25 +73,29 @@ function strandMap() {
 const lighting=`
   vec3 strandTangent;
   vec3 fibers;
-  float fringe;
+  float fringe, resolved;
   void illuminateHair( const in IncidentLight light, const in GeometricContext g,
                       const in PhysicalMaterial m, inout ReflectedLight reflected ) {
     vec3 H=normalize(light.direction+g.viewDir);
     float s=dot(strandTangent,H);
     float cosine=dot(g.normal,light.direction);
-    float nl=vStroke.z>1.5 ? .64 : saturate(.32+.68*cosine);
-    float shift=.314*(fibers.g-.5);
-    float first=s-.074-shift, second=s+.17-shift;
-    float glint=exp2(-56.*first*first)*(.0026+.017*fibers.r*fibers.r);
-    float scatter=exp2(-17.*second*second)*(.005+.037*fibers.b);
+    // Face orientation reverses when a curved sheet turns edge on.
+    // Weight the broad pigment lobe by the cylinder, not the ribbon.
+    float nl=vStroke.z>1.5 ? .62 : saturate(.473+.527*cosine);
+    float shift=.187*(fibers.g-.5);
+    float first=s-.061-shift, second=s+.146+shift*.62;
+    // Subpixel fibres share a broader, lower lobe. This keeps a highlight
+    // travelling along a lock from breaking into flashing individual points.
+    float glint=exp2(-(24.+26.*resolved)*first*first)*(.0038+.012*fibers.r)*(.74+.26*resolved);
+    float scatter=exp2(-13.*second*second)*(.011+.031*fibers.b);
     float along=dot(light.direction,strandTangent);
     float wrap=sqrt(max(0.,1.-along*along));
     float backlight=pow(max(0.,dot(-light.direction,g.viewDir)),3.);
-    float lightWidth=(.25+.75*nl)*wrap;
+    float lightWidth=(.19+.81*nl)*wrap;
     reflected.directDiffuse+=light.color*m.diffuseColor*(.23*lightWidth+.029*backlight);
     vec3 tint=sqrt(max(m.diffuseColor,vec3(.00001)));
-    reflected.directSpecular+=light.color*(vec3(glint)+mix(tint,vec3(.12),.42)*scatter)*lightWidth;
-    reflected.directSpecular+=light.color*tint*backlight*(.006+.02*fibers.r+.022*fringe)*wrap;
+    reflected.directSpecular+=light.color*(vec3(.94,.98,1.)*glint+tint*vec3(1.31,.88,.63)*scatter)*lightWidth;
+    reflected.directSpecular+=light.color*tint*backlight*(.024+.048*fibers.r+.052*fringe)*wrap;
     reflected.directSpecular+=light.color*vec3(.00038,.00039,.00046)*fringe*wrap;
   }
   #undef RE_Direct
@@ -109,22 +117,27 @@ const sample=`
   vec3 tangent=u.y*dFdx(vViewPosition)-u.x*dFdy(vViewPosition);
   float handedness=u.x*dFdy(vUv.y)-u.y*dFdx(vUv.y);
   vec3 deformed=tangent*(handedness<0.?-1.:1.)*inversesqrt(max(dot(tangent,tangent),1.e-24));
-  strandTangent=mix(vShaft,deformed,single ? 0. : .14);
+  strandTangent=mix(vShaft,deformed,single ? 0. : .26);
   strandTangent*=inversesqrt(max(dot(strandTangent,strandTangent),1.e-11));
-  diffuseColor.rgb*=vec3(.21+1.81*fibers.r*fibers.r)*mix(vec3(.73,.94,1.21),vec3(.97,1.1,1.08),fibers.b);
+  float tone=.37+1.17*fibers.r*fibers.r;
+  diffuseColor.rgb*=tone*mix(vec3(.74,.89,1.21),vec3(1.04,1.06,1.0),fibers.b);
   float covered=clamp(vStroke.y+.5-abs(vStroke.x),0.,1.);
   covered=min(covered,2.*vStroke.y);
   // End-on cards and tips can become narrower than a single pixel.
   // Account for their projected width before sampling sharp highlights.
   float cardWidth=.5*inversesqrt(max(dot(u,u),1.e-10));
+  resolved=single ? smoothstep(.11,.67,vStroke.y) : smoothstep(.34,9.,cardWidth);
   float margin=.5-abs(vUv.x*2.-1.5);
-  float body=smoothstep(.136,.567,shafts.a);
+  float body=smoothstep(.087,.724,shafts.a);
   if(vStroke.z>.5){
-    float span=smoothstep(0.,.67,margin*cardWidth);
-    float tip=1.-smoothstep(.763,.962,vUv.y);
+    float span=smoothstep(0.,.81,margin*cardWidth);
+    float tip=1.-smoothstep(.748,.982,vUv.y);
     body*=span*tip;
   }
-  diffuseColor.a*=single?covered:body;
+  // Avoid a comb of ink-black cut ends at the forehead. Above the root
+  // the same strand regains its full pigment before it catches the rim.
+  float pigment=.24+.76*smoothstep(.045,.284,vUv.y);
+  diffuseColor.a*=single?covered*pigment:body;
 `;
 // Prefilter the finest hair in screen space. The profile is the overlap
 // of a strand with a pixel footprint, not a cutoff at the pixel center.
@@ -165,8 +178,8 @@ class HairMaterial extends T.MeshStandardMaterial {
       .replace('#include <transmission_fragment>',`
         float silver=smoothstep(.047,.331,diffuseColor.r);
         float luminance=dot(diffuseColor.rgb,vec3(.31,.61,.08));
-        totalDiffuse*=1.-silver*.452;
-        totalDiffuse+=vec3(.087,.126,.155)*luminance*(1.-silver);
+        totalDiffuse*=1.-silver*.47;
+        totalDiffuse+=vec3(.125,.137,.162)*luminance*(1.-silver);
         totalSpecular-=.78*reflectedLight.indirectSpecular;
         #include <transmission_fragment>
       `);

@@ -1,4 +1,5 @@
 import { modelGeometry } from '../models/index.mjs';
+import { strideLength } from '../models/footwork.mjs';
 
 const T = globalThis.THREE;
 const frames = 20;
@@ -149,6 +150,7 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0, ranks = fa
     meshes = parts;
   });
   geo.userData.drives = driveSockets(root);
+  geo.userData.strideLength = strideLength(id, root.children[0].scale.x);
   const landmarks = infantryRegions(geo, root, meshes, id);
   const horse = id.endsWith('04');
   const styles = ranks && (landmarks || horse || id.endsWith('09')) ? rankStyles : 1;
@@ -157,8 +159,11 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0, ranks = fa
   const joint = new Float32Array(geo.attributes.position.count),
     slots = new Map();
   const portraits = [];
-  let uv,
-    start = 0;
+  // A vertex is either portrait paint or a suit finish. Reuse the three
+  // existing UV words. Portrait slots start at .25, temper ends at .125.
+  const painted = ranks && liveSlots && meshes.some(({ material: m }) => m.userData.portrait && m.map);
+  const inlay = painted && new T.BufferAttribute(new Uint16Array(joint.length * 3), 3, true);
+  let start = 0;
   for (const mesh of meshes) {
     let node = mesh;
     while (node !== root && !node.userData.joint) node = node.parent;
@@ -167,15 +172,23 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0, ranks = fa
     // Keep the painted skin on mounted units too. A war elephant has
     // several guards on a single mesh, each with its own texture slot.
     const { map, userData } = mesh.material;
-    if (ranks && liveSlots && userData.portrait && map) {
+    if (inlay && userData.portrait && map) {
       if (!portraits.includes(map)) portraits.push(map);
       const slot = portraits.indexOf(map) + 1;
       if (slot > 4) throw new RangeError('Too many distinct crew portraits on ' + id);
-      uv ??= new T.BufferAttribute(new Uint16Array(joint.length * 3), 3, true);
       const a = mesh.geometry.attributes;
       for (let j = 0; j < n; j++) {
-        uv.setXYZ(start + j, a.uv.getX(j), a.uv.getY(j), slot / 4);
+        inlay.setXYZ(start + j, a.uv.getX(j), a.uv.getY(j), slot / 4);
         geo.attributes.color.copyAt(start + j, a.color, j);
+      }
+    } else if (inlay) {
+      // The first six finishes match armor-patina. All exposed flesh on
+      // these rigs (including the mahouts' necks and ears) has zero metal.
+      const kind = userData.craft ?? (mesh.material.metalness === 0 ? 7 : 0);
+      const { rims, band, course, temper = 0 } = mesh.userData;
+      for (let j = 0; j < n; j++) {
+        const rim = rims ? rims[course ? j % course : Math.floor(j / band)] : 114;
+        inlay.setXYZ(start + j, kind / 255, rim / 255, temper / (8 * 255));
       }
     }
     joint.fill(slots.get(node), start, start + n);
@@ -283,8 +296,8 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0, ranks = fa
   }
   const palette = new T.DataTexture(data, width, height, T.RGBAFormat, T.FloatType);
   if (landmarks) palette.userData.landmarks = landmarks;
-  if (uv) {
-    geo.setAttribute('rankUV', uv);
+  if (inlay) {
+    geo.setAttribute('inlay', inlay);
     geo.userData.portraits = palette.userData.portraits = portraits;
   }
   palette.needsUpdate = true;

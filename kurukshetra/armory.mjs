@@ -1,52 +1,21 @@
 import { catalog } from "./data.mjs";
 import { champions, byId } from "./grand/champions.mjs";
+import { armoryFloor, portraitHall } from "./models/studio.mjs";
+import { CinemaLens } from "./grand/field-optics.mjs";
 import { powerSpec } from "./grand/power-rules.mjs";
 import { model } from "./models/index.mjs";
 import { ease } from "./models/armor-casts.mjs";
-import { light, shade } from "./light.mjs";
+import { light } from "./light.mjs";
 const T = THREE,
   $ = (id) => document.getElementById(id),
   canvas = $("view");
 const { scene, renderer, camera } = light(canvas, true);
 const fill = new T.DirectionalLight(0xffdfcc, 0);
 scene.add(fill, fill.target);
-const floor = new T.Mesh(
-  new T.PlaneGeometry(70, 70),
-  new T.MeshStandardMaterial({ color: 0x202229, roughness: 0.52, metalness: 0.49 }),
-);
-floor.rotation.x = -Math.PI / 2;
-floor.receiveShadow = true;
-scene.add(floor);
-const wells = new T.Mesh(
-  new T.PlaneGeometry(1.3, 1.1),
-  new T.MeshBasicMaterial({
-    map: shade(),
-    transparent: true,
-    depthWrite: false,
-    color: 0x030204,
-    opacity: 0.88,
-  }),
-);
-wells.rotation.x = -Math.PI / 2;
-wells.position.y = 0.002;
-scene.add(wells);
-const rings = new T.Group();
-const brass = new T.MeshStandardMaterial({ color: 0xc18b4f, roughness: 0.58, metalness: 0.93 });
-for (const r of [0.56, 0.575, 0.65, 0.98, 1.02, 1.4, 2.5]) {
-  const m = new T.Mesh(new T.RingGeometry(r, r + 0.003, 196), brass);
-  m.rotation.x = -Math.PI / 2;
-  rings.add(m);
-}
-for (let i = 0; i < 72; i++) {
-  const m = new T.Mesh(new T.PlaneGeometry(0.002, i % 6 ? 0.028 : 0.079), brass),
-    a = (i / 72) * 2 * Math.PI;
-  m.rotation.order = "YXZ";
-  m.rotation.set(-Math.PI / 2, a, 0);
-  m.position.set(0.614 * Math.sin(a), 0.001, 0.614 * Math.cos(a));
-  rings.add(m);
-}
-rings.position.y = 0.003;
-scene.add(rings);
+const { floor, follow } = armoryFloor();
+const hall = portraitHall();
+hall.visible = true;
+scene.add(floor, hall);
 const query = new URLSearchParams(location.search);
 const requested = query.get("unit");
 const skirmish = ["P", "K"].map((prefix) =>
@@ -57,11 +26,12 @@ const armies = [...document.querySelectorAll(".tabs button")];
 const rosters = [...document.querySelectorAll("[data-roster]")];
 const motions = [...document.querySelectorAll("[data-pose]")];
 const portraits = $("units");
-const center = new T.Vector3(), scale = new T.Vector3();
+const center = new T.Vector3(), scale = new T.Vector3(), eye = new T.Vector3();
+let lens;
 // Each drawn bow has a different cant. Look past the string on the
 // draw-hand side unless a shield or crested pauldron fills that view.
 const portraitView = {
-  P03: .385, K03: .379, P04: .821, K04: .791, P09: -.999, K09: -.999,
+  P03: -.492, K03: .379, P04: .62, K04: .62, P09: -.999, K09: -.999,
   P13: -.43, K13: -.43, K15: -.88, P18: -.68, P22: -.91, P24: -.57,
   K18: .36, K23: -.86, K25: -.86,
 };
@@ -257,9 +227,15 @@ renderer.setAnimationLoop((ms) => {
   if (auto) ang += Math.min(.06, t - prev) * .13;
   prev = t;
   const age = Math.max(0, t - started);
-  let attack = 0, motion;
+  let attack = 0, motion, cast = pose === 3 ? Math.min(1, (age % 3.1) / 2.7) : 0;
   if (pose === 2) {
-    if (!byId[unit.id] && current.userData.sockets?.right) {
+    if (byId[unit.id]?.base.dmg) {
+      // Use the duel's draw, impact and follow-through. Divinity has a
+      // separate invocation pose and its own longer timing.
+      const cycle = Math.max(1.34, unit.base.cd);
+      cast = Math.min(1, (age % (cycle + .18)) / cycle);
+      motion = { duel: true, exchange: Math.floor(age / (cycle + .18)), aim: 0 };
+    } else if (!byId[unit.id] && current.userData.sockets?.right) {
       // Give each stroke a visible preparation, then feed the same
       // impact and recoil envelope as the field into the live rig.
       const phase = age % 1.47;
@@ -269,7 +245,7 @@ renderer.setAnimationLoop((ms) => {
     } else attack = Math.pow(.5 - .5 * Math.cos(age * 5), 2);
   }
   current.userData.animate(t, pose === 1 ? 1 : 0, attack,
-    0, pose === 3 ? Math.min(1, (age % 3.1) / 2.7) : 0, motion);
+    0, cast, motion);
   current.position.y = air + (air ? Math.sin(2 * t) * .023 : 0);
   if (closeup) current.userData.sockets.head.localToWorld(center.set(0, .28, .12));
   else center.set(0, .5 * current.userData.size.y + air, 0);
@@ -279,10 +255,22 @@ renderer.setAnimationLoop((ms) => {
     dist * Math.cos(ang) * Math.cos(el),
   ).add(center);
   camera.lookAt(center);
-  fill.intensity = closeup ? .55 : 0;
-  if (closeup) {
-    fill.target.position.copy(center);
-    fill.position.copy(camera.position);
+  fill.intensity = closeup ? .55 : .29;
+  floor.visible = !closeup;
+  hall.position.copy(camera.position);
+  fill.target.position.copy(center);
+  fill.position.copy(camera.position);
+  if (!closeup) {
+    follow(current);
+    return renderer.render(scene, camera);
   }
-  renderer.render(scene, camera);
+  // Keep the near eye in focus as the actor draws or the viewer orbits.
+  // Deck crew and heroes use the same local facial landmarks at different scales.
+  const head = current.userData.sockets.head;
+  camera.updateMatrixWorld();
+  head.worldToLocal(eye.copy(camera.position));
+  eye.set(eye.x < 0 ? -.144 : .144, .466, .294)
+    .applyMatrix4(head.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+  lens ??= new CinemaLens(renderer);
+  lens.render({ scene, renderer, camera, distance: dist, focus: Math.max(camera.near, -eye.z) });
 });

@@ -1,4 +1,6 @@
-import {PI,tau,sin,cos,abs,sides,X,Y,Z,O,mul,mix,sub,offset,node,joint,frame,along,span,cat,crewFace} from './beasts-forge.mjs'
+import {cuirass,limb as riderLimb,visor} from './beasts-riders.mjs'
+import {torso,horseBreast} from './beasts-anatomy.mjs'
+import {PI,tau,sin,cos,abs,sides,X,Y,Z,O,mul,mix,sub,offset,node,joint,frame,span,cat,crewFace} from './beasts-forge.mjs'
 import {locks,barding,banner} from './beasts-textiles.mjs'
 import {aperture,chasing,enamel} from './beasts-inlay.mjs'
 import {complexion,soldierHead} from './faces.mjs'
@@ -55,8 +57,8 @@ function chanfron(k){
     const outline=[[.113,.044],[-.008,.041],[-.093,.005],[-.117,-.051],[.038,-.019],[.089,.003]]
     const mirrored=(sc)=>outline.map(([x,y])=>[s*x*sc,y*sc])
     relief(mask,m.pit,mirrored(1.16),.021,.077,m.under)
-    relief(mask,m.glass,mirrored(.89),.029)
-    relief(mask,m.light,mirrored(.68),.033)
+    relief(mask,full?m.dark:m.glass,mirrored(.89),.029)
+    if(!full)relief(mask,m.light,mirrored(.68),.033)
     if(full){
       aperture(k,mask,s,false)
       wire(mask,m.trim,[[.104*s,.057,.033],[-.011*s,.058,.033],[-.121*s,-.002,.027]],.007)
@@ -116,6 +118,18 @@ function chanfron(k){
         })
       }
     }
+    if(!p){
+      const shard=(u,v,d=0)=>{
+        const t=.014+.934*u
+        return [s*t*.188,.212+.048*v+.071*(1-t)+d,.333-.166*t-.052*v]
+      }
+      patch(skull,m.dark,shard,pick(9,4,2),2,s>0)
+      patch(skull,m.light,(u,v)=>shard(u,.158+.626*v,.005),pick(9,4,2),1,s>0)
+      if(mid){
+        wire(skull,m.old,span(9,u=>shard(u,0,.005)),.007)
+        wire(skull,m.glass,span(9,u=>shard(u,.371,.008)),.009)
+      }
+    }
     if(p&&mid)sweep(skull,m.gold,[[s*.013,.307,.048,.018],[s*.056,.367,-.038,.019],[s*.084,.425,-.144,.003]])
   }
   if(full){
@@ -132,7 +146,7 @@ function chanfron(k){
   }
   motion.push(({breath,phase,move,attack,style,brace,recoil})=>{
     const glance=(style===1?-.181:style===2?.108:style===3?.042:0)*(1-attack)*(1-.64*move)
-    skull.rotation.x=.722+.029*sin(breath)+.091*move*sin(phase*tau+.541)+.139*attack-.124*brace-.138*recoil
+    skull.rotation.x=.722+.029*sin(breath)+.077*move*sin(phase*tau+.541)-.061*attack-.124*brace-.138*recoil
     skull.rotation.y=.045*cos(.64*breath)+glance+.067*recoil
     skull.rotation.z=-.29*glance+.021*move*sin(phase*tau)-.089*recoil
   })
@@ -140,17 +154,20 @@ function chanfron(k){
 }
 
 function mount(k) {
-  const {p,m,body,mid,full,pick,loft,shell,patch,wire,oval,rivet,hub,relief,lotus}=k
-  const contours=[[-1.342,.089,.131,1.32],[-1.235,.274,.293,1.38],[-1.024,.377,.427,1.362],[-.758,.387,.446,1.34],[-.512,.327,.364,1.341],[-.302,.324,.391,1.284],[.051,.349,.442,1.264],[.366,.331,.422,1.278],[.673,.399,.449,1.306],[.922,.364,.406,1.346],[1.103,.176,.281,1.422]]
-  shell(body,m.dark,contours,pick(24,11,7),.863)
-  // Arched cervical stack and overlapping laminae.
-  const neck=[[1.448,.323,.336,.769],[1.675,.337,.342,.807],[1.893,.272,.304,.893],[2.101,.239,.296,.986],[2.279,.211,.289,1.122],[2.414,.185,.266,1.299],[2.509,.136,.179,1.411]]
-  loft(body,m.black,neck,pick(20,10,7))
+  const {p,m,body,mid,full,pick,loft,patch,wire,oval,rivet,hub,relief}=k
+  const flank=torso(k,false)
+  const crest=joint(body,[0,1.55,.739],'Withers')
+  const throat=node(crest,[0,-1.55,-.739])
+  const neck=[[1.421,.337,.37,.782],[1.634,.337,.389,.787],[1.864,.288,.39,.862],
+    [2.103,.241,.372,.965],[2.298,.198,.322,1.106],[2.444,.183,.288,1.312],[2.534,.161,.194,1.425]]
   const scale=(u,v,d=0)=>{
-    const a=tau*(u-.5)
+    const a=tau*(u-.5),c=cos(a),t=sin(a)
     const [y,w,h,z]=cat(neck,v)
-    return [(w+d)*sin(a),y-.107*abs(sin(a))-.068*cos(a),z+(h+d)*cos(a)]
+    const ridge=.017*sin(PI*v)*cos(5*a-1.8*v)
+    return [(w+d+ridge)*t,y-(.087+.094*v)*t*t-(.039+.064*v)*c,z+(h+d)*c]
   }
+  const n=pick(24,11,7)
+  k.skin(throat,m.dark,span(pick(22,9,6),t=>span(n-1,(_,i)=>scale(i/n,t))),{cap:true})
   const segments=pick(7,5,3)
   for(let i=0;i<segments;i++){
     const cuff=(u,v,d=0)=>scale(u,(i+.056+.94*v)/segments,.028*(1-v)+.029+d)
@@ -159,70 +176,76 @@ function mount(k) {
     if(full){
       for(const s of sides){
         const plate=(u,v,d=0)=>cuff(.5+s*(.047+.453*u-.008*sin(PI*v)),v*.86+.067*cos(u*6.4)+.06,d)
-        patch(body,p?m.shell:m.plate,plate,16,4,s<0)
-        patch(body,m.under,(u,v)=>plate(u,v*.094,.003),16,1,s<0)
-        wire(body,m.gold,span(16,u=>plate(u,.104,.006)),.006)
-        wire(body,m.old,span(6,v=>plate(0,v,.005)),.007)
+        patch(throat,p?m.shell:m.plate,plate,16,4,s<0)
+        patch(throat,m.under,(u,v)=>plate(u,v*.094,.003),16,1,s<0)
+        wire(throat,m.gold,span(16,u=>plate(u,.104,.006)),.006)
+        wire(throat,m.old,span(6,v=>plate(0,v,.005)),.007)
         for(const u of [.031,.331,.565]){
           const a=s*(.047+.453*u)*tau
-          rivet(body,plate(u,.283,.005),[sin(a),0,cos(a)],.011,m.old)
+          rivet(throat,plate(u,.283,.005),[sin(a),0,cos(a)],.011,m.old)
         }
         const edge=span(16,t=>plate(.155+.038*sin(t*tau),.467+.257*cos(t*tau),.004))
-        wire(body,m.old,edge,.004,4)
-        patch(body,m.gold,(u,v)=>plate(.155+(u-.5)*.051*sin(PI*v),.262+.413*v,.007),2,6,s<0)
+        wire(throat,m.old,edge,.004,4)
+        patch(throat,m.gold,(u,v)=>plate(.155+(u-.5)*.051*sin(PI*v),.262+.413*v,.007),2,6,s<0)
       }
     }else{
-      patch(body,p?m.shell:m.plate,cuff,pick(24,12,6),mid?2:1)
-      if(mid)patch(body,m.under,(u,v)=>cuff(u,v*.111,.004),pick(24,12),1)
+      patch(throat,p?m.shell:m.plate,cuff,pick(24,12,6),mid?2:1)
+      if(mid)patch(throat,m.under,(u,v)=>cuff(u,v*.111,.004),pick(24,12),1)
     }
   }
   if(full)for(const s of sides){
     const tendon=span(21,t=>scale(.5+s*.029,.133+t*.717,.023))
-    wire(body,m.steel,tendon,.023,7)
-    wire(body,m.old,tendon.map(pt=>offset(pt,s*.009,0,.015)),.009)
+    wire(throat,m.steel,tendon,.023,7)
+    wire(throat,m.old,tendon.map(pt=>offset(pt,s*.009,0,.015)),.009)
     for(let j=0;j<9;j++){
       const t=.206+j*.071
-      k.rod(body,m.dark,scale(.5+s*.029,t,.023),scale(.5+s*.029,t+.019,.023),.026,.029,7,true)
+      k.rod(throat,m.dark,scale(.5+s*.029,t,.023),scale(.5+s*.029,t+.019,.023),.026,.029,7,true)
     }
     const collar=span(22,t=>scale(.5+s*(.196-.059*sin(PI*t)+.099*t),.109+.727*t,.065))
-    wire(body,m.hide,collar,.025,7)
-    wire(body,m.gold,collar.map(pt=>offset(pt,.018*s,0,.016)),.004)
-    wire(body,m.old,collar.map(pt=>offset(pt,.019*s,0,-.017)),.004)
+    wire(throat,m.hide,collar,.025,7)
+    wire(throat,m.gold,collar.map(pt=>offset(pt,.018*s,0,.016)),.004)
+    wire(throat,m.old,collar.map(pt=>offset(pt,.019*s,0,-.017)),.004)
     for(const j of [5,13,21]){
       const o=collar[j]
-      k.disk(body,m.dark,o,mul(X,s),.039,.057,10)
-      k.disk(body,m.gold,offset(o,s*.034,0,0),mul(X,s),.031,.009,9,.026)
-      rivet(body,offset(o,s*.04,0,0),mul(X,s),.011,m.trim)
+      k.disk(throat,m.dark,o,mul(X,s),.039,.057,10)
+      k.disk(throat,m.gold,offset(o,s*.034,0,0),mul(X,s),.031,.009,9,.026)
+      rivet(throat,offset(o,s*.04,0,0),mul(X,s),.011,m.trim)
     }
   }
-  const front=frame(body,[0,1.279,full?1.161:1.094],X,[0,1,.176])
-  relief(front,p?m.cloth:m.shell,[[-.269,.131],[-.217,-.116],[0,-.353],[.217,-.116],[.269,.131],[0,.071]],.031,.104)
-  if(mid)lotus(front,[0,-.125,.037],.105)
-  hub(front,[0,.125,.043],Z,.123,p)
-  if(full)for(const s of sides){
-    const hem=[[s*.249,.103,.04],[s*.201,-.115,.04],[0,-.336,.04]]
-    wire(front,m.trim,hem,.007)
-    for(let j=0;j<9;j++){
-      const pt=mix(hem[1],hem[2],j/9)
-      k.sweep(front,m.gold,[[...pt,.009],[...offset(pt,0,-.029,-.003),.006],[...offset(pt,.003*s,-.062,-.02),.012]],4)
-    }
-    wire(front,m.old,[[s*.203,.104,.048],[s*.029,.007,.048],[0,-.021,.048]],.008)
-  }
-  if(mid)for(const t of [-.451,-.326,.31]){
-    const [,w,h,y]=cat(contours,t<-.4?.425:t<0?.516:.68)
-    patch(body,m.hide,(u,v)=>[(w+.028)*sin(u*tau),y+(h+.029)*cos(u*tau),t+v*.095],pick(18,9),1,true)
-  }
-  const flank=(t,a,d=0)=>{
-    const [z,w,h,y]=cat(contours,t)
-    return [(w+d)*sin(a),y+(h+d)*cos(a),z]
-  }
+  horseBreast(k)
   for(const s of sides){
     const outward=mul(X,s)
-    oval(body,m.black,[s*.212,1.314,.724],[.267,.417,.364],pick(16,9,6))
+    // The lower scapula seats the upper arm. Its fluted outer lames
+    // continue under the edge of the peytral as the leg folds back.
+    const scapula=k.scapula[s]??body
+    const seat=(u,v,d=0)=>{
+      const a=(u-.603)*4.28
+      const r=.211+.029*v+.063*sin(PI*v)+d
+      return [s*(.25+r*cos(a)),.954+.493*v-.088*cos(a)+.048*cos(3*a)*(1-v),
+        .759+(.281+.061*v+d)*sin(a)]
+    }
+    k.patch(scapula,m.dark,seat,pick(19,9,5),pick(9,3,2),s===1)
+    if(mid)for(let i=0;i<2;i++){
+      const rail=(u,v)=>seat(u,.11+.32*i+v*.33+.036*cos(5.3*PI*u),.041-.038*v+.006*cos(11*PI*u))
+      patch(scapula,i===0?m.plate:p?m.shell:m.dark,rail,pick(19,8),pick(4,2),s===1)
+      wire(scapula,m.old,span(pick(19,9),u=>rail(u,0)),.011)
+      if(full){
+        wire(scapula,m.gold,span(20,u=>rail(u,.084)),.004)
+        for(const t of [.414,.666,.817]){
+          const engraving=span(10,v=>rail(t+.048*sin(t*PI)*sin(tau*v),.462+.287*cos(tau*v)))
+          wire(scapula,p?m.old:m.gold,engraving,.003)
+        }
+      }
+      if(full)for(const t of [.23,.396,.575,.73,.881]){
+        rivet(scapula,rail(t,.266),[s*cos(4.28*(t-.603)),0,sin(4.28*(t-.603))],.012)
+      }
+    }
     const shoulder=(u,v,d=0)=>{
       const a=(u-.482)*PI*1.24
-      const r=.272+.033*cos(a)+d+.079*(1-v)
-      return [s*(.202+r*cos(a)),1.196+.462*v-.074*abs(sin(a))-.076*cos(4*a)*(1-v)-.093*v*v*cos(a),.724+.416*sin(a)]
+      const c=cos(a),t=sin(a),flute=.009*cos(11*a)
+      const r=.282+.026*c+d+.041*(1-v)+.034*sin(PI*v)+flute
+      return [s*(.202+r*c),1.167+.468*v+.129*t*t-.045*cos(4*a)*(1-v)-.032*v*v*c,
+        .683+.068*v+(.419+.033*sin(PI*v)+d)*t]
     }
     const guard=patch(body,m.shell,shoulder,pick(30,9,5),pick(10,3,2),s===1)
     enamel(guard,pick(31,10,6),(u,v)=>.666+.228*sin(PI*v)+.117*sin(PI*u))
@@ -310,9 +333,20 @@ function mount(k) {
     }
   }
   locks(k,body,[0,1.539,-1.249],[[0,0,0,1],[0,.062,-.247,1.16],[.09,-.051,-.526,1.27],[.111,-.219,-.968,1.08],[.026,-.161,-1.425,.81]],.099,38,.29)
-  locks(k,body,[0,2.494,1.355],[[0,0,0,.96],[0,.135,-.172,1.2],[.026,.111,-.431,1.24],[0,-.124,-.73,1.01],[.022,-.293,-.945,.75]],.088,33,1.84)
-  if(mid)locks(k,body,[0,2.256,1.036],[[0,0,0,.87],[0,.062,-.188,1.21],[.012,-.041,-.39,.99],[0,-.303,-.729,.82]],.091,18,1.42)
-  return chanfron(k)
+  locks(k,throat,[0,2.494,1.355],[[0,0,0,.96],[0,.135,-.172,1.2],[.053,.091,-.431,1.24],[.123,-.168,-.681,1.01],[.149,-.291,-.798,.75]],.117,33,1.84)
+  if(mid)locks(k,throat,[0,2.256,1.036],[[0,0,0,.87],[0,.062,-.188,1.21],[-.119,-.071,-.39,.99],[-.213,-.336,-.661,.82]],.098,18,1.42)
+  const skull=chanfron(k)
+  k.motion.push(({phase,breath,move,attack,brace,recoil})=>{
+    const beat=phase*tau
+    crest.rotation.x=.021*sin(breath-.49)+move*(.126+.119*sin(beat-.74))+.153*attack-.137*brace-.091*recoil
+    crest.rotation.y=.019*cos(breath*.67)-.026*move*sin(beat)
+    crest.rotation.z=.011*sin(breath*.88)-.024*recoil
+    // The poll stays a sibling of the crest. Rein endpoints use both
+    // glove and bit in the common frame of the barrel.
+    skull.position.set(0,.831,.743).applyQuaternion(crest.quaternion).add(crest.position)
+    skull.quaternion.premultiply(crest.quaternion)
+  })
+  return skull
 }
 
 function helm(k,g){
@@ -320,6 +354,7 @@ function helm(k,g){
   const h=joint(g,[0,.814,.055],'Lancer helm')
   const id=p?'P04':'K04'
   const face=soldierHead(id,pick(2,1,0))
+  visor(k,h)
   h.userData.rankRole='head'
   face.scale.setScalar(.292)
   face.position.set(0,-.116,.009)
@@ -346,7 +381,7 @@ function helm(k,g){
   loft(h,m.black,[[-.119,.065,.039,-.048],[-.079,.091,.075,-.049],[.013,.108,.088,-.047],[.09,.117,.115,-.025]],pick(16,8,6),.806)
   loft(h,m.shell,[[.063,.131,.168],[.074,.152,.18],[.121,.132,.151],[.181,.071,.088],[.186,.031,.038]],pick(18,9,6),.837)
   for(const s of sides) {
-    const side=frame(h,[s*.093,0,0],[0,0,-s],Y)
+    const side=frame(h,[s*.085,0,0],[0,0,-s],Y)
     relief(side,m.plate,[[.112*s,.046],[-.119*s,.042],[-.119*s,-.041],[-.014*s,-.113],[.124*s,-.045]],.032,.092)
     if(full){
       k.hub(side,[.036*s,-.016,.041],Z,.034,p)
@@ -363,7 +398,15 @@ function helm(k,g){
     sweep(h,m.gold,points.map((pt,i)=>[...pt,i===3?.008:.019]),pick(7,4,3))
     sweep(h,m.glass,[[0,.061,.164,.003],[s*.088,.055,.151,.004],[s*.137,.039,.086,.003]],pick(8,4,3))
     if(mid){
-      wire(h,m.black,[[.128*s,.038,.088],[s*.097,-.017,.089],[s*.084,-.086,.063]],.008)
+      wire(h,m.black,[[.128*s,.038,.088],[s*.097,-.017,.089],[s*.082,-.073,.064],[s*.052,-.104,.064]],.009)
+      if(full){
+        // Padded temple lining bridges the gap from skin to hard shell.
+        sweep(h,m.hide,[[s*.109,.051,.077,.023,.037],[s*.095,.023,.067,.02,.034],
+          [s*.086,-.027,.053,.021,.036],[s*.076,-.066,.038,.02,.031],[s*.05,-.092,.017,.019,.026]],9,X,true)
+        wire(h,m.old,span(14,t=>cat([[s*.099,.035,.093],[s*.093,-.015,.093],
+          [s*.084,-.061,.078],[s*.061,-.093,.061],[s*.042,-.105,.067]],t)),.003)
+        for(let i=0;i<4;i++)rivet(h,[s*(.099-.003*i),.012-.017*i,.096-i*.002],Z,.003)
+      }
       sweep(h,p?m.shell:m.dark,[[s*.129,.066,.027,.037],[s*.132,.134,-.083,.037],[s*.113,.183,-.229,.003]])
       if(full) for(let i=0;i<4;i++)rivet(side,[s*(i*.049-.071),.021,.035],Z,.007)
     }
@@ -377,7 +420,7 @@ function helm(k,g){
       relief(brow,p?m.cloth:m.shell,[[0,-.016],[.018,.018],[0,.081],[-.018,.018]],.014,.187)
       oval(brow,m.light,[0,.017,.017],[.009,.012,.005],8)
       for(const s of sides){
-        const cheek=frame(h,[.109*s,-.016,.079],[.577,0,-.817*s],Y)
+        const cheek=frame(h,[.101*s,-.016,.079],[.577,0,-.817*s],Y)
         relief(cheek,m.shell,[[s*-.032,.043],[s*.051,.053],[s*.064,-.036],[s*-.019,-.085],[s*-.031,-.046]],.014,.139)
         for(let j=0;j<3;j++){
           const y=-j*.015,x=(-.024+j*.006)*s
@@ -411,7 +454,7 @@ function helm(k,g){
     const gaze=.213*sin(.91*breath)**7*(1-attack), ride=move*sin(phase*tau-.772)
     const watch=(style===1?-.30:style===2?.25:style===3?-.13:0)*(1-attack)*(1-.37*move)
     h.rotation.y=watch+(p?.077:.063)+.061*sin(.71*breath)+gaze+.113*attack
-    h.rotation.x=.032-.173*move-.171*attack-.034*ride+.031*sin(1.316*breath)+.049*brace-.129*recoil
+    h.rotation.x=.032-.239*move-.241*attack-.034*ride+.031*sin(1.316*breath)+.049*brace-.129*recoil
     h.rotation.z=.028*sin(1.448*breath)+.038*ride-.067*recoil
     plume.rotation.x+=.062*sin(1.763*breath)+.088*ride+.127*attack
     watchFace(sample,.136*sin(.91*breath+.44)**5*(1-attack)+.21*watch,ride)
@@ -479,40 +522,6 @@ function spear(k,g){
     }
   }
 }
-function arm(k,g,a,b,r,s,leg=false){
-  const {m,p,full,mid,pick,loft,oval,hub,wire,rivet}=k
-  const o=along(g,a,b), l=Math.hypot(...sub(a,b))
-  oval(g,m.dark,a,[r,r*1.036,r],pick(10,6,4))
-  loft(o,leg?m.cloth:m.dark,[[0,r*.88],[l*.31,r],[l*.91,r*.734],[l,r*.646]],pick(10,6,4))
-  loft(o,p?m.shell:m.plate,[[.119*l,r*1.06],[.214*l,r*1.132],[.801*l,r*.887],[.847*l,r*.762]],pick(12,6,4),.772)
-  if(mid){
-    for(const t of [.155,.734])loft(o,m.gold,[[l*t,r*(t<.5?1.14:.95)],[l*(t+.049),r*(t<.5?1.14:.95)]],pick(10,6),.76,false,false)
-    if(full){
-      hub(g,offset(a,s*r*.866,0,0),mul(X,s),r*.447)
-      const ridge=(u,t)=>{
-        const w=(1.21-.388*t)*r
-        return [w*sin(u),l*t,w*cos(u)]
-      }
-      for(let i=0;i<4;i++){
-        const theta=i*PI*.5
-        wire(o,m.old,span(7,t=>ridge(theta-.143*sin(t*PI),.191+t*.591)),r*.03)
-        for(const t of [.26,.694])rivet(o,ridge(theta,t),[sin(theta),0,cos(theta)],r*.056)
-      }
-      loft(o,m.under,[[l*.859,r*.86],[l*.897,r*.838]],10,.78,false,false)
-      for(const side of sides){
-        const a=frame(o,[r*.96*side,l*.438,0],[0,0,-side],Y)
-        const panel=[[-.529*r,-.201*l],[.531*r,-.202*l],[.633*r,-.061*l],[0,.279*l],[-.639*r,-.059*l]]
-        k.relief(a,leg?m.cloth:m.shell,panel,.119*r,.144)
-        wire(a,m.trim,[[0,-.172*l,r*.129],[.331*r,-.081*l,r*.133],[0,.147*l,r*.145],[-.331*r,-.081*l,r*.133],[0,-.172*l,r*.129]],.032*r)
-        rivet(a,[0,-.061*l,r*.141],Z,r*.079)
-      }
-      for(const t of [.214,.727,.887]){
-        const w=t>.8?.862:1.258-.401*t
-        wire(o,t>.8?m.trim:m.old,span(14,u=>[w*r*cos(tau*u),l*t,w*r*sin(tau*u)]),.028*r)
-      }
-    }
-  }
-}
 // Each rein is swept in a unit span, then carried between the actual
 // bit and glove. A nod or a full thrust cannot detach either end.
 function reins(k,seat,rider,skull,grip){
@@ -526,28 +535,32 @@ function reins(k,seat,rider,skull,grip){
       for(let j=0;j<7;j++)oval(rein,m.gold,line(.169+j*.114),[.016,.016,.022],7)
       wire(rein,m.old,span(20,t=>offset(line(t),s*.008,.008,0)),.003)
     }
-    motion.push(()=>{
-      a.fromArray(grip).applyQuaternion(rider.quaternion).add(rider.position).add(seat.position)
+    motion.push(({move,phase,attack,brace})=>{
+      a.copy(grip).applyQuaternion(rider.quaternion).add(rider.position).add(seat.position)
       b.set(s*.147,-.079,.491).applyQuaternion(skull.quaternion).add(skull.position).sub(a)
       rein.position.copy(a)
-      rein.scale.z=b.length()
+      const pull=.56*attack+.37*brace+.11*move*cos(phase*tau-.82)
+      rein.scale.set(1-.097*pull,1-.82*pull,b.length())
       rein.rotation.set(-Math.asin(b.y/rein.scale.z),Math.atan2(b.x,b.z),0,'YXZ')
     })
   }
 }
 function rider(k,skull){
-  const {p,m,pick,body,mid,full,loft,oval,wire,relief,lotus,hub,rivet,motion}=k
+  const {p,m,pick,body,mid,full,loft,oval,wire,relief,lotus,rivet,motion}=k
   // The lance hand rotates about the haft. The other closes around the
   // origin of the two reins, so the straps emerge between the fingers.
   function glove(base,s){
     const hand=node(base,O,[0,0,s<0?.081:.29])
-    oval(hand,m.hide,[s*.027,.003,-.014],[.041,.061,.064],11)
+    oval(hand,m.hide,[s*.042,.008,-.011],[.026,.051,.064],13)
+    k.sweep(hand,m.hide,[[s*.043,.031,-.054,.026],[s*.026,.046,-.018,.023],[-s*.006,.044,.021,.018]],8,Z,true)
     for(let i=0;i<4;i++){
       const z=(i-1.5)*.029, y=1-.072*abs(i-1.4)
       const finger=node(hand,[0,0,z],[0,0,s*(.21-i*.074)])
       finger.scale.set(1,y,1)
       k.sweep(finger,m.hide,[[s*.046,-.011,0,.019],[s*.039,-.034,0,.017],[s*.018,-.052,0,.016],[-s*.017,-.049,0,.015],[-s*.035,-.028,0,.014],[-s*.037,.004,0,.012]],8,Z,true)
-      k.sweep(finger,m.plate,[[s*.051,.019,0,.017],[s*.059,-.015,0,.018],[s*.045,-.044,0,.018],[s*.029,-.051,0,.014]],8,Z,true)
+      k.sweep(finger,m.plate,[[s*.046,.022,0,.016],[s*.058,.003,0,.017],[s*.059,-.015,0,.018],[s*.052,-.031,0,.017],[s*.043,-.044,0,.016],[s*.029,-.051,0,.014]],9,Z,true)
+      k.sweep(finger,m.dark,[[-s*.02,-.047,0,.015],[-s*.039,-.027,0,.015],[-s*.039,-.004,0,.012]],7,Z,true)
+      wire(finger,m.old,span(5,t=>[s*(.059+.017*sin(PI*t)),-.018+.008*sin(PI*t),.015*cos(PI*t)]),.0022)
       k.sweep(finger,m.gold,[[s*.028,-.05,0,.016],[s*.009,-.055,0,.016],[-s*.014,-.054,0,.013]],7,Z,true)
       rivet(finger,[s*.073,-.012,0],mul(X,s),.009)
       wire(finger,m.old,[[s*.061,-.02,.009],[s*.049,-.048,.01],[s*.03,-.055,.006]],.002)
@@ -558,26 +571,70 @@ function rider(k,skull){
     const back=frame(hand,[s*.061,.021,-.008],[0,0,-s],Y)
     relief(back,p?m.shell:m.dark,[[-.054,.029],[.041,.028],[.051,-.017],[0,-.031],[-.053,-.018]],.012,.143)
     rivet(back,[0,0,.015],Z,.009)
+    for(const j of sides)wire(back,m.gold,[[.04*j,.016,.013],[.018*j,.006,.014],[.029*j,-.013,.013]],.0025)
+    if(s===1){
+      // Paired leathers pass through the same closed fist. The free
+      // ends fall back over the saddle and are buckled below the palm.
+      for(const d of sides){
+        const tail=span(13,t=>cat([[d*.011,-.004,.044,.014],[d*.008,0,-.061,.013],[d*.018,-.026,-.128,.013],
+          [d*.021,-.113,-.149,.013],[d*.015,-.194,-.145,.009],[d*.009,-.213,-.111,.003]],t))
+        k.sweep(hand,m.hide,tail,6)
+        wire(hand,m.old,tail.map(([x,y,z])=>[x+d*.011,y,z]),.002)
+      }
+      loft(hand,m.old,[[-.141,.036,.017,-.146],[-.119,.037,.019,-.146]],10,.571)
+    }
   }
   const seat=node(body,[0,1.805,-.147])
   const g=joint(seat,O,'Rider'), grip=[.186,.326,.501]
+  const T=globalThis.THREE,grasp=new T.Vector3(...grip)
   g.userData.rankRole='chest'
-  oval(seat,m.cloth,[0,0,0],[.228,.167,.211],pick(13,8,5))
-  loft(g,m.dark,[[0,.177,.122],[.271,.163,.114],[.509,.246,.143],[.613,.225,.135],[.671,.11,.082],[.738,.077,.063]],pick(14,8,5),.751)
+  // The seat stays down in the saddle while the belt rises with the
+  // stirrup stroke. Folds radiate out from under the front of the belt.
+  if(full){
+    const folds=(u,v)=>{
+      const a=(u-.5)*tau,c=cos(a),d=sin(a)
+      const q=.009*sin(a*9+v*4)+.006*cos(a*13-v*2.9)
+      const w=.201+.026*sin(PI*v)-.047*v*v+q
+      return [w*d,-.087+.224*v-.016*c,w*.848*c-.015+.029*(1-v)]
+    }
+    const cushion=k.patch(seat,m.cloth,folds,51,8)
+    enamel(cushion,52,(u,v)=>.621+.161*sin(PI*v)+.21*sin(9*tau*(u-.5)+v*4)+.105*cos(13*tau*u-v*2.9))
+    wire(seat,m.gold,span(49,u=>folds(u,.394)),.005)
+    wire(seat,m.old,span(49,u=>folds(u,.359)),.003)
+    for(const f of sides){
+      const edge=(u,v)=>{
+        const a=(u-.5)*PI
+        return [.284*sin(a),-.123+(.157-.051*f)*v-.112*sin(a)**2,
+          f*(.281+.074*cos(a)-.048*v+.021*sin(PI*v))+.011]
+      }
+      const bolster=k.patch(seat,m.hide,edge,23,6,f<0)
+      enamel(bolster,24,(u,v)=>.391+.597*v+.088*cos(u*17))
+      wire(seat,m.old,span(23,u=>edge(u,1)),.012)
+      wire(seat,m.gold,span(23,u=>offset(edge(u,1),0,.002,f*.009)),.004)
+      for(let j=0;j<11;j++)rivet(seat,edge(.082+.0837*j,.774),mul(Z,f),.008)
+    }
+  }else oval(seat,m.cloth,O,[.223,.156,.19],pick(13,8,5))
+  cuirass(k,g)
   for(const s of sides){
     const hip=[s*.163,.014,0], knee=[s*.409,-.239,.248], boot=[s*.466,-.609,.109]
-    arm(k,seat,hip,knee,.127,s,true)
-    arm(k,seat,knee,boot,.101,s)
+    riderLimb(k,seat,hip,knee,.127,s,'thigh')
+    riderLimb(k,seat,knee,boot,.101,s,'shin')
     const shin=frame(seat,offset(knee,0,0,.062),X,Y)
     relief(shin,m.shell,[[-.071,.077],[.064,.074],[.101,-.035],[0,-.136],[-.093,-.04]],.061,.117)
     oval(seat,m.dark,offset(boot,0,-.031,.072),[.079,.078,.162],pick(12,6,4))
     if(mid){
       wire(seat,m.gold,[offset(boot,-.076,.08,0),offset(boot,-.079,-.111,.037),offset(boot,.078,-.111,.04),offset(boot,.078,.087,0)],.016)
-      wire(seat,m.hide,[[s*.346,-.018,-.072],[s*.422,-.219,.028],offset(boot,0,.082,0)],.017)
+      if(!full)wire(seat,m.hide,[[s*.346,-.018,-.072],[s*.422,-.219,.028],offset(boot,0,.082,0)],.017)
       if(full){
         wire(shin,m.old,[[-.06,.054,.063],[-.052,-.023,.064],[0,-.094,.064],[.056,-.027,.064],[.049,.053,.064]],.005)
         for(const v of sides)rivet(shin,[v*.061,-.029,.067],Z,.011)
         k.sweep(shin,m.trim,[[0,-.123,.066,.004],[0,-.024,.062,.018],[0,.078,.062,.009]],6)
+        const stirrup=span(10,u=>cat([[s*.286,.014,-.061],[s*.392,-.167,-.024],[s*.453,-.39,.014],offset(boot,0,.083,0)],u))
+        k.sweep(seat,m.hide,stirrup.map(pt=>[...pt,.024,.014]),8,Z,true)
+        for(const side of sides)wire(seat,m.old,stirrup.map(pt=>offset(pt,s*.012,0,side*.017)),.0024)
+        const buckle=frame(seat,offset(stirrup[6],s*.021,0,0),[0,0,-s],Y)
+        wire(buckle,m.gold,[[-.031,.023,0],[.031,.023,0],[.031,-.023,0],[-.031,-.023,0],[-.031,.023,0]],.006)
+        rivet(buckle,O,Z,.007)
         const shoe=node(seat,boot)
         loft(shoe,m.hide,[[-.117,.071,.149,.062],[-.108,.076,.161,.066],[-.081,.082,.154,.062]],11,.611)
         for(let i=0;i<3;i++){
@@ -592,89 +649,79 @@ function rider(k,skull){
       }
     }
   }
-  if(mid)for(const s of sides) {
-    const sash=frame(g,[.119*s,.147,0],[0,0,-s],Y)
-    relief(sash,m.cloth,[[-.117,-.014],[.167,.013],[.216,-.163],[.14,-.254],[-.096,-.199]],.094,.097)
-    const guard=frame(g,[.147*s,.461,0],[0,0,-s],Y)
-    relief(guard,m.plate,[[-.057,.067],[.092,.098],[.087,-.043],[.005,-.124],[-.071,-.079]],.065,.148)
-    if(full)for(let j=0;j<4;j++)rivet(guard,[j*.036-.042,.03,.072],Z,.008)
-  }
-  const cuirass=[[-.202,.631],[-.237,.536],[-.162,.431],[0,.345],[.162,.431],[.237,.536],[.202,.631],[0,.567]]
-  for(const [y,r] of [[.096,.186],[.197,.18],[.291,.166],[.385,.188]]){
-    if(!mid&&y!==.096)continue
-    loft(g,y===.096?m.gold:m.plate,[[y-.056,r*1.036,r*.839],[y+.009,r,r*.83],[y+.049,r*.977,r*.742]],pick(13,7,4),.811)
-    if(full)loft(g,m.gold,[[y-.051,r*1.05,r*.85],[y-.041,r*1.05,r*.85]],14,.8,false,false)
-  }
-  if(mid){
-    loft(g,p?m.shell:m.plate,[[.533,.224,.157],[.602,.209,.149],[.668,.113,.099]],pick(15,7),.711)
-    for(const s of sides){
-      const curve=span(pick(13,5),u=>[s*.193*u,.582+u*.058,.189-.079*u*u])
-      wire(g,m.gold,curve,.014)
-      if(full){
-        wire(g,m.old,curve.map(a=>offset(a,0,.019,-.014)),.009)
-        wire(g,m.gold,[[.116*s,.148,.124],[s*.178,.169,.066],[s*.211,.329,.029],[s*.218,.439,-.041]],.011)
-      }
-    }
-  }
-  const breast=node(g,[0,0,.101])
-  relief(breast,m.shell,cuirass,.078,.091)
-  if(mid){
-    lotus(breast,[0,.491,.083],.087)
-    hub(g,[0,.104,.15],Z,.056,p)
-    if(full)for(const s of sides){
-      const band=node(breast);band.scale.x=s
-      wire(band,m.old,[[.016,.385,.083],[.137,.455,.083],[.22,.533,.083]],.006)
-      for(let i=0;i<3;i++){
-        const q=node(band,[.091+i*.015,.47+.035*i,.082-.003*i],[0,0,-.731])
-        relief(q,i===1?m.cloth:m.gold,[[-.013,0],[.013,0],[.016,.049],[0,.089],[-.016,.05]],.008,.138)
-        rivet(band,[.046+.049*i,.393+.028*i,.089],Z,.006)
-      }
-      for(let i=0;i<2;i++){
-        const plate=node(g,[.072*s,.217+.089*i,.137],[0,s*.426,0])
-        relief(plate,i===1?m.shell:m.plate,[[-.066,-.031],[.065,-.03],[.079,.039],[-.076,.039]],.015,.145)
-        rivet(plate,[.046*s,.011,.017],Z,.006)
-        wire(plate,m.old,[[-.052,-.014,.017],[.052,-.013,.017]],.003)
-      }
-      wire(g,m.gold,[[.186*s,.403,.096],[.173*s,.443,.13],[.148*s,.472,.163]],.009)
-    }
-  }
   for(const s of sides){
     const a=[s*.22,.563,0]
     const b=s===1?[.321,.309,.154]:p?[-.321,.342,-.157]:[-.418,.656,-.246]
     const c=s===1?grip:p?[-.461,.319,.121]:[-.482,.952,-.334]
     const limb=s===1?g:joint(g,a,'Lance arm')
     const part=s===1?g:node(limb,mul(a,-1))
-    arm(k,part,a,b,.09,s)
-    arm(k,part,b,c,.078,s)
-    if(!full)oval(part,m.black,c,[.067,.064,.075],pick(11,6,4))
-    else if(s===1)glove(node(part,c),s)
-    loft(part,m.shell,[[.477,.123,.16,0,s*.256],[.578,.136,.181,0,s*.261],[.654,.091,.121,0,s*.238],[.677,.032,.063,0,s*.203]],pick(13,7,5),.81)
+    const hinge=joint(part,b,s===1?'Rein elbow':'Lance elbow')
+    const fore=node(hinge,mul(b,-1))
+    riderLimb(k,part,a,b,.086,s,'arm')
+    riderLimb(k,fore,b,c,.076,s,'forearm')
+    if(!full)oval(fore,m.black,c,[.067,.064,.075],pick(11,6,4))
+    if(s===1){
+      const wrist=node(hinge,sub(c,b))
+      wrist.name='Rein hand'
+      if(full)glove(wrist,s)
+      motion.push(({move,phase,breath,brace,attack,recoil})=>{
+        hinge.rotation.x=.167*attack+.037*sin(breath)-.113*brace-.098*recoil+.085*move*cos(phase*tau-.26)
+        hinge.rotation.y=.077*sin(.73*breath)-.098*brace+.037*move*sin(phase*tau)
+        grasp.copy(wrist.position).applyQuaternion(hinge.quaternion).add(hinge.position)
+      })
+    }
+    const shoulder=node(part,[s*.222,.569,0])
+    shoulder.scale.set(.843,.903,.894)
+    loft(shoulder,m.shell,[[-.092,.123,.16,0,s*.034],[-.012,.136,.181,0,s*.039],
+      [.044,.119,.152,0,s*.034],[.085,.091,.121,0,s*.016],[.108,.032,.063,0,-s*.019]],pick(19,8,5),.863)
     if(mid){
-      const epaulet=frame(part,offset(a,.127*s,.012,0),[0,0,-s],Y)
-      relief(epaulet,m.shell,[[-.134,-.046],[-.117,.042],[0,.088],[.117,.042],[.134,-.046],[0,-.094]],.034,.119)
+      const epaulet=frame(shoulder,[.121*s,.006,0],[0,0,-s],Y)
+      relief(epaulet,p?m.shell:m.plate,[[-.134,-.046],[-.117,.042],[0,.088],[.117,.042],[.134,-.046],[0,-.094]],.034,.119)
       if(full)lotus(epaulet,[0,.001,.041],.058)
-      loft(part,m.gold,[[.479,.129,.161,0,s*.256],[.505,.133,.171,0,s*.257]],pick(14,7),.814,false,false)
+      loft(shoulder,m.gold,[[-.09,.129,.161,0,s*.034],[-.064,.133,.171,0,s*.035]],pick(19,7),.859,false,false)
+      if(full){
+        loft(shoulder,m.old,[[-.092,.133,.162,0,s*.034],[-.084,.133,.168,0,s*.034]],19,.857,false,false)
+        for(const d of sides){
+          const roll=span(14,u=>cat([[s*.181,-.036,d*.045],[s*.163,.021,d*.078],
+            [s*.121,.065,d*.091],[s*.063,.092,d*.082],[-s*.003,.103,d*.069]],u))
+          wire(shoulder,m.old,roll,.006)
+          wire(shoulder,m.gold,roll.map(pt=>offset(pt,0,.002,d*.004)),.003)
+          for(let i=0;i<4;i++){
+            const a=(i+.36)*.294
+            rivet(shoulder,[s*(.034+.131*sin(a)),-.074,d*.168*cos(a)],[s*sin(a),0,d*cos(a)],.007,m.old)
+          }
+        }
+      }
       if(full)for(const side of sides){
         wire(epaulet,m.old,[[0,-.073,.036],[.091*side,-.042,.034],[.091*side,.024,.036],[.043*side,.058,.035]],.004)
         for(let i=0;i<3;i++)rivet(epaulet,[.105*side,-.029+i*.028,.036],Z,.007)
       }
     }
     if(s===-1) {
-      const weapon=joint(part,c,p?'Sun lance':'Hook')
+      const weapon=joint(fore,c,p?'Sun lance':'Hook')
+      const inverse=new T.Quaternion()
       if(full)glove(weapon,s)
       spear(k,weapon)
-      motion.push(({breath,phase,move,attack,style})=>{
+      motion.push(({breath,phase,move,attack,style,brace,recoil})=>{
         // Upright on the parade line, couched on the charge. Roll the
         // shaft outward so the pommel stays clear of the saddle.
         const carry=(style===1?-.988:style===2?.235:style===3?-.474:0)*(1-attack)**2*(1-.49*move)
         const after=sin(PI*attack)*attack,ride=move*sin(phase*tau+.174)
-        const tilt=(p?-.653:1.725)*attack+(p?.119:.251)*after+.043*ride
-        limb.rotation.x=tilt-.21*carry
-        limb.rotation.y=-.144*attack-.137*after+.033*cos(.841*breath)
-        limb.rotation.z=.19*carry+.037*ride+(p?.042:-.165)*after
-        weapon.rotation.x=1.21*carry+(p?-.371:-.229)+.024*cos(breath)-move*(.16+.048*sin(phase*tau))-tilt+(p?.213:.192)*attack+.153*after
-        weapon.rotation.y=.114*carry-.025+.104*attack+.166*after
-        weapon.rotation.z=-.29*carry+.069*ride+(p?.129:-.263)*after
+        // Extend the elbow through the strike. Set the point in the
+        // rider's frame, then counter-rotate at the wrist to preserve
+        // aim as the two arm segments swing under the shaft.
+        const tilt=(p?-1.342:2.538)*attack+(p?.093:.187)*after+.057*ride
+        limb.rotation.x=tilt-.21*carry+(p?.153:-.277)*brace-.108*recoil
+        limb.rotation.y=-.097*attack-.139*after+.033*cos(.841*breath)
+        limb.rotation.z=.191*carry+.047*ride+(p?.042:-.153)*after
+        hinge.rotation.x=(p?1.066:-.261)*attack-.091*brace-.046*ride+.038*cos(breath)-.161*recoil
+        hinge.rotation.y=-.134*attack-.097*brace+.061*ride
+        weapon.rotation.set(carry+(p?-.371:-.229)+.024*cos(breath)-move*(.156+.048*sin(phase*tau))+
+          (p?.055:-.037)*attack+.081*after-.115*brace-.199*recoil,
+          -.062-.081*carry+.263*attack+.027*cos(breath),
+          -.29*carry+.069*ride+(p?.129:-.263)*after,'YXZ')
+        weapon.quaternion.premultiply(inverse.copy(limb.quaternion).invert())
+        weapon.quaternion.premultiply(inverse.copy(hinge.quaternion).invert())
       })
     }
   }
@@ -684,12 +731,12 @@ function rider(k,skull){
   motion.push(({phase,breath,move,attack,style,brace:prepare,recoil})=>{
     const lean=(style===1?-.11:style===2?.128:style===3?.046:0)*(1-attack)
     const bounce=tau*phase,stop=sin(PI*attack),brace=p?1:-1
-    g.rotation.x=lean+.067+.029*cos(breath)+move*(.164+.077*sin(bounce-.39))+.217*attack+.081*stop-.123*prepare-.17*recoil
+    g.rotation.x=lean+.113+.026*cos(breath)+move*(.212+.085*sin(bounce-.57))+.217*attack+.081*stop-.123*prepare-.17*recoil
     g.rotation.y=.72*lean-.062-.221*attack+.044*sin(.738*breath)-.052*move*cos(bounce)
     g.rotation.z=brace*(.024*sin(1.176*breath)+.063*attack+.041*move*sin(bounce+.193))
     g.position.y=move*.04*(1-cos(bounce))-.018*attack+.007*sin(breath)-.024*prepare
   })
-  reins(k,seat,g,skull,grip)
+  reins(k,seat,g,skull,grasp)
 }
 export function cavalry(k){
   const skull=mount(k)

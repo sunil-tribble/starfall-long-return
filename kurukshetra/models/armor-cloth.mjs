@@ -1,25 +1,29 @@
 import {pi,sin,cos,sides} from './armor-forge.mjs';
-import {silk} from './armor-cloth-weave.mjs';
+import {silk,regiment} from './armor-cloth-weave.mjs';
+import {apronSupport} from './armor-cloth-dhoti.mjs';
 import {dress,cut} from './armor-cloth-cuts.mjs';
 
 const T=globalThis.THREE;
 const {min,max,abs,sqrt}=Math;
-const tassel=[.011,.015,.031,.029,.017,.013,.026,.034,.001];
+const tassel=[.009,.012,.026,.026,.015,.012,.019,.029,.021];
 const knot=[0,.17,.23,.31,.37,.5,.67,.96,1];
 
 // Sample pleats in material coordinates. The cut, pleats, rolled edges and
 // pendants then travel on the same surface as the brocade, even in a turn.
 function cutSilk(owner,F,cloth,kind,anchor,side,width,drop,trail,spread,phase){
   const {id,high,n,archer}=F;
-  const {torn,hemline,weight}=cut(id);
+  const {torn,hemline,weight}=F.hero?cut(id):{weight:1.09};
   const tab=kind==='tab',skirt=kind==='skirt',back=kind==='mantle';
   const wrap=kind==='wrap',front=tab||skirt,wide=width>1.31,cape=drop>4;
-  const rows=wrap?n(32,12,5):n(cape?66:front?36:54,cape?22:front?15:20,cape?10:front?6:8);
-  const cols=wrap?n(64,19,8):n(wide?56:skirt?34:42,wide?18:skirt?12:16,wide?6:5);
-  const fringe=high&&!torn&&(tab||cape||kind==='sash')?Math.floor(cols/3):0;
-  const pitch=cols+1,grid=(rows+1)*pitch,points=grid+fringe*knot.length*4;
+  const rows=!F.hero?35:wrap?n(32,12,5):n(cape?66:front?36:54,cape?22:front?15:20,cape?10:front?6:8);
+  const cols=!F.hero?38:wrap?n(64,19,8):n(wide?56:skirt?34:42,wide?18:skirt?12:16,wide?6:5);
+  const knotted=tab?F.type===5||[15,16,18,23,25].includes(F.type):cape||kind==='sash';
+  const fringe=high&&!torn&&knotted?Math.floor(cols/3):0;
+  const pitch=cols+1,grid=(rows+1)*pitch,loose=grid+fringe*knot.length*4;
+  const threads=high&&!wrap?Math.floor(cols*(torn?1.62:.37)):0,points=loose+threads*8;
   const geo=new T.BufferGeometry(),indices=[];
   const uv=new Float32Array(points*2),paint=new Float32Array(points*3);
+  const shade=cloth.material.map&&high?new Float32Array(points*3).fill(1):null;
   const dye=new T.Color(cloth.tone),gilt=new T.Color(torn?0xae612f:0xf5b755);
   const length=Math.hypot(drop,trail,spread),ds=length/rows;
   const swath=new Float32Array(grid*4);
@@ -30,12 +34,15 @@ function cutSilk(owner,F,cloth,kind,anchor,side,width,drop,trail,spread,phase){
     neighbors[k*4+2]=3*left;neighbors[k*4+3]=3*right;
   }
   const incline=Math.atan2(trail,drop),sweep=Math.asin(spread/length);
-  const gather=tab?.55:skirt?.69:wide?.32:.56;
+  const gather=tab?(high?.43:.55):skirt?.69:wide?.32:.56;
+  const draped=high&&tab,sign=F.K?-1:1;
+  const biasCut=sign*(F.shade?.32:F.heavy?.09:F.type===5?.254:F.archer?.216:.16);
   const aspect=length/(width*2.5);
   for(let i=0;i<=rows;i++){
     const u=i/rows,open=1-(1-gather)*(1-u)**3;
     const vTex=.52*u+.48*u**aspect;
-    const slack=(front?.89:1.36)*(.55+.45*open)*min(1.35,width);
+    const slack=(front?1.04:1.28)*(.55+.45*open)*min(1.35,width);
+    const pull=sin(pi*u),bias=sin(phase+2.61*u)*pull;
     for(let j=0;j<=cols;j++){
       const k=i*pitch+j;
       if(i&&j)indices.push(k-pitch-1,k-1,k,k,k-pitch,k-pitch-1);
@@ -55,15 +62,38 @@ function cutSilk(owner,F,cloth,kind,anchor,side,width,drop,trail,spread,phase){
         swath[4*k+2]=-depth*(.576+.48*u+ridge)-.12*u;
         continue;
       }
-      const pleat=(wide?23:16)*v+phase+u*(4.8-7.1*v)+.72*sin(v*10-u*2.5);
-      const ridge=sin(pleat)*.078+.036*sin(pleat*1.74-3.1*u)+.014*sin(v*61-u*2.1);
-      const rim=edge<.04?.024*cos(edge*66):0;
-      const notch=torn?.062+.37*abs(sin(17*v+phase))**12+.14*abs(sin(46*v+phase))**9:
-        tab?.48*abs(v-.5):skirt?.24*(.5+side*(v-.5)):hemline(v,side,phase);
-      swath[4*k]=(v-.5)*width*open;
-      swath[4*k+1]=slack*ridge+rim;
-      swath[4*k+2]=slack*cos(pleat*1.18+.73*u)*.047;
-      swath[4*k+3]=notch*(torn?u**4:u**6);
+      // Folds radiate from the knot then split under diagonal tension.
+      // Where the cloth is caught up at one side they cross much earlier.
+      const fallLine=draped?1.61*sin(2.5*v+u*3.1+F.type)*pull:0;
+      const pleat=(wide?25:18)*v+phase+u*(5.6-8.6*v)+.88*sin(v*10-u*3.5)+bias*sin(7*v+phase)+fallLine;
+      const pleatTip=sin(pleat*1.92-4.3*u+sin(9.2*u+v*3));
+      const ridge=sin(pleat)*.082+.039*pleatTip+.014*sin(v*61-u*2.1+2*bias);
+      const tuck=.033*pull*sin(v*14+phase+19*u+2.9*sin(v*4.3-3*u))**5;
+      const rim=edge<.052?.029*cos(edge*67):0;
+      const cutline=draped?.286*abs(v-.5)+biasCut*(v-.5)+.073*sin(v*6.5+phase):tab?.44*abs(v-.5):skirt?.24*(.5+side*(v-.5)):hemline(v,side,phase);
+      const dogEar=(.043+.018*sin(43*v+phase))*sin(13.7*v+phase);
+      const rip=torn?.29*abs(sin(15*v+phase+2.1*v*v))**14+.21*abs(sin(j*8.23+phase))**5:
+        .026*abs(sin(j*21.16+phase))**8;
+      const wear=sin(j*14.63+i*9.48+phase);
+      swath[4*k]=(v-.5)*width*open+.046*bias+(edge===0?u*(torn?.021:.006)*wear:0);
+      swath[4*k+1]=slack*(ridge+tuck)+rim;
+      swath[4*k+2]=slack*cos(pleat*1.18+.73*u)*.052;
+      swath[4*k+3]=(cutline+dogEar)*u**6+rip*u**(torn?4:12);
+      if(draped){
+        // Pleats take up fabric under the clasp and open on the bias.
+        // Turn the two long edges towards the leg rather than fanning flat.
+        const along=.71*sin(4.4*u+phase)+.29*sin(8.7*u-1.2*v);
+        const depth=.086*pull*sin(11.6*v-3.88*u+phase)+.038*along;
+        swath[4*k]=width*(v-.5)*open*(1+.149*pull-.096*u**3)+biasCut*u*along;
+        swath[4*k+1]+=depth-.212*open*(2*v-1)**2;
+        swath[4*k+3]+=.082*pull*(v-.5)*sin(11.8*u+phase);
+      }
+      if(shade){
+        const valley=max(0,(front?-1:1)*(ridge+tuck));
+        const patina=(torn?.31:.18)*u**6*(.67+.34*wear+.33*sin(20*v+u*6));
+        const tint=max(.24,.98-3.67*valley-.13*(1-open)-patina);
+        shade[3*k]=tint+.06*patina;shade[3*k+1]=tint;shade[3*k+2]=tint-.19*patina;
+      }
     }
   }
   // Each tassel is sewn to a vertex on the final row. Its neck and weighted
@@ -74,8 +104,23 @@ function cutSilk(owner,F,cloth,kind,anchor,side,width,drop,trail,spread,phase){
       const k=grid+(j*knot.length+r)*4+q,b=q===3?k-3:k+1;
       if(r)indices.push(k-4,b-4,k,b-4,b,k);
       frame(k,r?k-4:k,r<knot.length-1?k+4:k,b,q?k-1:k+3);
-      uv[k*2]=r===4?.024:.011;uv[k*2+1]=.12;
+      uv[k*2]=r===4?.023:r>5?(q===1?.014:.104):.011;uv[k*2+1]=.14+.009*r;
       gilt.toArray(paint,k*3);
+    }
+  }
+  // A few split ends escape the rolled seam. On a torn mantle these are
+  // longer bundles of warp yarn. Their roots share the moving last row.
+  const tufts=[];
+  for(let i=0;i<threads;i++){
+    const noise=sin(i*8.79+phase),j=Math.round(cols*(.5+.5*sin(21.67*i+phase)));
+    const source=rows*pitch+j;
+    tufts.push({source,len:(torn?.158:.052)*(.85+.58*noise),splay:.29*cos(i*9.12),noise});
+    for(let r=0;r<4;r++)for(let q=0;q<2;q++){
+      const k=loose+8*i+2*r+q;
+      if(r&&!q)indices.push(k-2,k,k+1,k+1,k-1,k-2);
+      frame(k,r?k-2:k,r<3?k+2:k,k-q,k-q+1);
+      uv[k*2]=torn?(j+.26)/pitch:.062;uv[k*2+1]=.161+.018*r;
+      dye.toArray(paint,k*3);
     }
   }
   // A frozen rest bound would cull a flaring cape at the edge of a close shot.
@@ -87,6 +132,7 @@ function cutSilk(owner,F,cloth,kind,anchor,side,width,drop,trail,spread,phase){
   geo.setAttribute('uv',new T.BufferAttribute(uv,2));
   // Army batches have no texture units for portraits or drapery.
   geo.setAttribute('batchColor',new T.BufferAttribute(paint,3));
+  if(shade)geo.setAttribute('color',new T.BufferAttribute(shade,3));
   if(!cloth.material.map){
     cloth.material.color.set(0xffffff);cloth.material.vertexColors=true;
     geo.setAttribute('color',geo.attributes.batchColor);
@@ -99,7 +145,7 @@ function cutSilk(owner,F,cloth,kind,anchor,side,width,drop,trail,spread,phase){
   const bowTurn=archer&&back?id==='P13'?.363:.265:0;
   const wheel=back&&(id==='P15'||id==='P16');
   const twist=skirt?side*1.23:tab?0:back&&id==='K13'?-.29:-.22*side;
-  const vertical=front?1:-1;
+  const vertical=tab?1:-1;
   const ground=new T.Matrix4();
 
   function deform(t,move,attack,cast,fall,motion){
@@ -107,18 +153,19 @@ function cutSilk(owner,F,cloth,kind,anchor,side,width,drop,trail,spread,phase){
     // deform the live buffers so armory and field share the same motion.
     const geometry=panel.geometry,{position,normal}=geometry.attributes;
     const p=position.array,basis=normal.array;
-    ground.multiplyMatrices(owner.parent.matrix,owner.matrix);
+    if(F.hero)ground.multiplyMatrices(owner.parent.matrix,owner.matrix);
     const e=ground.elements;
     // The hips pitch nearly horizontal on a knockdown. Move along the
     // ground normal in panel space, which stays valid even at 90 degrees.
     const upX=e[1],upY=e[5],upZ=e[9],normalScale=1/(upX*upX+upY*upY+upZ*upZ);
     const calm=1-fall*fall*(3-2*fall);
     const age=motion?.impactAge??1,deflect=motion?.hitSide??1;
-    const wind=t*(cape?2.16:2.93)/weight+phase,walk=t*(F.heavy?7.5:9.58);
+    const wind=t*(cape?2.16:2.93)/weight+phase,walk=t*(F.shade?11.85:F.heavy?7.5:9.58);
+    const gust=.72+.18*sin(wind*.439+phase)+.14*cos(wind*.731);
     let x=ax,y=ay,z=az;
     for(let i=0;i<=rows;i++){
       const u=i/rows,lag=u*length;
-      const swell=calm*sin(wind-lag*1.74),flutter=calm*sin(1.93*wind-lag*3.07);
+      const swell=calm*gust*sin(wind-lag*1.74),flutter=calm*gust*sin(1.93*wind-lag*3.07);
       const step=sin(walk-lag*1.06)*move*calm;
       // The cast passes the clasp at release. The crest reaches the hem
       // after the blow, then the weighted fabric settles into its rest arc.
@@ -173,9 +220,15 @@ function cutSilk(owner,F,cloth,kind,anchor,side,width,drop,trail,spread,phase){
       const settle=land*land*(3-2*land);
       const fan=side*((back?.338:.652)+.127*cos(phase+u*3.62));
       const reach=sqrt(1-fan*fan);
+      // Air escapes over each free edge at a different time. The sewn-down
+      // head and the heavy centre stay put as the edge rolls and releases.
+      const slip=calm*drag*u*u*(.076+.072*move+.052*pulse);
+      const left=slip*sin(2.23*wind-3.8*lag+phase),right=slip*cos(2.51*wind-4.3*lag);
       for(let j=0;j<=cols;j++){
         const k=i*pitch+j,h=k*4;
-        const f=swath[h+1]+swath[h+2]*(swell+.36*flutter)*u;
+        const v=j/cols,edge=1-4*v*(1-v);
+        const flap=(left+(right-left)*v)*edge*edge;
+        const f=swath[h+1]+swath[h+2]*(swell+.36*flutter)*u+flap;
         const span=(b*swath[h]-a*f)*fit,relief=a*swath[h]*fit+b*f,end=swath[h+3];
         let px=center+rx*span+nx*relief-dx*end;
         let py=y+ry*span+ny*relief-dy*end;
@@ -186,26 +239,42 @@ function cutSilk(owner,F,cloth,kind,anchor,side,width,drop,trail,spread,phase){
           py+=settle*(ay-reach*d+fan*swath[h]-py);
           pz+=settle*(az-min(.62,.78*lag)+f-pz);
         }
+        if(draped)pz=apronSupport(F,px,py,pz,u);
         p[3*k]=px;p[3*k+1]=py;p[3*k+2]=pz;
       }
     }
     for(let j=0;j<fringe;j++){
       const start=3*marks[j],v=j/fringe;
-      const slant=(.31*sin(wind+v*4.1)+.16*move)*calm;
-      const lift=.18+(.26*move+.22*attack+.19*sin(wind-1.3*v))*calm;
-      const len=.124+.026*cos(j*pi)+.033*abs(2*v-1);
+      const slant=(.37*sin(wind+v*4.1)+.31*move*sin(walk-1.6+v)+.13*cos(j*4.7))*calm;
+      const lift=.16+(.33*move+.22*attack+.27*sin(wind-1.3*v)+.13*sin(j*7.56+wind))*calm;
+      const len=.129+.018*cos(j*2.76)+.029*abs(2*v-1);
       for(let r=0;r<knot.length;r++){
-        const offset=len*knot[r],radius=tassel[r]*min(1,width*.82);
+        const offset=len*knot[r],radius=tassel[r]*min(1,width*.83);
+        const swing=offset*(.67+.33*knot[r]);
         for(let q=0;q<4;q++){
           const k=3*(grid+(j*knot.length+r)*4+q);
-          p[k]=p[start]+slant*offset+(q===0?radius:q===2?-radius:0);
+          p[k]=p[start]+slant*swing+(q===0?radius:q===2?-radius:0);
           p[k+1]=p[start+1]-offset;
-          p[k+2]=p[start+2]+vertical*lift*offset+(q===1?radius:q===3?-radius:0);
+          p[k+2]=p[start+2]+vertical*lift*swing+(q===1?radius:q===3?-radius:0);
         }
       }
     }
+    for(let j=0;j<threads;j++){
+      const {source,len,splay,noise}=tufts[j],start=3*source;
+      const wave=sin(2.8*wind+noise*4)*calm;
+      for(let r=0;r<4;r++){
+        const t=r/3,d=t*len,w=(torn?.009:.004)*(1-.86*t);
+        const x=p[start]+d*(splay+.38*wave*t);
+        const z=p[start+2]+vertical*d*(.13+.32*t*wave+.37*move);
+        const k=3*(loose+8*j+2*r);
+        p[k]=x-w;p[k+3]=x+w;
+        p[k+1]=p[k+4]=p[start+1]-d;
+        p[k+2]=z-w*noise;p[k+5]=z+w*noise;
+      }
+    }
     const contact=.51-.29*fall;
-    for(let i=0;i<points*3;i+=3){
+    // The infantry tab hangs from its own swivel, fully above the knees.
+    if(F.hero)for(let i=0;i<points*3;i+=3){
       const height=upX*p[i]+upY*p[i+1]+upZ*p[i+2]+e[13];
       const depth=contact-height;
       if(depth>0){
@@ -229,12 +298,21 @@ function cutSilk(owner,F,cloth,kind,anchor,side,width,drop,trail,spread,phase){
   return deform;
 }
 
+export function rankTab(front,F){
+  const tone=(F.K?F.cloak:F.blue).color.getHex(T.SRGBColorSpace);
+  const cloth=regiment(F,tone);
+  const pose=cutSilk(front,F,cloth,'tab',[0,-.159,.717],0,F.shade?.943:1.224,
+    F.type===5?1.984:F.shade?1.548:1.824,.483,0,.72+F.type*.51);
+  return (time,move,attack)=>pose(time,move,attack,0,0);
+}
+
 // Shoulder and chest fabrics lie against the cuirass. The same UV strip
 // follows the bunched part over the collar and the long run down the chest.
 function fitted(parent,F,cloth,name,rows,cols,point){
   const uv=[],pigment=[],dye=new T.Color(cloth.tone),thread=new T.Color(0xd19647);
   const fabric=F.range(rows+1,(_,u)=>F.range(cols+1,(_,v)=>{
-    uv.push(v,1-(name==='shoulder scarf'?.94:.56)*u);pigment.push(...(v<.065||v>.935?thread:dye).toArray());
+    uv.push(name==='collar'?.079+.907*v:v,1-(name==='shoulder scarf'?.94:.56)*u);
+    pigment.push(...(v<.065||v>.935?thread:dye).toArray());
     return point(u,v);
   }));
   const band=F.strip(parent,cloth.material,fabric);
@@ -246,6 +324,34 @@ function fitted(parent,F,cloth,name,rows,cols,point){
     band.geometry.setAttribute('color',band.geometry.attributes.batchColor);
   }
   return band;
+}
+
+// A soft bias fold follows the hard edge of the gorget. The two ends tuck
+// under the back plate, leaving the torc and the throat free to turn.
+export function collar(chest,F){
+  const fabric=F.hero?silk(F,true):regiment(F,(F.K?F.cloak:F.blue).color.getHex(T.SRGBColorSpace),true);
+  const side=F.K?-1:1;
+  const collar=fitted(chest,F,fabric,'collar',66,22,(u,v)=>{
+    const a=(u-.5)*pi*1.46,x=sin(a),z=cos(a);
+    const run=side*x*(.027+.079*v);
+    const crease=sin(v*13.3+side*2.43*x+sin(4*a+v*3));
+    const fold=(.057*crease+.021*sin(v*28.8-3.7*x))*sin(pi*v);
+    const depth=.607+.206*v+fold-.125*(1-v)**9-.152*v**12;
+    // Roll the ends down under the pauldrons even with the bow arm raised.
+    const tuck=max(0,.37-z)**2;
+    const across=x*(.669+.318*v+fold-.196*tuck);
+    const y=2.73-.081*z-v*(.181+.168*z)+run-.024*crease*sin(pi*v)-.562*tuck;
+    // The chevrons and inlaid steel project past the simple elliptical
+    // throat section. Draw the lower folds over that convex chest profile.
+    const sun=F.solar?.117*max(0,1-2.1*across*across):0;
+    const edge=max(0,abs(across)-.353);
+    const support=.883+sun-.22*across*across-.536*(y-2.22)-.61*max(0,y-2.49)+.098*edge;
+    const front=z*depth;
+    const delta=support+.039*crease-front;
+    const lift=.5*(delta+sqrt(delta*delta+.0016))*min(1,max(0,(z-.016)*4.55));
+    return [F.bulk*across,y,F.bulk*(front+lift)];
+  });
+  collar.material.color.multiplyScalar(.74);
 }
 
 export function stole(parent,F,at){
@@ -261,10 +367,10 @@ function shoulderFold(chest,F,s,cloth){
   fitted(chest,F,cloth,'shoulder fold',F.n(28,10),F.n(21,7),(u,v)=>{
     const y=sin(pi*u),z=cos(pi*u);
     const fold=.042*sin(18*v+1.86*u)+.017*sin(31*v-2.23*u);
-    const breadth=.19+.21*y+.14*u;
-    const x=.632+.068*y+.048*u+(v-.5)*breadth;
-    const bulk=F.bulk;
-    return [s*x*bulk,2.469+y*(.297+fold)+.057*z,bulk*(.043+z*(.532+fold))];
+    const breadth=.17+.15*y+.148*u;
+    const x=.683+.092*y+.041*u+(v-.5)*breadth;
+    const height=2.39+y*(.089+fold*.52)+.115*z+.017*sin(pi*v);
+    return [s*x*F.bulk,height,F.bulk*(.082+z*(.541+fold*.618)-.212*(x-.69)*z)];
   });
 }
 
@@ -276,32 +382,50 @@ function chestScarf(chest,F,cloth){
   const full=F.type===13;
   const panel=fitted(chest,F,cloth,'shoulder scarf',rows,cols,(u,v)=>{
     const hang=sin(pi*u);
-    const width=.222+hang*(full?.417:.23);
+    const width=(full?.297-.155*(1-u)**16:.225)+hang*(full?.286:.228);
     const lift=1.18*(1-(1-u)**11)*(1-u)**2;
-    const x=.636+(full?.321:.212)*hang+(solar?.282:.114)*lift-.112*u+(v-.5)*width;
-    const ridge=.057*sin(v*16.3+u*2.7)+.024*sin(v*27.6-u*3.3)+.014*sin(v*42+u*5.41);
-    const z=.582+.127*hang+.246*lift-.102*u-.45*(x-.652)+ridge*(.41+.59*hang);
-    return [-x*bulk,2.549-2.47*u-.058*hang*cos(v*5),z*bulk];
+    const x=.684+(full?.222:.193)*hang+(solar?.118:.067)*lift-.139*u+(v-.5)*width;
+    const ridge=.063*sin(v*16.3+u*2.7+.73*sin(u*9.1))+.029*sin(v*27.6-u*3.3)+.014*sin(v*42+u*5.41);
+    const support=.627+.125*hang+.237*lift-.045*u-.354*(x-.674)-(full?.092*(1-u)**23:0);
+    const z=support+ridge*(.392+.608*hang)+.044*sin(pi*v);
+    return [-x*bulk,2.549-2.557*u-.058*hang*cos(v*5),z*bulk];
   });
   panel.userData.joint=true;
   panel.geometry.computeBoundingSphere();
   panel.geometry.boundingSphere.radius+=.29;
   const start=panel.geometry.attributes.position.array.slice();
+  const inverse=new T.Quaternion(),elbow=new T.Vector3();
   for(const a of ['position','normal'])panel.geometry.attributes[a].setUsage(T.DynamicDrawUsage);
   return (t,move,attack,cast,fall,motion)=>{
     const g=panel.geometry,p=g.attributes.position;
+    // As the drawing arm folds across the ribcage, the silk is gathered
+    // to its inside. Use the solved elbow so release and blocks free it.
+    let press=0;
+    if(full){
+      inverse.copy(chest.quaternion).invert();
+      elbow.copy(chest.parent.parent.userData.sockets.rightElbow.position)
+        .sub(chest.position).applyQuaternion(inverse);
+      press=min(1,max(0,(elbow.x/bulk+1.457)*1.833))*min(1,max(0,(elbow.z-.18)*1.265));
+    }
     for(let i=0;i<=rows;i++){
       const u=i/rows;
+      const opened=max(0,min(1,u*13));
+      const pinned=max(0,min(1,(.486-u)*5.7));
+      const tension=press*opened*opened*(3-2*opened)*pinned*pinned*(3-2*pinned);
       const recoil=archer?max(0,1-abs(cast-.648-.082*u)*12):0;
       const wind=(full?.056:.025)*sin(t*3.09-u*6.4)+.04*move*sin(t*9.58-u*3.3);
       const jolt=max(0,1-abs((motion?.impactAge??1)-.037-.121*u)*7.61);
       const flick=min(.242,.161*recoil+.068*attack+wind+.178*jolt)*sin(pi*u)*(1-fall);
+      const pleat=.049*sin(t*5.16-u*8.7)*sin(pi*u)*(1-fall);
       for(let j=0;j<=cols;j++){
         const k=i*(cols+1)+j;
         const spread=(.22+.78*j/cols)*flick;
-        p.array[k*3]=start[k*3]-spread;
-        p.array[k*3+1]=start[k*3+1]+.23*spread;
-        p.array[k*3+2]=start[k*3+2]+.38*spread;
+        const f=j/cols-.5;
+        const x=start[k*3]-spread;
+        const z=start[k*3+2]+.38*spread+pleat*(j/cols)**2;
+        p.array[k*3]=x+tension*(-bulk*((solar?.463:.422)+.217*f+.046*u)-x);
+        p.array[k*3+1]=start[k*3+1]+.23*spread-.123*tension*f;
+        p.array[k*3+2]=z+tension*(.053+.024*f);
       }
     }
     p.needsUpdate=true;
@@ -311,19 +435,28 @@ function chestScarf(chest,F,cloth){
 
 // Width, vertical drop, train length and outward sweep are tailored to
 // the hero. Keep the quivers, wheel and solar armor between the shoulders clear.
-export function royalSilks(hip,chest,F){
-  const {id,mid}=F,poses=[],attached=new Set();
+export function royalSilks(hip,chest,F,girdle){
+  const {id,mid}=F,poses=girdle?[girdle]:[],attached=new Set();
   const face=silk(F,false),lining=silk(F,true);
   if(mid&&['P13','K13','P14','P16','P18','P20','P21','P22','P24','K20','K23','K24','K25'].includes(id)){
     const scarf=id==='P18'||id==='P20'||id==='K25'?lining:face;
     poses.push(chestScarf(chest,F,scarf));
   }
-  const tab=(width,drop,m=face)=>poses.push(cutSilk(hip,F,m,'tab',[0,-.179,.651],0,width*1.08,drop,.621,0,.36));
+  const tab=(width,drop,m=face)=>poses.push(cutSilk(hip,F,m,'tab',[0,-.151,.706],0,
+    width*(F.high?1.328:1.08),drop,.597,0,.36+.647*F.type));
   const skirts=(width,drop,m=face)=>{
-    for(const s of sides)poses.push(cutSilk(hip,F,m,'skirt',[.551*s,-.188,.268],s,width,drop,.083,.494,1.14*s));
+    // Side folds leave from the rear of the belt to clear the advancing
+    // thigh. The longer front panel alone passes above the knees.
+    for(const s of sides)poses.push(cutSilk(hip,F,m,'skirt',[.491*s,-.188,-.192],s,width,drop,.379,.461,1.14*s));
     if(id!=='P15')poses.push(cutSilk(hip,F,m,'wrap',[0,0,0],0,2.96,.67*drop,0,0,.26));
   };
   const shoulder=(s,w,d,z,x,m=face,phase=1.27*s)=>{
+    if(attached.has(s)){
+      // A second, narrower end hangs inside the main train.
+      x*=.63;
+      d+=.74;
+      z*=.82;
+    }
     if(mid&&!attached.has(s)){
       shoulderFold(chest,F,s,m);
       attached.add(s);

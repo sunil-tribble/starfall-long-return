@@ -18,6 +18,7 @@ const dye={
   K22:[0x542117,0x372128,0x281117], K23:[0xe0d8cf,0x8d1d23,0x5e1727],
   K24:[0x751734,0x30152f,0x420e25], K25:[0x470e23,0x1a223b,0x311128],
 };
+const insignia={P03:'arrow',K03:'plume',K02:'bull',P05:'conch',K05:'fire',K08:'cobra'};
 const atlas=new Map();
 let weave;
 
@@ -25,6 +26,40 @@ function canvas(w,h){
   const c=document.createElement('canvas');
   c.width=w;c.height=h;
   return c.getContext('2d');
+}
+
+// Irregular runs of warp and weft cross a softer bed of rubbed and sun-faded
+// yarn. Bake once in fabric space, with mipmaps on the finished brocade.
+function weavePattern(){
+  const n=256,w=canvas(n,n),pixels=w.createImageData(n,n),a=pixels.data;
+  let seed=577;
+  const pick=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)-.5;
+  const warp=Array.from({length:n},()=>pick()*17);
+  const bias=Array.from({length:n},()=>pick()*9);
+  for(let y=0;y<n;y++){
+    const weft=pick()*12;
+    for(let x=0;x<n;x++){
+      const k=(y*n+x)*4;
+      const slub=(x+y*2)%5<2?8:-11;
+      const sheen=slub+warp[x]+weft+bias[(x+y)%n]+pick()*19;
+      a[k]=sheen>0?201:12;a[k+1]=sheen>0?169:8;a[k+2]=sheen>0?126:9;
+      a[k+3]=Math.abs(sheen);
+    }
+  }
+  w.putImageData(pixels,0,0);
+  // Soft, overlapping slubs interrupt the long straight picks, especially
+  // where the yarn passes through the shuttle under uneven tension.
+  for(let i=0;i<850;i++){
+    const x=n*(pick()+.5),y=n*(pick()+.5),dark=pick()<.1;
+    const length=4+(pick()+.5)**2*70;
+    const gradient=w.createLinearGradient(x,y,x,y+length);
+    gradient.addColorStop(0,'transparent');
+    gradient.addColorStop(.51,dark?'#17061527':'#f8ce8b14');
+    gradient.addColorStop(1,'transparent');
+    w.fillStyle=gradient;
+    w.fillRect(x,y,i%9?.83:2.6,length);
+  }
+  return w.canvas;
 }
 
 function jacquard(c,{id,type,device},{field,band,gilt,thread,enamel},plain,relief){
@@ -56,7 +91,7 @@ function jacquard(c,{id,type,device},{field,band,gilt,thread,enamel},plain,relie
   const scorched=id==='K16'||device==='tusk'||device==='wolf';
   stripe(0,0,512,1280,field);
   // Restrained tone-on-tone butas under the larger embroidered device.
-  c.globalAlpha=scorched?.055:.118;
+  c.globalAlpha=scorched?.055:.148;
   for(let j=0;j<12;j++)for(let i=0;i<4;i++){
     const x=89+i*98+(j%2)*49,y=12+j*89;
     for(const s of sides)leaf(x,y,s*.89,24,9);
@@ -103,7 +138,7 @@ function jacquard(c,{id,type,device},{field,band,gilt,thread,enamel},plain,relie
   c.translate(256,946);
   if(device==='brocade')c.globalAlpha=0;
   if(plain)c.scale(.59,.59);
-  if(type>=18){
+  if(type>=18||insignia[id]){
     embroidered(c,device,{disc,leaf,blossom,stroke,gilt,thread,band,enamel});
   }else if(id==='P15'){
     for(const s of sides)for(let j=1;j<=3;j++){
@@ -189,32 +224,21 @@ function jacquard(c,{id,type,device},{field,band,gilt,thread,enamel},plain,relie
     // light crosses the silk. Leave the linear metal and bump maps alone.
     const {width,height}=c.canvas;
     const shading=c.createLinearGradient(0,0,.112*width,height);
-    shading.addColorStop(0,'rgba(26,5,9,.29)');
-    shading.addColorStop(.24,'rgba(48,16,1,.058)');
-    shading.addColorStop(.68,'rgba(129,61,13,.009)');
-    shading.addColorStop(1,'rgba(89,46,19,.149)');
+    shading.addColorStop(0,'rgba(18,3,8,.39)');
+    shading.addColorStop(.24,'rgba(34,8,1,.075)');
+    shading.addColorStop(.68,'rgba(75,31,6,.024)');
+    shading.addColorStop(1,'rgba(68,32,14,.23)');
     stripe(0,0,width,height,shading);
-  }
-  // Vary thread thickness along both axes. Stagger the weft by two
-  // threads per pick so the glints follow a subtle diagonal twill.
-  if(!weave){
-    const n=128,w=canvas(n,n),pixels=w.createImageData(n,n),a=pixels.data;
-    let seed=577;
-    const pick=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)-.5;
-    const warp=Array.from({length:n},()=>pick()*23);
-    for(let y=0;y<n;y++){
-      const weft=pick()*16;
-      const slub=pick()>.31?1.7:1;
-      for(let x=0;x<n;x++){
-        const k=(y*n+x)*4;
-        const sheen=((x+y*2)%5<2?13:-15)+warp[x]+weft*slub+pick()*26;
-        a[k]=sheen>0?254:22;a[k+1]=sheen>0?236:15;a[k+2]=sheen>0?201:18;
-        a[k+3]=Math.abs(sheen);
-      }
+    // Abrasion follows the folded return and picks up dust along the foot.
+    c.scale(width/512,height/1280);
+    for(let i=0;i<175;i++){
+      const x=256+253*sin(i*2.386+(type??0)),y=1279-(84+76*sin(i*7.73))*(.5+.5*cos(i*8.31));
+      stripe(x,y,1.3+(i%7)*.42,3+(i%29),i%3?'#31111039':'#d9b27c45');
     }
-    w.putImageData(pixels,0,0);
-    weave=w.canvas;
+    c.resetTransform();
   }
+  weave??=weavePattern();
+  if(relief)c.globalAlpha=.55;
   c.fillStyle=c.createPattern(weave,'repeat');
   c.fillRect(0,0,c.canvas.width,c.canvas.height);
 }
@@ -240,13 +264,14 @@ function woven(F,key,tone,trim,plain){
       map.encoding=T.sRGBEncoding;
       // Pack relief, roughness and metalness into one linear texture. The
       // embroidery follows every pleat and catches a different light than silk.
-      const relief=texture(F,{field:'#17ae0a',band:'#2eb40b',gilt:'#d96dc4',thread:'#ff57ac',enamel:'#ad7c67'},plain,true);
+      const relief=texture(F,{field:'#24bd03',band:'#31cd04',gilt:'#ca81b7',thread:'#f974a2',enamel:'#b58967'},plain,true);
       atlas.set(key,{map,relief});
     }
     const {map,relief}=atlas.get(key);
     const params={map,roughnessMap:relief,metalnessMap:relief,metalness:1,roughness:1};
-    m=high?new T.MeshPhysicalMaterial({...params,bumpMap:relief,bumpScale:.0042,
-      sheen:.22,sheenColor:0xffc490,sheenRoughness:.48}):new T.MeshStandardMaterial(params);
+    m=high?new T.MeshPhysicalMaterial({...params,bumpMap:relief,bumpScale:.0029,
+      specularIntensity:.42,sheen:.092,sheenColor:0xffd9ac,sheenRoughness:.57}):new T.MeshStandardMaterial(params);
+    m.color.multiplyScalar(.82);
   }else m=F.mat(tone,.11,.64);
   m.side=T.DoubleSide;m.name='Silk '+key;
   return {material:m,tone};
@@ -257,12 +282,16 @@ export function silk(F,lining){
   return woven(F,lining?id+'-lining':id,lining?reverse:ground,trim,lining!==['P13','P14','P22','K21'].includes(id));
 }
 
+export function regiment({K,mat,id},tone,plain=false){
+  const device=plain?'brocade':insignia[id]??(K?'surya':'padma');
+  return woven({id:plain?undefined:id,device,mat,mid:true,high:true},device+'-'+tone,
+    tone,K?0x461525:0x522216,false);
+}
+
 // Woven regimental borders and matching standards share the dye of the
-// untextured field model. Rigid skirt seals and caparisons supply their
-// own relief emblem, so only flying standards carry a stitched one.
+// untextured field model. Fixed borders leave room for separate hardware.
 export function livery(mesh,cols,rows,K,kind='brocade',strength=0,phase=0){
   const horizontal=kind==='standard'||kind==='mantle';
-  const device=kind==='brocade'?'brocade':K?'surya':'padma';
   const {geometry}=mesh,rest=geometry.attributes.position;
   mesh.material.side=T.DoubleSide;
   if(typeof document!=='undefined'){
@@ -275,8 +304,7 @@ export function livery(mesh,cols,rows,K,kind='brocade',strength=0,phase=0){
     }
     geometry.setAttribute('uv',new T.BufferAttribute(uv,2));
     mesh.userData.baseTone=tone;
-    const trim=K?0x461525:0x522216;
-    mesh.material=woven({device,mid:true,high:true},device+'-'+tone,tone,trim,false).material;
+    mesh.material=regiment({K},tone,kind==='brocade').material;
   }
   if(!strength)return;
   const p=rest.array.slice();
@@ -295,11 +323,14 @@ export function livery(mesh,cols,rows,K,kind='brocade',strength=0,phase=0){
       const bend=force*(sin(k-u*8.36)+.31*sin(k*2.43-u*12.02));
       const twist=force*.63*sin(k*1.49-u*9.7);
       const lift=force*(.48*sin(k*.84-u*4.56)+.38*move+.39*attack);
+      const fly=force*u*u*.43*sin(k*2.28-u*19.1+phase);
+      const fall=force*u*.37*sin(k*1.27-u*7.63);
       for(let j=0;j<=m;j++){
         const q=i*along+j*across,v=j/m-.5;
-        pos.array[q]=p[q]+bend+twist*v;
-        pos.array[q+1]=p[q+1]+lift-v*twist;
-        pos.array[q+2]=p[q+2]+lift*.42+v*bend*(horizontal?.29:.89);
+        const edge=4*v*v,flap=edge*(fly+v*fall);
+        pos.array[q]=p[q]+bend+twist*v+flap;
+        pos.array[q+1]=p[q+1]+lift-v*twist-.57*flap;
+        pos.array[q+2]=p[q+2]+lift*.42+v*bend*(horizontal?.29:.89)-edge*fall;
       }
     }
     pos.needsUpdate=true;

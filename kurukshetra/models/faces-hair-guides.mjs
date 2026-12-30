@@ -46,7 +46,7 @@ function sections(path,steps,scale){
 function layer(h,tone,points,angle,spread,depth,twist,flatten,phase,core=false){
   const rows=points.length-1,columns=spread>.71?2:1;
   const offset=.5+.5*cos(phase*4.752);
-  const light=(core?.59:.83)+.403*offset;
+  const light=(core?.55:.79)+.41*offset;
   const start=h.hair.position.length;
   let a,b,margin,acrossShift,bow,shade;
   h.grid(h.hair,tone,columns,rows,(u,v,j,i)=>{
@@ -62,12 +62,13 @@ function layer(h,tone,points,angle,spread,depth,twist,flatten,phase,core=false){
       shade=light*(.61+.39*min(1,v*4.8))*(.916+.084*cos(phase+v*8));
     }
     const q=u*2-1;
-    const du=q*spread+acrossShift,dv=margin-bow*q*q;
+    const envelope=1+.137*sin(10*v+phase)+.062*cos(19*v-phase);
+    const du=q*spread*envelope+acrossShift,dv=margin-bow*q*q;
     const dx=r*(a*du-b*dv),dy=flatten*r*(b*du+a*dv);
     const s=offset<.5?u:1-u;
     // Negative U goes to the perforated half of the atlas at bake time.
-    const uv=core?-.19-.62*s:-.009-.982*s;
-    const travel=v*(.892+.099*offset)+.041*(1-offset);
+    const uv=core?-.087-.161*offset-.65*s:-.009-.982*s;
+    const travel=v*(.924+.069*offset)+.023*(1-offset);
     return [x+dx*across.x+dy*normal.x,y+dx*across.y+dy*normal.y,
       z+dx*across.z+dy*normal.z,shade,uv,travel];
   },false);
@@ -76,14 +77,17 @@ function layer(h,tone,points,angle,spread,depth,twist,flatten,phase,core=false){
 
 function lock(h,tone,path,scale,segments,flatten){
   const width=max(...scale),thick=width>=.028;
-  const steps=max(9,Math.ceil(segments*(thick?1.07:.93)));
+  // A crest is already a dense fan of overlapping lengths. Two outer
+  // sheets per tuft are enough to separate the coloured horsehair tips.
+  const crest=!!h.eyebrows;
+  const steps=max(8,Math.ceil(segments*(crest?.76:thick?.96:.855)));
   const at=sections(path,steps,scale);
   const turn=(h.rand()-.5)*1.97,phase=h.rand()*tau;
   const spread=.91+.21*h.rand(),depth=.67+.27*flatten;
   if(thick){
     layer(h,tone,at,.1,1.02,0,turn*.38,depth,phase,true);
     layer(h,tone,at,1.58,.84,.09,-turn*.35,depth,phase+1.8,true);
-    for(let k=0;k<4;k++){
+    for(let k=0;k<4;k+=crest?2:1){
       layer(h,tone,at,k*PI*.5+.37*turn,spread*(k%2?.65:.823),.817,turn,depth,phase+2.366*k);
     }
   }else{
@@ -109,7 +113,7 @@ export function groom(h) {
     // Draw the dense inner volume before card edges and wisps. This
     // keeps the background showing through a hair tip local to its lock.
     if(!h.soldier){
-      const order=new Array(index.length);
+      const order=[];
       let k=0;
       for(let pass=0;pass<3;pass++)for(let i=0;i<index.length;i+=3){
         const u=uv[2*index[i]];

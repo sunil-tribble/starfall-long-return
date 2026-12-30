@@ -16,6 +16,15 @@ export function embroidered(c,device,{disc,leaf,blossom,stroke,gilt,thread,band,
     }
   }
   switch(device){
+    case 'conch':
+      fill('M-17 -167 Q10 -139 73 -97 C171 -31 99 71 44 82 Q12 96 6 146 L-36 154 Q-27 85 -77 55 C-143 15 -132 -94 -65 -119 Q-41 -133 -17 -167Z',gilt);
+      stroke('M-76 -63 C-111 19 -12 78 44 5 C88 -62 -53 -96 -43 -17 Q-38 12 -10 1',band,12);
+      for(let i=0;i<4;i++){
+        c.save();c.translate(-8,72+19*i);c.scale(1-i*.16,1);
+        stroke('M-43 -13 Q-27 8 40 -5',thread,8);c.restore();
+      }
+      disc(-10,-5,13,thread);
+      break;
     case 'spokes':
       disc(0,0,128,gilt,9);disc(0,0,142,thread,3);
       stars(24,19,104);

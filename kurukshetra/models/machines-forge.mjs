@@ -41,12 +41,12 @@ function surface(color,metalness=.64,roughness=.32,emissive=0,emissiveIntensity=
 }
 function palette(k,hi) {
   const p={
-    armor:surface(k?0x861b2b:0xe0d4bc,k?.5:.35,k?.362:.393),
-    edge:surface(k?0xbd3845:0xfff4df,k?.48:.34,.316),
+    armor:surface(k?0x9a2a23:0xe1d8c5,k?.692:.35,k?.279:.393),
+    edge:surface(k?0xb03226:0xf4ead4,k?.48:.34,.316),
     trim:surface(k?0xc28b47:0xe1a94e,.786,.332),
     glint:surface(k?0xffc572:0xffdf96,.727,.247),
     bronze:surface(k?0x864926:0x985f2c,.77,.369),
-    accent:surface(k?0x511722:0x122e75,.535,.317),
+    accent:surface(k?0x551718:0x10286d,.535,.317),
     saffron:surface(0xfa780a,.13,.61),
     cloth:surface(k?0xae1121:0x1b3387,.08,.75),
     dark:surface(k?0x21191e:0x192334,.61,.402),

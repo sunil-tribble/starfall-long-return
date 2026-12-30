@@ -94,12 +94,12 @@ function palette(p){
 export function forge(id,detail){
   const p=id[0]==='P', full=detail===2, mid=detail>0, pick=(a,b,c)=>full?a:mid?b:c
   const root=node(), m=palette(p), motion=[], body=joint(root,O,'Barrel')
-  if(full)finishes({gold:[m.gold,m.trim,m.old],plate:[m.plate,m.under,m.steel,m.dark,m.black],
+  if(mid)finishes({gold:[m.gold,m.trim,m.old],plate:[m.plate,m.under,m.steel,m.dark,m.black],
     enamel:[m.shell,m.edge],hide:[m.hide],stone:[m.glass],silk:[m.cloth,m.silk,m.fold]})
   let serial=0
   function mesh(g,geo,mat,pt=O) {
     const o=new T.Mesh(geo,mat)
-    if(full&&mat.userData.craft)o.userData.temper=(serial+=103)&255
+    if(mid&&mat.userData.craft)o.userData.temper=(serial+=103)&255
     g.add(o)
     o.position.set(...pt)
     return o
@@ -136,7 +136,7 @@ export function forge(id,detail){
       const a=tau*i/n, dx=x+w*sp(sin(a),e), dz=z+h*sp(cos(a),e)
       return horizontal?[dx,dz,t]:[dx,t,dz]
     })),{reverse:horizontal,cap})
-    if(full&&mat.userData.craft)burnish(o,rows,n)
+    if(mid&&mat.userData.craft)burnish(o,rows,n)
     return o
   }
   function shell(g,mat,rows,n,e){return loft(g,mat,rows,n,e,true)}

@@ -63,7 +63,10 @@ export function atelier(id,detail) {
       if(material.map||morph||batch.separate)mesh.userData.joint=true;
       if(morph||batch.separate)batch.mesh=mesh;
       if(material.userData.baseTone!==undefined)mesh.userData.baseTone=material.userData.baseTone;
-      group.add(mesh);
+      if(batch.mount){
+        mesh.position.copy(batch.mount.position).negate();
+        batch.mount.add(mesh);
+      }else group.add(mesh);
     }
     return group;
   }

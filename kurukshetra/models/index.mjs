@@ -2,6 +2,7 @@
 import { byId } from "../grand/champions.mjs";
 import { build as divine } from "./divine.mjs";
 import { finishCairn } from "../src/armada/cairn.mjs";
+import { penumbra } from "./penumbra.mjs";
 import { patinate } from "./armor-patina.mjs";
 import { build as armor } from "./armor.mjs";
 import { build as beasts } from "./beasts.mjs";
@@ -152,6 +153,10 @@ export function finish() {
   return m;
 }
 const metal = finish(), chased = finish();
+chased.onBeforeCompile = (shader) => {
+  patinate(shader);
+  penumbra(shader);
+};
 chased.defines = { ...chased.defines, ASTRA_CHASED: 1 };
 export function model(id, detail = 1, side = 0) {
   const root = sculpt(id, detail, side),

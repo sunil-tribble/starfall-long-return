@@ -304,50 +304,37 @@ export function shoulderGuard(h,s,F){
     }
     return;
   }
-  // Beaten metal rises from a curved edge at the armpit to a raised
-  // crest beyond the shoulder. A second, inset band follows the bevel.
-  const rise=pale?.177:split?.266:device==='sun'?.174:.097;
-  const throwX=pale?.249:split?.153:0;
-  const outline=[[-.23,.204,.597],[.116,-.104,.718],[.478,-.087,.597],[.814,.192,.311],
-    [.724+throwX,.493+rise,.139],[.243,.529,.377],[-.087,.409,.568]];
-  panel(g,brass,outline,.087,.093);
-  const layer=(s,d)=>outline.map(([x,y,z])=>[.284+(x-.284)*s,.183+(y-.183)*s,.471+(z-.471)*s+d]);
-  panel(g,device==='sun'?gold:split?armor:accent,layer(.927,.036),.112,.066);
-  if(mid){
-    thread(g,light,layer(.956,.033).slice(0,5),.022,17);
-    if(high){
-      const line=layer(.812,.082);
-      thread(g,gold,line.slice(0,5),.013,23);
-      thread(g,brass,line.slice(4),.015,14);
-      for(let j=0;j<11;j++){
-        const u=j*.1;
-        stud(g,light,[.134+.614*u,-.049+.183*u*u,.769-.129*u-.231*u*u],.017);
-      }
-    }
-  }
   if(pale||device==='plume'){
     const plume=device==='plume',count=n(plume?5:7,4,3);
     for(let j=count-1;j>=0;j--){
       const t=j/(count-1),l=.982-.297*t;
       const feather=group(g,[.193+.281*t,.244-t*.141,.498-.152*t],[-.337,.638,-.514-t*1.151]);
-      leaf(feather,gold,[0,0,0],l,.131,0,-.146,true);
-      if(mid){
-        leaf(feather,plume?armor:ivory,[0,.021,.026],l*.919,.103,0,-.128);
-        if(high){
-          for(const sign of sides){
-            for(let k=0;k<8;k++){
-              const u=.191+.078*k;
-              const y=l*u,z=.097-.126*u*u;
-              const edge=sin(u*pi)*.087;
-              rod(feather,brass,[sign*.006,y-.027,z],[edge*sign,y+.045,z-.03],.004,.003,4);
-            }
+      if(high){
+        // The quill and the branching barbs are pressed into the curved
+        // vane. Use the same bent surface for all three so the fine tips
+        // cannot stand proud of the ivory at oblique angles.
+        const vane=(a,v,d=0)=>{
+          const r=sin(pi*v)**.772;
+          return [sin(a)*(.002+.128*r),l*v,-.153*v*v+(.009+.064*r)*cos(a)+d];
+        };
+        F.strip(feather,gold,range(16,(_,v)=>range(12,i=>vane(i*pi/6,v))),true,true);
+        F.strip(feather,plume?armor:ivory,range(17,(_,v)=>
+          range(9,(_,u)=>vane((u-.5)*2.132,.061+.864*v,.005))));
+        for(const sign of sides){
+          for(let k=0;k<8;k++){
+            const t=.179+.081*k;
+            const line=(u,v)=>vane(sign*(.093+.892*u),t+.087*u+v,.0072);
+            F.strip(feather,brass,[0,.009].map(v=>range(6,(_,u)=>line(sign<0?1-u:u,v))));
           }
-          thread(feather,light,[[0,.017,.062],[0,.25*l,.079],[0,.563*l,.057],[0,.803*l,.011],[0,.919*l,-.039]],.01);
         }
-        if(plume){
-          orb(feather,accent,[0,l*.696,.063],.092,.12,.034);
-          orb(feather,lens,[0,l*.697,.086],.059,.081,.037);
-        }
+        thread(feather,light,range(17,(_,u)=>vane(0,.02+.957*u,.007)),.009,16);
+      }else{
+        leaf(feather,gold,[0,0,0],l,.131,0,-.146);
+        if(mid)leaf(feather,plume?armor:ivory,[0,.021,.026],l*.919,.103,0,-.128);
+      }
+      if(plume&&mid){
+        orb(feather,accent,[0,l*.696,.013],.092,.12,.034);
+        orb(feather,lens,[0,l*.697,.036],.059,.081,.037);
       }
     }
     if(mid&&id!=='K15'){
