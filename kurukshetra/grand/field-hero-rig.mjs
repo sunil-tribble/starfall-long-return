@@ -62,10 +62,10 @@ export class HeroRigs {
     for (const name of rig.joints) rig.sockets[name] = new T.Vector3();
     this.heroes.push(rig);
     // A reverse shot can reveal all twelve enemy officers at once.
-    // Prime every distant rig and the leading four close-ups per side.
+    // Include the fifth officer, the first portrait after the transformation.
     rig.distant.visible = true;
     this.stage.add(rig.distant);
-    if (rig.unit.slot < 4) {
+    if (rig.unit.slot < 5) {
       rig.full.visible = true;
       this.stage.add(rig.full);
     }
@@ -102,7 +102,7 @@ export class HeroRigs {
       if (rig.fallen) {
         pose.x = rig.actor.x;
         pose.z = rig.actor.z;
-        pose.base = floor(pose.x, pose.z);
+        pose.ground = pose.base = floor(pose.x, pose.z);
         pose.pitch = pose.roll = pose.speed = 0;
       } else if (a.live.has(id)) {
         const fraction = tick - Math.floor(tick);

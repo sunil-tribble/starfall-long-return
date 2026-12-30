@@ -342,31 +342,6 @@ export function shoulderGuard(h,s,F){
       F.lotus(h,[0,-.11,0],.221,gold,5);
       if(high)seal(h,[0,-.083,.047],.064);
     }
-  }else if(device==='sun'){
-    // Corona of the solar armor. Alternating tongues and broad rays make
-    // the gold silhouette distinct against the red mantle.
-    const facing=group(g,[.287,.19,.657],[-.362,.28,.091]);
-    const count=n(11,7,4);
-    for(let i=0;i<count;i++){
-      const a=(i/(count-1)-.5)*2.843;
-      const ray=group(facing,[0,.023,-.018],[0,0,a-.353]);
-      const height=.478+.168*(i%2)+.031*cos(3*a);
-      horn(ray,i%2?gold:brass,[[0,.079,.031],[.005,.226,.022],[.016,height*.736,-.057],[.083,height,-.137]],
-        [.025,.083,.043,.001],n(15,8,4),n(9,6,4));
-      if(high){
-        thread(ray,light,[[0,.179,.084],[.013,.318,.021],[.079,height-.027,-.112]],.009);
-        orb(ray,i%2?brass:gold,[.002,.267,.086],.023,.047,.027,7);
-      }
-    }
-    orb(facing,brass,[0,0,.056],.245,.213,.112);
-    seal(facing,[0,.021,.159],.159);
-    if(high){
-      ring(facing,gold,[0,.021,.146],.211,.016);
-      for(let j=0;j<18;j++){
-        const a=j*pi/9;
-        stud(facing,light,[.181*sin(a),.021+.181*cos(a),.162],.017);
-      }
-    }
   }else if(split){
     for(let j=0;j<3;j++){
       const t=j*.5,p=group(g,[.13+.36*t,.131,.514-.171*t],[-.232,.573,-.239-.545*t]);

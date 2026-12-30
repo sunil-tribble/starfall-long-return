@@ -5,23 +5,27 @@ const square=x=>x*(1+.246*(1-x*x));
 
 // Each plate includes its return into the leather. Broad flats, narrow
 // bevels and clipped corners keep sliding plates distinct as they overlap.
-function lame(parent,at,from,to,width,F,{metal=F.armor,pin=false,rise=.014}={}){
+function lame(parent,at,from,to,width,F,{metal=F.armor,pin=false,rise=.014,fluted=false}={}){
   const face=(u,v,depth)=>{
-    const end=u+(1-2*u)*.122*v**6;
+    const end=u+(1-2*u)*.149*v**6;
     return at(from+(to-from)*end,v*width,depth);
   };
   const along=[0,.052,.109,.386,.714,.9,.974,1];
-  const across=[-1,-.913,-.78,-.46,0,.46,.78,.913,1];
+  const across=fluted?F.range(16,(_,v)=>2*v-1):[-1,-.91,-.752,-.405,0,.405,.752,.91,1];
   for(const trim of [true,false]){
     const rows=along.map(t=>across.map(v=>{
       const d=Math.min(t,1-t,(1-Math.abs(v))*.57);
-      const height=trim?rise*.58-.018*Math.max(0,1-22*d):
-        rise*(1+.2*(1-Math.abs(v)))-.012*Math.max(0,1-11*d);
-      return face(trim?t:.084+.836*t,trim?v:v*.863,height);
+      // Turn the edge into the leather and leave a recessed dark reveal.
+      // The short central keel catches light as each knuckle rotates.
+      const height=trim?rise*.53-.014*Math.max(0,1-22*d):
+        rise*(1+.34*(1-Math.abs(v))+.27*bump(t-.34,.22)*(1-v*v))-.011*Math.max(0,1-11*d);
+      return face(trim?t:.092+.818*t,trim?v:v*.865,height);
     }));
-    F.strip(parent,trim?F.brass:metal,rows);
+    const plate=F.strip(parent,trim?F.iron:metal,rows);
+    plate.userData.band=across.length;
+    plate.userData.rims=trim?[32,63,89,111,111,89,63,32]:[62,219,172,131,126,148,223,68];
   }
-  if(pin)F.orb(parent,F.gold,face(.206,0,rise*1.22),.009,.009,.009,7);
+  if(pin)F.orb(parent,F.gold,face(.225,0,rise*1.59),.009,.009,.009,7);
 }
 
 // A single arched shell from the heel to the knuckle row. In section the
@@ -47,13 +51,29 @@ export function palmShell(parent,open,draw,bare,F,bore=0){
     const inner=bore&&Math.abs(z)<contact?Math.sqrt(contact*contact-z*z):x;
     return [Math.max(x,inner),middle+(width+lift)*square(u),z];
   };
-  const rows=F.range(21,(_,t)=>F.range(36,j=>point(t,j*tau/36)));
+  const rows=F.range(bare?21:18,(_,t)=>F.range(36,j=>point(t,j*tau/36)));
   const skin=F.strip(h,bare?F.skinDetail:F.leather,rows,true,true);
   skin.name='Palm';
   if(bare)return;
   const metal=open?F.iron:F.armor;
   lame(h,point,.009,.545,1.119,F,{metal,rise:.023});
-  lame(h,point,.48,.98,1.21,F,{metal,rise:.016});
+  // Flute the sliding back plate along each metacarpal. The scallops
+  // run out over the proximal hinges and disappear towards the wrist.
+  const knuckles=draw?[-1.03,-.537,-.138,.623]:[-.765,-.254,.162,.659];
+  const backPlate=(t,a,lift)=>{
+    let nearest=Infinity;
+    for(const k of knuckles)nearest=Math.min(nearest,Math.abs(a-k));
+    const span=((t-.48)/.5)**2;
+    const ridge=bump(nearest,.171)*span;
+    const p=point(t,a,lift+.026*ridge);
+    // A narrow tongue covers the web between index and middle fingers.
+    // It sits on the back of the glove, outside the arrow channel.
+    const web=draw?bump(a-.154,.489)*span:0;
+    p[0]+=.026*web;
+    p[2]+=.047*ridge+.141*web;
+    return p;
+  };
+  lame(h,backPlate,.48,.962,1.21,F,{metal,rise:.016,fluted:true});
   for(const side of [-1,1]){
     const seam=F.range(15,(_,u)=>point(.134+.31*u,side*(.702-.484*u),.029));
     F.thread(h,F.gold,seam,.005,14);
@@ -64,7 +84,7 @@ export function palmShell(parent,open,draw,bare,F,bore=0){
 
 // The tip, knuckle and middle of each bone have different sections. The
 // convex knuckle nests under the preceding scale through the full curl.
-export function phalanx(node,r,length,k,roll,F){
+export function phalanx(node,r,length,k,roll,F,draw=false){
   const h=roll?group(node,undefined,[0,0,roll]):node;
   const tip=k===2;
   const point=(u,a,lift=0)=>{
@@ -72,14 +92,26 @@ export function phalanx(node,r,length,k,roll,F){
     const z=u<0?u*r:u*length;
     const cap=u<0?Math.sqrt(1-u*u):tip?Math.sqrt(1-Math.max(0,(u-.683)/.317)**2):1;
     const fold=bump(u-.221,.069)+.59*bump(u-.758,.055);
-    const w=r*cap*(1-.114*Math.max(0,u)-.083*fold+.106*bump(u,.17));
+    const waist=draw?.066*bump(u-.568,.246):0;
+    const w=r*cap*(1-.114*Math.max(0,u)-.083*fold+.106*bump(u,.17)-waist);
     const depth=w*(v<0?1.077-.116*fold:.97)+lift;
     return [depth*square(v)-.006*u*u,(w*.935+lift)*square(s),z];
   };
   const steps=[-.983,-.879,-.644,-.31,0,.116,.22,.321,.502,.676,.776,.86,.927,.976,.999];
   F.strip(h,F.leather,steps.map(u=>F.range(12,j=>point(u,j*tau/12))),true,true);
   const metal=F.type===5||F.id==='K16'?F.iron:F.armor;
-  lame(h,point,-.395,tip?.846:.954,1.048,F,{metal,pin:k===0});
+  // Slide the proximal lip back over the exposed ball as the finger
+  // folds. Keep the distal pad free to seat against the string.
+  const shell=(u,a,lift)=>{
+    const flare=bump(u+.22,.382);
+    const wrap=draw?1.115-.164*u:.916;
+    const p=point(u,a*(wrap+.212*flare),lift+.008*flare);
+    // Flare the first lame laterally over the leather web. The underside
+    // at the string stays open so the arrow can pass between the pads.
+    if(draw&&!k)p[1]*=1+.176*bump(u-.18,.536);
+    return p;
+  };
+  lame(h,shell,k?-.815:-.443,tip?.879:.924,1.067,F,{metal,pin:k===0,rise:draw?.011:.014});
   if(!tip){
     // The soft closing side takes the load. Keep the hinge pins off it.
     for(const side of [-1,1]){
@@ -90,7 +122,7 @@ export function phalanx(node,r,length,k,roll,F){
 }
 
 export function opposedThumb(parent,open,draw,F){
-  const start=open?[-.115,.004,-.104]:draw?[-.048,.109,-.245]:[-.041,.165,-.172];
+  const start=open?[-.115,.004,-.104]:draw?[-.021,.109,-.291]:[-.041,.165,-.172];
   const h=group(parent,start,undefined,true);
   h.name=draw?'Draw thumb':'Thumb';
   const root=open?[-.13,.051,.067]:draw?[-.046,.047,.063]:[-.093,.032,.062];
@@ -105,10 +137,13 @@ export function opposedThumb(parent,open,draw,F){
   const end=group(h,joint,undefined,true);
   phalanx(end,.064,draw?.133:.146,2,draw?1.958:pi,F);
   return (amount,load)=>{
-    h.rotation.z=(open?.412:draw?-.082:-.378)*amount;
+    // The fleshy base seats first. Roll the tip against the index and
+    // let the thumb spring up as the fingertips straighten.
+    const press=load*(1-amount);
+    h.rotation.z=(open?.412:draw?-.183:-.378)*amount;
     h.rotation.y=draw?.119-.137*amount:0;
-    h.rotation.x=draw?.034*load-.167*amount:0;
-    if(draw)end.rotation.set(.302+.139*load-.367*amount,1.24+.094*load-.53*amount,.092*load);
+    h.rotation.x=draw?.087*press-.405*amount:0;
+    if(draw)end.rotation.set(.302+.232*press-.516*amount,1.24+.145*press-.53*amount,.157*press);
     else end.rotation.set(open?-1.141+.34*amount:.566,open?.306-.438*amount:.313,0);
   };
 }
@@ -222,8 +257,10 @@ function flexed(parent,i,bore,bare,F){
     plate.geometry.setAttribute('color',new globalThis.THREE.Float32BufferAttribute(pigment,3));
   }else{
     const metal=F.armor;
-    for(const [index,[from,to]] of [[.36,2.724],[2.587,4.79],[4.669,5.872],[5.839,7.57]].entries()){
-      lame(h,sample,from,to,1.048,F,{metal,pin:index===1||index===3,rise:index===2?.021:.016});
+    const sections=thumb?[[.54,2.49],[2.38,4.68],[4.62,5.882],[5.79,7.54]]:
+      [[.46,2.535],[2.46,3.774],[3.69,5.573],[5.49,7.462]];
+    for(const [index,[from,to]] of sections.entries()){
+      lame(h,sample,from,to,.934,F,{metal,pin:index===0||index===3,rise:index===1?.022:.014});
     }
   }
   return pivot;
@@ -245,8 +282,9 @@ export function powerGrip(palm,s,F){
   const loosen=[.194,.062,.076,.234];
   return (amount,load=0)=>{
     for(let i=0;i<4;i++){
-      joints[i].rotation.set((i-1.5)*.059*amount,loosen[i]*amount-.035*load,0);
+      const press=i===1||i===2?load*(2-load):load*load;
+      joints[i].rotation.set((i-1.5)*(.059*amount-.022*press),loosen[i]*amount-.068*press,0);
     }
-    joints[4].rotation.set(-.083*amount+.017*load,-.097*amount,.025*load);
+    joints[4].rotation.set(-.083*amount+.058*load,-.097*amount+.069*load,.025*load);
   };
 }

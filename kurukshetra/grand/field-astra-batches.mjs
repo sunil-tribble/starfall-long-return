@@ -149,9 +149,11 @@ const spriteVertex = `
     vec4 p=viewMatrix*vec4(origin.xyz,1.);
     float rad=max(origin.w,-p.z*1.35/focal);
     p.xy+=(mat2(c,s,-s,c)*vec2(q.x,q.y*shape.y))*rad;
-    gl_Position=projectionMatrix*p;
     paint=colorFade;
     paint.a*=smoothstep(.27,1.41,-p.z/max(.01,origin.w));
+    // Every corner has the same depth. At zero opacity clip the whole
+    // billboard before a near-lens cloud shades the entire viewport.
+    gl_Position=paint.a==0.?vec4(0.,0.,2.,1.):projectionMatrix*p;
     detail=shape.zw;
     #ifdef VAPOR
       vec3 local=origin.xyz+rad*vec3(q,0.)*mat3(viewMatrix);

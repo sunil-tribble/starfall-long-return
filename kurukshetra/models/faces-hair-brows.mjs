@@ -13,25 +13,30 @@ export function eyebrows(h){
   const fine=id==='P18'||id==='P24'||id==='P20';
   const high=id==='P14'||id==='K14'||id==='K19'||id==='K22';
   const stern=id==='P13'||id==='K13'||id==='K16';
+  const arjuna=id==='P13',karna=id==='K13';
   const start=hair.position.length;
   const length=high||id==='P16'?.731:elder?.708:stern?.668:.677;
   const count=h.soldier?77:elder?182:fine?113:high||stern||id==='P16'?184:155;
   for(const side of sides){
     const loft=.008*(rand()-.5);
-    const arch=u=>(h.soldier?.511:.504)+(h.soldier?.014:high?.041:stern?.031:.026)*u+
-      (stern?.012:.008)*bell(u,.753,.219)+loft-.293*Math.max(0,u-.802)**2;
+    // Keep the inner growth low over the nasal bridge on Arjuna.
+    // Karna's fuller outer arch turns down toward the temple sooner.
+    const arch=u=>(h.soldier?.511:arjuna?.484:karna?.494:.504)+
+      (h.soldier?.014:high?.041:arjuna?.041:stern?.031:.026)*u+
+      (karna?.019:stern?.012:.008)*bell(u,karna?.679:.753,.219)+loft
+      -.293*Math.max(0,u-.802)**2;
     for(let i=0;i<count;i++){
       const u=(i+rand())/count;
       const base=.084+.044*rand();
-      const bush=(.0177-.005*u)*(elder?1.31:fine?.79:h.soldier?.88:1)*(1-.39*u**5);
+      const bush=(.0177-.005*u)*(elder?1.31:fine?.79:karna?1.19:h.soldier?.88:1)*(1-.39*u**5);
       const row=(rand()*2-.914)*bush;
       const tuft=sin(u*49+side)*.0024+.0017*cos(u*27-2*side);
       const lengthwise=(.455+.779*rand())*(elder?1.18:1);
-      const run=(.053+.176*Math.min(u*2.9,1))*lengthwise*(1-.54*u**5);
+      const run=(.049+.142*Math.min(u*2.9,1))*lengthwise*(1-.54*u**5);
       const curl=(.023*bell(u,.05,.216)-.009*bell(u,1,.286))+
         (elder?.03:.018)*(rand()-.46);
       const tilt=.003+.006*rand();
-      const w=(.00071+.00073*rand())*(fine?.9:elder?1.09:h.soldier?1.29:1.1)*(1-.32*u**7);
+      const w=(.00043+.00051*rand())*(fine?.9:elder?1.09:h.soldier?1.29:1.1)*(1-.32*u**7);
       const silver=elder&&rand()>.53;
       const color=elder?(silver?0xd3c4b0:0x735e50):
         i%5===0?0x46312a:hairTone>0x5e554b?0x473531:hairTone;
@@ -39,12 +44,12 @@ export function eyebrows(h){
       grid(hair,color,1,h.soldier?3:4,(s,v,j)=>{
         if(!j){
           const angle=side*(base+u*length+run*v);
-          const rise=row*(1-1.29*v)+curl*v+tilt*sin(PI*v);
+          const rise=row*(1-1.12*v)+curl*v+.66*tilt*sin(PI*v);
           const height=arch(u+run*v/length)+tuft+rise;
           [x,y,z]=surface(angle,height);
-          const r=.0072*v+tilt*sin(PI*v)-.00042;
+          const r=.0041*v+.72*tilt*sin(PI*v)-.00024;
           x+=r*sin(angle); z+=r*cos(angle);
-          const a=Math.atan2(curl-1.29*row+.023*run+tilt*PI*cos(PI*v),.303*run);
+          const a=Math.atan2(curl-1.12*row+.023*run+.66*tilt*PI*cos(PI*v),.303*run);
           dx=-side*sin(a)*cos(angle); dy=cos(a); dz=sin(a)*sin(angle);
         }
         const signed=(2*s-1)*w*(.64+.56*sin(PI*v))*Math.max(.016,1-v*v),radius=.018*signed;

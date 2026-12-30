@@ -230,36 +230,52 @@ export function fingers(g,s,open,F){
   const draw=F.archer&&F.id!=='K03'&&s<0;
   const reins=F.id==='P16';
   if(!open&&!draw&&!reins)return powerGrip(palm,s,F);
-  const spans=draw?[.191,.12,.132]:open?[.178,.129,.113]:[.149,.156,.121];
-  const lengths=draw?[.963,1.049,.952,.781]:[1,1.072,.991,.793];
+  const spans=draw?[.182,.129,.114]:open?[.178,.129,.113]:[.149,.156,.121];
+  const lengths=draw?[.962,1.063,.965,.798]:[1,1.072,.991,.793];
   const x=[-.16,-.046,.069,.173];
-  const y=draw?[.106,-.104,-.208,-.293]:[.16,.046,-.074,-.18];
+  const y=draw?[.104,-.148,-.248,-.348]:[.16,.046,-.074,-.18];
+  // The nock stays on the wrist socket. Cant the glove across it so
+  // the three bearing pads follow the two slopes of the drawn string.
+  if(draw){
+    palm.scale.set(s*.951,.812,.911);
+    palm.rotation.set(.212,.214,-.155);
+  }
   const moves=[];
+  const releaseFan=F.solar?[.946,.854,.633,.216]:[1,.91,.764,.479];
   palmShell(palm,open,draw,false,F);
   for(let i=0;i<4;i++){
     // Oppose the index above the nock. Keep an empty channel to the
     // middle finger below so the vanes can pass during release.
     const root=open?[x[i],-.014*Math.abs(i-1),[.141,.156,.136,.098][i]]:
-      draw?[.171-.011*Math.abs(i-1),y[i],-.052-.008*i]:[.183-.013*Math.abs(i-1),y[i],.032];
-    const length=lengths[i],r=(draw?.054:.057)*length**.58;
+      draw?[[.171,.191,.158,.129][i],y[i],[-.046,-.042,-.067,-.092][i]]:[.183-.013*Math.abs(i-1),y[i],.032];
+    const length=lengths[i],r=(draw?.052:.057)*length**.58;
     const a=group(palm,root,undefined,true);
     const b=group(a,[0,0,spans[0]*length],undefined,true);
     const c=group(b,[0,0,spans[1]*length],undefined,true);
     a.name=['Index','Middle','Ring','Little'][i];
     for(const [k,node] of [a,b,c].entries()){
-      phalanx(node,r*(1-.061*k),spans[k]*length,k,open?-pi/2:0,F);
+      phalanx(node,r*(1-.061*k),spans[k]*length,k,open?-pi/2:0,F,draw);
     }
     const f=i-1.5;
+    // The index clears the shaft, middle and ring reach under it,
+    // and the little finger folds back into the heel without pulling.
+    const rake=[-.277,-.217,-.159,-.13][i];
+    const base=[-.287,-.492,-.399,-.621][i];
+    const hinge=[-1.252,-.98,-.996,-1.43][i];
+    const hook=[-1.287,-1.176,-1.178,-1.267][i];
     moves.push((amount,load)=>{
       if(draw){
         // The fingertip uncurls first, the little finger stays tucked.
         const t=Math.max(0,Math.min(1,(amount-.097*i)/(1-.097*i)));
-        const free=t*t*(3-2*t),spread=free*[1,.91,.764,.382][i];
+        const free=t*t*(3-2*t),spread=free*releaseFan[i];
         const hold=(1-free)*load,slip=1-(1-spread)**2;
-        const curl=(i===0?.026:i===1?-.022:0)*(1-spread);
-        a.rotation.set(f*.107*spread+curl,-.441+.473*spread-.03*hold,0);
-        b.rotation.set(.039*f*spread,-1.235+1.052*spread-.071*hold-(i===3?.169:0),0);
-        c.rotation.y=-1.088+.993*slip-.102*hold;
+        // Close the index and middle pads towards the nock only as
+        // tension comes on. Let the distal joints peel off ahead of them.
+        const curl=(rake+(i===0?.066:i===1?-.049:0)*hold)*(1-spread);
+        const roll=(i===1?-.194:i===2?-.096:.023)*(1-spread);
+        a.rotation.set(f*.107*spread+curl,base*(1-spread)+.032*spread-.032*hold,roll);
+        b.rotation.set(.039*f*spread,hinge*(1-spread)-.183*spread-.071*hold,0);
+        c.rotation.y=hook*(1-slip)-.095*slip-.092*hold;
       }else if(open){
         const fan=amount*(1-.056*i);
         a.rotation.set(-.24-.064*i+.422*fan,.101*f+.169*f*fan,0);

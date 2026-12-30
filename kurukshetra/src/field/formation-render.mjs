@@ -144,7 +144,9 @@ export function rankPose(a, b, id, alpha, rig, floor, out) {
   out.phase = a[i + 3] + t * turn(b[i + 3] - a[i + 3]);
   out.pitch = a[i + 4] + t * (b[i + 4] - a[i + 4]);
   out.roll = a[i + 5] + t * (b[i + 5] - a[i + 5]);
-  out.base = floor(x, z) + rig.lift + (a[i + 6] + t * (b[i + 6] - a[i + 6])) * rig.unit.span;
+  // The formation and its contact shadow share a single terrain sample.
+  out.ground = floor(x, z);
+  out.base = out.ground + rig.lift + (a[i + 6] + t * (b[i + 6] - a[i + 6])) * rig.unit.span;
   out.speed = a[i + 7] + t * (b[i + 7] - a[i + 7]);
   out.fireAge = a[i + 8] + alpha;
   return out;

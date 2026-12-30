@@ -143,7 +143,7 @@ function infantryRegions(geo, root, meshes, id) {
   return { neck: pin(head), leftGrip: pin(left), rightGrip: pin(right) };
 }
 
-export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0, ranks = false) {
+export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0, ranks = false, renderer) {
   let root, meshes;
   const geo = modelGeometry(id, detail, side, (group, parts) => {
     root = group;
@@ -302,13 +302,24 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0, ranks = fa
   }
   palette.needsUpdate = true;
   geo.userData.palette = palette;
-  if (liveSlots)
+  if (liveSlots) {
+    // Three r147 uploads the entire palette on needsUpdate. Keep one
+    // view per live row and send it before either the shadow or color pass.
+    const uploads = renderer && Array.from({ length: liveSlots }, (_, slot) => {
+      const row = clipRows * styles + slot;
+      const pixels = data.subarray(row * width * 4, (row + 1) * width * 4);
+      const source = new T.DataTexture(pixels, width, 1, T.RGBAFormat, T.FloatType);
+      const offset = new T.Vector2(0, row);
+      return () => renderer.copyTextureToTexture(offset, source, palette);
+    });
     geo.userData.portrait = (slot, time, move, attack, seed, style = 0) => {
       const row = clipRows * styles + slot;
       sample(row, time, move, attack, seed, style);
-      palette.needsUpdate = true;
+      if (uploads) uploads[slot]();
+      else palette.needsUpdate = true;
       return row;
     };
+  }
   geo.addEventListener('dispose', () => palette.dispose());
   return geo;
 }

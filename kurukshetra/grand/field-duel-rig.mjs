@@ -101,7 +101,7 @@ function aim(rig, other, e, tick, floor, events, feed) {
     hero.position.set(x, foot, z);
     hero.rotation.set(0, Math.atan2(dx, dz), 0);
     for (let i = 0; i < 3; i++) {
-      hero.userData.animate((e.tick - 1) * DT, 0, 0, rig.seed, swing(e, e.tick), motion);
+      hero.userData.animate((e.tick - 1) * DT, 0, 0, rig.seed, swing(e, e.tick), motion, undefined, !e.melee);
       const p = hero.userData.sockets.tip.getWorldPosition(origin);
       if (e.melee || i === 2) break;
       motion.aim = pitch(p.y, Math.hypot(tx - p.x, tz - p.z));

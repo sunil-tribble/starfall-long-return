@@ -10,7 +10,7 @@ const optical=`
   varying vec3 transmitted;
   varying vec3 eyeAxis;
   varying float side;
-  varying vec2 aperture;
+  varying vec4 aperture;
   varying vec2 closure;
 `;
 const reflection=`
@@ -31,16 +31,16 @@ const reflection=`
     vec2 delta=(dome-light).xy;
     vec2 q=vec2(delta.x+.34*delta.y,delta.y-.23*delta.x-1.7*delta.x*delta.x);
     float areaLight=smoothstep(.031,.359,lamp.direction.y);
-    vec2 panel=mix(vec2(.041,.033),vec2(.083,.058),areaLight);
+    vec2 panel=mix(vec2(.051,.039),vec2(.098,.064),areaLight);
     float aa=.011+.49*eyeFootprint;
     vec2 span=panel+aa;
     vec2 edge=abs(q)/span;
     float energy=panel.x*panel.y/(span.x*span.y);
     float box=mix(max(edge.x,edge.y),length(edge),.384);
     float glint=(1.-smoothstep(.241,1.,box))*energy;
-    float veil=pow(alignment,133.);
+    float veil=pow(alignment,92.);
     float lit=facing*upperShade*smoothstep(.857,.973,alignment);
-    sum.directSpecular+=lamp.color*lit*(.019*veil+1.47*glint);
+    sum.directSpecular+=lamp.color*lit*(.039*veil+1.61*glint);
   }
   #undef RE_Direct
   #define RE_Direct lightEye
@@ -63,7 +63,7 @@ export class CorneaMaterial extends T.MeshPhysicalMaterial {
     shader.uniforms.eyeLids={value:this.lids};
     shader.uniforms.eyeFocus={value:this.focus};
     shader.uniforms.irisTone={value:this.pigment};
-    shader.vertexShader='attribute vec2 rim; uniform vec4 eyeLids; uniform vec2 eyeFocus;\n'+optical+shader.vertexShader
+    shader.vertexShader='attribute vec4 rim; uniform vec4 eyeLids; uniform vec2 eyeFocus;\n'+optical+shader.vertexShader
       .replace('#include <uv_vertex>',`
         #include <uv_vertex>
         aperture=rim;
@@ -82,7 +82,7 @@ export class CorneaMaterial extends T.MeshPhysicalMaterial {
         vec2 shell=(uv-.5)*vec2(8.,4.);
         float cap=1.-smoothstep(.77,1.49,length(pupil));
         vec2 arc=mix(.478*shell,.39*shell+.335*pupil,cap);
-        arc.y*=1.+.162*cap;
+        arc.y*=1.+.296*cap;
         vec3 capNormal=normalize(vec3(arc,1.-min(.366,dot(arc,arc)*.329)));
         eyeNormal=normalize(normalMatrix*capNormal);
         vec3 incident=vec3(incidence,sqrt(max(.0001,1.-dot(incidence,incidence))));
@@ -124,12 +124,12 @@ export class CorneaMaterial extends T.MeshPhysicalMaterial {
         float offset=aperture.y-.324+.124*(x+.81);
         float caruncle=x+.779*offset*offset;
         float tear=1.-smoothstep(-.814,-.674,caruncle);
-        float lidTop=1.-.771*closure.x-.219*closure.y;
-        float lidBase=.229*closure.x+.339*closure.y;
+        float lidTop=1.-.771*closure.x-aperture.z*closure.y;
+        float lidBase=.229*closure.x+aperture.w*closure.y;
         float above=lidTop-aperture.y;
         float below=aperture.y-lidBase;
         float lash=smoothstep(.12,.91,sin(87.*x+11.*above)+.43*sin(119.*x))*(1.-smoothstep(.031,.119,eyeFootprint));
-        float shade=smoothstep(-.037,.669,above-.033*lash);
+        float shade=smoothstep(-.037,.629,above-.043*lash);
         float margin=smoothstep(-.036,.156,below);
         float blinkShadow=1.-smoothstep(.222,.879,closure.x);
         float opening=(.204+.796*shade)*(.464+.536*margin)*blinkShadow;
@@ -155,18 +155,21 @@ export class CorneaMaterial extends T.MeshPhysicalMaterial {
         // the polished film without raising the black level of the iris.
         vec3 ray=reflect(-geometry.viewDir,dome);
         float veil=smoothstep(-.331,.648,ray.y)*(1.-smoothstep(.351,.778,ray.y));
-        totalSpecular+=vec3(.013,.016,.021)*veil;
+        // A broad sky reflection breaks against the dark line of
+        // lashes. The pupil remains visible through the same film.
+        float skyline=smoothstep(-.12,.051,ray.y-.032*cos(16.*ray.x));
+        totalSpecular+=vec3(.021,.031,.049)*veil*(.28+.72*skyline)*upperShade;
         #ifdef USE_ENVMAP
-          totalSpecular+=(.037+.097*grazing*grazing)*getIBLRadiance(geometry.viewDir,dome,.229);
+          totalSpecular+=(.054+.129*grazing*grazing)*getIBLRadiance(geometry.viewDir,dome,.203);
         #endif
         // A glancing sliver where the tear lake meets the lower lid.
         float falloff=1.-smoothstep(.049,.228,eyeFootprint);
-        float pool=below-.048-.012*cos(8.*x);
-        float track=exp(-2311.*pool*pool)*(1.-smoothstep(.712,.965,abs(x)));
+        float pool=below-.062-.012*cos(8.*x);
+        float track=exp(-1741.*pool*pool)*(1.-smoothstep(.712,.965,abs(x)));
         float bright=smoothstep(.198,.953,sin(9.*x+1.4+6.*dome.x)+.31*cos(25.*x));
         float lake=exp(-531.*offset*offset-271.*(x+.837)*(x+.837))
           +.25*exp(-631.*(offset+.071)*(offset+.071)-501.*(x+.867)*(x+.867));
-        totalSpecular+=vec3(.87,.804,.767)*falloff*(track*(.009+.156*bright)+.97*lake);
+        totalSpecular+=vec3(.87,.804,.767)*falloff*(track*(.013+.213*bright)+.86*lake);
         // Direct sun and a bright enchanted projectile can overlap in
         // the duel. Compress white sclera before the film highlights.
         totalDiffuse/=1.+(.36+1.46*limbus)*max3(totalDiffuse);
@@ -215,11 +218,11 @@ export class LidMaterial extends SkinMaterial {
         float pixel=max(.003,length(fwidth(marginUV)));
         float pool=lidFilm*lidFilm;
         float roll=f-.031+.011*sin(13.*x)+.008*sin(26.*x+1.71);
-        float radius=.016+.41*pixel;
-        float bead=exp(-(roll*roll)/(radius*radius))*.012/radius;
+        float radius=.023+.37*pixel;
+        float bead=exp(-(roll*roll)/(radius*radius))*.021/radius;
         float angle=3.*geometry.viewDir.x+5.4*x+1.47*sign(skinRest.x);
         float reflected=smoothstep(.24,.879,cos(angle+.84)+.381*cos(1.75*angle)+.289*sin(24.*x));
-        totalSpecular+=pool*vec3(1.04,.952,.919)*bead*(.007+.932*reflected);
+        totalSpecular+=pool*vec3(1.04,.952,.919)*bead*(.051+1.37*reflected);
         vec3 wetRay=inverseTransformDirection(reflect(-geometry.viewDir,geometryNormal),viewMatrix);
         float skyBand=smoothstep(-.21,.09,wetRay.y);
         float streak=pow(saturate(dot(geometryNormal,geometry.viewDir)),23.);

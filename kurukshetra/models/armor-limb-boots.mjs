@@ -1,4 +1,4 @@
-import {sin,cos,pi,tau,sides} from './armor-forge.mjs';
+import {sin,cos,pi,tau,sides,group,vec} from './armor-forge.mjs';
 import {plateSurface} from './armor-guards.mjs';
 
 const bell=x=>Math.exp(-x*x);
@@ -50,10 +50,11 @@ export function boot(g,s,F){
     const from=i===0?.804:.596-(i-1)*.327/(plates-1);
     const to=i===plates-1?.193:.577-i*.327/(plates-1);
     const panel=(x,t,d=0)=>{
-      const z=from+(to-from)*t-.085*x*x*(i===0?t:1);
+      const z=from+(to-from)*t-(.085*x*x+(high?.038*Math.abs(x):0))*(i===0?t:1);
       const a=x*(i===0?1.59:1.368)-s*.016;
       const [px,py]=at(a,z,.032+.018*(1-t)+d);
-      return [px,py+(i===0?.026*(1-t):0),z];
+      const keel=high?.023*(1-Math.abs(x))**6:0;
+      return [px,py+keel+(i===0?.026*(1-t):0),z];
     };
     const rows=high?[[-.01,-.038],[.025,-.008],[.129,0],[.352,0],[.585,0],[.87,0],[1,-.024]]:[[0,0],[.5,0],[1,0]];
     const shellRows=rows.map(([t,d])=>range(n(19,9,5),(_,u)=>{
@@ -68,7 +69,18 @@ export function boot(g,s,F){
     plateSurface(g,F,i>0&&F.heavy?accent:armor,shellRows);
     if(high){
       thread(g,i?gold:brass,range(17,(_,t)=>panel(1.93*t-.965,.101,.001)),.008,16);
-      for(const sign of sides)F.stud(g,gold,panel(sign*.791,.271,.008),.019);
+      for(const sign of sides){
+        F.stud(g,gold,panel(sign*.791,.271,.008),.019);
+        if(i===0){
+          const spur=range(9,(_,t)=>{
+            const x=.052+.387*t;
+            const w=.098*sin(pi*t);
+            return [panel(sign*x,.189+.782*t,.005),panel(sign*(x+w),.189+.782*t,.007)];
+          });
+          if(sign<0)for(const row of spur)row.reverse();
+          strip(g,accent,spur);
+        }
+      }
     }
   }
   if(!mid)return;
@@ -89,4 +101,33 @@ export function boot(g,s,F){
   shell(g,leather,[[.112,.234,.242,-.04],[.132,.26,.268,-.036],[.191,.247,.257,-.034],
     [.208,.226,.242,-.036],[.221,.195,.203,-.028],[.219,.145,.161,-.017]],24);
   shell(g,dark,[[.192,.151,.172,-.018],[.213,.167,.19,-.021],[.224,.144,.164,-.018],[.225,.112,.138,-.014]],20);
+
+  // The sabaton rides on two pins just below the malleoli. Project the
+  // shin into the turned-out boot's sagittal plane, leaving the heel and
+  // toe on the exact rigid sole used by footfall and roll.
+  const instep=group(g,undefined,undefined,true);
+  instep.name='Instep guard';
+  const arch=(x,t,d=0)=>{
+    const a=x*1.446,b=.167+t*.856-.119*Math.abs(x);
+    const r=.361+.025*(1-Math.abs(x))**5-.02*t+d;
+    const radius=.079+(r-.079)*cos(a);
+    return [(.303-.029*t+d)*sin(a),radius*sin(b)-.061*x*x,radius*cos(b)];
+  };
+  const profile=[[0,-.045],[.031,-.011],[.087,.009],[.179,.009],
+    [.277,0],[.506,.003],[.708,.005],[.919,.004],[1,-.05]];
+  plateSurface(instep,F,F.heavy?iron:armor,profile.map(([t,d])=>
+    range(21,(_,u)=>arch(2*u-1,t,d-.051*(2*u-1)**20))));
+  thread(instep,gold,range(21,(_,u)=>arch(1.85*u-.925,.118,.013)),.011,20);
+  for(const side of sides){
+    const pin=group(g,[side*.289,-.009,.016],[0,side*pi/2,0]);
+    F.rod(pin,iron,[0,0,-.078],[0,0,.03],.101,.081,12);
+    F.ring(pin,brass,[0,0,.029],.063,.013,undefined,12);
+    F.stud(pin,gold,[0,0,.038],.039);
+    thread(instep,brass,range(11,(_,t)=>arch(side*(.119+.66*t),.139+.581*t,.008)),.01,10);
+  }
+  const up=vec([0,1,0]),inverse=g.quaternion.clone();
+  return shin=>{
+    up.set(0,1,0).applyQuaternion(shin.quaternion).applyQuaternion(inverse.copy(g.quaternion).invert());
+    instep.rotation.x=Math.max(-.204,Math.min(.186,.39*Math.atan2(up.z,up.y)));
+  };
 }

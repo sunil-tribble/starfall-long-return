@@ -85,7 +85,7 @@ function gorget(g,F){
 // Split abdominal lames flare up into the armholes. The central ridge
 // overlaps the inner hinge of each half. The exposed underplate and
 // raised reveal are visible as the wearer turns to draw the bow.
-function fauld(g,F,back){
+function fauld(parent,F,back,mounts){
   const {id,n,heavy,solar,shade,mid,high,K,type,iron,armor,steel,accent,gold,brass}=F;
   const long=type===5||id==='K21';
   const split=!long&&!shade;
@@ -97,11 +97,15 @@ function fauld(g,F,back){
     const r=depth+.107*ease((y-.17)/1.3)+d;
     return [(x+d*.326)*sin(a),y,r*cos(a)*(1+.217*l*l)];
   };
-  const liner=(u,v,d)=>waist(2*u-1,.027+1.552*v,d);
-  if(mid)F.strip(g,long&&!back?accent:iron,F.range(n(8,4),(_,v)=>F.range(n(21,9),(_,u)=>liner(u,v,0))));
+  const liner=(u,v,d)=>waist(2*u-1,.027+1.552*v,d-(high&&split&&!back?.031:0));
+  if(mid)F.strip(parent,long&&!back?accent:iron,F.range(n(8,4),(_,v)=>F.range(n(21,9),(_,u)=>liner(u,v,0))));
   const rise=long?.273:shade?.391:heavy?.641:solar?.559:.498;
   const h=(long?1.35:1.255)/count;
   for(let j=0;j<count;j++){
+    // Front and rear can have different counts. Share pivots by height
+    // so paired flanks turn together and occupy one palette slot.
+    const pivot=mounts[Math.round(j*mounts.length/(count-1))];
+    const g=pivot?(back?group(pivot,[0,0,0],[0,pi,0]):pivot):parent;
     const jh=h*j-.072,yaw=rise+.062*sin(pi*j/count);
     const tint=long&&!back?accent:K&&!F.hero&&j===0?iron:solar&&j%2?gold:armor;
     const at=(u,v,d)=>{
@@ -140,6 +144,19 @@ function fauld(g,F,back){
         const rib=.049*crest+.124*(1-v)+.016*sin(pi*r);
         return waist(x*sign,y,d+rib+.032);
       };
+      // The iron tongue is longer than the exposed enamel. It stays
+      // under the next plate as the waist twists, revealing a brass edge
+      // and the inset strip between the two leaves on the opening flank.
+      const tongue=(u,v,d)=>{
+        const r=sign===1?u:1-u;
+        const x=.016+.934*r;
+        const y=jh+h*(.739+.168*r+.624*v)+.014*ease(5*r-2)+yaw*x**.741+.047*sin(2*pi*x);
+        return waist(x*sign,y,d+.026+.024*sin(v*pi)+.016*sin(r*pi));
+      };
+      F.strip(g,iron,[0,.23,.5,.77,1].map(v=>F.range(18,(_,u)=>tongue(u,v,0))));
+      border(g,F,brass,(u,v,d)=>tongue(u,.167+v,d),22,.074,.012);
+      const slit=(u,v,d)=>tongue(.236+.561*u,.292+.132*v*sin(pi*u),d+.009);
+      border(g,F,K?F.lens:accent,slit,15,1,.008);
       plate(g,F,tint,side,14,7,.077,.046);
       border(g,F,solar?brass:gold,side,24,.109,.017);
       border(g,F,K?brass:steel,(u,v,d)=>side(1-u,1-v,d),22,.11,.017);
@@ -256,9 +273,37 @@ function breast(g,F,back){
 export function torso(g,F){
   foundation(g,F);
   gorget(g,F);
+  // The upper course is riveted to the breastplate. The lower lames
+  // turn progressively towards the hips and telescope under that edge.
+  const mounts=[];
+  if(F.mid){
+    const count=F.high&&(F.solar||F.shade)?3:2;
+    for(let i=0;i<count;i++){
+      const band=group(g,undefined,undefined,true);
+      band.name='Fauld '+i;
+      mounts.push(band);
+    }
+  }
   for(const back of [false,true]){
     const side=back?group(g,[0,0,0],[0,pi,0]):g;
-    fauld(side,F,back);
+    fauld(side,F,back,mounts);
     breast(side,F,back);
   }
+  if(!mounts.length)return;
+  const T=globalThis.THREE,turn=new T.Quaternion(),bend=new T.Euler();
+  return (chest,hip)=>{
+    turn.copy(chest.quaternion).invert().multiply(hip.quaternion);
+    bend.setFromQuaternion(turn,'YXZ');
+    // Limit travel to the leather slots, including a full fall or parry.
+    // Translate about each row's centre so leaning cannot peel off the hem.
+    const twist=.262*Math.tanh(bend.y*1.67);
+    const pitch=.102*Math.tanh(bend.x*3),bank=.119*Math.tanh(bend.z*3);
+    for(let i=0;i<mounts.length;i++){
+      const band=mounts[i],weight=1-i/mounts.length;
+      const height=.263+.981*(1-weight);
+      band.rotation.set(pitch*weight,twist*weight,bank*weight,'YXZ');
+      band.position.set(0,-height,0).applyQuaternion(band.quaternion);
+      band.position.y+=height+.053*weight*ease((abs(bend.x)+abs(bend.z))/.55);
+    }
+  };
 }

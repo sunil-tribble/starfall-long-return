@@ -10,13 +10,36 @@ const {sin,cos,abs,sign,max}=Math;
 export function articulate(h,skin){
   const [span,,skew,,,angle,age]=expression(h.id);
   const {morph,jaw,wince,lift}=skin;
+  const solar=h.id==='K13',duelist=solar||h.id==='P13';
+  const bhima=h.id==='P14',king=h.id==='K14';
   return ([x,y,z],v,front)=>{
-    if(z<=.018)return 1;
     const k=jaw.length-3;
+    // The contracting masseter runs over the angle of the mandible,
+    // including the side of the head behind the portrait boundary.
+    if(h.high&&abs(x)>.15&&z>-.16&&z<.298){
+      const ramus=bell(y,.161,.084)*bell(z,.077+.39*(y-.161),.084);
+      const tendon=bell(y,.208,.088)*bell(z,.179+.38*(y-.208),.029);
+      const edge=sign(x)*smooth((abs(x)-.15)/.081);
+      morph[k]+=edge*((duelist?.012:.009)*ramus+.0038*tendon);
+      jaw[k]-=edge*.0047*ramus;
+    }
+    if(z<=.018)return 1;
     if(!front){
-      [jaw[k],jaw[k+1],jaw[k+2]]=mandible(x,y,z,h.high?angle:angle*.771,
+      [,jaw[k+1],jaw[k+2]]=mandible(x,y,z,h.high?angle:angle*.771,
         smooth((z-.018)/.205)*smooth((.183-y)/.073));
       return 1;
+    }
+    if(duelist&&v>.071&&v<.291&&abs(x)<span){
+      // The mentalis supports the lower lip as the jaw releases. On
+      // close-ups, fade out behind the roll where the lining meets teeth.
+      const lower=smooth((.1828-v)/.0036);
+      const rim=smooth((1-abs(x)/span)/.45);
+      const seal=rim*(h.high?smooth((abs(v-.181)-.0016)/.0018):.664);
+      const close=seal*bell(v,.181,.034)*(solar?.039:.034);
+      jaw[k+1]+=close*(lower-.224);
+      jaw[k+2]+=.137*close*(lower-.29);
+      // A recoil catches the breath, lifting one side of the lip.
+      if(h.high)wince[k+1]+=seal*bell(v,.181,.029)*(.006+.002*sign(x)*smooth(abs(x)/.021)-.016*lower);
     }
     if(!h.high)return 1;
     const u=abs(x),side=sign(x)*smooth(u/.021),q=u/span;
@@ -31,7 +54,7 @@ export function articulate(h,skin){
     const clench=bell(abs(x),.224,.052)*bell(y,.181,.082);
     const flare=bell(abs(x),.063,.029)*bell(y,.305,.029);
     const fold=bell(q,1.056,.139)*bell(y,.135,.047);
-    const tension=(.0032+skew*.59)*sideLift;
+    const tension=duelist?(solar?-.0037:.0017):(.0032+skew*.59)*sideLift;
     // The corner is pulled diagonally toward the cheekbone. A rolling
     // fold forms on the medial edge, a shallow hollow on the other.
     const axis=u-.121-(y-.198)*.693-skew*side;
@@ -44,24 +67,27 @@ export function articulate(h,skin){
     const tuck=bell(u,.133,.025)*bell(y,.151-.49*(u-.132),.015);
     const effort=(.856+side*skew*32)*(1-smooth((v-.351)/.063));
     const bridge=bell(u,.044,.038)*bell(y,.337-.23*u,.021);
-    // Press and roll in the vermilion on a held draw. The chin pad
-    // pushes upward and the corners pull back towards the masseter.
+    // The lower vermilion tucks under the upper lip without pulling
+    // the buried contact line apart. Keep the chin pad ahead of the tuck.
     const press=sign(v-.181)*max(0,abs(v-.181)-.005);
-    morph[k]+=side*(.0068*dimple+.0024*cheek+.0038*clench+.0035*flare)+skew*lip;
-    morph[k+1]+=.0096*pad-.246*press*lip-.0014*wing+.0029*flare
+    const tuckLip=duelist?rim*bell(v,.165,.012):0;
+    morph[k]+=side*((duelist?.0081:.0068)*dimple+.0024*cheek+.0038*clench+.0035*flare)+skew*lip;
+    morph[k+1]+=.0096*pad-(duelist?.414:.246)*press*lip-.0014*wing+.0029*flare
+      +.0018*tuckLip-(duelist?.0032*dimple:0)
       +tension*(.53*lip+1.27*dimple)*side;
-    morph[k+2]+=.0064*pad-.0056*lip-.0049*dimple+.0034*cheek-.0037*fold+.0029*clench
-      -.0031*mental+effort*(.0023*roll-.0036*hollow+.0019*sling);
+    morph[k+2]+=(solar?.0108:.0064)*pad-.0056*lip-.0031*tuckLip-.0049*dimple+.0034*cheek
+      -.0037*fold+.0029*clench
+      -.0031*mental+effort*(.0014*roll-.0046*hollow+.0019*sling);
     morph[k]+=side*effort*(.0028*sling+.0022*attachment);
     morph[k+1]+=effort*(.0031*sling+.0023*attachment-.0019*tuck);
     // Part the lips with a slight outward roll and lift one side of the
     // upper lip more sharply during a wince.
-    jaw[k]+=.79*skew*(pad+rim*lower)-side*.0048*rim;
+    jaw[k]+=.79*skew*(pad+rim*lower)-side*(.0067*rim+.0046*dimple);
     jaw[k+1]+=rim*(.0024-.0061*lower)+.32*skew*lower*side*pad-.0092*dimple;
-    jaw[k+2]+=.0037*rim-.003*dimple-.0034*clench+.0019*mental-.0017*tuck;
-    wince[k]+=side*(.0063*dimple+.0038*cheek)+.0044*(rim*lower+pad);
+    jaw[k+2]+=.0062*rim-.003*dimple-.0034*clench+.0019*mental-.0017*tuck;
+    wince[k]+=side*(.0043*dimple+.0038*cheek)+.0044*(rim*lower+pad);
     wince[k+1]+=.0078*wing*sideLift*(1-lower)-.0067*rim*lower
-      +(-.0091+.0056*side)*dimple+.0041*cheek;
+      +(-.0119+.0056*side)*dimple+.0041*cheek;
     wince[k]+=side*effort*(.0038*sling+.0024*attachment);
     wince[k+1]+=effort*(.0073*sling+.0057*attachment-.0034*tuck+.0041*bridge);
     wince[k+2]+=.0048*cheek-.0053*dimple+.0031*wing+.0029*flare
@@ -69,6 +95,19 @@ export function articulate(h,skin){
     lift[k+1]+=.0014*wing+(.0038-.0026*side)*dimple;
     lift[k+1]+=effort*.0045*sling;
     lift[k+2]+=.0046*rim-.0016*fold+effort*(.0016*roll+.0027*sling);
+    if(bhima){
+      // Pull both cheeks outward and upward. The upper lip clears the
+      // incisal arc while the lower lip follows the laughing jaw.
+      jaw[k]+=side*(.017*dimple+.011*cheek+.012*rim);
+      jaw[k+1]+=.008*rim*(1-lower)+.014*dimple+.007*cheek;
+      lift[k+1]+=.011*cheek+.007*wing+.013*dimple;
+      lift[k+2]+=.005*cheek-.004*fold;
+    }else if(king){
+      // A single raised corner under the curled moustache, with the
+      // chin carried forward and the opposite corner held firm.
+      lift[k+1]+=(-.005-.014*side)*dimple+.006*wing*(1-side)+.006*rim;
+      lift[k+2]+=.015*pad-.003*mental+.005*rim;
+    }
     return 1-(.101+.138*age)*dimple-.124*bell(y,.134,.014)*bell(q,0,.681)
       -.39*lip*bell(v,.181,.0057);
   };
@@ -87,9 +126,10 @@ function teeth(h,lower){
   const [width,,skew,,,,age]=expression(id);
   const direction=lower?-1:1;
   const widths=lower?lowerArch:upperArch;
-  const color=lower?0xad7e62:age>.55?0xc49975:0xd9bb9d;
+  const exposed=id==='P14'&&!lower;
+  const color=lower?0xad7e62:exposed?0xffe2bd:age>.55?0xc49975:0xd9bb9d;
   for(const side of sides){
-    let along=.001;
+    let along=.00033;
     for(let i=0;i<widths.length;i++){
       const canine=i===2;
       const center=along+widths[i]*.5;
@@ -98,7 +138,7 @@ function teeth(h,lower){
       const cant=sin(61*center+skew*167+side*1.36);
       const edge=(lower?.1745:.1706)+(i===1?.0021:canine?-.0013:0)*direction+.00087*cant;
       const face=(lower?.318:.337)+.0012*cant;
-      const brightness=(lower?.279:.365)*(1-.151*age)*(1-.229*i)*(1+.074*cant);
+      const brightness=(lower?.279:exposed?.755:.365)*(1-.151*age)*(1-(exposed?.144:.229)*i)*(1+.074*cant);
       grid(features,color,h.soldier?12:18,crown.length-1,(u,v,j,row)=>{
         const [rise,scale,depth]=crown[lower?crown.length-1-row:row];
         const s=sin(tau*u),c=cos(tau*u);
@@ -108,7 +148,8 @@ function teeth(h,lower){
         const y=edge+(lower?-.016:.004)*x*x+.00086*l*cant+direction*(.036*rise+cusp*(1-rise));
         const z=face-.071*x*x+.0092*c*depth+.0014*(1-l*l)+.0016*rise*cant;
         // The gum line, gaps and back faces receive very little light.
-        const tone=brightness*(.26+.74*smooth((c+.12)/.94))*(.51+.49*bell(rise,.26,.299));
+        const tone=brightness*(.21+.79*smooth((c+.12)/.94))*
+          (.71+.29*bell(rise,.26,.299))*(exposed?1-.47*smooth((rise-.27)/.51):1);
         return [x*width,y,z,tone];
       },true,true);
       along+=widths[i];
@@ -132,7 +173,9 @@ export function details(h){
   const inside=features.position.length;
   h.grid(features,0x502223,16,5,(u,v)=>{
     const q=2*u-1;
-    return [q*span*.935,.128+.089*v,.294-.035*q*q,.14+.21*bell(v,.409,.186)*(1-q*q)];
+    // Wrap the inner cheek around the arch. Otherwise the far corner
+    // can see through to the lit throat in a three-quarter close-up.
+    return [q*span*1.026,.111+.12*v,.263+.039*q**4,.079+.128*bell(v,.409,.186)*(1-q*q)];
   },false);
   const p=features.position;
   const pose=features.morph=Float32Array.from(p);
@@ -142,5 +185,5 @@ export function details(h){
   }
   features.relight=true;
   features.material.envMapIntensity=.034;
-  features.material.roughness=.545;
+  features.material.roughness=.624;
 }

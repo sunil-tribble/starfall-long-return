@@ -105,8 +105,9 @@ function submit({ body, rows, count }, stride) {
 }
 
 export class Ranks {
-  constructor(scene, capacity, effects) {
+  constructor(scene, capacity, effects, renderer) {
     this.effects = effects;
+    this.renderer = renderer;
     this.scene = scene;
     this.air = { density: { value: 0 }, mist: { value: scene.fog.color }, sun: { value: new T.Vector3() } };
     this.map = overview(scene, capacity, this.air);
@@ -130,7 +131,7 @@ export class Ranks {
       if (!levels) {
         levels = surfaces(
           clipGeometry(id, 0, rig.side, 0, true),
-          clipGeometry(id, 1, rig.side, portraitCount, true),
+          clipGeometry(id, 1, rig.side, portraitCount, true, this.renderer),
           cutoffs.at(-1)
         );
         hardware.set(id, levels);

@@ -11,7 +11,7 @@ import {torso} from './armor-torso.mjs';
 
 export function cuirass(t,F){
   const {id,type,K,hero,heavy,elder,solar,shade,mid,high,gold,hem,archer,orb,leaf,lotus,seal}=F;
-  torso(t,F);
+  const waist=torso(t,F);
   const neck=neckline(t,F);
   coatDetail(t,F);
   if(!hero&&(high||type===2))badge(t,F);
@@ -60,7 +60,11 @@ export function cuirass(t,F){
       seal(sash,[0,.015,.197],.145,elder?'sun':'gem');
     }
   }
-  return neck;
+  if(!waist)return neck;
+  return (head,chest,t,cast,motion,hip)=>{
+    neck?.(head,chest,t,cast,motion);
+    waist(chest,hip);
+  };
 }
 
 function lion(h,F){
@@ -122,9 +126,13 @@ function elephant(h,F){
 
 export function pauldron(g,s,F){
   const {id,type,K,heavy,shade,elder,high,mid,ivory,gold,leaf}=F;
-  const h=group(g,[0,.057,0],[0,0,.236*s]);
+  g.name='Pauldron';
+  // The solar suit follows the slope of the clavicle. Its broad gold
+  // crown seats lower over the arm as the drawing shoulder rises.
+  const h=group(g,[0,F.solar?-.008:.057,0],[0,0,(F.solar?.081:.236)*s]);
   h.scale.setScalar(F.device?.866*F.bulk:heavy?1.071:shade?.738:type===5?.856:.904);
-  shoulder(h,s,F);
+  const articulate=shoulder(h,s,F);
+  if(F.solar)return articulate;
   const face=group(h,[0,0,0],[0,s*.824,0]);
   if(F.device||elder){
     // The tall enamel crest needs clearance over the rounded shoulder at
@@ -134,6 +142,8 @@ export function pauldron(g,s,F){
     shoulderGuard(fitted,s,F);
     if(mid&&elder)palmTree(group(fitted,[.251*s,.178,.769],[-.261,.32*s,0]),F);
   }else if(heavy){
+    // Project the jaws beyond the moving lower rim of the pauldron.
+    if(mid)face.translateZ(.151);
     if(K)elephant(face,F); else lion(face,F);
   }else if(id==='P05'){
     conch(face,s,F);
@@ -151,6 +161,7 @@ export function pauldron(g,s,F){
   }else if(id==='K16'&&mid){
     warPlate(h,s,F);
   }
+  return articulate;
 }
 
 export function backRig(t,F){

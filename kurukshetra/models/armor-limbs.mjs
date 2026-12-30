@@ -5,14 +5,18 @@ import {group,pi,vec} from './armor-forge.mjs';
 import {hipGuard} from './armor-drapery.mjs';
 import {legPlates} from './armor-livery.mjs';
 import {boot} from './armor-limb-boots.mjs';
-import {armPlates,shinPlates} from './armor-guards.mjs';
+import {armPlates,shinPlates,cuisse} from './armor-guards.mjs';
 import {upperArm,fingers} from './armor-anatomy.mjs';
 const T=globalThis.THREE;
 
 // Both knees and elbows use a two-link solve. The bend direction, projected
 // onto the plane normal to the target, chooses the physical elbow or knee.
-export function chain(parent,a,b){
+export function chain(parent,a,b,guardName){
   const upper=group(parent,undefined,undefined,true), lower=group(parent,undefined,undefined,true);
+  // The cap bears on the hinge pin. Its parent stays on the proximal
+  // bone so pronation after the solve can only turn the forearm.
+  const guard=guardName?group(upper,[0,-a,0],undefined,true):null;
+  if(guard)guard.name=guardName;
   const plane=new T.Vector3(), delta=new T.Vector3(), bend=new T.Vector3();
   const x=new T.Vector3(), y=new T.Vector3(), z=new T.Vector3(), basis=new T.Matrix4();
   function segment(node,root,end,span){
@@ -30,13 +34,14 @@ export function chain(parent,a,b){
     bend.copy(root).addScaledVector(delta,along).addScaledVector(plane,Math.sqrt(Math.max(.003,a*a-along*along)));
     segment(upper,root,bend,a);
     segment(lower,bend,tip,b);
+    if(guard)guard.rotation.x=.5*upper.quaternion.angleTo(lower.quaternion);
   }
-  return {upper,lower,pose};
+  return {upper,lower,pose,guard};
 }
 
 export function leg(root,s,F){
   const {mid,high,shade,heavy,dark,shell}=F;
-  const {upper,lower,pose}=chain(root,1.84,1.826);
+  const {upper,lower,pose,guard}=chain(root,1.84,1.826,mid&&'Knee guard');
   const foot=group(root,undefined,undefined,true);
   foot.userData.sole=true;
   const thigh=group(upper,[0,0,0],[0,s*.093,0]);
@@ -50,14 +55,16 @@ export function leg(root,s,F){
     const inside=high?1-.205*ease(-1.82,-1.45,y):1;
     return [(x+u*belly)*inside,y,(z+v*belly)*inside];
   });
-  if(!high){
+  if(high)cuisse(thigh,s,F);
+  else{
     shell(thigh,F.armor,[[-1.54,.321,.35,0,0,.113],[-1.131,.386,.418,-.041],[-.517,.466,.491,-.047]]);
     if(mid)shell(thigh,F.accent,[[-1.447,.354,.393,0,0,.121],[-1.334,.372,.402,0,0,.113]]);
   }
   if(!F.hero)legPlates(thigh,greave,foot,s,F);
   else hipGuard(thigh,F,s);
-  shinPlates(greave,s,F);
-  boot(foot,s,F);
+  if(guard)guard.scale.x=guard.scale.z=thick;
+  shinPlates(greave,s,F,guard);
+  const instep=boot(foot,s,F);
   const hip=vec([s*(heavy?.504:.453),0,0]), front=vec([s*(F.archer?.83:.594),0,1]);
   return (height,phase,move,attack,offset=null,step=0,fall=0,cast=0,motion)=>{
     hip.y=height;
@@ -65,20 +72,20 @@ export function leg(root,s,F){
     hip.z=offset?.z??0;
     if(!F.hero){
       march(F,s,foot,front,phase,move,attack,motion?.prepare??0,motion?.rankStyle);
-      pose(hip,foot.position,front);
-      return;
+    }else{
+      heroStride(F,s,foot,phase,move,attack);
+      const fold=ease(.328,.838,fall);
+      front.set(s*(F.archer?.83:.594)*(1-.64*move),fold*(s<0?1.481:.512),1);
+      if(fold){
+        foot.rotation.x-=fold*(s<0?.461:1.191);
+        foot.rotation.y+=fold*s*.431;
+        foot.position.y+=fold*.181;
+        foot.position.x+=s*fold*(s<0?.587:.181);
+      }
+      plant(F,s,foot,front,hip,cast,step,fall,motion);
     }
-    heroStride(F,s,foot,phase,move,attack);
-    const fold=ease(.328,.838,fall);
-    front.set(s*(F.archer?.83:.594)*(1-.64*move),fold*(s<0?1.481:.512),1);
-    if(fold){
-      foot.rotation.x-=fold*(s<0?.461:1.191);
-      foot.rotation.y+=fold*s*.431;
-      foot.position.y+=fold*.181;
-      foot.position.x+=s*fold*(s<0?.587:.181);
-    }
-    plant(F,s,foot,front,hip,cast,step,fall,motion);
     pose(hip,foot.position,front);
+    instep?.(lower);
   };
 }
 
@@ -123,7 +130,7 @@ function glove(g,s,open,F){
 
 export function arm(body,s,open,F){
   const {id,type,high,heavy,shade}=F;
-  const {upper,lower,pose}=chain(body,1.312,1.346);
+  const {upper,lower,pose,guard}=chain(body,1.312,1.346,F.mid&&'Elbow guard');
   const hand=group(body,undefined,undefined,true);
   const flex=high?fingers(hand,s,open,F):glove(hand,s,open,F);
   const bare=heavy||type===13||!F.hero&&(id==='K02'||type===3||shade)||F.device&&['spokes','beads','tiger','fire','star','bull','arrow','wolf'].includes(F.device);
@@ -134,6 +141,7 @@ export function arm(body,s,open,F){
   const contract=bare?upperArm(biceps,s,F):null;
   const vambrace=group(lower,[0,0,0],[0,-.609*s,0]);
   vambrace.scale.x=vambrace.scale.z=1+.534*(girth-1);
-  armPlates(biceps,vambrace,lower,s,bare,F);
+  if(guard)guard.scale.x=guard.scale.z=1+.733*(girth-1);
+  armPlates(biceps,vambrace,lower,s,bare,F,guard);
   return {hand,pose,vambrace,biceps,flex,contract,upper,lower};
 }

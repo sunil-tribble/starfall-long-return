@@ -206,10 +206,10 @@ export function duelCamera(s, tick, aspect, feed, field) {
       const k = ease(elapsed / 1.39);
       return portrait(
         side,
-        1.44 - 0.55 * k,
-        1.52 - 0.6 * k,
-        -0.03 + 0.068 * k,
-        0.23 * k,
+        1.36 - 0.61 * k,
+        1.52 - 0.69 * k,
+        -0.03 + 0.105 * k,
+        0.28 * k,
         0.22 - 0.051 * k,
         0.69 + 0.07 * k,
       );
@@ -220,10 +220,10 @@ export function duelCamera(s, tick, aspect, feed, field) {
       const k = between(0.87, 2);
       return portrait(
         rival,
-        side ? 0.46 + 0.38 * k : 0.71 + 0.17 * k,
-        0.49 + 0.8 * k,
-        -0.062 + 0.144 * k + recoil,
-        0.97 - 0.83 * k,
+        side ? 0.46 + 0.38 * k : 0.57 + 0.16 * k,
+        0.49 + 0.64 * k,
+        -0.084 + 0.146 * k + recoil,
+        0.97 - 0.76 * k,
         0.19,
       );
     }
@@ -234,7 +234,7 @@ export function duelCamera(s, tick, aspect, feed, field) {
       const look = close(
         side,
         side ? 0.61 + 0.28 * k : 0.73 - 0.13 * k,
-        0.63 - 0.324 * k,
+        0.63 - 0.27 * k,
         0.07 - 0.058 * k,
         0.73 + 0.27 * k,
       );
@@ -283,7 +283,7 @@ export function duelCamera(s, tick, aspect, feed, field) {
     }
     if (cycle < 9.68) {
       const k = between(8.61, 9.68);
-      return single(0, 0.88 - 0.21 * k, 2.25 - 0.23 * k, 0.655 + 0.04 * k, -0.088 + 0.166 * k, 0.24);
+      return single(0, 0.88 - 0.21 * k, 2.25 - 0.28 * k, 0.655 + 0.04 * k, -0.088 + 0.166 * k, 0.24);
     }
     // Hold the wide angle until the high guard drops on the countershot.
     const reveal = side ? 10.75 : 11.37;

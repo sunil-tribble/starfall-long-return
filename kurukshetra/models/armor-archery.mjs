@@ -149,7 +149,7 @@ export function bowRig(body,left,right,F,sockets){
     guard(cast,motion);
   }
 
-  function loose(attack,cast,fall,duel,victory){
+  function loose(attack,cast,fall,duel,victory,aimOnly){
     const shot=ease(cut,release,cast)**1.63*ease(.865,.843,cast);
     const freedom=Math.min(1,attack**3+shot+ease(0,.136,fall));
     const rebound=Math.max(0,cast-release);
@@ -170,10 +170,10 @@ export function bowRig(body,left,right,F,sockets){
     grip.quaternion.copy(q);
     const x=restX*(1-freedom), y=restY;
     const draw=d+(brace-ring-d)*freedom;
-    const angle=fold(draw,reach,x,y);
-    const tip=flex(angle);
     shaft.position.set(x,y,-draw).applyQuaternion(q).add(grip.position);
     shaft.quaternion.copy(q);
+    if(aimOnly)return;
+    const tip=flex(fold(draw,reach,x,y));
     if(right.flex){
       const loose=ease(cut-.004,release+.019,cast)*ease(.867,.711,cast);
       const load=ease(.16,.53,cast)*ease(.631,cut,cast)*(1-fall);

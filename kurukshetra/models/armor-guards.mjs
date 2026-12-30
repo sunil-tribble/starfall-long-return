@@ -78,7 +78,8 @@ function lames(g,F,s,at,metal,shin=false){
       const a=width*x*(.937+.063*t+.041*sin(pi*t));
       const u=lo+(hi-lo)*t+(i===0?.034:-.024)*(1-t);
       const fold=tip(a)*(shin?.182:.098)*(i===count-1?t*t:0);
-      const roll=.048-.018*t+.012*sin(pi*t)+.023*tip(a);
+      const keel=shin&&high?.037*Math.max(0,1-Math.abs(x)*3.4):0;
+      const roll=.048-.018*t+.012*sin(pi*t)+.023*tip(a)+keel;
       return at(a,u+fold-sweep*(.23+.77*tip(a))+.021*s*sin(a*2),roll+lift);
     };
     const rows=high?[[-.032,-.051],[0,-.011],[.046,0],[.132,0],[.33,0],[.54,0],[.74,0],[.924,0],[1,-.034]]:
@@ -88,6 +89,11 @@ function lames(g,F,s,at,metal,shin=false){
     if(!mid)continue;
     const line=(t,d)=>range(n(25,9),(_,u)=>plate((2*u-1)*.933,t,d));
     if(!high){strip(g,gold,[line(.018,.012),line(.085,.012)]);continue;}
+    if(shin){
+      // The bevel returns under the next plate and darkens the sliding seam.
+      strip(g,F.iron,[line(-.024,-.026),line(.024,-.013)]);
+      strip(g,F.brass,[line(.023,-.01),line(.043,.001)]);
+    }
     thread(g,gold,line(.057,.002),.011,24);
     thread(g,brass,line(.104,.001),.005,24);
     for(const side of sides){
@@ -139,6 +145,33 @@ function shinCrest(g,F,plate,petals){
   }
 }
 
+// Two curved tongues telescope behind the central cap. They turn with
+// opposite bones about the same pin, exposing the dark underlap on flexion.
+function slides(guard,F,knee,distal){
+  const {range,strip,gold,iron,brass,armor}=F;
+  for(const sign of sides){
+    const base=sign>0?group(guard.parent,guard.position.toArray()):group(distal.parent);
+    base.scale.copy(guard.scale);
+    const at=(x,t,d=0)=>{
+      const a=1.211*x;
+      const lip=.24*(1-Math.abs(x))+.11*x*x;
+      const b=-.851+t*(1.893+lip),sweep=cos(a);
+      const r=(knee?.338:.254)+.016*t+(knee?.04:.029)*sweep**4+d;
+      const depth=r*sweep;
+      return [r*sin(a),sign*depth*sin(b),depth*cos(b)];
+    };
+    const rows=[[0,-.037],[.07,-.011],[.25,0],[.397,0],[.468,-.017],[.51,0],[.69,.005],
+      [.77,.003],[.792,-.019],[.821,-.012],[.88,.015],[.958,.015],[1,-.039]];
+    if(sign<0)rows.reverse();
+    plateSurface(base,F,iron,rows.map(([t,d])=>range(17,(_,u)=>at(2*u-1,t,d))));
+    const band=(t,d)=>range(17,(_,u)=>at(1.932*u-.966,t,d));
+    for(const [m,t,dt,d] of [[gold,.411,.023,.004],[brass,.49,.025,.004],[armor,.854,.077,.017],[gold,.931,.025,.018]]){
+      const rim=[band(t,d),band(t+dt,d)];
+      strip(base,m,sign<0?rim.reverse():rim);
+    }
+  }
+}
+
 // The tucked edge faces the bend. Flexion leaves the tendon free, with
 // the lateral hinge pins seated through the domed knee or elbow.
 function cup(g,F,knee){
@@ -146,10 +179,13 @@ function cup(g,F,knee){
   const r=knee?.371:.284,depth=knee?.404:.312;
   orb(g,F.iron,[0,0,0],r*.949,r*.863,depth*.91,n(16,8,5));
   const at=(a,t,h=0)=>{
-    const ridge=tip(a),span=(knee?.231:.157)+ridge*(knee?.177:.088);
-    const radius=r*(1.031-.193*t*t-.044*Math.max(0,-t))+h;
+    const ridge=tip(a),wing=Math.abs(sin(a));
+    const span=(knee?.218:.144)+ridge*(knee?.135:.075)+.047*wing**4;
+    const bevel=.036*Math.max(0,1-4*Math.abs(wing-.59));
+    const radius=r*(1.056-.208*t*t-.044*Math.max(0,-t))+h;
+    const crest=.019*(1-wing)**9+bevel*(1-t*t);
     return [radius*sin(a),t*span-(knee?.056:-.021)*ridge,
-      (depth+h+.053*ridge-.127*t*t)*cos(a)+.02];
+      (depth+h+.04*ridge+crest-(knee?.141:.112)*t*t)*cos(a)+.02];
   };
   const half=knee?1.722:1.84;
   const rows=high?[-1.06,-1,-.93,-.76,-.53,-.31,0,.33,.6,.79,.945,1,1.06]:mid?[-1,-.5,0,.5,1]:[-1,0,1];
@@ -169,7 +205,7 @@ function cup(g,F,knee){
     }
   }
   strip(g,accent,range(n(13,5),(_,t)=>range(n(13,5),(_,u)=>{
-    const x=(2*u-1)*(.032+.591*sin(pi*t)**.8);
+    const x=(2*u-1)*(.032+(knee?.354:.442)*sin(pi*t)**.8);
     return at(x,-.919+1.792*t,.014+.017*sin(pi*u));
   })));
   if(high){
@@ -183,7 +219,7 @@ function cup(g,F,knee){
   }
 }
 
-export function armPlates(biceps,vambrace,lower,s,bare,F){
+export function armPlates(biceps,vambrace,lower,s,bare,F,guard){
   const {high,heavy,shell}=F;
   const metal=F.id==='P05'?F.mat(0x94b7a7,.45,.34):F.armor;
   if(!bare){
@@ -194,7 +230,8 @@ export function armPlates(biceps,vambrace,lower,s,bare,F){
       return [sin(a)*r,-1.146+.774*t,cos(a)*(r+.013)-.021*sin(pi*t)];
     },metal);
   }
-  cup(lower,F,false);
+  if(high&&guard)slides(guard,F,false,vambrace);
+  cup(guard??lower,F,false);
   const wrist=F.type===13&&high&&s<0?-1.238:-1.328;
   shell(vambrace,F.dark,[[wrist,.151,.17],[-1.208,.181,.166],[-1.11,.178,.186],[-.957,.184,.197]]);
   if(heavy&&high){
@@ -211,7 +248,35 @@ export function armPlates(biceps,vambrace,lower,s,bare,F){
   },metal);
 }
 
-export function shinPlates(g,s,F){
+// The cuisse wraps the outer quadriceps. Its upper edge tucks under
+// the faulds and the pointed lower lip clears the kneecap on a high step.
+export function cuisse(thigh,s,F){
+  const {range,thread,stud,armor,brass,gold,iron}=F;
+  const length=F.heavy?.803:F.archer?.702:.777;
+  const at=(x,t,d=0)=>{
+    const angle=1.425*s+x*(.54+.215*t+.088*sin(pi*t));
+    const edge=Math.abs(x);
+    const r=.446+.139*t+.068*sin(pi*t)+d+.027*(1-edge)**5;
+    const y=-1.647+length*t+.247*edge*(1-t)-.076*x*s;
+    return [r*sin(angle),y,r*cos(angle)];
+  };
+  const course=[[0,-.106],[.01,-.017],[.068,0],[.156,0],[.381,.014],
+    [.557,.016],[.714,.006],[.907,-.019],[1,-.165]];
+  const row=(t,d)=>range(19,(_,u)=>at(2*u-1,t,d-.087*(2*u-1)**14));
+  plateSurface(thigh,F,armor,course.map(([t,d])=>row(t,d)));
+  for(const [m,t] of [[brass,.061],[gold,.127]]){
+    thread(thigh,m,range(17,(_,u)=>at(1.811*u-.906,t,.001)),.009,16);
+  }
+  for(const side of sides){
+    const lip=(u,d)=>at(side*(.884-.041*u),.058+.851*u,d);
+    thread(thigh,iron,range(11,(_,u)=>lip(u,0)),.016,10);
+    thread(thigh,brass,range(11,(_,u)=>lip(u,.013)),.009,10);
+    for(const t of [.224,.632])stud(thigh,gold,at(.736*side,t,.019),.023);
+  }
+  spray(thigh,F,(x,t,d)=>at(x,.172+t*.523,.014+d),.217,F.heavy?3:1);
+}
+
+export function shinPlates(g,s,F,guard){
   const {high,mid,n,shell}=F;
   shell(g,F.dark,[[-1.876,.193],[-1.637,.207],[-1.389,.209],[-.67,.291,.317,-.049],[-.079,.27]],n(18,9,6));
   lames(g,F,s,(a,t,h=0)=>{
@@ -220,7 +285,8 @@ export function shinPlates(g,s,F){
     return [(r+.014*calf*sin(a)*s)*sin(a),-1.577+1.331*t,
       (r+.036*calf+.018*tip(a))*cos(a)-.067*calf];
   },F.shade?F.accent:F.armor,true);
-  cup(g,F,true);
+  if(high&&guard)slides(guard,F,true,g);
+  cup(guard??g,F,true);
   if(!mid)return;
   shell(g,F.brass,[[-1.682,.204],[-1.652,.238],[-1.593,.244],[-1.569,.207]],n(24,10));
   if(high)F.ring(g,F.gold,[0,-1.641,0],.236,.011,[pi/2,0,0],24);

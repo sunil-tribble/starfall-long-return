@@ -17,8 +17,8 @@ export function shoulder(h,s,F){
   const flared=spade||id==='P02'||id==='P03'||device==='arrow'||device==='spokes';
   const round=id==='P05'||device==='dice'||device==='beads';
   const fork=type===3||device==='fire'||device==='scorpion'||device==='spokes';
-  const rise=id==='P05'?.57:round?.714:wide?.591:spade?.637:arched?.573:.511;
-  const reach=id==='P05'?.566:round?.72:spade?1.046:flared?.969:wide?.866:arched?.871:.772;
+  const rise=id==='P05'?.57:round?.714:wide?.591:spade?.637:arched?.573:solar?.429:.511;
+  const reach=id==='P05'?.566:round?.72:spade?1.046:flared?.969:wide?.866:arched?.871:solar?.859:.772;
   const width=round?.734:wide?.769:shade?.572:.686;
   const arch=(u,v,d)=>{
     const a=(v-.5)*pi,k=abs(sin(a)),hh=cos(a),crown=sin(pi*u);
@@ -40,24 +40,26 @@ export function shoulder(h,s,F){
 
   // The lower guard flares over the upper arm. A pointed armpit is cut
   // into both plies to keep the archer's string side clear on release.
+  const cuff=mid?group(g,undefined,undefined,true):g;
+  const slide=high?group(g,undefined,undefined,true):g;
   const lower=(u,v,d)=>{
     const a=(u-.5)*4.127, c=cos(a),z=sin(a),t=abs(z);
-    const r=.893+.108*v+.054*sin(v*pi);
+    const r=.893+.108*v+.054*sin(v*pi)-(mid?.133*v*v:0);
     const hem=wide?-.786:shade?-.561:-.681;
     const y=hem+.181*t-.117*bump((t-.457)*5)+.654*v-.148*c*v;
     const rad=(wide?.694:shade?.532:.628)*r+d;
     return [.046+c*(rad+.049),y,-z*rad];
   };
-  plate(g,F,solar?brass:wide?armor:accent,lower,n(23,9,6),n(8,4,2),.126,.032);
+  plate(cuff,F,solar?brass:wide?armor:accent,lower,n(23,9,6),n(8,4,2),.126,.032);
   if(mid){
-    border(g,F,gold,lower,n(37,13),.069,.021);
+    border(cuff,F,gold,lower,n(37,13),.069,.021);
     const inset=(u,v,d)=>lower(.028+.944*u,.128+.682*v,d+.028+.023*sin(v*pi));
-    plate(g,F,armor,inset,n(21,7),n(6,3),.058,.037);
+    plate(cuff,F,armor,inset,n(21,7),n(6,3),.058,.037);
     if(high){
-      border(g,F,brass,inset,38,.051,.009);
+      border(cuff,F,brass,inset,38,.051,.009);
       for(let j=0;j<9;j++){
         const t=.071+.107*j;
-        stud(g,light,lower(t,.114,.017),.017);
+        stud(cuff,light,lower(t,.114,.017),.017);
       }
     }
   }
@@ -74,27 +76,56 @@ export function shoulder(h,s,F){
     const z=lo[2]+v*(hi[2]-lo[2])-flare*sin(a);
     return [x,y,z];
   };
-  plate(g,F,F.iron,gusset,n(21,9,5),n(8,5,3),.069,.036);
+  plate(slide,F,F.iron,gusset,n(21,9,5),n(8,5,3),.069,.036);
   if(mid&&id!=='P05'){
     const cap=(u,v,d)=>{
       const notch=abs(2*u-1),crest=.068*(1-notch);
       const r=.506+(.77-.391*v)*(.5-u);
       return gusset(1-r,.062+.149*notch+v*(.815-.261*notch),d+.033+crest);
     };
-    plate(g,F,K&&!solar?armor:accent,cap,n(17,7),n(9,4),.066,.041);
-    border(g,F,gold,cap,n(27,9),.071,.019);
+    plate(slide,F,solar?brass:K?armor:accent,cap,n(17,7),n(9,4),.066,.041);
+    if(solar){
+      const wing=(u,v,d)=>{
+        const notch=abs(2*u-1);
+        return cap(.043+u*.914,.134+.273*notch+v*(.646-.298*notch),d+.024+.023*sin(pi*v));
+      };
+      plate(slide,F,armor,wing,n(15,6),n(7,3),.054,.041);
+      if(high){
+        border(slide,F,light,wing,21,.061,.009);
+        border(slide,F,F.lens,(u,v,d)=>cap(.141+.718*u,.071+v*sin(pi*u),d+.012),21,.027,.007);
+      }
+    }
+    border(slide,F,gold,cap,n(27,9),.071,.019);
     if(high){
       for(const sign of sides){
         const flange=(t,v,d)=>cap(sign===1?1-v:v,sign===1?t:1-t,d);
-        border(g,F,brass,flange,15,.049,.019);
+        border(slide,F,brass,flange,15,.049,.019);
         const rise=(t,v,d)=>cap(.5+sign*(.423*t-.03),.18+t*.36+v,d);
-        border(g,F,gold,rise,16,.045,.013);
+        border(slide,F,gold,rise,16,.045,.013);
       }
-      const plateCentre=group(g,cap(.504,.387,.008),[0,1.57,0]);
+      const plateCentre=group(slide,cap(.504,.387,solar?.051:.008),[0,1.57,0]);
       F.seal(plateCentre,[0,0,0],.085);
     }
   }
 
+  if(high){
+    // A dark rolling rail shows between the chased arch and the cuff.
+    // The collars slide under the cap, while their pins travel with the hem.
+    for(const sign of sides){
+      const track=t=>lower(.5+sign*(.348-.086*t),.043+.864*t,.031-.091*t*t);
+      const path=F.range(11,(_,t)=>track(t));
+      F.thread(cuff,F.iron,path,.055,14);
+      for(const t of [.116,.51,.781]){
+        F.rod(cuff,brass,track(t),track(t+.113),.063,.063,10);
+        F.rod(cuff,gold,track(t+.023),track(t+.061),.066,.066,10);
+      }
+      const pin=group(cuff,track(.081),[0,sign<0?.157:pi-.157,0]);
+      F.rod(pin,F.iron,[0,0,-.083],[0,0,.046],.102,.089,12);
+      F.ring(pin,gold,[0,0,.044],.074,.014,undefined,16);
+      F.rod(pin,steel,[0,0,.037],[0,0,.067],.054,.041,6);
+      F.stud(pin,light,[0,0,.068],.021);
+    }
+  }
   const field=shade&&K||wide&&!K||id==='P16'||id==='P15'?accent:solar?gold:armor;
   plate(g,F,field,arch,n(22,11,7),n(36,13,7),.151,.021);
   if(high){
@@ -188,12 +219,64 @@ export function shoulder(h,s,F){
       border(g,F,brass,etch,17,.031,.006);
     }
   }
+  if(solar)corona(g,F,arch);
   if(mid&&(!hero&&id!=='P05'&&id!=='P08'||id==='P15'||id==='P16')){
     // Anchor the pins directly on the raised cap through a shoulder roll.
     const med=group(g,ridge(.456,.218,-.012),[-.768,.208,-.418]);
     F.lotus(med,[0,-.132,0],.276,gold,5);
     if(high)F.seal(med,[0,-.083,.052],.047);
   }
+  if(!mid)return;
+  cuff.name='Deltoid cuff';
+  if(high)slide.name='Shoulder slide';
+  const T=globalThis.THREE,inv=new T.Quaternion(),dir=new T.Vector3(),socket=dir.clone();
+  // The projecting animal masks leave less travel beneath the jaw.
+  const clearance=heavy?.459:.798;
+  return (chest,upper,elbow)=>{
+    // Solve in the mirrored cap frame. Only the humerus direction matters,
+    // so the wrist and forearm can roll without twisting the shoulder.
+    inv.multiplyQuaternions(h.parent.quaternion,h.quaternion).invert();
+    dir.subVectors(elbow.position,upper.position).normalize().applyQuaternion(inv);
+    socket.copy(upper.position).applyQuaternion(inv.copy(chest.quaternion).invert());
+    const pull=Math.tanh(-socket.z*2.8);
+    const lift=.5+.5*dir.y;
+    const flare=(.493*s*dir.x+.159*lift)*clearance;
+    cuff.rotation.set(-.475*dir.z*clearance,(.13*pull-.214*dir.z)*clearance,flare,'YXZ');
+    cuff.position.set(.043*s*dir.x,.114*lift-.031,.096*dir.z-.068*pull).multiplyScalar(clearance);
+    if(high){
+      // Keep the open side of the socket covered at full extension.
+      slide.quaternion.identity().slerp(cuff.quaternion,.472);
+      slide.position.copy(cuff.position).multiplyScalar(.472);
+    }
+  };
+}
+
+// Press the rays into the slope of the shoulder. They wrap the pauldron
+// from a riveted hub instead of projecting into the archer's sightline.
+function corona(g,F,arch){
+  const {gold,brass,light,high,mid,n}=F;
+  const count=n(9,5,3);
+  for(let i=0;i<count;i++){
+    const a=(i/(count-1)-.5)*2.54;
+    const length=i%2?.319:.399;
+    const ray=(u,v,d)=>{
+      const w=(u-.5)*(.011+.108*sin(pi*v)**.644);
+      const t=.051+v*length;
+      const x=.488+t*sin(a)+w*cos(a);
+      const y=.067+.562*(t*cos(a)-w*sin(a));
+      const rib=.052*(1-Math.abs(2*u-1))*sin(pi*v);
+      return arch(x,y,.127+.021*(1-v)+rib+d);
+    };
+    plate(g,F,i%2?brass:gold,ray,n(6,4,3),n(11,5,3),.063,.052);
+    if(high){
+      const line=(t,v,d)=>ray(.421+v,.928-.776*t,d);
+      border(g,F,i%2?gold:light,line,12,.158,.005);
+    }
+  }
+  const hub=group(g,arch(.488,.066,.124),[-.166,.079,0]);
+  F.orb(hub,brass,[0,0,0],.161,.143,.056,n(19,9,5));
+  F.seal(hub,[0,0,.035],.116);
+  if(mid)F.ring(hub,gold,[0,0,.034],.139,.013);
 }
 
 function archFall(t,round){

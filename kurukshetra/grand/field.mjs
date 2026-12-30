@@ -98,7 +98,7 @@ export class GrandField {
     this.heroes = new HeroRigs(scene);
     this.effects = new BattleEffects(scene);
     this.powers = new DivinePowers(scene);
-    this.ranks = new Ranks(scene, this.capacity, this.effects);
+    this.ranks = new Ranks(scene, this.capacity, this.effects, renderer);
     await this.ranks.prepare(this.rigs.filter(Boolean), this.heroes);
     await Promise.all([preparePortraits(renderer), prepareMetalwork(renderer)]);
     const horse = this.rigs.find((r) => r?.unit.id === 'K04')?.ranks[4].body;
@@ -119,9 +119,11 @@ export class GrandField {
     this.powers.blue.root.visible = this.powers.red.root.visible = true;
     renderer.setScissor(0, 0, 1, 1);
     renderer.setScissorTest(true);
-    // The Cinema composite renders in linear light. Its shaders have a
-    // different output transfer function from the command camera's sRGB.
-    const linear = new T.WebGLRenderTarget(1, 1);
+    // Metal keys its render pipelines by sample count as well as shader.
+    // Warm both shadow states on the Cinema target before the opening
+    // camera crosses the shadow threshold. Keep the command pass in sRGB.
+    if (cinema) this.optics = new CinemaLens(renderer);
+    const linear = this.optics?.target ?? new T.WebGLRenderTarget(1, 1);
     for (const cast of [false, true]) {
       this.key.castShadow = cast;
       renderer.setRenderTarget(linear);
@@ -129,11 +131,12 @@ export class GrandField {
       renderer.setRenderTarget(null);
       renderer.render(scene, this.camera);
     }
-    if (cinema) {
-      this.optics = new CinemaLens(renderer);
-      this.optics.prepare(renderer);
-    }
-    linear.dispose();
+    if (this.optics?.target) this.optics.prepare(renderer);
+    else linear.dispose();
+    // The identity scene and hero stage never move. Three r147 otherwise
+    // forces a second traversal of all the bones we just posed for sockets.
+    scene.matrixAutoUpdate = false;
+    this.heroes.stage.matrixWorldAutoUpdate = false;
     renderer.setScissorTest(false);
   }
   async finishOpeningDraw() {
@@ -326,7 +329,7 @@ export class GrandField {
         rig,
         id,
         pose,
-        floor(x, z),
+        pose.ground,
         pixels,
         tick,
         id === this.focalActor || id === this.focalTarget,

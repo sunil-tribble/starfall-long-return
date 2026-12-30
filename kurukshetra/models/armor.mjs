@@ -37,10 +37,10 @@ export function build(id,detail=2){
     const open=conjurer||(s===1&&(staff||id==='P23'));
     const handRig=arm(body,s,open,F);
     const shoulder=joint(body);
-    pauldron(shoulder,s,F);
+    const articulate=pauldron(shoulder,s,F);
     const socket=vec([1.082*bulk*s,2.326,0]);
     const guide=vec([s,-1,-.6]);
-    return {...handRig,shoulder,socket,guide,s};
+    return {...handRig,shoulder,socket,guide,articulate,s};
   });
   const [right,left]=arms;
   const R=right.hand,L=left.hand;
@@ -123,7 +123,7 @@ export function build(id,detail=2){
     }
   }
 
-  function animate(time,move=0,attack=0,seed=0,cast=0,motion,stepPhase){
+  function animate(time,move=0,attack=0,seed=0,cast=0,motion,stepPhase,sighting=false){
     const fall=motion?.fall??0;
     if(fall){
       const stop=ease(.207,0,fall);
@@ -201,11 +201,16 @@ export function build(id,detail=2){
     const victor=motion?.victory?recover(F,motion.victory,body,hip,chest,head,R,L,motion):0;
     if(fall)fallPose(F,fall,body,hip,chest,head,R,L,motion);
     if(!drawn||victor||fall)alignHead(F,head,chest,cast,motion);
-    neck?.(head,chest,t,cast,motion);
-    crest?.(t,move,attack);
-    face.userData.animate?.(time,move,attack,seed,cast,motion);
-    const step=(F.type===16&&F.K===false?0:weight)*ease(.094,.285,cast)*ease(.936,.796,cast);
-    for(const pose of legs)pose(body.position.y,phase,move,attack,body.position,step,fall,cast,motion);
+    // Ballistic pitch iterations sample only the arrowhead. Keep the hand
+    // reach constraint and bow shelf identical to the final visible solve.
+    const aimOnly=sighting&&drawn;
+    if(!aimOnly){
+      neck?.(head,chest,t,cast,motion,hip);
+      crest?.(t,move,attack);
+      face.userData.animate?.(time,move,attack,seed,cast,motion);
+      const step=(F.type===16&&F.K===false?0:weight)*ease(.094,.285,cast)*ease(.936,.796,cast);
+      for(const pose of legs)pose(body.position.y,phase,move,attack,body.position,step,fall,cast,motion);
+    }
     for(const {shoulder,socket} of arms)shoulder.position.copy(socket).applyQuaternion(chest.quaternion);
     if(heavy){
       // Keep both fists on the haft. Project the two linked grips back into
@@ -229,7 +234,7 @@ export function build(id,detail=2){
       left.flex?.(ease(.294,.64,cast)*ease(.976,.738,cast));
     }else if(id==='P23')left.flex?.(.7-.4*attack-.418*weight);
     const pressure=Math.max(attack,motion?.block??0,ease(.246,.531,cast)*ease(.765,.613,cast));
-    for(const {s,shoulder,guide,hand,pose,lower,contract,flex} of arms){
+    for(const {s,shoulder,guide,hand,pose,upper,lower,contract,flex,articulate} of arms){
       if(flex&&!drawn&&!conjurer&&!reins&&!(s>0&&(staff||id==='P23'))){
         // A relaxed grip retains the haft. Middle/ring fingers tighten
         // first, then the index and thumb clamp as the stroke accelerates.
@@ -255,6 +260,7 @@ export function build(id,detail=2){
         }
         hand.position.copy(shoulder.position).add(guide);
       }
+      if(aimOnly)continue;
       if(drawn&&s<0){
         if(hero)bowPose.elbow(guide,cast,motion);
         else guide.set(-2.128,-1.271,-.39);
@@ -286,9 +292,11 @@ export function build(id,detail=2){
         shoulder.rotateX(-.228*turn*lift);
       }
       shoulder.rotateZ(s*((drawn?.224:heavy?.149:.083)+.088*attack+.283*lift));
+      articulate?.(chest,upper,lower);
     }
     if(drawn){
-      bowPose.loose(attack,cast,fall||victor,motion?.duel,motion?.victory??0);
+      bowPose.loose(attack,cast,fall||victor,motion?.duel,motion?.victory??0,aimOnly);
+      if(aimOnly)return;
     }else if(hero&&type===16){
       const opening=K?ease(.512,.629,cast)*ease(.902,.73,cast):ease(.215,.493,cast)*ease(.933,.802,cast);
       right.flex?.(opening);
