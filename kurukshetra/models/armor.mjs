@@ -7,6 +7,7 @@ import {helmet} from './armor-helmets.mjs';
 import {cuirass,pauldron,backRig} from './armor-body.mjs';
 import {regalia} from './armor-drapery.mjs';
 import {arm,leg} from './armor-limbs.mjs';
+import {troopMotion} from './troop-motion.mjs';
 import {blade as talwar,buckler,sceptre} from './armor-arsenal.mjs';
 import {crossbow,gada,mystic,shield,spear,sword} from './armor-weapons.mjs';
 
@@ -26,9 +27,9 @@ export function build(id,detail=2){
   trunk.scale.set(bulk,1,bulk);
   cuirass(trunk,F);
   if(type===5||id==='K16')backRig(trunk,F);
-  const face=hero?heroHead(id,detail):F.open?soldierHead(id,detail):null;
-  if(face)head.add(face);
-  if(!hero)helmet(head,F);
+  const face=hero?heroHead(id,detail):soldierHead(id,detail);
+  head.add(face);
+  const crest=hero?null:helmet(head,F);
   const silks=regalia(hip,chest,F);
   const legs=sides.map(s=>leg(root,s,F));
   const arms=sides.map(s=>{
@@ -44,17 +45,22 @@ export function build(id,detail=2){
   const R=right.hand,L=left.hand;
   const wheels=[];
   const castPose=hero?performanceFor(F):null;
+  const rankPose=hero?null:troopMotion(F,body,hip,chest,head,right,left);
   const axis=new T.Vector3(), delta=new T.Vector3();
   const sockets={right:R,left:L,head,chest:group(chest,[0,1.945,.761]),weapon:R,tip:R};
-  if(hero){
-    sockets.rightShoulder=right.upper;
-    sockets.rightElbow=right.lower;
-    sockets.leftShoulder=left.upper;
-    sockets.leftElbow=left.lower;
-    root.userData.sockets=sockets;
+  sockets.rightShoulder=right.upper;
+  sockets.rightElbow=right.lower;
+  sockets.leftShoulder=left.upper;
+  sockets.leftElbow=left.lower;
+  root.userData.sockets=sockets;
+  if(!hero){
+    chest.userData.rankRole='chest';
+    head.userData.rankRole='head';
+    L.userData.rankRole=R.userData.rankRole='hand';
   }
   const bowPose=drawn?bowRig(body,left,right,F,sockets):null;
   const support=id==='K03'?crossbow(R,F):null;
+  if(support)sockets.muzzle=group(R,[0,.204,2.1]);
   if(id==='P02'||id==='P15')shield(L,F);
   if(type===2||shade)sword(R,F);
   if(id==='K02'||shade)sword(L,F);
@@ -122,16 +128,15 @@ export function build(id,detail=2){
     hip.rotation.set(0,yaw*.32-.21*sway,0);
     chest.rotation.set((shade?.457:heavy?.114:id==='K03'?.191:.058)+.072*move+.094*attack,yaw,.019*rest+.05*sway+(drawn?-.081:shade?.116:0),'YXZ');
     head.rotation.set((shade?.107:-.013)+.017*rest-.066*attack,.133*yaw+.061*sin(t*1.953),-.035*rest);
-    if(drawn){
+    if(rankPose){
+      rankPose(t,phase,move,attack,seed,motion?.prepare);
+      support?.(L,attack);
+    }else if(drawn){
       const dip=.696*move+.064*rest;
       L.position.set(-.674+.264*sway,2.657-dip+.121*attack,3.47+.154*attack-.477*move);
       R.position.set(-.758+.11*sway-.27*attack,2.821-.481*move,.247+.49*move-.552*attack);
       L.rotation.set(.043,-.081+.139*sway,.121+.208*move-.133*attack);
       R.rotation.set(.063,-.08,1.031+.101*attack);
-    }else if(id==='K03'){
-      R.position.set(-.452,2.036+.095*rest,1.037-.273*attack+.051*sway);
-      R.rotation.set(-.092+.219*move-.127*attack,-.014,.073*sway);
-      support(L,attack);
     }else if(heavy){
       // The second fist follows the shaft in the weapon's own coordinates.
       R.position.set(-.806+.613*attack,1.221+.093*rest-.328*attack,1.405+.387*attack);
@@ -142,48 +147,43 @@ export function build(id,detail=2){
       R.position.set(-1.242-.199*attack,1.442+.179*rest+.561*attack,1.703+.318*attack);
       L.position.set(1.242+.237*attack,1.112-.17*rest+.539*attack,1.587+.236*attack);
       R.rotation.set(-.103,.277,.031*sway);L.rotation.set(-.173,-.457,.031*sway);
-      for(let i=0;i<wheels.length;i++){
-        const w=wheels[i];
-        if(id==='P05'&&i>0){
-          const a=t*.746+i*1.258;
-          w.position.set(2.11*sin(a),2.91+.599*sin(a*1.382),1.724*cos(a));
-          w.rotation.set(.282*sin(a),a,.373*cos(a));
-        }else w.rotation.set(t*.463+i,t*1.71+i,.465*sin(t)+t*.616);
-      }
     }else if(reins){
       R.position.set(-.771,1.228+.139*rest,1.411+.204*sway);L.position.set(.771,1.249-.098*rest,1.521-.23*sway);
       R.rotation.set(.111,.198,.092);L.rotation.set(.084,-.151,-.071);
-    }else{
-      if(pole){
-        R.position.set(-1.923,1.514+.064*rest+.236*move+.436*attack,.978+.619*attack);
-        R.rotation.set(.036+.123*move+1.409*attack,.267,.035+.084*sway);
-      }else{
-        const thrust=shade?1.623:1.768;
-        R.position.set(-(shade?2.023:1.793)+attack*.71,(shade?.765:.306)+.133*rest+.392*move+attack*1.27,(shade?1.471:.97)-.573*sway+thrust*attack);
-        R.rotation.set((shade?2.273:K?2.083:2.411)-attack*1.116-.39*move,-.4+.583*attack,K?.551+.18*sway:.329+.18*sway);
-      }
-      if(guard||id==='P02'||id==='P15'){
+    }else if(pole){
+      R.position.set(-1.923,1.514+.064*rest+.236*move+.436*attack,.978+.619*attack);
+      R.rotation.set(.036+.123*move+1.409*attack,.267,.035+.084*sway);
+      if(guard||id==='P15'){
         L.position.set(1.473-.241*attack,1.214+.062*rest+.133*move,1.456+.333*attack-.329*sway);
         L.rotation.set(-.104+.142*attack,.297-.136*attack,-.174+.14*sway);
       }else{
-        L.position.set(1.742-.496*attack,(shade?1.417:.388)-.064*rest+.196*move+.819*attack,(shade?1.799:.627)+.599*sway+1.342*attack);
-        L.rotation.set((shade?.908:2.511)-attack*.712,.341-.626*attack,-.419+.22*sway);
+        L.position.set(1.742-.496*attack,.388-.064*rest+.196*move+.819*attack,.627+.599*sway+1.342*attack);
+        L.rotation.set(2.511-attack*.712,.341-.626*attack,-.419+.22*sway);
       }
     }
+    for(let i=0;i<wheels.length;i++){
+      const w=wheels[i];
+      if(id==='P05'&&i>0){
+        const a=t*.746+i*1.258;
+        w.position.set(2.11*sin(a),2.91+.599*sin(a*1.382),1.724*cos(a));
+        w.rotation.set(.282*sin(a),a,.373*cos(a));
+      }else w.rotation.set(t*.463+i,t*1.71+i,.465*sin(t)+t*.616);
+    }
     const weight=castPose?.(cast,body,hip,chest,head,R,L,motion)??0;
-    if(motion)reaction(F,body,chest,hip,head,R,L,motion,cast,t,sockets.tip,delta);
+    if(hero&&motion)reaction(F,body,chest,hip,head,R,L,motion,cast,t,sockets.tip,delta);
     if(drawn){
       head.position.set(0,2.781,.154).applyQuaternion(chest.quaternion);
       left.shoulder.position.copy(left.socket).applyQuaternion(chest.quaternion);
       bowPose.aim(head,t,move,attack,cast,motion);
     }
-    const victor=motion?.victory?recover(F,motion.victory,body,hip,chest,head,R,L):0;
-    if(fall)fallPose(F,fall,body,hip,chest,head,R,L);
+    const victor=motion?.victory?recover(F,motion.victory,body,hip,chest,head,R,L,motion):0;
+    if(fall)fallPose(F,fall,body,hip,chest,head,R,L,motion);
     head.position.set(0,2.781,.154).applyQuaternion(chest.quaternion);
-    face?.userData.animate?.(time,move,attack,seed,cast,motion);
-    silks(t,move,attack,cast,fall);
+    crest?.(t,move,attack);
+    face.userData.animate?.(time,move,attack,seed,cast,motion);
+    silks(t,move,attack,cast,fall,motion);
     const step=(F.type===16&&F.K===false?0:weight)*ease(.094,.285,cast)*ease(.936,.796,cast);
-    for(const pose of legs)pose(body.position.y,phase,move,attack,body.position,step,fall);
+    for(const pose of legs)pose(body.position.y,phase,move,attack,body.position,step,fall,cast,motion);
     for(const {shoulder,socket} of arms)shoulder.position.copy(socket).applyQuaternion(chest.quaternion);
     if(heavy){
       // Keep both fists on the haft. Project the two linked grips back into
@@ -226,8 +226,8 @@ export function build(id,detail=2){
         hand.position.copy(shoulder.position).add(guide);
       }
       if(drawn&&s<0){
-        const lift=ease(.226,.402,cast)*ease(.849,.683,cast);
-        guide.set(-2.128+.452*lift,-1.271+1.697*lift,-.39-1.48*lift);
+        if(hero)bowPose.elbow(guide,cast,motion);
+        else guide.set(-2.128,-1.271,-.39);
       }else if(heavy){
         const reach=ease(2.13,4.15,hand.position.y);
         guide.set(s*1.679,-1.31+1.437*reach,(id==='P14'?.04:-.638)-.216*reach);

@@ -64,6 +64,48 @@ function driveSockets(root) {
   return sockets;
 }
 
+// Retain the moving regions on the flattened infantry model. The first
+// byte selects legs, torso, head, crest, streamer, hem or grip. The second is
+// distance from the fabric pin, so stitches and trim follow the same fold.
+function infantryRegions(geo, root, meshes, id) {
+  const head = root.userData.sockets?.head;
+  if (head?.userData.rankRole !== 'head') return;
+  const guard = id.endsWith('02');
+  const { left, right } = root.userData.sockets;
+  const { position } = geo.attributes;
+  const flex = new Uint8Array(position.count * 2);
+  const pivot = new T.Vector3(),
+    v = new T.Vector3();
+  let i = 0;
+  for (const mesh of meshes) {
+    let role = 0,
+      fabric;
+    for (let node = mesh; node !== root; node = node.parent) {
+      const part = node.userData.rankRole;
+      if (part === 'plume' || part === 'skirt') fabric = node;
+      if (node === head) role = fabric ? 3 : 2;
+      if (guard && (node === left || node === right)) role = node === left ? 6 : 7;
+      if (node === head.parent) {
+        if (!role) role = !fabric ? 1 : fabric.userData.rankRole === 'plume' ? 4 : 5;
+        break;
+      }
+    }
+    if (fabric) pivot.setFromMatrixPosition(fabric.matrixWorld);
+    const end = i + mesh.geometry.attributes.position.count;
+    for (; i < end; i++) {
+      flex[2 * i] = role;
+      if (fabric)
+        flex[2 * i + 1] = Math.min(
+          255,
+          Math.round(255 * v.fromBufferAttribute(position, i).distanceTo(pivot))
+        );
+    }
+  }
+  geo.setAttribute('flex', new T.BufferAttribute(flex, 2));
+  const pin = (node) => new T.Vector3().setFromMatrixPosition(node.matrixWorld);
+  return { neck: pin(head), leftGrip: pin(left), rightGrip: pin(right) };
+}
+
 export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0) {
   let root, meshes;
   const geo = modelGeometry(id, detail, side, (group, parts) => {
@@ -71,6 +113,7 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0) {
     meshes = parts;
   });
   geo.userData.drives = driveSockets(root);
+  const landmarks = infantryRegions(geo, root, meshes, id);
   // The batch's concatenation order is also the joint stream ordering. Keep
   // one transform per animated ancestor, regardless of the number of rivets.
   const joint = new Float32Array(geo.attributes.position.count),
@@ -124,7 +167,16 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0) {
       sample(row, time, lane === 1 ? 0.5 : lane === 2 ? 1 : 0, lane === 3 ? f : 0, 0);
     }
   }
+  // The last sample is the fully extended release. Capture the socket here
+  // before a live portrait overwrites the bone transforms.
+  if (id.endsWith('03')) {
+    const { muzzle, bowGrip } = root.userData.sockets;
+    geo.userData.muzzle = new T.Vector3(0, muzzle ? 0 : 0.306, 0).applyMatrix4(
+      (muzzle ?? bowGrip).matrixWorld
+    );
+  }
   const palette = new T.DataTexture(data, width, height, T.RGBAFormat, T.FloatType);
+  if (landmarks) palette.userData.landmarks = landmarks;
   palette.needsUpdate = true;
   geo.userData.palette = palette;
   if (liveSlots)

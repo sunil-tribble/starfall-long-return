@@ -83,8 +83,12 @@ export function duelGoal(s, u) {
 function draw(d, u, v, now) {
   const side = u.side;
   const tick = now + 20;
+  const strike = Math.max(1, u.profile.damage - v.profile.armor);
   d.events.push({
     start: now, tick, impact: tick + (melee(u) ? 3 : 11), side, from: u.id, to: v.id,
+    // Freeze the last exchange at wind-up so the camera, arrows and
+    // sound share one cue even if a different attack lands mid-draw.
+    charged: v.hp <= 2 * strike, decisive: v.hp <= strike,
     melee: melee(u),
     kind: 'pending', defense: null, damage: 0, sequence: d.attacks[side]++,
   });

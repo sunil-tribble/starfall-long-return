@@ -60,6 +60,12 @@ export function duelCamera(s, tick, aspect, feed, field) {
     const target = { x: mix(mark.x, other.x, k), z: mix(mark.z, other.z, k) };
     return shot(target, i, i ? angle : Math.PI - angle, pitch, height * d, height * level, 35);
   }
+  function close(i, angle, d, pitch = 0.005, face = 1) {
+    const lens = single(i, angle, d, 0.862, pitch, 0.055);
+    lens.face = face;
+    lens.fov = 30;
+    return lens;
+  }
   function both(angle, pitch, d, level = 0.55) {
     return shot(center, side, angle, pitch, d, level * h, 44);
   }
@@ -76,10 +82,12 @@ export function duelCamera(s, tick, aspect, feed, field) {
       );
     }
     const u = after - 1.24;
+    // Cut back to the hosts before the victor brings the bow back across the lens.
+    const pull = (u - 1.78) / (4.6 - 1.24 - 1.78);
     const frame =
-      u < 2.2
-        ? single(winner, 0.86 - 0.23 * u, 1.29 - 0.32 * u, 0.68 + 0.088 * u, -0.045)
-        : both(1.38 + 0.22 * (u - 2.2), 0.37 + 0.31 * (u - 2.2), 31 + 73 * (u - 2.2), 1.4);
+      pull < 0
+        ? close(winner, 0.74 - 0.215 * u, 1.06 - 0.58 * ease(u / 1.66), -0.051, 0.38 + 0.62 * ease(u / 1.69))
+        : both(1.38 + 0.26 * pull, 0.37 + 0.36 * pull, 31 + 85 * pull, 1.4);
     frame.title = {
       army: 'Duel decided',
       name: cast[winner].name,
@@ -124,6 +132,36 @@ export function duelCamera(s, tick, aspect, feed, field) {
       0.64,
     );
   }
+  // Travel alongside the first arrow capable of ending the duel. The defense
+  // and damage are still unresolved. Only the shot clock changes tempo.
+  const last = events.find(
+    (v) => v.decisive && !v.melee && v.kind !== 'cancelled' && tick >= v.tick && tick < v.impact,
+  );
+  if (last && field?.actors[last.from].launchTick === last.tick) {
+    const u = (tick - last.tick) / (last.impact - last.tick);
+    const target = 1 - last.side;
+    const cut = 0.84;
+    let frame;
+    if (u < cut) {
+      const point = duelPoint(field.arrow, field, last, tick);
+      const level = point.y - field.scene.userData.surfaceHeight(point.x, point.z);
+      const arc = ease(u / cut);
+      // Hold the arrow tip on the leading third as the lens swings from
+      // profile toward the target. Don't mutate the ballistic trajectory.
+      const angle = 1.32 - 0.89 * arc;
+      const yaw = (last.side ? Math.PI : 0) + (last.side ? -angle : angle);
+      const direction = Math.atan2(last.tx - last.x, last.tz - last.z);
+      const mark = {
+        x: point.x - 0.19 * Math.sin(direction),
+        z: point.z - 0.19 * Math.cos(direction),
+      };
+      frame = shot(mark, last.side, yaw, 0.12 - 0.17 * Math.sin(Math.PI * arc), 1.19 + 0.49 * arc, level, 39);
+    } else {
+      frame = single(target, 1.17 + 0.42 * (u - cut), 1.11, 0.73, 0.045);
+    }
+    frame.pace = 1 - 0.64 * ease(u / 0.19) * ease((1 - u) / 0.24);
+    return frame;
+  }
   // Meet the crossing volley edge-on. Cut only when two opposing
   // arrows are in flight together so the center is never an empty shot.
   if (
@@ -146,6 +184,16 @@ export function duelCamera(s, tick, aspect, feed, field) {
       tick < other.impact + 10,
   );
   if (parry) return single(1 - parry.side, 1.19 - 0.27 * (tick - parry.impact) * DT, 1.54, 0.71, 0.04);
+  // The two archers face opposite ways. Their inside arms and arrow
+  // shafts occupy different halves of the frame on the reverse angle.
+  if (cast[side].weapon === 'bow' && beat === 2 && e.sequence < 10) {
+    const draw = ease(elapsed / 1.26);
+    return close(side, 0.72 - 0.335 * draw, 0.69 - 0.351 * draw, 0.081 - 0.076 * draw, 0.77 + 0.23 * draw);
+  }
+  if (cast[rival].weapon === 'bow' && beat === 1 && e.sequence < 10) {
+    const draw = ease((elapsed + 0.11) / 1.33);
+    return close(rival, 0.27 + 0.18 * draw, 0.445 + 0.312 * draw, 0.052 + recoil, 1 - 0.3 * draw);
+  }
   if (e.sequence === 7 && !e.melee) {
     const k = ease(elapsed / 1.6);
     return both(1.9 - 0.46 * k, 0.087 + 0.22 * k, span * 0.98 + 2, 0.67);
@@ -155,7 +203,9 @@ export function duelCamera(s, tick, aspect, feed, field) {
     // shot through impact so a fatal arrow is visible before the fall.
     const incoming = events.findLast((e) => e.side === rival && tick >= e.tick && tick <= e.impact + 7);
     if (incoming) return single(side, 1.31, 0.99 + 0.027 * (tick - incoming.tick), 0.743, 0.043);
-    if (e.sequence % 2 === 0) return single(rival, 0.65 + 0.22 * elapsed, 1.37 - 0.32 * elapsed, 0.8, -0.044);
+    if (e.sequence % 2 === 0)
+      return close(rival, 0.58 + 0.224 * elapsed, 0.62 + 0.41 * elapsed, -0.044, 0.85);
+    if (e.charged) return close(side, 0.39 + 0.3 * elapsed, 0.55 + 0.45 * elapsed, 0.014, 0.93);
     return single(side, 2.76 - 0.28 * elapsed, 1.12, 0.76, 0.06, 0.6);
   }
   if (beat === 6) {
@@ -181,14 +231,14 @@ export function duelCamera(s, tick, aspect, feed, field) {
       0.61,
     );
   if (beat === 4)
-    return single(side, 2.79 - 0.15 * elapsed, 1.23 + 0.32 * elapsed, 0.69, 0.039 + 0.04 * elapsed, 0.54);
+    return single(side, 2.67 - 0.22 * elapsed, 1.74 + 0.36 * elapsed, 0.755, 0.019 + 0.047 * elapsed, 0.398);
 
   if (flight <= 0 || e.melee) {
     const k = ease(elapsed);
     return single(
       side,
       beat === 0 ? 1.24 - 0.54 * k : 0.37 + 0.16 * k,
-      beat === 0 ? 1.75 - 0.78 * k : 1.03 - 0.22 * k,
+      beat === 0 ? 1.45 - 0.69 * k : 1.03 - 0.22 * k,
       0.69 + 0.127 * k,
       0.07 - 0.11 * k,
       0.14,
@@ -200,7 +250,7 @@ export function duelCamera(s, tick, aspect, feed, field) {
     if (rig?.launchTick === e.tick) {
       const point = duelPoint(field.arrow, field, e, tick);
       const level = point.y - field.scene.userData.surfaceHeight(point.x, point.z);
-      return shot(point, side, (side ? Math.PI : 0) + dir * 0.65, 0.035, 1.86, level, 41);
+      return shot(point, side, (side ? Math.PI : 0) + dir * 0.65, 0.035, 1.49, level, 42);
     }
     // The rig is updated after the camera. Keep the draw until the exact
     // release socket has been frozen, even if we entered Cinema mid-flight.

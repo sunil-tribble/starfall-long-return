@@ -1,4 +1,5 @@
 import {strike,ease} from './armor-duel.mjs';
+import {performance} from './armor-motion.mjs';
 
 // The fifth animation argument is the normalized lifetime of one invocation.
 // .62 coincides with the gameplay event, independently of the simulation rate.
@@ -45,7 +46,7 @@ const shots={
     ],
     right:[
       [.04,-.71,2.76,.39, .06,-.089,1.16],
-      [.17,-.82,1.54,.39, .38,.21,.52],
+      [.17,-.516,1.474,.732, .261,.161,.313],
       [.32,-.82,2.81,.857, .14,.24,.85],
       [.46,-.622,2.937,.174, .023,-.12,1.31],
       [.597,-.581,2.908,-.579, -.047,-.08,1.48],
@@ -56,8 +57,8 @@ const shots={
     ],
     left:[
       [.04,-.673,2.538,3.203, .082,-.04,.164],
-      [.18,.319,1.36,2.682, .394,.56,1.077],
-      [.337,.137,3.251,3.316, -.331,.245,.622],
+      [.18,.369,1.153,2.722, .273,.267,.171],
+      [.337,.137,2.959,3.316, -.237,.169,.032],
       [.498,-.47,2.979,3.542, -.159,.018,.184],
       [.588,-.548,2.798,3.618, -.058,-.005,.076],
       [.64,-.48,2.763,3.635, -.079,.042,-.142],
@@ -66,7 +67,7 @@ const shots={
     ],
   },
   K13:{
-    // Karna braces low, forms a lance between his hands and drives it level.
+    // Karna draws from the midline, then drops into a deep stance.
     stance:[
       [.035,0,3.52,0, .122,-1.017,-.121, 0,-.144],
       [.175,.249,3.131,-.202, .171,-.384,.239, .235,.031],
@@ -78,8 +79,8 @@ const shots={
     ],
     right:[
       [.037,-.75,2.74,.181, .171,.021,1.028],
-      [.21,-.184,1.837,1.043, .143,.049,.169],
-      [.347,-.533,2.513,.883, .037,-.091,.419],
+      [.21,-.864,1.837,1.043, .143,.049,.169],
+      [.347,-.924,2.513,.883, .037,-.091,.419],
       [.538,-.702,2.692,-.531, .265,-.252,1.11],
       [.593,-.747,2.925,-.583, .173,-.121,1.329],
       [.639,-1.067,3.028,-1.517, -.082,-.42,1.285],
@@ -88,12 +89,12 @@ const shots={
     ],
     left:[
       [.032,-.622,2.537,3.116, .062,-.014,.247],
-      [.187,.746,2.153,2.283, -.116,.441,1.462],
-      [.344,.112,3.971,2.418, -.695,.233,1.286],
-      [.48,-.632,2.937,3.286, -.129,-.086,.786],
+      [.187,-.564,1.782,2.791, -.068,.143,.424],
+      [.344,-.582,2.933,3.156, -.183,.084,.249],
+      [.48,-.632,2.937,3.286, -.129,-.086,.31],
       [.59,-.719,2.678,3.523, .049,-.061,.391],
       [.65,-.676,2.501,3.741, .129,.018,.273],
-      [.808,-.174,2.197,3.053, .257,.216,.939],
+      [.808,.112,2.157,3.053, .257,.136,.376],
       [.97,-.603,2.661,3.275, .047,-.023,.191],
     ],
   },
@@ -328,18 +329,18 @@ function marksmanship(id,keys){
 
 export function performanceFor(F){
   const duel=strike(F);
-  const action=duel&&compile(duel);
+  const action=duel&&compile(F,duel);
   if(F.type>=18&&action)return action;
   const source=shots[F.archetype];
-  const cast=compile(guards[F.id]?marksmanship(F.id,source===shots.K15?shots.P13:source):source);
+  const cast=compile(F,guards[F.id]?marksmanship(F.id,source===shots.K15?shots.P13:source):source);
   if(!action)return cast;
   return (u,body,hip,chest,head,R,L,motion)=>
-    (motion?.duel?action:cast)(u,body,hip,chest,head,R,L);
+    (motion?.duel?action:cast)(u,body,hip,chest,head,R,L,motion);
 }
 
-function compile(keys){
+function compile(F,keys){
   const stance=track(keys.stance),right=track(keys.right),left=keys.left&&track(keys.left);
-  return (u,body,hip,chest,head,R,L)=>{
+  return (u,body,hip,chest,head,R,L,motion)=>{
     const w=ease(0,.108,u)*ease(1,.852,u);
     if(!w)return 0;
     const [x,y,z,rx,ry,rz,pitch,yaw]=stance(u), a=chest.rotation;
@@ -351,6 +352,7 @@ function compile(keys){
     hip.rotation.z=rz*.27*w;
     place(R,right(u),w);
     if(left)place(L,left(u),w);
+    performance(F,u,body,hip,chest,head,R,L,motion);
     return w;
   };
 }

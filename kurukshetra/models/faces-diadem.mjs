@@ -18,7 +18,9 @@ function band(h){
   const level=a=>(tusk?.644:hunter?.65:.587)+.077*cos(a)-.052*(1-cos(a))*.5;
   const at=(a,v,r=0)=>{
     const x=.357*brow+edge+(motif==='arrow'?.012:.031)*sin(.78*v)+r;
-    return [sin(a)*x,level(a)+v*height,cos(a)*(x+.027)-.049];
+    // The slim sun band passes over the widest part of the occiput.
+    const rear=motif==='sun'?.018*max(0,-cos(a))**6:0;
+    return [sin(a)*x,level(a)+v*height,cos(a)*(x+.027+rear)-.049];
   };
   const count=n(58,18,10);
   grid(metal,brass,count,2,(u,v)=>at(tau*u,v,-.016+.011*sin(v*PI)));

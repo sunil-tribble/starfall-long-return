@@ -26,6 +26,18 @@ function listener(field) {
   };
 }
 
+// In Cinema let the surroundings recede as the last shot approaches.
+// Breath, the heartbeat and the adviser stay close. Reopen on the
+// committed damage frame, including an interrupted or deflected shot.
+function pressure(frame, tick) {
+  const missile = frame.powers[1];
+  if (missile && !missile.cancelled && !missile.count && tick < missile.end)
+    return limit((tick - missile.end + 8) / 6);
+  const arrow = frame.duel?.events.find(e =>
+    e.decisive && !e.melee && e.kind === 'pending' && tick >= e.tick && tick < e.impact);
+  return arrow ? .79 * limit((tick - arrow.tick) / (arrow.impact - arrow.tick) * 1.5) : 0;
+}
+
 function volley(mix, unit, shot, locate, tick) {
   const { hero, kind, side } = unit;
   const from = locate(.01 * shot[0], .01 * shot[1]);
@@ -98,7 +110,7 @@ function front(mix, roster) {
         if (p.gain > (overhead?.gain ?? .41)) overhead = { ...p, unit };
       } else {
         feet += actor.speed;
-        if (p.gain > (nearest?.gain ?? .14)) nearest = { ...p, unit };
+        if (!field.actors[id]?.duelist && p.gain > (nearest?.gain ?? .14)) nearest = { ...p, unit };
       }
     }
     let deaths = 0, shots = 0, wreck;
@@ -194,21 +206,31 @@ export function battleSounds(s, openingDuel = false) {
   // into a battle, after the simulation has already compacted its army.
   const roster = [null, ...s.units];
   let mix, powers, army, duels, speaker, enabled = true, playing = false, last = 0, sleep;
-  let priorityUntil = 0, follow;
+  let priorityUntil = 0, follow, announcement;
   const speaking = () => speaker && !speaker.paused && !speaker.ended;
   function speak(key, duringDuel = false) {
     const now = mix.ctx.currentTime;
     if (duringDuel) priorityUntil = now + 4;
     else if (now < priorityUntil && key !== 'victory' && key !== 'defeat') return;
-    follow = null;
+    announcement = follow = null;
     say(key, s.player);
     speaker ??= document.querySelector('#saarthi video');
+  }
+  function duelLine(key, pause = 0) {
+    // Leave the crisp leading edge of the block or final impact uncovered.
+    // Keep the same four seconds of dialogue priority after that breath.
+    if (!pause) return speak(key, true);
+    const at = mix.ctx.currentTime + pause;
+    announcement = { at, key };
+    priorityUntil = at + 4;
+    follow = null;
   }
   function callPower(key) {
     // At normal speed the first divine cast begins before the last word
     // of the general charge. Drop a late report on accelerated playback.
-    if (speaking() && speaker.src.endsWith('/charge.mp4')) {
-      follow = { key, expires: mix.ctx.currentTime + 1.5 };
+    const now = mix.ctx.currentTime;
+    if (speaking() || now < priorityUntil) {
+      follow = { key, expires: now + 1.5 };
     } else speak(key);
   }
   function unlock() {
@@ -220,7 +242,7 @@ export function battleSounds(s, openingDuel = false) {
       try { ctx = new Audio({ latencyHint: 'interactive' }); } catch { return; }
       mix = studio(ctx);
       powers = manifestations(mix, s.player, callPower);
-      duels = exchanges(mix, roster, key => speak(key, true));
+      duels = exchanges(mix, roster, duelLine);
       army = front(mix, roster);
     }
     if (mix.ctx.state !== 'running') mix.ctx.resume().catch(() => {});
@@ -233,7 +255,7 @@ export function battleSounds(s, openingDuel = false) {
     const { ctx, main } = mix;
     main.gain.setTargetAtTime(on ? .412 : 0, ctx.currentTime, .015);
     if (!on) {
-      follow = null;
+      announcement = follow = null;
       priorityUntil = 0;
       mix.stop();
       sleep = setTimeout(() => ctx.suspend().catch(() => {}), 166);
@@ -276,15 +298,22 @@ export function battleSounds(s, openingDuel = false) {
     if (!frame) return;
     const locate = listener(field);
     const focus = duels(frame.duel, tick, locate, field);
-    const weight = Math.max(focus, powers(frame, tick, locate));
+    const cast = powers(frame, tick, locate);
+    const weight = Math.max(focus, cast);
     if (last !== t) army(feed, frame, last, field, locate);
     last = t;
+    if (announcement && now >= announcement.at) speak(announcement.key, true);
     if (follow && now > follow.expires) follow = null;
-    if (follow && !speaking()) speak(follow.key);
+    if (follow && now >= priorityUntil && !speaking()) speak(follow.key);
     const voice = speaking();
-    ranks.gain.setTargetAtTime((1 - .72 * weight) * (voice ? .43 : .86), now, .067);
-    divine.gain.setTargetAtTime((1 - .66 * focus) * (voice ? .714 : 1), now, .032);
-    mix.duel.gain.setTargetAtTime(voice ? .58 : 1, now, .035);
+    const hush = field.filming ? pressure(frame, tick) : 0;
+    mix.horizon.frequency.setTargetAtTime(19800 * .021 ** hush, now, hush ? .047 : .002);
+    ranks.gain.setTargetAtTime((1 - .86 * weight) * (voice ? .39 : .81), now, .067);
+    divine.gain.setTargetAtTime((1 - .78 * focus) * (voice ? .57 : 1), now, .032);
+    mix.skirmish.gain.setTargetAtTime(.75 - .56 * cast, now, .068);
+    mix.duel.gain.setTargetAtTime(voice ? .49 : 1, now, .035);
+    mix.detail.gain.setTargetAtTime(voice ? .54 : 1, now, .037);
+    mix.presence.gain.setTargetAtTime(voice ? -8.5 : 0, now, voice ? .018 : .16);
   }
   return { unlock, set, cue, update, get enabled() { return enabled; } };
 }

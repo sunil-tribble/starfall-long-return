@@ -1,133 +1,187 @@
-// One linear atlas supplies all the heads with pores, roughness, tension
-// folds and loose pigment. The still surface and the wrinkle layer share
-// the same UVs, so even changing expressions stay registered with the skin.
-const T=globalThis.THREE;
-const {min,max,exp,abs}=Math;
-const bell=(x,w)=>exp(-(x*x)/(w*w));
-const sat=x=>min(1,max(0,x));
-let atlas;
-function skinAtlas() {
-  if(atlas)return atlas;
-  const width=768;
-  const pixels=new Uint8ClampedArray(width*width*4);
-  let seed=7821;
-  function noise(){
-    seed=(Math.imul(1664525,seed)+1013904223)>>>0;
-    return seed/4294967296;
-  }
-  const knots=Float32Array.from({length:256**2},()=>noise()-.5);
-  function texture(x,y,scale){
-    const u=x/scale,v=y/scale,a=u|0,b=v|0;
-    const i=a&255,j=(a+1)&255,k=(b&255)*256,l=((b+1)&255)*256;
-    return (1-v+b)*(knots[i+k]*(1-u+a)+knots[j+k]*(u-a))+
-      (v-b)*(knots[i+l]*(1-u+a)+knots[j+l]*(u-a));
-  }
-  for(let j=0;j<width;j++)for(let i=0;i<width;i++){
-    const x=abs((i+.5)/width-.5),y=(j+.5)/width;
-    const grain=noise()-.5;
-    const grit=texture(i,j,2.86),stain=texture(i,j,21)+.41*texture(i,j,6);
-    const forehead=bell(y-.612,.081)*bell(x,.235);
-    const nose=bell(x,.064)*bell(y-.33,.13);
-    const cheek=bell(y-.362,.083)*bell(x-.198,.096);
-    const eye=bell(y-.467,.044)*bell(x-.149,.065);
-    const lips=bell(x,.091)*bell(y-.182,.025);
-    const age=.0036*stain+.0017*grit;
-    const browRidge=bell(x-.029-.23*(y-.528)+age,.0049)*bell(y-.537,.047);
-    const glabella=bell(y-.588+.139*x*x+age,.0045)*bell(x,.137);
-    const orbit=bell(y-.428-.021*abs(x-.171)*8+age,.0038)*bell(x-.155,.078);
-    const temple=bell(y-.45+.21*(x-.205)+age,.003)*bell(x-.226,.051);
-    const cheekFold=bell(x-.088-.248*(.27-y)+age,.0044)*bell(y-.211,.058);
-    const wrinkles=min(1,browRidge+.31*glabella+.47*orbit+.33*temple+.57*cheekFold);
-    const oil=sat(.35*forehead+.87*nose+.456*cheek+.47*eye+.84*lips);
-    const pore=sat((grain+.775*grit-.376)*3.25);
-    const height=141+45*grain+24*grit+16*stain-126*pore-37*wrinkles;
-    const dust=.07+sat((stain*.648+grit*.38+grain*.176+.053)*1.74)*
-      (.38+.49*cheek+.18*forehead-.23*lips);
-    const offset=4*(j*width+i);
-    pixels[offset]=height;
-    pixels[offset+1]=221+45*grit+30*grain+34*stain-65*oil+9*pore;
-    pixels[offset+2]=wrinkles*237;
-    pixels[offset+3]=dust*236;
-  }
+import { cranium, expression } from './faces-likeness.mjs';
+import { skinGrain, skinRelief } from './faces-skin-texture.mjs';
 
-  // Tiny beads of perspiration collect beneath the hairline and follow a
-  // few isolated tracks down the temples. The normal and gloss move together.
-  for(let i=0;i<141;i++){
-    const temple=i%3!==0;
-    const cx=width*(.5+(i%2?1:-1)*(temple?.155+.12*noise():.053+.134*noise()));
-    const cy=width*(temple?.304+.351*noise():.566+.132*noise());
-    const r=.51+2.06*noise()**3,dy=r*(1+.586*noise());
-    for(let j=-5;j<=5;j++)for(let k=-4;k<=4;k++){
-      const x=Math.floor(cx)+k,y=Math.floor(cy)+j;
-      const d=(x-cx)**2/(r*r)+(y-cy)**2/(dy*dy);
-      if(d>=1)continue;
-      const t=(1-d)**.62,p=4*(y*width+x);
-      pixels[p]+=t*126;
-      pixels[p+1]-=t*161;
-      pixels[p+3]*=1-t;
-    }
-  }
-  atlas=new T.DataTexture(new Uint8Array(pixels.buffer),width,width);
-  atlas.name='Skin detail';
-  atlas.generateMipmaps=atlas.needsUpdate=true;
-  atlas.magFilter=T.LinearFilter;
-  atlas.minFilter=T.LinearMipmapLinearFilter;
-  return atlas;
-}
+const T = globalThis.THREE;
 
-const surface=`
-  vec4 skinSample=texture2D(roughnessMap,vUv);
-  vec4 fineSample=texture2D(roughnessMap,fract(vUv*2.88+vec2(skinStress.y,.17)));
-  float detail=1.-smoothstep(.0017,.019,length(fwidth(vUv)));
-  float strain=skinSample.b*(.24+skinStress.x*.72);
-  float dust=(.52*skinSample.a+.48*fineSample.a)*skinStress.z;
-  float pores=(skinSample.r-.5)*.69+(fineSample.r-.5)*.43;
-  float roughnessFactor=clamp(roughness*skinSample.g+detail*(dust*.15-.079*pores),.224,.91);
-  float skinBrightness=dot(diffuseColor.rgb,vec3(.30,.57,.13));
-  float skinMask=smoothstep(.008,.064,skinBrightness)*(1.-smoothstep(.58,.92,skinBrightness));
-  float detailAmount=detail*skinMask;
-  diffuseColor.rgb*=1.+detailAmount*(.54*pores-.43*strain-.047);
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.318,.172,.073),dust*detailAmount*.20);
-  float tension=skinSample.r+.17*fineSample.r-.713*strain;
+// Keep r147's visibility, shadow maps, GGX highlights and environment lights.
+// Longer red wavelengths scatter farther into the shadow than green
+// or blue. Preserve the sharper surface normal for the oil highlights.
+const scatter = `
+  uniform vec3 skinStress;
+  uniform vec4 skinPigment;
+  uniform sampler2D skinGrain;
+  uniform sampler2D skinRelief;
+  vec3 softNormal;
+  float translucency;
+  const vec3 skinWeights=vec3(.26,.63,.11);
+
+  void illuminateSkin(const in IncidentLight light, const in GeometricContext g,
+                      const in PhysicalMaterial m, inout ReflectedLight lit) {
+    RE_Direct_Physical(light,g,m,lit);
+    float hard=saturate(dot(g.normal,light.direction));
+    float cosine=dot(softNormal,light.direction);
+    vec3 widths=mix(vec3(.16,.17,.26),vec3(.26,.169,.118),skinStress.z);
+    widths*=.68+translucency;
+    vec3 wrap=saturate((cosine+widths)/(1.+widths));
+    vec3 diffuse=wrap*(1.-.62*widths*(1.-wrap));
+    // Thin tissue transmits a little of a light behind the ear or nostril.
+    float rim=saturate(-dot(g.viewDir,light.direction));
+    vec3 backlight=widths*translucency*rim*rim*saturate(-cosine)*1.15;
+    lit.directDiffuse+=light.color*BRDF_Lambert(m.diffuseColor)*(diffuse-hard+backlight);
+  }
+  #undef RE_Direct
+  #define RE_Direct illuminateSkin
 `;
-const contours=`
-  // Screen derivatives make the height solve independent of whether the
-  // rig is carrying the armory's unit scale or the mass battlefield scale.
-  vec2 dh=vec2(dFdx(tension),dFdy(tension));
-  normal=perturbNormalArb(-vViewPosition,normal,dh*skinUnit*detail,faceDirection);
+
+const face = `
+  vec4 anatomy=texture2D(skinRelief,vUv);
+  vec2 uvSkin=vUv*vec2(2.29,2.17)+offset;
+  vec4 grain=texture2D(skinGrain,uvSkin);
+  // Recover pigment from the broad lighting painted into the portrait.
+  // Bias toward a coarser mip, so stubble and marks survive re-lighting.
+  vec3 original=diffuseColor.rgb;
+  float avg=dot(texture2D(map,vUv,3.).rgb,skinWeights);
+  float expected=dot(skinPigment.rgb,skinWeights);
+  float value=dot(original,skinWeights);
+  float mask=anatomy.a*smoothstep(.067,.37,value/expected);
+  float gain=clamp(pow((expected+.014)/(avg+.014),.74),.385,1.76);
+  vec3 tone=mix(original,skinPigment.rgb*(value/expected),.33*mask);
+  diffuseColor.rgb=tone*mix(1.,gain,mask);
+  // Relieve the baked orbital shadow where the articulated upper lid
+  // now produces its own occlusion. Keep the arch of the brow dark.
+  vec2 orbit=(vec2(abs(vUv.x-.5),vUv.y)-vec2(.138,.468))/vec2(.125,.036);
+  float socket=exp(-dot(orbit,orbit));
+  diffuseColor.rgb+=skinPigment.rgb*.178*socket*(1.-smoothstep(.07,.68,value/expected));
+  #ifdef USE_COLOR
+    vec3 occlusion=max(vColor.rgb,vec3(0.));
+    diffuseColor.rgb*=mix(occlusion,sqrt(occlusion),.66);
+  #endif
+  float strain=anatomy.r*(.12+.52*skinPigment.w+.42*skinStress.x);
+  float oil=anatomy.g;
+  float flush=anatomy.b-.45;
+  translucency=.19+.85*max(flush,0.);
 `;
-const scatter=`
-  float wrap=1.-max(0.,dot(geometry.normal,geometry.viewDir));
-  float warm=skinMask*(.036+.14*wrap*wrap);
-  totalDiffuse+=diffuseColor.rgb*vec3(1.,.473,.338)*warm;
+
+const body = `
+  // Arms, the neck and ears have no face UVs. Project in joint-local
+  // coordinates, so the grain remains attached through swings and turns.
+  vec3 q=skinRest*1.88+offset.xyx;
+  vec3 w=skinAxes*skinAxes;
+  w*=w;
+  w/=max(.001,w.x+w.y+w.z);
+  vec4 grain=texture2D(skinGrain,q.xy)*w.z+texture2D(skinGrain,q.yz)*w.x+texture2D(skinGrain,q.zx)*w.y;
+  float mask=1., strain=0., oil=.21;
+  #ifdef SKIN_EAR
+    #include <color_fragment>
+    float flush=.42;
+    translucency=.9;
+  #else
+    #ifdef USE_COLOR
+      // Neck and upper-arm pigments already contain a sculpted contact
+      // shadow before the volume bake. Soften their combined attenuation.
+      diffuseColor.rgb*=mix(vColor.rgb,sqrt(max(vColor.rgb,vec3(0.))),.48);
+    #endif
+    float flush=.027;
+    translucency=.18;
+  #endif
 `;
-// finishCairn clones every material for the ambient-occlusion pass. The
-// clone must keep both its shader and the expression controller's uniform.
+
+const micro = `
+  float resolution=1.-smoothstep(.0022,.023,length(fwidth(skinRest)));
+  float wet=smoothstep(.59,.93,grain.g)*resolution*mask;
+  float pigment=grain.b-.5;
+  float colour=flush+.71*(grain.a-.5);
+  float spots=smoothstep(.69,.94,grain.b)*(.19+.28*skinPigment.w);
+  float height=grain.r-.51;
+  vec3 blood=mix(vec3(.02,.01,.12),vec3(.082,-.088,-.097),skinStress.z);
+  vec3 undertone=vec3(1.)+blood*colour-pigment*vec3(.27,.36,.398);
+  undertone+=resolution*(height*.29-spots-.19*strain);
+  diffuseColor.rgb*=mix(vec3(1.),undertone,mask);
+  float desaturate=skinStress.z*(.044+.042*skinPigment.w);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,skinWeights)),desaturate);
+  diffuseColor.rgb*=mix(vec3(.97,1.,1.),vec3(.84,.926,.97),skinStress.z);
+  float roughnessFactor=clamp(roughness-.10*oil-.255*(grain.g-.33)
+                         +.056*strain-.14*wet+.11*(1.-mask),.235,.76);
+  float skinHeight=(height*.00152+wet*.00125-strain*.00122)*resolution;
+`;
+
+const contours = `
+  vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
+  vec3 tx=cross(dy,normal),ty=cross(normal,dx);
+  float area=dot(dx,tx)*faceDirection;
+  vec3 slope=(dFdx(skinHeight)*tx+dFdy(skinHeight)*ty)*skinUnit;
+  normal=normalize(normal-sign(area)*slope/max(1.e-12,abs(area)));
+  softNormal=normalize(mix(geometryNormal,normal,.25));
+`;
+const varyings = `
+  varying vec3 skinRest;
+  varying vec3 skinAxes;
+  varying float skinUnit;
+`;
+
+// finishCairn clones the material for its ambient occlusion pass. Share the
+// expression vector so the clone follows changes to the animated brow.
 export class SkinMaterial extends T.MeshStandardMaterial {
+  get isSkinMaterial() { return true; }
   copy(original) {
     super.copy(original);
     this.stress=original.stress;
+    this.region=original.region;
+    this.pigment=original.pigment;
     return this;
   }
+  customProgramCacheKey() { return 'skin/'+this.region; }
   onBeforeCompile(shader) {
+    const portrait=this.region==='face';
     shader.uniforms.skinStress={value:this.stress};
-    shader.vertexShader='varying float skinUnit;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.uniforms.skinPigment={value:this.pigment};
+    shader.uniforms.skinGrain={value:skinGrain()};
+    if(portrait) shader.uniforms.skinRelief={value:skinRelief()};
+    shader.vertexShader=varyings+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      skinUnit=.00093*length(modelMatrix[0].xyz);
+      skinUnit=length(modelMatrix[0].xyz);
+      skinRest=position;
+      skinAxes=normal;
     `);
-    shader.fragmentShader='varying float skinUnit;\nuniform vec3 skinStress;\n'+shader.fragmentShader
+    const define=this.region==='ear'?'#define SKIN_EAR\n':'';
+    const surface='vec2 offset=vec2(skinStress.y,skinStress.y*.637);\n'+(portrait?face:body)+micro;
+    shader.fragmentShader=define+varyings+shader.fragmentShader
+      .replace('#include <lights_physical_pars_fragment>','#include <lights_physical_pars_fragment>\n'+scatter)
+      .replace('#include <color_fragment>','')
       .replace('#include <roughnessmap_fragment>',surface)
       .replace('#include <normal_fragment_maps>',contours)
-      .replace('#include <transmission_fragment>',scatter+'\n#include <transmission_fragment>');
+      .replace('#include <lights_physical_fragment>',`
+        #include <lights_physical_fragment>
+        material.specularColor=vec3(.011+.012*mask+.007*wet);
+      `)
+      .replace('#include <transmission_fragment>',`
+        totalSpecular/=1.+.72*max3(totalSpecular);
+        #include <transmission_fragment>
+      `);
   }
 }
-export function complexionMaterial(material,id){
-  material.roughness=.723;
-  material.bumpScale=.00013;
-  material.bumpMap=material.roughnessMap=skinAtlas();
+
+export function complexionMaterial(material,id,region='face') {
+  material.region=region;
+  material.roughness=region==='body'?.59:.557;
+  const tone=new T.Color(cranium(id)[3]);
+  if(T.ColorManagement.legacyMode) tone.convertSRGBToLinear();
+  // Compress the extremes of the painted midtones without equalising
+  // individual complexions. Preserve the RGB ratios of the chosen palette.
+  const value=.26*tone.r+.63*tone.g+.11*tone.b;
+  tone.multiplyScalar(T.MathUtils.clamp((.153/value)**.75,.70,1.15));
+  material.pigment=new T.Vector4(tone.r,tone.g,tone.b,expression(id)[6]);
   const variant=(id[0]==='K'?97:37)+Number(id.slice(1))*211;
-  const veil=id==='P16'?.21:id==='P13'||id==='K13'?1:.76;
-  const stress=new T.Vector3(.13,(variant%73)/73,veil);
-  material.stress=stress;
-  return stress;
+  material.stress=new T.Vector3(.13,(variant%73)/73,id==='P16'?0:1);
+  return material.stress;
+}
+
+// Distant actors carry the same base reflectance in their vertex palette.
+export function bodySkin(id,tone,high) {
+  const Material=high?SkinMaterial:T.MeshStandardMaterial;
+  const skin=new Material({color:tone,metalness:0,roughness:.54});
+  if(T.ColorManagement.legacyMode)skin.color.convertSRGBToLinear();
+  skin.color.multiplyScalar(.82);
+  if(high) complexionMaterial(skin,id,'body');
+  return skin;
 }

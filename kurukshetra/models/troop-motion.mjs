@@ -1,0 +1,154 @@
+import {cos,pi,sin} from './armor-forge.mjs';
+
+// Ranks share the field clock. attack is 1 on contact and decays to zero
+// over the next six ticks. Keep the curves stateless so the live model and
+// the instanced palette agree when the camera moves through the ranks.
+export function troopMotion(F,body,hip,chest,head,right,left){
+  const {type,id,K,high,shade}=F;
+  const R=right.hand,L=left.hand;
+  const melee=type===2||shade,medic=type===5;
+  const handed=K?-1:1;
+  return (time,phase,move,attack,seed,prepare=0)=>{
+    const clock=time*(1.956+.263*sin(5.64*seed)+.054*type);
+    const breath=sin(clock)-.144*sin(2*clock);
+    const shift=sin(.645*clock+.219*type);
+    const rest=(1-move)*(1-attack);
+    const lift=move*sin(phase-.383),drive=move*cos(phase);
+    const after=sin(pi*attack),firm=attack**3;
+    const follow=after*attack*1.54;
+    const force=(melee?.32:medic?.127:-.109)*attack;
+    const scan=high?sin(clock*.852+seed*2.14)**7:0;
+    const watch=rest*(1-prepare)*(medic?.346:melee?.295:.114)*scan;
+    const rock=.091*shift*rest+.132*drive;
+    const open=(shade?.37:.416)*prepare;
+    body.position.x=rock+(melee?.143:.046)*attack-.14*prepare;
+    body.position.z=force-.145*prepare+.043*breath;
+    body.position.y+=.021*breath-.103*follow-.134*prepare-.061*move;
+    hip.rotation.x=.039*breath+.062*move+.111*attack;
+    hip.rotation.y+=.052*shift-.094*lift+.19*force-.257*prepare;
+    hip.rotation.z=.067*drive+.053*shift*rest-.056*attack;
+    chest.rotation.x+=.031*breath+.104*move+.241*force-.141*prepare;
+    chest.rotation.y+=.084*shift*rest+.086*lift+.07*watch-open;
+    chest.rotation.z+=.046*drive-.067*rock+.078*follow+.09*prepare;
+    head.rotation.x+=-.036*breath+.022*drive-.062*prepare+.09*follow-.074*watch;
+    head.rotation.y+=watch-.038*lift+.038*sin(clock*1.583)-.079*attack;
+    head.rotation.z+=-.05*drive+.031*shift+.085*watch-.07*follow;
+    if(type===3){
+      // Both archers keep their sight line steady as they run. Solve the
+      // draw thumb and stock against the moving jaw before arm IK.
+      chest.rotation.x-=.114*move+(K?.176:0)*firm+(K?0:.084)*attack;
+      if(!K)chest.rotation.y-=.216*attack;
+      head.position.set(0,2.781,.154).applyQuaternion(chest.quaternion);
+    }
+    if(id==='P03'){
+      // Raise the bow from a low travelling guard. The drawing fingers
+      // pass the ear after the loose, then fall forward to catch the cord.
+      const carry=move*(1-attack);
+      L.position.set(-.327+.159*lift,2.676+.049*breath-.861*carry+.187*prepare+.136*attack-.31*after,
+        3.498-.746*carry-.153*after+.113*attack);
+      R.position.set(-.523+.109*lift-.18*attack,2.883-.617*carry+.057*prepare+.047*breath-.211*after,
+        .294+.849*carry-.11*prepare-.682*attack+1.007*after);
+      L.rotation.set(-.053+.35*carry-.06*firm+.161*follow,-.021+.126*lift,.136+.288*carry-.148*attack-.168*follow);
+      R.rotation.set(.137-.274*attack,-.112-.178*follow,.927+.389*attack-.319*after);
+      const offset=Math.min(0,head.position.x-.519-R.position.x);
+      R.position.x+=offset;
+      L.position.x+=.71*offset;
+      head.rotation.y+=.119+.075*attack;
+    }else if(id==='K03'){
+      // The butt kicks back into the shoulder before the muzzle rises.
+      const aim=1-.59*move;
+      R.position.set(-.428+.096*lift-.026*firm,1.844+.224*aim+.074*breath+.242*prepare+.161*follow,
+        1.032+.052*lift-.302*firm-.118*follow);
+      R.rotation.set(-.104+.267*move-.187*follow+.062*prepare,-.013+.086*lift-.057*firm,
+        -.034+.124*lift+.093*after);
+      R.position.y=Math.min(R.position.y,head.position.y-.702);
+      R.position.x=Math.min(R.position.x,head.position.x-.273);
+      head.rotation.z+=.084*aim;
+      head.rotation.y+=.082;
+    }else if(medic){
+      // The two palms lead in succession, bringing the seals together
+      // for the blessing and opening the fingers as the wave departs.
+      const turn=handed*sin(clock*.74);
+      const prayer=prepare+.629*after;
+      const width=1.229-.687*prayer;
+      const high=1.504+.142*breath+.289*prayer;
+      R.position.set(-width-.125*turn-.216*attack,high+.246*turn+.729*attack,1.632+.332*lift+.516*attack);
+      L.position.set(width-.146*turn+.261*attack,high-.246*turn-.237+.613*follow,1.621-.276*lift+.426*attack);
+      R.rotation.set(-.178+.153*turn+.247*attack,.383-.178*attack,-.124*prayer-.187*follow);
+      L.rotation.set(-.176-.158*turn+.195*follow,-.372+.218*attack,.183*prayer+.147*attack);
+      right.flex?.(.41+.188*turn+.398*attack);
+      left.flex?.(.41-.177*turn+.359*follow);
+      chest.rotation.y-=.267*attack+.134*turn;
+    }else if(id==='K08'){
+      // A reverse low cut with the left blade. The right dagger guards
+      // the throat and drops to the hip once the other hand recovers.
+      chest.rotation.y+=.508-.916*attack-.366*follow+.714*prepare;
+      chest.rotation.z+=.129*attack-.133*follow;
+      hip.rotation.y+=.37-.493*attack+.344*prepare;
+      head.rotation.y+=.087-.124*attack;
+      body.position.x+=.141*attack-.077*follow;
+      L.position.set(1.87-.93*attack-.533*follow+.295*prepare,1.023+.879*attack+.547*follow+.875*prepare,
+        1.553+1.488*attack+.474*follow-.81*prepare-.486*lift);
+      L.rotation.set(2.116-.866*attack-.677*follow-2.49*prepare,.191-.477*attack,-.091+.11*lift+.461*follow);
+      R.position.set(-1.671-.237*attack-.458*follow,1.419-.514*attack+.437*prepare+.116*breath,
+        1.827-.813*attack+.403*lift+.197*prepare);
+      R.rotation.set(1.069+.677*attack+.511*follow,-.367+.592*attack,-.341+.195*attack-.146*lift);
+    }else{
+      // A high cut crosses the line of the body. The short curved blades
+      // stay below the shield rim and the off hand counters the first cut.
+      const guard=id==='P02';
+      const reach=attack+.319*follow;
+      const sweep=(shade?.679:.821)*follow;
+      const height=shade?.797:.51;
+      R.position.set(-(shade?1.957:1.773)+.756*attack+sweep-.269*prepare,
+        height+.089*breath+.442*move+1.237*attack-.277*follow+(shade?1.117:2.548)*prepare,
+        (shade?1.35:1.008)+.54*lift+1.603*reach-.451*prepare);
+      R.rotation.set((shade?2.237:K?2.158:2.31)-1.007*attack+.704*follow-.422*move-2.854*prepare,
+        -.431+.65*attack+.197*after+.12*drive-.213*prepare,(K?.551:.311)+.174*lift-.28*attack-.597*follow+.41*prepare);
+      if(guard){
+        L.position.set(1.416+.224*attack-.11*prepare,1.263+.102*breath+.139*move+.41*prepare-.226*follow,
+          1.411-.274*lift+.463*prepare-.339*attack);
+        L.rotation.set(-.166+.151*attack+.034*shift,.207+.246*attack-.149*prepare,-.164-.151*lift+.22*after);
+      }else{
+        L.position.set(1.764+.342*attack-.94*follow,(shade?1.317:.571)-.093*breath+.2*move+.842*after+.515*attack,
+          (shade?1.733:.879)-.573*lift+.629*attack+1.033*follow);
+        L.rotation.set((shade?.968:2.358)-.553*attack-.721*follow+.336*prepare,.314-.643*follow,-.441-.201*lift+.241*attack+.38*follow);
+      }
+      chest.rotation.y+=.214*follow+.198*attack;
+      if(id==='K02'){
+        // Present one sword across the flanks while the other drops
+        // from overhead. Let the wrists lead the heavier cleavers.
+        L.position.y+=.662-.457*attack+.462*prepare;
+        L.position.z-=.377*attack+.244*prepare;
+        L.rotation.x-=.548-.079*move+.373*prepare;
+        L.rotation.z+=.411*attack+.193*follow;
+        R.rotation.x-=.213*attack+.123*shift;
+        R.position.y+=.288*attack-.29*follow;
+        chest.rotation.y-=.133+.197*open;
+      }
+      head.rotation.y-=.094*follow;
+    }
+  };
+}
+
+export function march(F,s,foot,front,phase,move,attack,prepare){
+  const swing=s*sin(phase),air=Math.max(0,s*cos(phase));
+  // Keep the planted boot moving back at nearly ground speed. Only the
+  // swinging leg lifts its heel. Contact stays at .25 and .75 of a cycle.
+  const travel=air>0?swing:.261*swing+.739*Math.asin(swing)*2/pi;
+  const melee=F.shade||F.type===2;
+  const advance=(1-move)*(melee?.479:.113);
+  const push=s>0?advance*attack:-advance*.188*prepare;
+  const follow=sin(pi*attack);
+  const stride=(F.shade?1.407:1.212)*move;
+  const spread=(F.shade?1.245:F.archer?1.137:.669)*(1-move);
+  // Combine the step with the lunge before lifting either heel. If the
+  // soldier attacks mid-stride, the opposite boot must still carry weight.
+  const balance=move*s*cos(phase)+advance*.202*s*(follow-prepare);
+  const lift=Math.max(0,balance)*(.721-.112*swing);
+  const ankle=lift*(.412-.509*swing);
+  foot.position.set(s*((F.shade?1.076:F.archer?.768:.94)-move*.256+.043*follow),
+    .314+lift,spread*s+stride*travel+push);
+  foot.rotation.set(ankle,.162*s+(F.archer&&s<0?-.931:.163*s)*(1-move)-.117*lift,0);
+  front.set(s*((F.archer?.83:.594)*(1-.621*move)+.176*air),0,1);
+}

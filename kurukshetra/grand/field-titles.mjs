@@ -11,13 +11,9 @@ export function titles() {
   const ctx = page.getContext('2d');
   function draw(army, name, weapon, accent) {
     ctx.save();
-    ctx.translate(0, 0);
-    ctx.beginPath();
-    ctx.rect(0, 0, 768, 256);
-    ctx.clip();
     const falloff = ctx.createRadialGradient(0, 201, 0, 0, 201, 698);
-    falloff.addColorStop(0, '#090710de');
-    falloff.addColorStop(0.48, '#090710a8');
+    falloff.addColorStop(0, '#090710e6');
+    falloff.addColorStop(0.48, '#090710ba');
     falloff.addColorStop(1, '#09071000');
     ctx.fillStyle = falloff;
     ctx.fillRect(0, 0, 768, 256);
@@ -31,9 +27,10 @@ export function titles() {
     ctx.save();
     ctx.translate(72, 0);
     ctx.shadowColor = '#08050ae8';
-    ctx.shadowBlur = 6;
+    ctx.shadowBlur = 5;
+    ctx.shadowOffsetY = 2;
     ctx.fillStyle = accent;
-    ctx.font = 'bold 18px sans-serif';
+    ctx.font = 'bold 21px sans-serif';
     ctx.letterSpacing = '5px';
     ctx.fillText(army.toUpperCase(), 45, 81);
     ctx.translate(13, 74);
@@ -47,12 +44,13 @@ export function titles() {
     ctx.save();
     ctx.translate(72, 0);
     ctx.shadowColor = '#08050a';
-    ctx.shadowBlur = 9;
+    ctx.shadowBlur = 7;
+    ctx.shadowOffsetY = 2;
     ctx.fillStyle = '#fff4de';
-    ctx.font = '60px Georgia,serif';
+    ctx.font = '64px Georgia,serif';
     ctx.letterSpacing = '1px';
     ctx.fillText(name, 0, 150, 585);
-    ctx.font = 'bold 19px sans-serif';
+    ctx.font = 'bold 23px sans-serif';
     ctx.letterSpacing = '3px';
     ctx.fillStyle = '#ffe0a1';
     ctx.fillText(weapon.toUpperCase(), 2, 192, 575);

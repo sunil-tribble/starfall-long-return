@@ -1,0 +1,139 @@
+// Short resonant cavities shape turbulent air, vibrating wood and metal.
+// Excite each with a fresh impulse, or feed it continuously under load.
+export function foley(render, scatter, random, hz) {
+  const { exp, sin, cos, PI, abs, sqrt } = Math;
+  const tau = PI * 2;
+  const swell = (t, peak, attack, tail) => exp(-abs(t - peak) * (t < peak ? attack : tail));
+  function cavity(freq, width) {
+    const r = exp(-PI * width / hz);
+    const f = tau * freq / hz;
+    const a = 2 * r * cos(f), b = r * r;
+    const weight = 2 * sin(f) * sqrt(1 - r);
+    let x = 0, y = 0;
+    return air => {
+      const v = a * x - b * y + weight * air;
+      y = x;
+      x = v;
+      return v;
+    };
+  }
+
+  // A held breath draws through the nose. Effort opens the mouth, then
+  // collapses into a short burst of air. No voiced syllables.
+  function breath(name, length, opening, peak, fall, strain) {
+    const throat = cavity(392 * opening, 123);
+    const mouth = cavity(1134 / opening, 246);
+    const lips = cavity(2713, 413);
+    let pulse = 0;
+    render(name, length, (t, sub, body, mid, air) => {
+      const n = sub + body + mid + air;
+      const pressure = (.83 + .21 * sin(32 * t) + .22 * sub) * Math.min(1, t * 38);
+      pulse += (137 - 52 * t / length + 22 * sub + 8 * sin(51 * t)) * tau / hz;
+      const catchAir = strain * exp(-t * 9) * (Math.max(0, sin(pulse)) ** 3 - .21);
+      const open = .41 + sin(PI * t / length);
+      const jet = .37 * throat(n + catchAir * 2.2) + .33 * mouth(n) * open
+        + .19 * lips(n) + .34 * mid + .25 * air;
+      return (jet + .46 * catchAir) * pressure * swell(t, peak, 2 / peak, fall);
+    });
+  }
+  breath('inhale', .74, .82, .38, 10, 0);
+  breath('effort', .336, 1.44, .057, 12, 1.36);
+  breath('exhale', 1.039, 1.17, .15, 3.91, .59);
+
+  // Leather sole, heel and the short slide through sand after planting.
+  const sole = cavity(116, 57), buckle = cavity(1187, 52);
+  render('plant', .364, (t, sub, body, mid, air) => {
+    const heel = exp(-t * 36), soleFlat = swell(t, .058, 104, 26);
+    return (.77 * sole(body + sub) + 2.7 * body + 1.8 * mid) * (heel + .52 * soleFlat)
+      + (1.53 * mid + air + .31 * buckle(mid)) * soleFlat * (.65 + .46 * sin(132 * t + 6 * sub));
+  });
+  render('silk', .447, (t, sub, body, mid, air) => {
+    const folds = (.77 + .22 * sin(89 * t + 3.4 * sin(26 * t)) + sub);
+    return (1.22 * body + 1.03 * mid + .69 * air) * folds *
+      (swell(t, .092, 37, 16) + .43 * swell(t, .243, 56, 29));
+  });
+  const hide = cavity(574, 165), seam = cavity(1931, 212);
+  render('grip', .268, (t, sub, body, mid, air) => {
+    const bind = Math.max(0, .29 + sin(183 * t + 11 * cos(53 * t) + 1.8 * sub));
+    return (hide(body + mid) * .71 + seam(air + mid) * .46 + body + mid) * bind
+      * (swell(t, .041, 58, 23) + .69 * swell(t, .139, 42, 34));
+  });
+  // A short impulse travels back and forth along the released string.
+  // Store fractional delay so the pitch drops continuously as the limbs
+  // settle, and absorb a little treble on each pass through the nocks.
+  function longbow(key, pitch, damping, wood) {
+    const period = hz / pitch;
+    const line = new Float32Array(Math.ceil(period) + 2);
+    const belly = cavity(wood, 41), tip = cavity(wood * 4.63, 72);
+    let i = 0, prior = 0;
+    render(key, .449, (t, sub, body, mid, air) => {
+      const delay = period * (1 - .23 * exp(-74 * t) + .007 * sin(92 * t));
+      const read = (i - delay + line.length) % line.length;
+      const n = Math.floor(read);
+      const back = line[n] + (line[(n + 1) % line.length] - line[n]) * (read - n);
+      const snap = (2.4 * air + 1.96 * mid + 2.3 * body) * exp(-219 * t);
+      const twang = line[i] = snap + damping * (.62 * back + .38 * prior);
+      prior = back;
+      i = (i + 1) % line.length;
+      const limb = belly(snap + body * exp(-48 * t)) + .53 * tip(twang);
+      const rest = swell(t, .027, 208, 85) * (2.24 * body + 1.3 * mid + .63 * air);
+      const recoil = swell(t, .072, 41, 17) * (2.46 * sub + .65 * body + .17 * mid);
+      return .74 * twang + .72 * limb + rest + recoil + 2.79 * sub * exp(-18 * t);
+    });
+  }
+  longbow('gandiva', 168, .901, 313);
+  longbow('vijaya', 119, .86, 193);
+  // A split arrow has a very fast leading crack. Broken fibers catch
+  // independently behind it and the two pieces hit the ground apart.
+  const cane = cavity(743, 62);
+  render('split', .312, (t, sub, body, mid, air) => {
+    const crack = exp(-t * 106) + .73 * swell(t, .023, 440, 137);
+    return (4 * body + 3 * mid + 4.3 * air + 2 * cane(mid)) * crack
+      + (mid * 2 + air) * swell(t, .07, 88, 23) * Math.max(0, sin(423 * t + 5 * body));
+  });
+  const shell = cavity(339, 24), link = cavity(1662, 28);
+  render('cuirass', .63, (t, sub, body, mid, air) => {
+    const blow = (mid + body + sub) * exp(-62 * t);
+    return .87 * shell(blow) + .53 * link(blow) + (mid + air * 2.37) * exp(-99 * t)
+      + (5.1 * sub + 1.52 * body) * swell(t, .066, 41, 11);
+  });
+  render('heartbeat', .432, (t, sub, body) => {
+    const chamber = tau * (53 * t + .94 * (1 - exp(-64 * t)) + .056 * sub);
+    const wall = sin(chamber) + .54 * sin(2.28 * chamber) + 1.17 * body;
+    return wall * (swell(t, .041, 94, 22) + .58 * swell(t, .196, 104, 31));
+  });
+
+  // Gandiva carries a cold, branching discharge. Karna's arrow roars
+  // through a much lower band, with embers tearing off its leading edge.
+  let arc = 0;
+  const corona = cavity(3489, 107);
+  render('arc', .864, (t, sub, body, mid, air) => {
+    if (random() > .993 || !t) arc = .48 + .5 * random();
+    arc *= .984;
+    return ((mid + air) * 3.7 * arc + .88 * corona((mid + air) * arc)
+      + 1.7 * body + .42 * mid) * (.83 + .35 * sin(53 * t + 7 * sub));
+  });
+  const heat = cavity(193, 119);
+  render('furnace', 1.201, (t, sub, body, mid, air) => {
+    const edge = Math.max(0, sin(105 * t + 6 * cos(27 * t)) + .17 * mid) ** 7;
+    return (.58 * heat(sub + body) + 3.74 * sub + 1.24 * body + .32 * mid)
+      * (.78 + .34 * sin(31 * t + 11 * sub)) + edge * (mid + .69 * air);
+  });
+  render('thunder', 2.83, (t, sub, body, mid, air) => {
+    const front = exp(-t * 19);
+    const cloud = swell(t, .143, 14, 3.87) + .67 * swell(t, .471, 18, 4.8)
+      + .32 * swell(t, .928, 11, 2.74);
+    const pressure = 2 * PI * (33 * t + 3.71 * (1 - exp(-23 * t)));
+    return (air * 2.6 + mid * 2.4 + body * 3.61) * front
+      + (7.9 * sub + body + .15 * mid + .43 * sin(pressure * 2)) * cloud
+      + .81 * sin(pressure + .76 * sub) * exp(-t * 3.82);
+  });
+  render('halo', 1.63, (t, sub, body, mid, air) => {
+    const bend = tau * (431 * t + 7.1 * (1 - exp(-9 * t)) + .019 * body);
+    const ring = .51 * sin(bend) + .33 * sin(2.71 * bend) + .17 * sin(4.83 * bend);
+    return (ring * (.58 + .27 * sin(21.43 * t)) + .92 * body + .38 * mid + .27 * air)
+      * swell(t, .107, 28, 2.98);
+  });
+  scatter('splinters', .934, 23, [['split', 1.29, .27], ['grit', 1.56, .36], ['nock', .76, .24]]);
+  scatter('embers', 1.54, 59, [['split', 1.57, .14], ['grit', 1.73, .21], ['glass', 1.14, .12]]);
+}

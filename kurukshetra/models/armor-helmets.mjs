@@ -1,54 +1,31 @@
 import {group,sides,pi,cos,sin} from './armor-forge.mjs';
 
 export function helmet(g,F){
-  const {type,id,K,n,shade,high,mid,open,armor,blue,accent,gold,brass,light,iron,dark,energy,ivory,
+  const {type,id,K,n,shade,high,mid,armor,blue,accent,gold,brass,light,iron,dark,ivory,
     cloak,hem,shell,orb,rod,thread,horn,ring,seal,panel,leaf,cloth,range}=F;
-  const hood=id==='K03'||id==='K05', cobra=id==='K08', mask=id==='P05', guard=id==='P02';
-  const base=mask?ivory:hood?(type===5?brass:iron):shade?armor:K?iron:ivory;
+  const hood=id==='K03'||id==='K05',cobra=id==='K08',sage=id==='P05',guard=id==='P02';
+  const base=sage?ivory:hood?(type===5?brass:iron):shade?armor:K?iron:ivory;
   const crown=group(g,[0,0,.035]);
   if(hood)crown.scale.setScalar(.965);
-  if(open)openHelm(crown,F,base);
-  else{
-    shell(crown,dark,[[.03,.21,.26],[.2,.35,.38],[.56,.44,.5],[.81,.364,.398],[.945,.222,.247]]);
-    // Cheek planes converge on a pointed chin underneath the visor.
-    shell(crown,base,[[.005,.15,.12,.18],[.07,.24,.27,.1],[.35,.39,.405,.04],
-      [.52,.407,.45,.014,0,.16],[.563,.409,.417,0,0,.225]],n(22,12,7),
-      ([x,y,z],u,v)=>[x,y,z+.084*Math.max(0,v)**12]);
-  }
-  shell(crown,base,[[open?.656:.62,.48,.55,0,0,open?.002:.092],[open?.714:.68,.5,.56,0,0,open?.006:.09],
+  openHelm(crown,F,base);
+  shell(crown,base,[[.656,.48,.55,0,0,.002],[.714,.5,.56,0,0,.006],
     [.85,.441,.482,-.03],[1.025,.32,.36,-.05],[1.108,.135,.16,-.062],[1.115,.01,.01,-.062]]);
-  if(mid){
-    if(!open)thread(crown,gold,[[-.475,.62,.12],[-.365,.605,.395],[0,.535,.551],[.365,.605,.395],[.475,.62,.12]],.023);
-    thread(crown,brass,[[0,open?.679:.54,.561],[0,.77,.548],[0,1,.338],[0,1.11,-.18]],.017);
-    shell(crown,iron,[[.04,.18,.19,.1],[.09,.24,.23,.1]]);
-  }
+  if(mid)thread(crown,brass,[[0,.679,.561],[0,.77,.548],[0,1,.338],[0,1.11,-.18]],.017);
   for(const s of sides){
     const h=group(crown); h.scale.x=s;
-    if(mask){
-      orb(h,dark,[.203,.522,.461],.142,.059,.052).rotation.set(.01,.39,.22);
-      orb(h,energy,[.205,.521,.491],.112,.033,.053,9).rotation.set(.01,.38,.23);
-    }else if(!open){
-      panel(h,energy,[[0,.502,.556],[.326,.603,.368],[.379,.614,.296],[.33,.523,.373],[0,.388,.572]],.013,.027);
-      if(mid)panel(h,iron,[[0,.364,.557],[.325,.5,.33],[.275,.34,.381],[0,.04,.365]],.038);
-      panel(h,base,[[.02,.343,.561],[.275,.45,.39],[.27,.311,.398],[.039,.072,.398]],.04);
-      if(high){
-        thread(h,brass,[[.024,.316,.572],[.145,.36,.51],[.264,.415,.414]],.009);
-        for(let i=0;i<3;i++)rod(h,iron,[.177+i*.027,.174+i*.028,.464-i*.006],[.232+i*.022,.203+i*.03,.391-i*.009],.009);
-      }
-    }
     if(!hood){
       const side=group(h,[.411,.525,-.075],[0,pi/2,0]);
-      seal(side,[0,0,0],mask?.194:.127);
+      seal(side,[0,0,0],sage?.194:.127);
       if(mid){
-        panel(h,base,[[.33,.47,.345],[.48,.61,.02],[.389,.29,.024],[.256,.118,.231]],.064);
-        thread(h,gold,[[.446,.601,.079],[.39,.381,.247],[.222,.086,.299]],.018);
+        panel(h,base,[[.349,.47,.213],[.458,.61,.021],[.403,.255,.018],[.289,.097,.182]],.059);
+        thread(h,gold,[[.446,.601,.079],[.39,.381,.216],[.294,.099,.201]],.016);
       }
-      if(high&&!shade&&!mask){
+      if(high&&!shade&&!sage){
         thread(h,brass,[[.115,.732,.537],[.136,.899,.42],[.071,1.074,.209],[.09,1.038,-.312]],.014);
         leaf(h,armor,[.144,.721,.548],.382,.069,-.541,-.409,true);
       }
-      if(!shade&&!mask){
-        panel(h,armor,[[0,open?.66:.57,.582],[.393,.635,.431],[.521,.617,.15],[.536,.707,.152],[.312,.791,.38],[0,.766,.578]],.055);
+      if(!shade&&!sage){
+        panel(h,armor,[[0,.66,.582],[.393,.635,.431],[.521,.617,.15],[.536,.707,.152],[.312,.791,.38],[0,.766,.578]],.055);
         if(high)thread(h,light,[[0,.764,.591],[.321,.789,.393],[.536,.714,.169]],.015);
       }
     }
@@ -69,7 +46,7 @@ export function helmet(g,F){
       for(let i=0;i<(shade?1:3);i++)
         leaf(w,shade?gold:ivory,[0,.03,-.034*i],(shade?.91:1.04)-.09*i,shade?.091:.132,.63*i-.18,-.09,true);
     }
-    if(mask){
+    if(sage){
       thread(h,gold,[[.203,.879,.406],[.28,1.128,-.06],[.396,1.019,-.64],[.328,.738,-.81]],.026);
       orb(h,brass,[.328,.737,-.81],.037,.119,.037);
       if(mid)for(let i=0;i<3;i++)horn(h,i===1?iron:dark,[[.195,.79,-.277],[.179+.064*i,.495,-.523],[.258-.062*i,-.04,-.573],[.156+.12*i,-.787,-.83]],[.105,.096,.082,.018],10,6);
@@ -80,17 +57,21 @@ export function helmet(g,F){
     leaf(crown,accent,[0,.734,.594],.591,.105,0,-.284);
     if(mid)seal(crown,[0,.853,.589],.092);
   }
+  let crest;
   if(guard){
+    crest=group(crown,[0,1.046,-.168],undefined,true);
+    crest.userData.rankRole='plume';
+    const horsehair=group(crest,[0,-1.046,.168]);
     if(high){
       shell(crown,gold,[[1.047,.207,.163,-.106],[1.118,.167,.162,-.124],[1.163,.149,.144,-.136]]);
       for(let i=0;i<25;i++){
         const a=i*2.4;
-        horn(crown,i%6?blue:dark,[[0,1.121,-.137],[.066*sin(a),1.516,-.477],[.248*sin(a),1.722+.129*cos(a),-1.033],
+        horn(horsehair,i%6?blue:dark,[[0,1.121,-.137],[.066*sin(a),1.516,-.477],[.248*sin(a),1.722+.129*cos(a),-1.033],
           [.39*sin(a),1.204+.257*cos(a),-1.837],[.398+.32*sin(a),.863+.441*cos(a),-2.44],[.438+.422*cos(a),.742+.413*cos(a*2),-2.791-.384*sin(a)]],
           [.017,.032,.05,.048,.026,.001],29,4);
       }
     }
-    const fan=group(crown,[0,1.046,-.168]);
+    const fan=crest;
     ring(fan,gold,[0,.14,-.071],.115,.04);
     for(let i=0;i<n(13,6,3);i++){
       const a=i*2.4,r=.352*(.45+(i%4)*.18);
@@ -109,9 +90,24 @@ export function helmet(g,F){
     cloth(crown,cloak,hoodPoint,n(18,9,4),n(32,16,7));
     if(mid)for(const u of [0,.085]) thread(crown,hem,range(28,(_,v)=>hoodPoint(u,v)),u?.012:.026,28);
     if(high)thread(crown,gold,range(90,(_,v)=>hoodPoint(.049+.024*sin(127*v),v)),.011,93);
-    shell(crown,cloak,[[-.146,.62,.457,-.071],[.049,.634,.477,-.096],[.196,.554,.41,-.149]],n(24,12,7));
+    shell(crown,cloak,[[-.18,.612,.413,-.113],[-.06,.601,.351,-.118],[.064,.545,.29,-.17]],n(24,12,7));
     orb(crown,cloak,[0,.517,-.463],.578,.635,.395);
     if(mid)thread(crown,brass,[[-.597,.192,-.116],[-.543,.063,.186],[0,-.056,.41],[.551,.068,.194],[.594,.167,-.102]],.02);
+  }
+  if(sage||shade||id==='K05'){
+    // Distinct forehead ornaments sit above the eyes instead of over them.
+    const tiara=group(crown,[0,.723,.547],[-.384,0,0]);
+    if(cobra){
+      panel(tiara,gold,[[-.177,.19],[-.108,.033],[0,-.117],[.108,.033],[.177,.19],[0,.31]],.067);
+      seal(tiara,[0,.106,.061],.085);
+      if(high)for(const s of sides)horn(tiara,ivory,[[.109*s,.076,.041],[.121*s,-.016,.048],[.058*s,-.071,.071]],[.022,.016,.001],9,6);
+    }else if(sage){
+      seal(tiara,[0,.043,.047],.128);
+      if(mid)for(let j=0;j<5;j++)leaf(tiara,j%2?gold:ivory,[0,.087,0],.306,.056,(j-2)*.413,-.115,true);
+    }else{
+      leaf(tiara,gold,[0,-.08,.023],.438,.096,0,-.131,true);
+      seal(tiara,[0,.077,.079],.063);
+    }
   }
   if(cobra){
     const cobraPoint=(u,v)=>{
@@ -136,64 +132,66 @@ export function helmet(g,F){
     }
     thread(crown,gold,range(20,(_,v)=>cobraPoint(0,v)),.035,20);
   }
+  if(mid){
+    const buckle=group(crown,[0,-.038,.251],[.307,0,0]);
+    panel(buckle,brass,[[-.052,.011],[-.042,-.024],[.043,-.024],[.052,.011]],.009,.014);
+    if(high)F.stud(buckle,light,[0,-.003,.014],.011);
+  }
+  if(crest)return (time,move,attack)=>{
+    crest.rotation.x=.089*cos(3.87*time)+.153*move*sin(9.58*time-.773)+.144*attack;
+    crest.rotation.y=.055*sin(2.8*time)+.112*move*cos(9.58*time)-.134*attack;
+    crest.rotation.z=.041*sin(4.31*time)-.08*attack;
+  };
 }
 
-// The forward edge of the visor is cut away over both cheeks. Keep a
-// dark padded lining around the ears and a separate rolled bevor at the chin.
+// A quilted lining under the cheek plates wraps around the occiput.
+// Leave the lower face clear so the jaw can move under the cheek straps.
 function openHelm(crown,F,base){
-  const {n,high,mid,iron,dark,brass,light,gold,energy,armor,range,shell,thread,panel,stud,rod,strip}=F;
+  const {n,high,mid,shade,dark,brass,light,gold,energy,armor,range,thread,panel,stud,strip}=F;
   const liner=range(n(12,6,4),(_,v)=>range(n(32,15,7),(_,u)=>{
     const a=.886+u*(2*pi-1.772),r=.335+sin(pi*v)*.099;
     return [r*sin(a),.012+.729*v,r*cos(a)-.053];
   }));
   strip(crown,dark,liner);
-  shell(crown,iron,[[-.039,.131,.113,.161],[.044,.254,.271,.093],
-    [.108,.339,.346,.071],[.193,.341,.365,.055],[.274,.348,.358,.049,0,.079]],n(36,16,7));
   // Shadow under the bill and the fine luminous strip along its raised edge.
   const brim=range(n(28,12,5),(_,u)=>{
     const a=1.561*(2*u-1);
     return [.477*sin(a),.661-.03*sin(a)**2,.53*cos(a)];
   });
-  const hood=F.id==='K03';
+  const hood=F.id==='K03'||F.id==='K05';
   thread(crown,dark,brim.map(([x,y,z])=>[x*.979,y,z*.952]),.029,brim.length);
-  const edge=hood?brim.map(([x,y,z])=>[x*1.02,y-.01,z*1.057]):[
+  const rounded=hood||shade||F.type===5;
+  const edge=rounded?brim.map(([x,y,z])=>[x*1.02,y-.01,z*1.057]):[
     [-.523,.61,.148],[-.391,.628,.431],[-.197,.642,.519],[0,.65,.582],
     [.197,.642,.519],[.391,.628,.431],[.523,.61,.148],
   ];
   thread(crown,energy,edge,mid?.012:.027,brim.length);
   if(mid)thread(crown,brass,edge.map(([x,y,z])=>[1.005*x,y+.02,1.005*z]),.012,brim.length);
-  if(high){
-    panel(crown,brass,[[-.017,.219,.474],[.017,.219,.474],[.036,.17,.461],[0,.071,.421],[-.036,.17,.461]],.019,.026);
-    stud(crown,light,[0,.175,.483],.014);
-    thread(crown,gold,[[-.098,.053,.371],[0,.021,.359],[.098,.053,.371]],.014);
-  }
   for(const s of sides){
     const h=group(crown);h.scale.x=s;
-    panel(h,base,[[0,-.016,.309],[.219,.044,.303],[.386,.263,.167],[.326,.351,.271],
-      [.148,.197,.403],[0,.226,.447]],.057);
-    panel(h,armor,[[.25,.137,.261],[.361,.205,.251],[.452,.454,.109],[.428,.693,.184],
-      [.331,.582,.239],[.278,.314,.296]],.053);
+    const point=F.type===2?.026:.104;
+    // Forged cheek plates flare out from the temple. The leather strap
+    // narrows against the jaw and the ear hinge sits behind the strap.
+    panel(h,base,[[.253,point,.156],[.387,.225,.064],[.432,.473,.071],[.433,.664,.161],
+      [.334,.578,.217],[.283,.316,.209]],.053);
     if(!mid)continue;
-    const line=[[0,.233,.467],[.146,.206,.422],[.293,.335,.322],[.358,.579,.277],[.407,.628,.213]];
-    thread(h,gold,line,.018);
-    thread(h,brass,[[.015,.023,.354],[.13,.04,.39],[.247,.106,.309],[.389,.259,.173]],.018);
+    const line=[[.259,point+.011,.171],[.296,.277,.218],[.338,.541,.241],[.403,.631,.21]];
+    thread(h,gold,line,.014);
+    thread(h,F.leather,[[.295,.137,.137],[.232,.072,.143],[.135,-.029,.209],[0,-.041,.241]],.021);
     if(!high)continue;
-    panel(h,brass,[[.153,.19,.424],[.279,.144,.333],[.297,.197,.331],[.294,.312,.319]],.016,.019);
-    for(let i=0;i<5;i++){
-      const x=.031+.032*i;
-      const z=.468-.1*i/5;
-      rod(h,iron,[x,.104+.006*i,z-.039],[x+.041,.177+.004*i,z],.011);
-      rod(h,light,[x+.013,.101+.006*i,z-.038],[x+.049,.171+.004*i,z+.001],.005);
+    panel(h,armor,[[.293,.154,.184],[.361,.239,.158],[.413,.491,.133],[.34,.511,.217]],.026,.021);
+    for(let i=0;i<4;i++){
+      const u=i/4;
+      stud(h,light,[.325+.038*u,.207+.291*u,.196+.035*u],.013);
     }
-    for(let j=0;j<7;j++){
-      const f=j/7;
-      stud(h,gold,[.399+.049*f,.322+.261*f,.202-.042*f],.015);
-    }
+    thread(h,brass,[[.293,.113,.121],[.335,.238,.117],[.406,.441,.132],[.454,.603,.087]],.012);
+    F.orb(h,gold,[.314,.258,.215],.031,.031,.019,10);
+    F.orb(h,F.lens,[.314,.258,.228],.018,.018,.011,8);
     for(let j=0;j<6;j++){
       const a=(j+.5)*.157;
-      const p=hood?[.495*sin(a),.69-.007*sin(a)**2,.558*cos(a)]:[.391*a,.715-.034*a,.609-.143*a];
+      const p=rounded?[.495*sin(a),.69-.007*sin(a)**2,.558*cos(a)]:[.391*a,.715-.034*a,.609-.143*a];
       stud(h,light,p,.012);
-      if(!hood){
+      if(!rounded){
         const [x,y,z]=p;
         panel(h,j%2?gold:brass,[[x-.019,y+.002,z+.003],[x,y-.029,z],[x+.019,y-.002,z-.005],[x,y+.029,z]],.011,.027);
       }

@@ -30,6 +30,7 @@ export class GrandField {
     this.camera = new T.PerspectiveCamera(38, 1, 0.07, s.size * 6);
     this.center = new T.Vector3();
     this.arrow = new T.Vector3();
+    this.mark = new T.Vector3();
     this.pitch = 0.8;
     this.yaw = 0;
     this.distance = 18;
@@ -71,7 +72,7 @@ export class GrandField {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
-  async init() {
+  async init(cinema = false) {
     const { scene, renderer, size } = this;
     this.key = await landscape(scene, renderer, size, { grand: true, tiles: [] });
     scene.background.set(0xe7c397);
@@ -88,6 +89,7 @@ export class GrandField {
     this.ranks = new Ranks(scene, this.capacity, this.effects);
     await this.ranks.prepare(this.rigs.filter(Boolean), this.heroes);
     this.heroEffects = new HeroEffects(scene, this.rigs.find((r) => r?.unit.id === 'K04')?.ranks[4].body);
+    this.ranks.dust = this.heroEffects;
     // Three r147 compiles custom depth passes and binds their vertex
     // buffers only on draw. Stage the two light rigs at one pixel before
     // play. The first live frame then supplies all visible instance counts.
@@ -113,6 +115,10 @@ export class GrandField {
       renderer.setRenderTarget(null);
       renderer.render(scene, this.camera);
     }
+    if (cinema) {
+      this.optics = new CinemaLens(renderer);
+      this.optics.prepare(renderer);
+    }
     linear.dispose();
     renderer.setScissorTest(false);
   }
@@ -137,8 +143,14 @@ export class GrandField {
     key.target.position.copy(center);
     key.position.set(11, 15, -37).add(center);
     this.fill.target.position.copy(center);
-    this.fill.position.set(0.78, 0.45, 1).applyQuaternion(camera.quaternion).add(center);
-    this.fill.intensity = this.actors[this.focalActor]?.hero ? .76 : clamp(1 - distance / 34, 0, 0.61);
+    const figure = this.actors[this.focalActor]?.hero;
+    // Let the sun outline a backlit face without losing the eyes in shadow.
+    const backlight = this.filming && figure
+      ? clamp(.49 + .61 * Math.cos(yaw + .29), 0, 1) * clamp(3 - distance * .44, 0, 1)
+      : 0;
+    this.fill.color.setHex(this.filming ? 0xffe5c9 : 0xd3e2ff);
+    this.fill.position.set(.62 - .94 * backlight, .49, 1).applyQuaternion(camera.quaternion).add(center);
+    this.fill.intensity = figure ? .66 + backlight * .92 : clamp(1 - distance / 34, 0, .61);
     // A close lens must still resolve the legions beyond the two fighters.
     // Let depth of field soften them, rather than cutting them out with fog.
     scene.fog.density = (this.filming ? .216 : .114) / Math.max(distance, this.filming ? 12 : 6);
@@ -157,6 +169,15 @@ export class GrandField {
     if (Math.abs(nx) > 1.01 || Math.abs(ny) > 1.01) return null;
     point.sx = (1 + nx) * innerWidth * 0.5;
     point.sy = (1 - ny) * innerHeight * 0.5;
+    if (this.distance < 15) {
+      // Picking uses a torso point. Project the actual lower edge for the
+      // formation marks, including foreshortening across the near ranks.
+      const m = this.projection.elements;
+      const h = high * .62, depth = d - m[7] * h;
+      point.footX = (1 + (this.projected[i] - m[4] * h) / depth) * innerWidth * .5;
+      point.footY = (1 - (this.projected[i + 1] - m[5] * h) / depth) * innerHeight * .5;
+      point.radius = span * this.camera.projectionMatrix.elements[5] * innerHeight * .19 / depth;
+    }
     return point;
   }
   draw(feed, tick) {
@@ -172,8 +193,19 @@ export class GrandField {
       to = b.endpoints;
     const focal = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
     this.heroes.begin(a, b, tick, focal, this, feed);
-    const transformed = this.powers.draw(a, b, tick, focal, this);
     const subject = actors[this.focalActor];
+    // The camera cuts on simulation events. Only after posing can it track
+    // the chin and eyes in the same frame, including a sidestep or recoil.
+    if (this.face && subject?.posed) {
+      const head = subject.hero.userData.sockets.head;
+      this.mark.set(0, .32, .54).applyMatrix4(head.matrixWorld);
+      this.mark.sub(this.center).multiplyScalar(this.face);
+      this.center.add(this.mark);
+      camera.position.add(this.mark);
+      camera.updateMatrixWorld();
+      this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    }
+    const transformed = this.powers.draw(a, b, tick, focal, this);
     const portrait =
       this.distance < 10 &&
       subject?.hero &&
@@ -184,6 +216,8 @@ export class GrandField {
       duel &&
       this.distance < 42 &&
       (duel.ids.includes(this.focalActor) || duel.ids.includes(this.focalTarget));
+    const nearLens = this.filming && !spectator && !portrait && this.focalActor && this.distance < 25
+      ? Math.min(4, this.distance / 3) : 0;
     let clearDepth = this.distance;
     if (spectator) {
       for (const id of duel.ids) {
@@ -199,8 +233,8 @@ export class GrandField {
     const blocks = this.cull(live.coords, p);
     const far = 2.6 / scene.fog.density;
     this.frame++;
-    ranks.begin(focal, this.distance, this.key);
-    this.effects.begin();
+    ranks.begin(focal, this.distance, this.key, b.endpoints, tick);
+    this.effects.begin(feed, tick, actors);
     for (let i = 0; i < live.size; i++) {
       if (!blocks[Math.floor(i / blockSize)]) {
         i += blockSize - 1;
@@ -217,6 +251,9 @@ export class GrandField {
       const d = p[3] * x + p[7] * y + p[11] * z + p[15];
       const margin = camera.projectionMatrix.elements[5] * span;
       if (d <= 0 || d > far) continue;
+      // Don't allow an aircraft passing through a low tracking shot to
+      // eclipse the entire caster. Keep everything beyond the lens clear.
+      if (d < nearLens && id !== this.focalActor && id !== this.focalTarget) continue;
       const dx = p[0] * x + p[4] * y + p[8] * z + p[12];
       const dy = p[1] * x + p[5] * y + p[9] * z + p[13];
       if (Math.abs(dx) > d + margin || Math.abs(dy) > d + margin) continue;

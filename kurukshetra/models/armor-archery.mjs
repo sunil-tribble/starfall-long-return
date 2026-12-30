@@ -23,7 +23,7 @@ const cut=release-.024;
 // arrow rest and the fact that the upper and lower strings differ in length.
 function fold(draw,reach,x,y){
   let lo=-.116,hi=.845;
-  if(draw<=brace+.002&&Math.abs(x)<.01)return 0;
+  if(Math.abs(draw-brace)<.00001&&Math.abs(x)<.00001)return 0;
   for(let j=0;j<14;j++){
     const a=(lo+hi)*.5,c=cos(a),s=sin(a);
     const h=.516+(reach-.516)*c-brace*s,z=draw-brace*c-(reach-.516)*s;
@@ -61,15 +61,28 @@ export function bowRig(body,left,right,F,sockets){
   const easeHand=(p,x,y,z,t)=>p.lerp(v.set(x,y,z),t);
   const turn=(o,x,y,z,t)=>o.quaternion.slerp(q.setFromEuler(wrist.set(x,y,z)),t);
 
+  function guard(cast,motion){
+    if(!motion?.block)return;
+    // Deflect with the riser. The right hand retains the string, even
+    // as the shock of the parry drives the left shoulder back.
+    const t=motion.block*(1-ease(.314,.566,cast)*ease(.767,.634,cast));
+    const shock=motion.recoil??0;
+    easeHand(grip.position,.461+.226*shock,2.127+.137*shock,2.036-.477*shock,t);
+    turn(grip,-.213+.237*shock,.136,-1.171-.311*shock,t);
+    v.set(restX,restY,-brace-.092).applyQuaternion(grip.quaternion).add(grip.position);
+    hand.position.lerp(v,t);
+    turn(hand,.041,-.256,-.911,t);
+  }
+
   function aim(head,time,move,attack,cast,motion){
     if(!F.hero)return;
-    const surge=ease(.235,.478,cast)*ease(.818,.672,cast);
-    const hold=ease(.313,.53,cast)*ease(.783,.677,cast);
-    const after=ease(release,release+.064,cast)*ease(.823,.691,cast);
-    const draw=ease(.166,.56,cast);
+    const surge=ease(.199,.431,cast)*ease(.813,.674,cast);
+    const hold=ease(.276,.506,cast)*ease(.812,.699,cast);
+    const after=ease(release,.665,cast)*ease(.829,.696,cast);
+    const draw=ease(.205,.566,cast);
 
     const sway=.035*sin(time*2.483)+.052*move*sin(time*8.7);
-    const idle=(1-ease(0,.193,cast)+ease(.842,1,cast))*(1-attack)*(1-(motion?.block??0));
+    const idle=(1-ease(0,.193,cast)+ease(.842,1,cast))*(1-attack)*(1-(motion?.block??0))*(1-(motion?.hit??0));
     // At rest the limbs relax, with the arrow nocked just above the knuckle.
     const lean=.28*move+.24*carry;
     easeHand(grip.position,-.292+.512*carry+.19*sway,1.965+sway-lean,2.88-.536*move,idle);
@@ -81,22 +94,25 @@ export function bowRig(body,left,right,F,sockets){
       v.set(restX,restY,-brace-.039).applyQuaternion(grip.quaternion).add(grip.position);
       hand.position.lerp(v,waiting*(1-(motion.block??0)));
     }
-    if(!cast)return;
+    if(!cast)return guard(cast,motion);
     const high=F.elder&&!motion?.duel&&motion?.aim==null;
     const pitch=high?.749:Math.min(.45,Math.max(-.25,motion?.aim??.038));
-    const roll=cant+.087*(1-draw)*sin(13*cast+carry)+after*(F.solar?.29:-.186);
+    const wind=sin(13*cast+carry+(motion?.exchange??0)*.786);
+    const roll=cant+.19*(1-draw)*wind+after*(F.solar?.356:-.241);
     const x=head.position.x-(F.solar?.592:.524)-.071*Math.abs(cant);
     nock.set(x,head.position.y+lift-.127*sin(pitch),head.position.z+anchor-.068);
     // Steady the arrow against the jaw. The release hand continues back
     // past the ear while the riser hangs forward in the relaxed bow hand.
     axis.set(0,sin(pitch),cos(pitch));
-    nock.addScaledVector(axis,.942*(1-draw));
-    v.copy(nock).addScaledVector(axis,-1.049*after);
-    v.x-=.367*after;v.y+=.144*after;
+    nock.addScaledVector(axis,1.181*(1-draw));
+    nock.y+=(F.solar?-.041:-.376)*(1-draw)+.012*hold*(1-draw)*sin(time*21);
+    v.copy(nock).addScaledVector(axis,-(F.solar?1.086:.911)*after);
+    v.x-=(F.solar?.38:.279)*after;v.y+=.177*after;
     hand.position.lerp(v,surge);
+    hand.position.x-=.238*ease(.167,.278,cast)*ease(.414,.304,cast);
     turn(hand,-pitch-.142*after,-.136-.458*after,roll+.16+.24*after,surge);
-    const snap=Math.max(0,cast-release),kick=sin(68*snap)*Math.exp(-snap*24);
-    q.setFromEuler(wrist.set(-pitch-.075*kick+.179*after,0,roll));
+    const snap=Math.max(0,cast-release),kick=sin(88*snap)*Math.exp(-snap*33);
+    q.setFromEuler(wrist.set(-pitch-.147*kick+.213*after,0,roll));
     grip.quaternion.slerp(q,surge);
     // Intersect the shooting line with the bow arm's reach sphere. This
     // keeps the elbow slightly bent without deflecting a high or low shot.
@@ -111,13 +127,15 @@ export function bowRig(body,left,right,F,sockets){
     const reload=ease(.716,.85,cast)*ease(.979,.865,cast);
     v.set(restX,restY,-brace-.023).applyQuaternion(grip.quaternion).add(grip.position);
     hand.position.lerp(v,reload);
+    hand.position.x-=.427*ease(.683,.771,cast)*ease(.852,.797,cast);
+    guard(cast,motion);
   }
 
   function loose(attack,cast,fall,duel){
     const shot=ease(cut,release,cast)*ease(.865,.843,cast);
     const freedom=Math.min(1,attack**3+shot+ease(0,.136,fall));
     const rebound=Math.max(0,cast-release);
-    const ring=sin(191*rebound)*Math.exp(-rebound*31)*.052;
+    const ring=sin(207*rebound)*Math.exp(-rebound*33)*.17;
     // In a duel the empty string stays visible between shots. The next
     // shaft appears only once a new windup begins, never on a fallen bow.
     shaft.visible=fall<.081&&(duel?cast>.074&&cast<release:cast<release||cast>.85);
@@ -133,12 +151,12 @@ export function bowRig(body,left,right,F,sockets){
     q.identity().slerp(quiver,1-freedom).multiply(grip.quaternion);
     grip.quaternion.copy(q);
     const x=restX*(1-freedom), y=restY;
-    const draw=d+(brace-d)*freedom;
-    const angle=fold(draw,reach,x,y)+ring;
+    const draw=d+(brace-ring-d)*freedom;
+    const angle=fold(draw,reach,x,y);
     const tip=flex(angle);
     shaft.position.set(x,y,-draw).applyQuaternion(q).add(grip.position);
     shaft.quaternion.copy(q);
-    right.flex?.(ease(cut-.004,release+.009,cast)*ease(.887,.756,cast)+attack**3+.883*ease(.125,.768,fall));
+    right.flex?.(Math.min(1,ease(cut-.004,release+.009,cast)*ease(.887,.756,cast)+attack**3+.883*ease(.125,.768,fall)));
     for(let i=0;i<2;i++){
       const h=strings[i];
       h.position.copy(shaft.position);
@@ -147,5 +165,14 @@ export function bowRig(body,left,right,F,sockets){
       h.quaternion.setFromUnitVectors(i===0?down:up,v.normalize());
     }
   }
-  return {aim,loose};
+  function elbow(guide,cast,motion){
+    const high=ease(.192,.401,cast)*ease(.844,.684,cast);
+    const snap=ease(release,.662,cast)*ease(.788,.712,cast);
+    const resist=motion?.block??0;
+    const pitch=motion?.aim??0;
+    guide.set(-1.74+.517*high-.388*resist,
+      -1.29+(1.58-.69*pitch)*high+.169*snap+.248*resist,
+      -.481-(F.solar?1.61:1.88)*high-.293*snap);
+  }
+  return {aim,loose,elbow};
 }

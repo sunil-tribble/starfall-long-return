@@ -684,6 +684,22 @@ export function marshalUI({ s, field, feed, display, project, go, target, paused
       if (u.hp <= 0) continue;
       const v = field.screen.get(u.id);
       if (!v) continue;
+      if (field.distance < 15 && selected.size >= 45) {
+        // A line of soldiers shares the screen with the row behind it. A
+        // short arc under each set of feet leaves faces and weapons clear.
+        const r = Math.max(3, Math.min(34, v.radius));
+        const h = r * Math.sin(field.pitch);
+        ctx.moveTo(v.footX + r * Math.cos(.24 * Math.PI), v.footY + h * Math.sin(.24 * Math.PI));
+        ctx.ellipse(v.footX, v.footY, r, h, 0, .24 * Math.PI, .76 * Math.PI);
+        if (u.hp < u.max) {
+          const w = Math.min(r, 17);
+          ctx.fillStyle = '#07121fce';
+          ctx.fillRect(v.footX - w, v.footY + h + 3, w * 2, 3);
+          ctx.fillStyle = own;
+          ctx.fillRect(v.footX - w, v.footY + h + 3, w * 2 * u.hp / u.max, 2);
+        }
+        continue;
+      }
       const r = Math.max(4, scale * v.span * .57);
       const y = v.sy + v.high * scale * .35;
       // A full ring on every soldier obscures the formation at command zoom.

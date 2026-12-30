@@ -70,29 +70,27 @@ export function mandala(scene, u) {
       float a=atan(local.y,local.x);
       float mid=step(.01,inner);
       float u=a+age*.19;
-      float spokes=abs(sin(u*24.));
-      float teeth=smoothstep(.76,.91,spokes);
-      float flare=sin(age*6.5-9.*r)*.5+.5;
-      // Hold the limits still while wedges count down just inside them.
-      float limit=min(abs(r-1.),abs(r-inner)*mid+1.-mid);
-      float border=line(limit,.006,aa);
-      float rim=exp(-34.*limit);
-      float marks=line(r-.948,.014,aa)*teeth+line(r-.918,.002,aa);
-      float petals=.675+.182*cos(12.*u);
-      float petals2=.684+.172*cos(12.*u+3.14159);
-      float filigree=line(min(abs(r-petals),abs(r-petals2)),.0018,aa);
-      float progress=fract(.25-a*.15915494);
-      float timer=step(progress,charge)*line(r-.976,.007,aa)*mid;
-      float lineFront=abs(r-wave);
-      float pulse=power*(.83*exp(-lineFront*15.)+line(lineFront,.012,aa));
-      float warning=mid*(1.-smoothstep(inner-aa,inner+aa,r));
-      float fill=(.075+.09*mid+.22*warning+.08*flare*mid)*(1.-smoothstep(.91,1.,r));
-      float seal=(.28*marks+.23*filigree+.57*rim+.7*timer+.1*flare*rim);
-      vec3 rgb=mix(tint*.36,hot,warning*.39+seal*.8);
-      rgb+=tint*.62*rim+vec3(1.,.93,.78)*(border+timer+.38*marks);
-      rgb+=hot*pulse*1.72;
-      float strength=fill+seal+border+timer+pulse;
-      gl_FragColor=vec4(rgb,min(1.,strength)*alpha);
+      float flare=sin(age*5.3-9.*r)*.5+.5;
+      // Broken seams pick out the two damage bands. The suspended grit
+      // surges with each pulse, then settles into the terrain.
+      vec2 dir=local/max(.003,r);
+      float grit=cloud(local*17.+dir*sin(age*.42));
+      float heat=cloud(local*8.+grit*.81-age*.37);
+      float lightning=pow(1.-abs(2.*heat-1.),13.);
+      float split=abs(r-1.+.051*(grit-.49));
+      float core=mid*abs(r-inner+.062*(grit-.49))+1.-mid;
+      float limit=min(core,split);
+      float linework=line(limit,.002,aa)*smoothstep(.32,.66,heat);
+      float burn=exp(-18.*limit)*(.17+.78*heat);
+      float spokes=pow(.5+.5*cos(16.*u+grit*2.),6.);
+      float shards=pow(noise(dir*91.)*noise(dir*19.+age*.19),1.42);
+      float waveLight=power*exp(-9.*abs(r-wave+.19*(grit-.53)));
+      float warning=mid*(1.-smoothstep(inner-.08,inner+.11,r));
+      float glow=(.14+.68*burn+.18*flare+.23*warning)*lightning;
+      float pool=shards*(.23+.29*spokes)+glow+.18*warning;
+      vec3 rgb=tint*(.29+burn+glow+pool)+hot*(linework+waveLight+glow*.41);
+      float strength=burn*.78+linework*.84+pool+waveLight;
+      gl_FragColor=vec4(rgb,min(1.,strength)*alpha*(1.-smoothstep(1.01,1.11,r)));
     }`,
     { side: T.DoubleSide, extensions: { derivatives: true } }
   );
@@ -149,10 +147,11 @@ export function shaft(u) {
     varying vec2 p;
     void main(){
       float x=abs(p.x);
-      float n=cloud(vec2(p.x*8.,p.y*2.-age*3.3));
+      vec2 path=vec2(p.x*8.,p.y*2.-age*3.3);
+      float n=cloud(path+cloud(path*2.31+age*.28));
       float fall=1.-smoothstep(.35,1.,p.y);
-      float core=exp(-65.*x);
-      float ray=exp(-11.*x)*(n+.44);
+      float core=exp(-54.*abs(p.x+.023*(n-.45)));
+      float ray=exp(-9.*x)*(n+.23);
       float haze=pow(max(0.,1.-x),2.)*(n*.32+.085);
       vec3 rgb=mix(tint,hot,ray)+vec3(core);
       gl_FragColor=vec4(rgb,(ray+core+haze)*fall*alpha*(.51+.34*charge+power));
@@ -187,7 +186,8 @@ export function shockwave(u) {
       float sun=step(.01,inner);
       float band=pow(max(0.,sin(local.y*15.-age*8.)),12.);
       vec3 skin=mix(tint,hot,flame)+fresnel+power*flame*.45;
-      float glow=fresnel*.72+sun*(.24+flame*.74)+.25*flame+.066*band;
+      float glow=fresnel*(.34+.43*n)+sun*(.06+flame*.48)+.22*flame+.036*band;
+      glow*=smoothstep(.18,.64,n);
       gl_FragColor=vec4(skin,min(1.,glow)*power*alpha);
     }`
   );

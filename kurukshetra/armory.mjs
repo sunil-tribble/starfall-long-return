@@ -2,6 +2,7 @@ import { catalog } from "./data.mjs";
 import { champions, byId } from "./grand/champions.mjs";
 import { powerSpec } from "./grand/power-rules.mjs";
 import { model } from "./models/index.mjs";
+import { ease } from "./models/armor-casts.mjs";
 import { light, shade } from "./light.mjs";
 const T = THREE,
   $ = (id) => document.getElementById(id),
@@ -59,7 +60,8 @@ const portraits = $("units");
 const center = new T.Vector3(), scale = new T.Vector3();
 // Each drawn bow has a different cant. Look past the string on the
 // draw-hand side unless a shield or crested pauldron fills that view.
-const archerView = {
+const portraitView = {
+  P03: .385, K03: .379, P04: .821, K04: .791, P09: -.999, K09: -.999,
   P13: -.43, K13: -.43, K15: -.88, P18: -.68, P22: -.91, P24: -.57,
   K18: .36, K23: -.86, K25: -.86,
 };
@@ -128,8 +130,8 @@ function frame() {
     // same chin joint and head-length scale as the Grand Battle portraits.
     const head = current.userData.sockets.head;
     dist = fit(1.61, 2.55) * head.getWorldScale(scale).y;
-    ang = archerView[unit.id] ?? -.36;
-    el = bow ? .021 : -.095;
+    ang = portraitView[unit.id] ?? -.36;
+    el = unit.id.endsWith("04") ? .129 : unit.id.endsWith("09") ? .065 : unit.id.endsWith("03") ? .052 : bow ? .021 : -.095;
   } else {
     const v = current.userData.size;
     ang = bow || [3, 4, 15].includes(+unit.id.slice(1)) ? -.88 : .54;
@@ -161,9 +163,10 @@ function inspect(index) {
     });
     $("tris").textContent = Math.round(tris).toLocaleString("en-US") + " triangles";
   }
-  const hero = !!current.userData.sockets?.head;
-  if (!hero) closeup = false;
-  $("cast").hidden = $("portrait").hidden = !hero;
+  const hero = !!byId[unit.id], portrait = !!current.userData.sockets?.head;
+  if (!portrait) closeup = false;
+  $("cast").hidden = !hero;
+  $("portrait").hidden = !portrait;
   perform(pose === 3 && !hero ? 0 : pose);
   describe(unit);
   frame();
@@ -220,7 +223,10 @@ const pinch = () => {
 };
 function zoom(factor) {
   auto = false;
-  dist = Math.min(9, Math.max(.3, dist * factor));
+  // A deck sentry is much smaller than an infantryman after the entire
+  // model is normalized. Keep portrait zoom relative to the head as well.
+  const nearest = closeup ? Math.max(.028, scale.y * 2.18) : .3;
+  dist = Math.min(9, Math.max(nearest, dist * factor));
 }
 canvas.onpointerdown = (e) => {
   details(false);
@@ -250,9 +256,19 @@ renderer.setAnimationLoop((ms) => {
   if (auto) ang += Math.min(.06, t - prev) * .13;
   prev = t;
   const age = Math.max(0, t - started);
-  current.userData.animate(t, pose === 1 ? 1 : 0,
-    pose === 2 ? Math.pow(.5 - .5 * Math.cos(age * 5), 2) : 0,
-    0, pose === 3 ? Math.min(1, (age % 3.1) / 2.7) : 0);
+  let attack = 0, motion;
+  if (pose === 2) {
+    if (!byId[unit.id] && current.userData.sockets?.right) {
+      // Give each stroke a visible preparation, then feed the same
+      // impact and recoil envelope as the field into the live rig.
+      const phase = age % 1.47;
+      const stroke = ease(.423, .653, phase);
+      motion = { prepare: ease(.013, .425, phase) * (1 - stroke) };
+      attack = stroke * ease(1.212, .653, phase);
+    } else attack = Math.pow(.5 - .5 * Math.cos(age * 5), 2);
+  }
+  current.userData.animate(t, pose === 1 ? 1 : 0, attack,
+    0, pose === 3 ? Math.min(1, (age % 3.1) / 2.7) : 0, motion);
   current.position.y = air + (air ? Math.sin(2 * t) * .023 : 0);
   if (closeup) current.userData.sockets.head.localToWorld(center.set(0, .28, .12));
   else center.set(0, .5 * current.userData.size.y + air, 0);

@@ -14,9 +14,9 @@ function tint(piece,f){
 }
 
 export function neckline(chest,F){
-  const {n,high,mid,hero,heavy,skin,dark,brass,gold,light,lens,iron,ivory,shell,orb,thread,range}=F;
-  if(!hero||!mid){
-    shell(chest,hero?skin:dark,[[2.401,.582,.413],[2.584,.405,.341],[2.834,.245,.244,.021],[3.074,.235,.229,.047]]);
+  const {n,high,mid,heavy,skinDetail:skin,brass,gold,light,lens,iron,ivory,shell,orb,thread,range}=F;
+  if(!mid){
+    shell(chest,skin,[[2.401,.582,.413],[2.584,.405,.341],[2.834,.245,.244,.021],[3.074,.235,.229,.047]]);
     return;
   }
   // The trapezius fans out toward the shoulder. The paired neck muscles
@@ -58,7 +58,7 @@ export function neckline(chest,F){
 }
 
 export function upperArm(g,s,F){
-  const {n,mid,high,K,heavy,solar,skin,brass,gold,dark,lens,light,energy,ivory,
+  const {n,mid,high,K,heavy,solar,skinDetail:skin,brass,gold,dark,lens,light,energy,ivory,
     shell,panel,orb,rod,thread,range}=F;
   // One continuous skin, from the tip of the elbow to the deltoid insertion.
   // Cross sections narrow between biceps and triceps, then roll over the

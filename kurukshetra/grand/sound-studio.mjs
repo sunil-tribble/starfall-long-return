@@ -1,6 +1,7 @@
 import { seededNoise } from '../src/audio/combat-cues.js';
 import { effects } from '../src/field/foley.mjs';
 import { transients } from '../sound.mjs';
+import { foley } from './sound-foley.mjs';
 
 export const limit = (value, min = 0, max = 1) => Math.min(max, Math.max(min, value));
 const pan = x => limit(x, -.96, .96);
@@ -8,7 +9,7 @@ const { exp, sin, cos, abs, PI } = Math;
 
 // Short pressure waves, tension, metal and debris. Build the individual
 // grains once at unlock so the main thread can leave 150k poses to WebGL.
-function forge(ctx) {
+export function forge(ctx) {
   const bank = transients(ctx);
   const hz = 24000;
   const noise = seededNoise(0x64defa, hz * 7);
@@ -183,6 +184,7 @@ function forge(ctx) {
   scatter('volley', .96, 34, [['shaftPass', 1.1, .38], ['shaft', 1.03, .35], ['grit', .89, .28]]);
   scatter('shards', 1.61, 39, [['glass', .89, .25], ['ore', 1.14, .32]]);
   scatter('rubble', 2.17, 61, [['grit', .8, .43], ['stone', .79, .26], ['grit', 1.17, .33]]);
+  foley(render, scatter, random, hz);
   return bank;
 }
 
@@ -224,11 +226,23 @@ export function studio(ctx) {
   compressor.attack.value = .002;
   compressor.release.value = .165;
   compressor.connect(ceiling);
-  const world = gain(compressor, 0);
+  // Dialogue plays through the adviser's video. Open a space in the
+  // battle's presence band for its consonants without losing the bass.
+  const presence = ctx.createBiquadFilter();
+  presence.type = 'peaking';
+  presence.frequency.value = 1920;
+  presence.Q.value = .62;
+  presence.connect(compressor);
+  const world = gain(presence, 0);
   const convolver = ctx.createConvolver();
   convolver.buffer = echoes(ctx);
   convolver.connect(world);
-  const sky = gain(world);
+  const horizon = ctx.createBiquadFilter();
+  horizon.type = 'lowpass';
+  horizon.frequency.value = 19800;
+  horizon.Q.value = -4;
+  horizon.connect(world);
+  const sky = gain(horizon);
   sky.connect(gain(convolver, .184));
   const ranks = gain(sky);
   const far = ctx.createBiquadFilter();
@@ -237,7 +251,10 @@ export function studio(ctx) {
   far.Q.value = -2;
   far.connect(ranks);
   const powers = gain(sky);
+  const skirmish = gain(powers);
   const duel = gain(sky);
+  // Keep breath and cloth dry, apart from the long battlefield tail.
+  const detail = gain(world);
   const commands = gain(compressor);
 
   const pools = {
@@ -246,6 +263,7 @@ export function studio(ctx) {
     skills: { limit: 22, voices: new Set() },
     divine: { limit: 32, voices: new Set() },
     duel: { limit: 30, voices: new Set() },
+    foley: { limit: 16, voices: new Set() },
     orders: { limit: 8, voices: new Set() },
   };
   function play(bus, sample, when, strength, x, pitch, loop = false) {
@@ -300,8 +318,9 @@ export function studio(ctx) {
   }
   return {
     ctx, main, ranks, powers, world, far, stop, duel, clash: bus(duel, pools.duel),
-    command: bus(commands, pools.orders), hero: bus(powers, pools.heroes),
-    skill: bus(powers, pools.skills), divine: bus(powers, pools.divine),
+    detail, horizon, presence, touch: bus(detail, pools.foley),
+    command: bus(commands, pools.orders), hero: bus(skirmish, pools.heroes),
+    skirmish, skill: bus(skirmish, pools.skills), divine: bus(powers, pools.divine),
     close: bus(ranks, pools.ranks), distant: bus(far, pools.ranks),
     loop(key, target = far) {
       return play({ node: target, pool: pools.ranks }, key, 0, 0, 0, 1, true);

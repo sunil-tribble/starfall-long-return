@@ -29,7 +29,7 @@ let paused = true,
   last,
   debt = 0,
   failed = false;
-let x, z, commandFov, restored, sleepControls, lastView;
+let x, z, commandFov, restored, sleepControls, lastView, openingOrder;
 const wide = { d: 820, x: GRAND_SIZE / 2, z: GRAND_SIZE / 2, pitch: 1.21, lift: 0.23 };
 let shot = wide,
   lastDuel;
@@ -132,6 +132,7 @@ function cinema(active) {
     field.camera.updateProjectionMatrix();
     field.focalActor = field.focalTarget = 0;
     field.heroYaw = undefined;
+    field.face = 0;
     shot = restored.shot;
     field.yaw = restored.yaw;
     snap();
@@ -152,7 +153,21 @@ function snap() {
 function pause(value) {
   // A player can pause during the first worker request. Orders entered
   // in that window must stay queued until the player explicitly resumes.
-  if (!value) begun = true;
+  if (!value && !begun) {
+    begun = true;
+    // A deployment order invalidates the workers' preview. Keep the HUD
+    // responsive but start interpolation from the fresh pose, with no debt
+    // for the time spent resolving the opening formation.
+    if (!cinematic) {
+      debt = DT;
+      openingOrder = stream.ready();
+      openingOrder?.then(() => {
+        openingOrder = undefined;
+        last = undefined;
+      }, fail);
+      last = undefined;
+    }
+  }
   paused = value;
   $('pause').setAttribute('aria-pressed', value);
   $('pause').textContent = value ? (begun ? 'Resume' : 'Start') : 'Pause';
@@ -166,7 +181,7 @@ function showMenu() {
   });
 }
 function advance() {
-  if (failed || paused || s.result) return;
+  if (failed || paused || openingOrder || s.result) return;
   while (debt >= DT && !s.result) {
     if (!stream.commit()) return;
     debt -= DT;
@@ -187,8 +202,12 @@ function frame(now) {
   try {
     const dt = last === undefined ? 0 : clamp((now - last) / 1000, 0, 0.2);
     last = now;
-    if (!paused && !s.result) {
-      debt = Math.min(debt + dt * speed, 0.2 * Math.max(1, speed));
+    const moving = !paused && !openingOrder;
+    if (moving && !s.result) {
+      // Briefly stretch a decisive arrow's flight only in default-speed
+      // Cinema. The fixed step, orders, and audio all follow the same tick.
+      const pace = field.filming && speed === 1 ? shot.pace ?? 1 : speed;
+      debt = Math.min(debt + dt * pace, 0.2 * Math.max(1, speed));
       advance();
     }
     const tick = feed.time(s.result ? 1 : debt / DT);
@@ -200,11 +219,12 @@ function frame(now) {
     if (field.filming) {
       shot =
         duelCamera(s, tick, field.camera.aspect, feed.view, field) ??
-        powerCamera(s, tick, field.camera.aspect) ??
+        powerCamera(s, tick, field.camera.aspect, feed.view, field) ??
         legionCamera(s, (tick - 1) * DT, field.camera.aspect, feed.view);
       snap();
       field.yaw = shot.yaw;
       field.heroYaw = shot.heroYaw;
+      field.face = shot.face ?? 0;
       field.title = shot.title;
       field.focalActor = shot.focalActor;
       field.focalTarget = shot.focalTarget;
@@ -244,7 +264,7 @@ function frame(now) {
       field.filming,
       field.focalActor,
     ];
-    if (!paused || !lastView || view.some((v, i) => v !== lastView[i])) {
+    if (moving || !lastView || view.some((v, i) => v !== lastView[i])) {
       field.pose(x, z, shot.lift ?? 0.23);
       field.draw(feed.view, tick);
       lastView = view;
@@ -253,7 +273,7 @@ function frame(now) {
       ctx.clearRect(0, 0, innerWidth, innerHeight);
       if (!ui.clean) ui.draw(ctx);
     }
-    sound.update(feed, tick, field, !paused && !s.result);
+    sound.update(feed, tick, field, moving && !s.result);
     requestAnimationFrame(frame);
   } catch (err) {
     fail(err);
@@ -331,7 +351,7 @@ async function start() {
   $('phase').textContent = 'Preparing formations and terrain…';
   field = new GrandField($('world'), s);
   commandFov = field.camera.fov;
-  await field.init();
+  await field.init(cinematic);
   $('load').value = 3;
   await stream.ready();
   $('tools').hidden = $('command').hidden = false;
@@ -354,8 +374,11 @@ async function start() {
   });
   fitOverview();
   snap();
+  // Build the procedural sample bank during the loading screen. Deferring
+  // synthesis to the first pointer event can stall Charge for several ticks.
+  // The gesture listener resumes any context blocked by autoplay policy.
+  sound.unlock();
   if (cinematic) {
-    sound.unlock();
     if (openingDuel) stream.order(s, [], { type: 'duel', slot: 0, rival: 0 });
     ui.charge();
     cinema(true);

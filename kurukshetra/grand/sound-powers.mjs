@@ -1,4 +1,6 @@
-import { count } from './champions.mjs';
+import { DT } from '../src/mission/state.mjs';
+import { champions, count } from './champions.mjs';
+import { departure } from './field-heroes.mjs';
 import { summons, technique } from './sound-techniques.mjs';
 import { powerSpec, powerState } from './power-rules.mjs';
 import { limit } from './sound-studio.mjs';
@@ -7,14 +9,14 @@ import { limit } from './sound-studio.mjs';
 // sustained layer follows the committed tick, including a stopped channel.
 const load = {
   ...summons,
-  P13: ['tension', .33, 1.13, 'ember', .88, .18],
-  K13: ['flare', .36, 1.26, 'drive', 1.83, .25],
+  P13: ['tension', .33, 1.13, 'arc', .88, .23],
+  K13: ['flare', .36, 1.26, 'furnace', 1.18, .31],
   P14: ['maul', .31, .68, 'vortex', .54, .31],
   K14: ['plate', .36, .72, 'drive', .86, .24],
   P15: ['shards', .37, .71, 'ember', .67, .17],
   K15: ['volley', .31, .79, 'vortex', 1.34, .26],
   P17: ['conch', .33, .83, 'vortex', .81, .34],
-  K17: ['blast', .32, .68, 'drive', .65, .46],
+  K17: ['blast', .32, .68, 'furnace', .65, .46],
 };
 
 function ignite(cast, fire) {
@@ -32,34 +34,85 @@ function ignite(cast, fire) {
   }
 }
 
+// The hand leaves the guard before the damage pulse, sometimes by
+// several seconds. Keep departure separate from the hit, also for each
+// of Bhishma's four independently fired volleys.
+function launch(p, fire, direction, flight) {
+  const { weapon } = champions[p.side][p.slot];
+  const pitch = (p.side ? .87 : 1.07) + .065 * Math.cos(p.start + p.count * 2);
+  const across = (key, gain, rate, delay = 0) =>
+    fire(key, gain, 0, pitch * rate, delay)?.bend(direction, .73 * pitch * rate, Math.min(flight, .54));
+  if (weapon === 'bow') {
+    const bow = p.kind === 'P13' ? 'gandiva' : p.kind === 'K13' ? 'vijaya' : 'bow';
+    fire(bow, .414, 0, pitch);
+  }
+  switch (p.kind) {
+    case 'P13':
+      fire('split', .29, -.16, 1.12, .021);
+      for (const sign of [-1, 1]) {
+        fire('volley', .365, .18 * sign, .97 + sign * .13, .065)
+          ?.bend(.91 * sign, .82, .48);
+      }
+      break;
+    case 'K13':
+      across('lance', .414, 1.23);
+      across('flame', .35, 1.27, .061);
+      break;
+    case 'P14':
+      fire('maul', .448, 0, .81);
+      across('fracture', .398, 1.02, .044);
+      break;
+    case 'P15': case 'P17':
+      fire('halo', .343, 0, p.kind === 'P17' ? .53 : .91);
+      for (const sign of [-1, 1])
+        fire('rush', .243, 0, .63 + .081 * sign)?.bend(sign, .43, .38);
+      break;
+    case 'K15':
+      across('volley', .349, 1.2);
+      break;
+    case 'K17':
+      fire('thunder', .352, -.24, .68);
+      across('flare', .336, .82);
+      fire('embers', .331, .32, .81, .072);
+      break;
+    default:
+      if (weapon === 'mace') across('rush', .34, .73);
+      else if (weapon === 'bow' || weapon === 'spear') across('feathers', .127, 1.47);
+      else across(weapon === 'sword' ? 'cut' : 'flare', .252, 1.08);
+  }
+}
+
 function pulse(p, fire, crossing) {
   const red = p.side ? 1 : -1;
   const alternation = p.count % 2 ? red : -red;
   const drift = .25 * alternation;
   switch (p.kind) {
     case 'P13':
-      // The bow releases in the middle. The two wings fan out in flight.
-      fire('shaft', .39, crossing, .85);
+      fire(p.regular ? 'shaft' : 'cuirass', .39, crossing, .85);
       for (const sign of [-1, 1]) {
         fire('shaftPass', .26, crossing, 1.12, .011)
           ?.bend(sign * .93, .76, .28);
-        fire('volley', .36, sign * .43, 1 + sign * .12, .096 + sign * .044);
+        fire(p.regular ? 'volley' : 'splinters', .41, sign * .43, 1 + sign * .12, .096 + sign * .044);
         fire('strike', .205, sign * .29, 1.07, .223 + sign * .041, 'steel');
       }
-      if (!p.regular) fire('blast', .19, .02, 1.35, .234);
+      if (!p.regular) fire('thunder', .386, .02, 1.35, .08);
       break;
     case 'K13':
-      fire('lance', .44, crossing, 1.03)?.bend(-crossing, .65, .143);
+      fire('pierce', .496, crossing, .61);
       fire('flare', .263, .21, .88, .011, 'shear');
       fire('shock', .46, 0, 1.14, .107);
-      fire('shards', .39, -.18, 1.18, .127);
+      fire('embers', .44, -.18, 1.18, .127);
+      if (!p.regular) fire('thunder', .386, .29, .91, .139);
       break;
     case 'P14':
       fire('maul', .49, crossing, .83);
       fire('shock', .54, 0, .89, .025);
       fire('fracture', .46, -.31, 1.09, .034)?.bend(.57, .77, .74);
       fire('rubble', .52, .21, .91, .135);
-      if (!p.regular) fire('blast', .34, -.28, .81, .347, 'breakup');
+      if (!p.regular) {
+        fire('thunder', .414, .21, .79, .082);
+        fire('blast', .34, -.28, .81, .347, 'breakup');
+      }
       break;
     case 'K14':
       fire('plate', .48, 0, .69);
@@ -67,6 +120,7 @@ function pulse(p, fire, crossing) {
       fire('strike', .24, .28, .74, .118, 'steel');
       if (!p.regular) {
         fire('shock', .472, -.079, .91);
+        fire('cuirass', .347, .14, .73, .037);
         fire('plate', .24, .43, .57, .294);
       }
       break;
@@ -74,7 +128,10 @@ function pulse(p, fire, crossing) {
       fire('plate', .296, 0, 1.03);
       fire('shards', .513, -.24, .818, .034);
       fire('flare', .297, .24, .72, .02, 'veil');
-      if (!p.regular) fire('shock', .24, -.07, 1.06);
+      if (!p.regular) {
+        fire('shock', .24, -.07, 1.06);
+        fire('halo', .31, .03, .68, .077);
+      }
       break;
     case 'K15':
       // Four committed arrow showers. Keep the ricochets behind the first
@@ -84,6 +141,7 @@ function pulse(p, fire, crossing) {
       fire('grit', .27, -drift, .74, .077);
       fire('strike', .238, -.4 * alternation, .92, .164, 'steel');
       fire('rubble', .367, drift, 1.274, .134);
+      fire('splinters', .361, -.19 * alternation, 1.33 - .138 * p.count, .073);
       break;
     case 'P16':
       fire('rush', .45, crossing, .84)?.bend(-crossing, .52, .26);
@@ -101,6 +159,8 @@ function pulse(p, fire, crossing) {
       fire('flare', .347, drift, .714, .016, first ? 'open' : 'shear');
       fire('rush', .369, -drift, .477, .081)?.bend(.94 * alternation, .29, .72);
       fire('shards', first ? .48 : .25, -drift, .62, .076);
+      if (first) fire('thunder', .352, .08, .71, .072);
+      fire('halo', first ? .386 : .235, drift, .623 + .041 * alternation, .263);
       break;
     }
     case 'K17':
@@ -114,6 +174,9 @@ function pulse(p, fire, crossing) {
       fire('rubble', .49, .27, .77, .286);
       fire('blast', .334, .58, .653, .519, 'breakup');
       fire('shock', .315, -.18, .61, .956);
+      fire('thunder', .558, .04, .93, .048);
+      fire('embers', .426, -.51, .71, .282);
+      fire('thunder', .36, -.32, .74, .681);
       break;
   }
 }
@@ -141,7 +204,7 @@ export function manifestations(mix, player, speak) {
       const target = locate(p.x, p.z);
       const source = locate(p.fromX ?? p.x, p.fromZ ?? p.z);
       const first = current.start !== p.start;
-      const volume = regular ? .28 + .4 * Math.max(source.gain, target.gain)
+      const volume = regular ? .21 + .46 * Math.max(source.gain, target.gain)
         : .79 + .21 * Math.max(source.gain, target.gain);
       const impact = regular ? mix.skill : mix.divine;
       let x = source.pan * .81;
@@ -150,6 +213,8 @@ export function manifestations(mix, player, speak) {
       if (first) {
         current.start = p.start;
         current.count = 0;
+        current.launched = -1;
+        current.flight = (p.pulses[0] - p.start) * DT - departure(p);
         current.warning = 0;
         if (tick - p.start <= 10) {
           // The two sides alternate volleys every few seconds. Announce
@@ -159,6 +224,23 @@ export function manifestations(mix, player, speak) {
           if (!regular && !visual && (p.kind !== 'K17' || !player))
             speak(p.kind === 'P17' ? 'vishva' : p.kind === 'K17' ? 'warning' : p.kind);
           if (visual || !regular || p.kind === 'K13' || p.kind === 'K15') ignite(p, layer);
+          if (!regular && source.gain > .16) {
+            const pitch = side ? .86 : 1.09;
+            mix.touch('silk', .253 * source.gain, x, pitch);
+            mix.touch('inhale', .277 * source.gain, x, pitch, .074);
+            mix.touch('grip', .205 * source.gain, x, .93 * pitch, .21);
+          }
+        }
+      }
+      const next = p.pulses[p.count];
+      if (next && tick < next && current.launched !== p.count && (!p.count || p.kind !== 'P17') &&
+          (next - tick) * DT <= current.flight) {
+        current.launched = p.count;
+        if (current.flight - (next - tick) * DT < .24) {
+          const direction = target.pan || (side ? -.61 : .61);
+          launch(p, layer, direction, current.flight);
+          if (!regular && !p.count && source.gain > .32)
+            mix.touch('effort', .27 * source.gain, x, side ? .84 : 1.02);
         }
       }
       x = target.pan * .73;
@@ -168,8 +250,9 @@ export function manifestations(mix, player, speak) {
         const charge = limit((tick - p.start) / Math.max(1, due - p.start));
         const turn = Math.sin(6.28 * charge) * .34;
         const pitch = rate * (p.kind === 'K17' ? .64 + 3.4 * charge ** 2 : .57 + 1.04 * charge);
-        current.tone ??= mix.loop(name, mix.powers);
-        current.tone.ride(level * (.31 + .93 * charge ** 2) * volume,
+        current.tone ??= mix.loop(name, regular ? mix.skirmish : mix.powers);
+        const vacuum = p.kind === 'K17' ? limit((due - tick - 1.5) * .47) : 1;
+        current.tone.ride(level * (.31 + .93 * charge ** 2) * volume * vacuum,
           source.pan * (1 - charge) + x * charge + turn, pitch, .046);
         if (p.kind === 'K17') {
           const left = Math.ceil((due - tick) / 20);

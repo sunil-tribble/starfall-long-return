@@ -1,6 +1,7 @@
 // Dimensions are in head lengths. A positive Z coordinate faces the enemy.
 import {byId} from '../grand/champions.mjs';
 import {complexion} from './faces.mjs';
+import {bodySkin} from './faces-skin.mjs';
 const T = globalThis.THREE;
 
 // Shoulder width, plate, enamel, inlay, gem, and the shape of the emblazoned guard.
@@ -41,7 +42,6 @@ export function forge(id,detail){
   const K=id[0]==='K', type=Number(id.slice(1)), hero=!!byId[id];
   const {weapon,archetype,high:stature}=byId[id]??{};
   const heavy=weapon==='mace',solar=id==='K13',elder=id==='K15',shade=type===8;
-  const open=type===2||type===3;
   const archer=type===3||weapon==='bow';
   const [bulk=heavy?1.166:shade?.891:type===5?.914:1,plate,enamel,inlay,jewel,device]=suits[id]??[];
   const n=(a,b,c)=>high?a:mid?b:c;
@@ -58,7 +58,10 @@ export function forge(id,detail){
     hem=mat(0xf4b64e,.51,.42),
     energy=mat(K?(shade?0xf76cff:0xff650b):0x0389fa,.16,.23,K?(shade?0xcb16ff:0xff3703):0x03dfff,2.2),
     lens=mat(K?(shade?0xa944c8:0xdd3202):0x0089ae,.35,.17,K?(shade?0xa212e7:0xff2b00):0x00aede,.88),
-    skin=mat(hero||open?complexion(id):0x945633,.01,.5);
+    skin=bodySkin(id,complexion(id),false);
+  // Tiny pieces such as knuckles stay in the armor batch. Neck and
+  // upper arms keep a dedicated skin shader on the close rig.
+  const skinDetail=high?bodySkin(id,complexion(id),true):skin;
   if(device){
     armor.color.set(plate);
     accent.color.set(enamel);
@@ -70,7 +73,6 @@ export function forge(id,detail){
     // Selective copper patination remains visible beside the gilding.
     if(id==='K18'||id==='K21'||id==='P19')brass.color.set(0x854a26);
   }
-  skin.color.multiplyScalar(.57);
   const materials={gold,light,brass,steel,iron,dark,leather,ivory,blue,armor,accent,cloak,hem,energy,lens,skin};
   for(const [key,m] of Object.entries(materials)) m.name='Astra '+key;
   function mesh(g,m,geo,p=origin){
@@ -236,6 +238,6 @@ export function forge(id,detail){
       if(high)thread(g,trim,range(nu+1,(_,u)=>fn(u,edge?.93:.07)),.009,nu);
     }
   }
-  return {id,K,type,hero,open,heavy,solar,elder,shade,archer,weapon,archetype,stature,bulk,device,n,mid,high,mat,mesh,range,strip,shell,orb,stud,
+  return {id,K,type,hero,skinDetail,heavy,solar,elder,shade,archer,weapon,archetype,stature,bulk,device,n,mid,high,mat,mesh,range,strip,shell,orb,stud,
     rod,ring,thread,horn,panel,leaf,lotus,seal,cloth,...materials};
 }

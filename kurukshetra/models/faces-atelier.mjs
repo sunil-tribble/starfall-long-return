@@ -30,9 +30,19 @@ export function atelier(id,detail) {
       for(const [name,attr,size] of [['position',position,3],['color',color,3],['uv',uv,2]]) {
         if(attr.length)geo.setAttribute(name,new T.Float32BufferAttribute(attr,size));
       }
+      if(batch.shaft)geo.setAttribute('shaft',new T.Float32BufferAttribute(batch.shaft,3));
       if(batchColor)geo.setAttribute('batchColor',new T.Float32BufferAttribute(batchColor,3));
-      if(morph)geo.morphAttributes.position=[new T.Float32BufferAttribute(morph,3)];
-      if(batch.jaw)geo.morphAttributes.position.push(new T.Float32BufferAttribute(batch.jaw,3));
+      if(morph){
+        // The hair, portrait and eyelid rigs each use a subset of these
+        // actions. Retain names so a beardless character can omit the jaw.
+        geo.morphAttributes.position=[];
+        for(const key of ['morph','jaw','wince','lift','flutter']){
+          if(!batch[key])continue;
+          const pose=new T.Float32BufferAttribute(batch[key],3);
+          pose.name=key;
+          geo.morphAttributes.position.push(pose);
+        }
+      }
       geo.setIndex(index);
       geo.computeVertexNormals();
       if(morph&&batch.relight){
@@ -62,9 +72,9 @@ export function atelier(id,detail) {
     c.set(tone);
     if(T.ColorManagement.legacyMode)c.convertSRGBToLinear();
     for(let i=0;i<=along;i++)for(let j=0;j<width;j++) {
-      const [x,y,z,level=1,u,v]=profile(j/across,i/along,j,i);
+      const [x,y,z,level=1,u,v,red=1,green=1,blue=1]=profile(j/across,i/along,j,i);
       out.position.push(x,y,z);
-      out.color.push(c.r*level,c.g*level,c.b*level);
+      out.color.push(c.r*level*red,c.g*level*green,c.b*level*blue);
       if(out.material.map)out.uv.push(u??j/across,v??i/along);
       if(i<along&&j<across) {
         const a=offset+i*width+j,b=offset+i*width+(j+1)%width;

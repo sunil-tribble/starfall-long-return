@@ -93,6 +93,10 @@ function sparks(scene, uniforms) {
   return { mesh, rows };
 }
 
+function flight(kind) {
+  return kind === 4 || kind === 9 || kind === 7 ? 3.1 : 2.15;
+}
+
 export class BattleEffects {
   constructor(scene) {
     this.screen = new T.Vector2();
@@ -104,8 +108,26 @@ export class BattleEffects {
     this.sparks = sparks(scene, uniforms);
   }
 
-  begin() {
+  begin(feed, tick, actors) {
     this.trace = this.plume = 0;
+    if (!feed) return;
+    const now = Math.floor(tick);
+    if (this.volley === now) return;
+    // Index the incoming blows once per simulation step. A paused frame
+    // or camera cut reuses exact impact times without a per-actor search.
+    const hits = (this.hits ??= new Float32Array(actors.length));
+    if (this.volley > now) hits.fill(0);
+    const first = this.volley < now ? Math.max(now - 8, this.volley) : now - 8;
+    for (let t = Math.max(1, first); t < now; t++) {
+      const ids = feed.get(t)?.shotIds;
+      if (!ids) continue;
+      for (let i = 0; i < ids.length; i++) {
+        const from = ids[i][0],
+          to = ids[i][1];
+        if (actors[to].infantry) hits[to] = t + 0.78 * flight(actors[from].unit.kind);
+      }
+    }
+    this.volley = now;
   }
 
   trail(rig, pose, drives) {
@@ -200,23 +222,32 @@ export class BattleEffects {
         const [from, to] = sample.shotIds[i];
         const a = actors[from],
           b = actors[to];
-        const shot = sample.shots[i],
-          x = shot[0] / 100,
-          z = shot[1] / 100,
-          tx = shot[2] / 100,
+        const shot = sample.shots[i];
+        let x = shot[0] / 100,
+          z = shot[1] / 100;
+        const tx = shot[2] / 100,
           tz = shot[3] / 100;
         if (!visible(0.5 * (x + tx), 0.5 * (a.lift + b.lift) + 0.45, 0.5 * (z + tz), 24)) continue;
-        const y = floor(x, z) + a.lift + a.unit.high * 0.62;
+        let y = floor(x, z) + a.lift;
+        if (a.muzzle) {
+          const yaw = sample.endpoints?.[12 * from + 2] ?? Math.atan2(tx - x, tz - z);
+          const c = Math.cos(yaw),
+            s = Math.sin(yaw);
+          const scale = a.unit.span * (0.956 + 0.088 * ((Math.imul(from, 0x9e3779b1) >>> 16) / 65536));
+          x += scale * (c * a.muzzle.x + s * a.muzzle.z);
+          z += scale * (c * a.muzzle.z - s * a.muzzle.x);
+          y += scale * a.muzzle.y;
+        } else y += a.unit.high * 0.62;
         const ty = floor(tx, tz) + b.lift + b.unit.high * 0.55;
         const sign = a.side ? -1 : 1;
-        const heavy = a.unit.kind === 4 || a.unit.kind === 9 || a.unit.kind === 7;
-        const time = heavy ? 3.1 : 2.15;
+        const time = flight(a.unit.kind),
+          heavy = time > 3;
         const dx = tx - x,
           dy = ty - y,
           dz = tz - z;
         const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
         const head = Math.min(1, 0.27 + age / time),
-          tail = Math.min(1, Math.max((0.18 * a.unit.span) / (len || 1), head - 0.45));
+          tail = Math.min(1, Math.max(a.muzzle ? 0 : (0.18 * a.unit.span) / (len || 1), head - 0.45));
         const strength = 1 - age / 5.5;
         if (age <= time && head > tail) {
           lines[ray++] = x + dx * tail;

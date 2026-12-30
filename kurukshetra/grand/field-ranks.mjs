@@ -1,10 +1,11 @@
 // Full rigs animate in close portraits. Contracted armor keeps the moving
 // ranks 3D and the map paints one point per individual at orbital scale.
-import { material, surfaces, batch, contacts, rankStride } from './field-armor.mjs';
+import { material, surfaces, batch, contacts } from './field-armor.mjs';
+import { footfall, scuffLimit } from './field-footfalls.mjs';
 import { clipGeometry, poseRow, strideTime } from './field-palette.mjs';
 const T = globalThis.THREE;
 const portraitCount = 3;
-const cutoffs = [10, 20, 44, 96, 188];
+const cutoffs = [10, 20, 44, 96, 188, 286];
 function tier(pixels) {
   for (let i = 0; i < cutoffs.length; i++) if (pixels < cutoffs[i]) return i;
   return cutoffs.length;
@@ -102,30 +103,35 @@ export class Ranks {
       }
       let levels = hardware.get(id);
       if (!levels) {
-        levels = surfaces(clipGeometry(id, 0));
-        levels.push(clipGeometry(id, 1, rig.side, portraitCount));
+        levels = surfaces(clipGeometry(id, 0), clipGeometry(id, 1, rig.side, portraitCount), cutoffs.at(-1));
         hardware.set(id, levels);
         if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
       }
       const low = levels[4].userData,
-        high = levels[5].userData;
+        high = levels.at(-1).userData;
       const paint = material(rig, this.air, haze, low.palette);
       const full = material(rig, this.air, haze, high.palette);
       rig.ranks = levels.map((surface, i) =>
-        batch(this.scene, surface, rig.count, i === 5 ? full : paint, i >= 4)
+        batch(this.scene, surface, rig.count, i >= 5 ? full : paint, i >= 4)
       );
+      rig.infantry = Boolean(low.palette.userData.landmarks);
+      rig.footfalls = rig.infantry || id.endsWith('04') || id.endsWith('09');
+      rig.muzzle = high.muzzle;
       rig.drives = low.drives;
       rig.full = high;
       this.batches.push(...rig.ranks);
     }
   }
 
-  begin(focal, distance, light) {
+  begin(focal, distance, light, next, tick = 0) {
+    this.next = next;
+    this.seconds = (tick - 1) / 20;
+    this.substep = tick - Math.floor(tick);
     this.air.sun.value.subVectors(light.position, light.target.position).normalize();
     this.air.density.value = this.scene.fog.density;
     this.haze = focal * this.scene.fog.density;
     this.shadowLimit = focal / (3.2 * distance + 6);
-    this.map.count = this.contacts.count = this.n = this.close.length = 0;
+    this.scuffs = this.map.count = this.contacts.count = this.n = this.close.length = 0;
     for (const b of this.batches) {
       b.count = 0;
       b.near = false;
@@ -144,6 +150,7 @@ export class Ranks {
       this.heroes.show(rig, tick);
       return;
     }
+    if (!this.next) this.seconds = (tick - 1) / 20;
     if (subject || pixels > 148) {
       const slot = (this.portraits[this.close.length] ??= {});
       Object.assign(slot, pose, {
@@ -159,7 +166,12 @@ export class Ranks {
 
   march(rig, pose, pixels, id, portrait = false) {
     const { x, z, base, yaw, pitch, roll, speed, phase, fireAge } = pose;
-    const attack = Math.max(0, 1 - fireAge * 0.24);
+    // The following worker snapshot is already available for interpolation.
+    // Start the strike before release instead of snapping to its apex.
+    const incoming = rig.infantry && this.next?.[12 * id + 8] === 0 && fireAge > 1;
+    const attack = incoming
+      ? this.substep * this.substep * (3 - 2 * this.substep)
+      : Math.max(0, 1 - fireAge * (rig.infantry ? 0.159 : 0.24));
     // Haze removes the contrast of fine details before they reach the
     // horizon. Leave foreground meshes at their native pixel thresholds.
     const fogDepth = (rig.unit.span * this.haze) / pixels;
@@ -171,9 +183,9 @@ export class Ranks {
     // whole batches beyond it rather than rasterizing distant ranks twice.
     if (pixels > this.shadowLimit * rig.unit.span) group.near = true;
     if (rig.drives && pixels > 32 && speed > 0.12)
-      this.effects.trail(rig, pose, level === 5 ? rig.full.drives : rig.drives);
+      this.effects.trail(rig, pose, level >= 5 ? rig.full.drives : rig.drives);
     const a = group.rows.array,
-      i = rankStride * group.count++;
+      i = group.rows.stride * group.count++;
     a[i] = x;
     a[i + 1] = base;
     a[i + 2] = z;
@@ -194,8 +206,38 @@ export class Ranks {
         )
       : poseRow(phase, lane, attack);
     a[i + 7] = attack;
-    a[i + 8] = rig.lift ? 0.5 : (Math.imul(id, 0x9e3779b1) >>> 16) / 65536;
+    const seed = rig.lift ? 0.5 : (Math.imul(id, 0x9e3779b1) >>> 16) / 65536;
+    a[i + 8] = seed;
     a[i + 9] = blend ? 2 * (speed - lane) : 0;
+    if (
+      this.dust &&
+      rig.footfalls &&
+      speed > 0.25 &&
+      pixels > 82 &&
+      this.scuffs < scuffLimit &&
+      (pixels > 148 || this.scuffs < scuffLimit - 56)
+    )
+      this.scuffs += footfall(this.dust, rig, pose, pixels, seed);
+    if (rig.infantry) {
+      if (pixels > 20 && this.effects?.hits) {
+        const contact = this.effects.hits[id];
+        const age = (this.seconds * 20 + 1 - contact) / 5;
+        if (contact && age > 0 && age < 1) {
+          const f = Math.sin(Math.PI * age) * (1 - age) * (0.15 - 0.06 * speed);
+          a[i + 4] -= f;
+          a[i + 5] += (seed - 0.5) * f;
+        }
+      }
+      a[i + 3] += (seed - 0.5) * 0.216 * (1 - 0.71 * speed) * (1 - attack);
+      if (attack && speed > 0.12 && !portrait) a[i + 9] = -1 - poseRow(phase, speed, 0);
+      // Short independent looks punctuate forward focus. Drive flutter by
+      // world wind and time, so an idle cloak never stops in mid-fold.
+      const t = this.seconds,
+        glance = Math.sin(t * (1.02 + seed * 0.47) + seed * 29);
+      const scan = Math.max(0, Math.abs(glance) * 4 - 3);
+      a[i + 10] = glance * scan * scan * (3 - 2 * scan) * (0.37 - 0.17 * speed) * (1 - attack);
+      a[i + 11] = t * 7.7 + seed * 3.7 + x * 0.66 + z * 0.41;
+    }
   }
 
   // Keep the live rows unique across roles sharing an airframe. Assign
@@ -208,7 +250,7 @@ export class Ranks {
     submit(this.map, 4);
     submit(this.contacts, 4);
     for (const b of this.batches) {
-      submit(b, rankStride);
+      submit(b, b.rows.stride);
       b.body.castShadow = shadows && b.near;
     }
   }

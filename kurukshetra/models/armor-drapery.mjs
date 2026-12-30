@@ -39,6 +39,7 @@ export function regalia(hip,chest,F){
     return F.strip(owner,m,range(rows+1,(_,u)=>range(cols+1,(_,v)=>at(u,v))));
   }
   const front=group(hip,[0,-.161,.599],[0,0,0],true);
+  front.userData.rankRole='skirt';
   const frontPoint=(u,v)=>{
     const x=v-.5;
     return [x*(.573+.427*u)+.045*sin(u*7),-u*1.479+.398*Math.abs(x)*u*u,
@@ -77,6 +78,7 @@ export function regalia(hip,chest,F){
       cloth(h,m,at,n(26,12,9),n(22,7,4));
       if(mid)for(const u of [.906,.952,.992])thread(h,hem,range(16,(_,v)=>at(u,v)),u===.952?.025:.013,15);
     }
+    h.userData.rankRole='plume';
     flags.push({h,s,phase,flutter});
   }
   if(id==='K03'||id==='K05'){
@@ -105,6 +107,7 @@ export function regalia(hip,chest,F){
     };
     const ground=swath(skirt,K?cloak:blue,rear,26,31);
     const flutter=livery(ground,31,26,K,'streamer',.118,.391);
+    skirt.userData.rankRole='skirt';
     flags.push({h:skirt,s:side*.31,phase:1.084,flutter});
     const knot=group(hip,[side*.179,-.085,-.613],[.15,0,-side*.23]);
     for(const s of sides){

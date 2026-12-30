@@ -1,4 +1,6 @@
 import {ease} from './armor-casts.mjs';
+import {plant} from './armor-motion.mjs';
+import {march} from './troop-motion.mjs';
 import {group,sides,pi,sin,cos,vec} from './armor-forge.mjs';
 import {vambraceDetail} from './armor-etching.mjs';
 import {upperArm,fingers} from './armor-anatomy.mjs';
@@ -34,6 +36,7 @@ export function leg(root,s,F){
     rod,shell,panel,leaf,thread,orb,stud}=F;
   const {upper,lower,pose}=chain(root,1.84,1.826);
   const foot=group(root,undefined,undefined,true);
+  foot.userData.sole=true;
   const thigh=group(upper,[0,0,0],[0,s*.093,0]);
   const greave=group(lower,[0,0,0],[0,s*.043,0]);
   const thick=F.device?1+.91*(F.bulk-1):heavy?1.197:shade?.902:1.044;
@@ -85,11 +88,16 @@ export function leg(root,s,F){
     if(high)thread(foot,brass,[[-.307,-.106,.552],[0,.031,.714],[.308,-.116,.543]],.019);
   }
   const hip=vec([s*(heavy?.504:.453),0,0]), front=vec([s*(F.archer?.83:.594),0,1]);
-  return (height,phase,move,attack,offset=null,step=0,fall=0)=>{
-    const swing=s*sin(phase), lift=Math.max(0,s*cos(phase));
+  return (height,phase,move,attack,offset=null,step=0,fall=0,cast=0,motion)=>{
     hip.y=height;
     hip.x=s*(heavy?.504:.453)+(offset?.x??0);
     hip.z=offset?.z??0;
+    if(!F.hero){
+      march(F,s,foot,front,phase,move,attack,motion?.prepare??0);
+      pose(hip,foot.position,front);
+      return;
+    }
+    const swing=s*sin(phase), lift=Math.max(0,s*cos(phase));
     const stride=move*1.241*swing, rest=(1-move)*(shade?1.245:F.archer?1.137:heavy?.81:.669)*s;
     foot.position.set(s*((heavy?1.189:shade?1.076:F.archer?.768:.94)-move*.227+.19*step),.314+move*lift*.714,rest+stride+.324*s*attack+s*step*.413);
     foot.rotation.set(move*lift*.527,.199*s+(F.archer&&s<0?-.931:.163*s)*(1-move),0);
@@ -101,6 +109,7 @@ export function leg(root,s,F){
       foot.position.y+=fold*.181;
       foot.position.x+=s*fold*(s<0?.587:.181);
     }
+    plant(F,s,foot,front,hip,cast,step,fall,motion);
     pose(hip,foot.position,front);
   };
 }
@@ -160,10 +169,10 @@ export function arm(body,s,open,F){
   const {upper,lower,pose}=chain(body,1.312,1.346);
   const plate=id==='P05'?F.mat(0x94b7a7,.45,.34):armor;
   const hand=group(body,undefined,undefined,true);
-  const express=high&&(id==='K16'||open&&F.hero||(F.archer&&F.hero&&s<0)||id==='P16'&&F.dark!==F.skin);
+  const express=high&&(id==='K16'||open||(F.archer&&id!=='K03'&&s<0)||id==='P16'&&F.dark!==F.skin);
   const flex=express?fingers(hand,s,open,F):null;
   if(!flex)glove(hand,s,open,F);
-  const bare=heavy||type===13||F.device&&['spokes','beads','tiger','fire','star','bull','arrow','wolf'].includes(F.device);
+  const bare=heavy||type===13||!F.hero&&(id==='K02'||type===3||shade)||F.device&&['spokes','beads','tiger','fire','star','bull','arrow','wolf'].includes(F.device);
   const girth=F.device?F.bulk:heavy?1.229:shade?.897:1;
   // Rotate the bracer's ridge outwards, away from the inside of the elbow.
   const biceps=group(upper,[0,0,0],[0,-.473*s,0]);

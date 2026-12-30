@@ -148,6 +148,9 @@ export function model(id, detail = 1, side = 0) {
   root.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = o.receiveShadow = true;
+    // Preserve the skin shader on exposed surfaces. Keep tiny static
+    // details such as fingertips inside the existing joint batches.
+    if (o.material.isSkinMaterial && o.geometry.attributes.position.count > 160) return;
     if (o.userData.joint || o.material.map || o.material.transparent || o.children.length) return;
     let joint = o.parent;
     while (joint !== root && !joint.userData.joint) joint = joint.parent;

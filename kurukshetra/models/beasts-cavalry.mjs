@@ -1,5 +1,7 @@
 import {PI,tau,sin,cos,abs,sides,X,Y,Z,O,mul,mix,sub,offset,node,joint,frame,along,span,cat} from './beasts-forge.mjs'
 import {locks,barding,banner} from './beasts-textiles.mjs'
+import {complexion,soldierHead} from './faces.mjs'
+import {bodySkin} from './faces-skin.mjs'
 
 function chanfron(k){
   const {body,p,m,pick,full,mid,shell,patch,wire,oval,relief,rivet,hub,sweep,motion}=k
@@ -295,20 +297,41 @@ function mount(k) {
 
 function helm(k,g){
   const {pick,mid,full,p,m,loft,wire,oval,sweep,relief,rivet}=k
-  const h=joint(g,[0,.779,.055],'Lancer helm')
-  loft(h,m.black,[[-.143,.062,.08],[-.095,.109,.112],[.019,.131,.14],[.141,.108,.117],[.179,.05,.067]],pick(16,8,6),.806)
-  loft(h,m.shell,[[.035,.131,.168],[.051,.152,.18],[.121,.132,.151],[.181,.071,.088],[.186,.031,.038]],pick(18,9,6),.837)
-  relief(h,p?m.plate:m.dark,[[0,-.146],[.092,-.051],[.113,.018],[-.113,.018],[-.092,-.051]],.137,.09,m.under)
+  const h=joint(g,[0,.814,.055],'Lancer helm')
+  const id=p?'P04':'K04'
+  const face=soldierHead(id,pick(2,1,0))
+  h.userData.rankRole='head'
+  face.scale.setScalar(.292)
+  face.position.set(0,-.116,.009)
+  h.add(face)
+  k.root.userData.sockets={head:face}
+  const neck=bodySkin(id,complexion(id),full)
+  loft(g,neck,[[.607,.123,.101,.039],[.638,.088,.082,.036],[.686,.069,.063,.047],
+    [.702,.064,.057,.045],[.732,.067,.064,.044],[.763,.063,.061,.036],[.791,.042,.043,.027]],pick(25,9,6))
+  if(mid){
+    loft(g,m.old,[[.637,.141,.118],[.658,.129,.107,.012],[.675,.095,.083,.022]],pick(22,8))
+    loft(g,m.gold,[[.662,.12,.103,.016],[.673,.113,.095,.019],[.682,.094,.084,.022]],pick(22,8))
+  }
+  if(full){
+    const clasp=node(g,[0,.651,.122],[-.214,0,0])
+    k.hub(clasp,[0,0,0],Z,.029,p)
+    for(const s of sides){
+      wire(g,m.trim,[[s*.004,.637,.132],[s*.091,.648,.115],[s*.133,.651,.068]],.004)
+      for(let i=0;i<4;i++){
+        const a=(i+.77)*.227
+        rivet(g,[s*.117*sin(a),.657,.115*cos(a)+.012],Z,.006)
+      }
+    }
+  }
+  loft(h,m.black,[[-.119,.065,.039,-.048],[-.079,.091,.075,-.049],[.013,.108,.088,-.047],[.09,.117,.115,-.025]],pick(16,8,6),.806)
+  loft(h,m.shell,[[.063,.131,.168],[.074,.152,.18],[.121,.132,.151],[.181,.071,.088],[.186,.031,.038]],pick(18,9,6),.837)
   for(const s of sides) {
     const side=frame(h,[s*.093,0,0],[0,0,-s],Y)
     relief(side,m.plate,[[.112*s,.046],[-.119*s,.042],[-.119*s,-.041],[-.014*s,-.113],[.124*s,-.045]],.032,.092)
     if(full){
       k.hub(side,[.036*s,-.016,.041],Z,.034,p)
       wire(side,m.gold,[[s*-.091,-.054,.036],[s*-.014,-.092,.036],[.092*s,-.046,.036]],.005)
-      for(let j=0;j<3;j++){
-        const y=-.015-j*.018
-        wire(h,m.pit,[[s*.051,y-.019,.147],[s*(.087-.012*j),y,.145]],.004)
-      }
+      wire(h,m.hide,[[s*.099,-.033,.052],[s*.083,-.077,.065],[s*.034,-.123,.072],[0,-.124,.072]],.006)
       const crest=frame(h,[.102*s,.11,.066],[0,0,-s],Y)
       for(let j=0;j<3;j++)sweep(crest,p?m.plate:m.shell,[
         [-.049*s,-.031,.031,.011,.024],[.057*s,.01+j*.027,.017,.019,.022],[(.194-.026*j)*s,.047+j*.036,.002,.001,.001]
@@ -316,27 +339,24 @@ function helm(k,g){
     }
     const points=[[0,.079,.164],[s*.081,.085,.151],[s*.156,.047,.069],[s*.137,.03,-.034]]
     sweep(h,m.gold,points.map((pt,i)=>[...pt,i===3?.008:.019]),pick(7,4,3))
-    sweep(h,m.light,[[0,.018,.161,.015],[s*.088,.035,.151,.019],[s*.117,.045,.108,.005]],pick(8,4,3))
+    sweep(h,m.glass,[[0,.061,.164,.003],[s*.088,.055,.151,.004],[s*.137,.039,.086,.003]],pick(8,4,3))
     if(mid){
-      wire(h,m.black,[[0,-.111,.143],[s*.031,-.052,.152],[s*.094,-.027,.139]],.007)
+      wire(h,m.black,[[.128*s,.038,.088],[s*.097,-.017,.089],[s*.084,-.086,.063]],.008)
       sweep(h,p?m.shell:m.dark,[[s*.129,.066,.027,.037],[s*.132,.134,-.083,.037],[s*.113,.183,-.229,.003]])
       if(full) for(let i=0;i<4;i++)rivet(side,[s*(i*.049-.071),.021,.035],Z,.007)
     }
   }
   if(mid){
-    sweep(h,m.gold,[[0,.045,.17,.019],[0,.146,.129,.024],[0,.19,0,.023],[0,.181,-.072,.014]])
+    sweep(h,m.gold,[[0,.075,.17,.019],[0,.146,.129,.024],[0,.19,0,.023],[0,.181,-.072,.014]])
     oval(h,m.light,[0,.089,.167],[.014,.019,.008],pick(9,5))
     loft(h,m.gold,[[.171,.052,.052,-.018],[.193,.056,.056,-.018],[.217,.037,.042,-.018]],pick(12,6))
     if(full){
       const brow=node(h,[0,.084,.169],[-.471,0,0])
       relief(brow,p?m.cloth:m.shell,[[0,-.016],[.018,.018],[0,.081],[-.018,.018]],.014,.187)
       oval(brow,m.light,[0,.017,.017],[.009,.012,.005],8)
-      const beak=node(h,[0,-.013,.146],[-.136,0,0])
-      relief(beak,p?m.plate:m.dark,[[-.024,.057],[.023,.057],[.021,-.018],[0,-.061],[-.021,-.018]],.022,.172)
-      wire(beak,m.trim,[[0,-.061,.013],[0,-.011,.025],[0,.052,.026]],.003)
       for(const s of sides){
-        const cheek=frame(h,[.076*s,-.021,.121],[.788,0,-.616*s],Y)
-        relief(cheek,m.shell,[[s*-.048,.012],[s*.061,.048],[s*.074,-.036],[s*-.021,-.091],[s*-.066,-.06]],.019,.139)
+        const cheek=frame(h,[.109*s,-.016,.079],[.577,0,-.817*s],Y)
+        relief(cheek,m.shell,[[s*-.032,.043],[s*.051,.053],[s*.064,-.036],[s*-.019,-.085],[s*-.031,-.046]],.014,.139)
         for(let j=0;j<3;j++){
           const y=-j*.015
           wire(cheek,m.pit,[[-.036*s,y-.014,.022],[.026*s,y+.003,.023]],.004)
@@ -344,7 +364,7 @@ function helm(k,g){
         }
         wire(cheek,m.trim,[[.054*s,.031,.021],[.059*s,-.035,.022],[-.014*s,-.073,.021]],.003)
         // Fitted brows and overlapping lamellae turn down to the neck.
-        wire(h,m.old,[[s*.022,.041,.163],[s*.088,.056,.153],[s*.137,.037,.097]],.005)
+        wire(h,m.old,[[s*.022,.062,.163],[s*.088,.058,.153],[s*.137,.037,.097]],.004)
         for(let j=0;j<3;j++){
           const neck=frame(h,[s*(.079+j*.009),-.041-j*.026,-.108],[.82,0,s*.57],Y)
           relief(neck,j===1?m.dark:m.plate,[[-.05,-.034],[-.056,.007],[.065,.011],[.055,-.028],[0,-.041]],.017,.117)
@@ -359,10 +379,15 @@ function helm(k,g){
       }
     }
   }
-  locks(k,h,[0,.185,-.021],[[0,0,0,1],[0,.079,-.116,1.37],[.017,.059,-.232,1.1],[.026,-.066,-.391,1],[.031,-.073,-.579,.64]],p?.044:.056,16,1.25)
-  k.motion.push(({breath,move,attack})=>{
-    h.rotation.y=-.092+.081*sin(.71*breath)+.071*attack
-    h.rotation.x=.071-.147*move-.128*attack
+  const plume=locks(k,h,[0,.185,-.021],[[0,0,0,1],[0,.079,-.116,1.37],[.017,.059,-.232,1.1],[.026,-.066,-.391,1],[.031,-.073,-.579,.64]],p?.044:.056,16,1.25)
+  plume.userData.rankRole='plume'
+  k.motion.push(({breath,time,move,phase,attack})=>{
+    const gaze=.213*sin(.91*breath)**7*(1-attack), ride=move*sin(phase*tau-.772)
+    h.rotation.y=(p?.077:.063)+.061*sin(.71*breath)+gaze+.113*attack
+    h.rotation.x=.032-.173*move-.171*attack-.034*ride+.031*sin(1.316*breath)
+    h.rotation.z=.028*sin(1.448*breath)+.038*ride
+    plume.rotation.x+=.062*sin(1.763*breath)+.088*ride+.127*attack
+    face.userData.animate?.(time,move,attack,p?.117:.562)
   })
 }
 
@@ -509,6 +534,7 @@ function rider(k,skull){
   }
   const seat=node(body,[0,1.805,-.147])
   const g=joint(seat,O,'Rider'), grip=[.186,.326,.501]
+  g.userData.rankRole='chest'
   oval(seat,m.cloth,[0,0,0],[.228,.167,.211],pick(13,8,5))
   loft(g,m.dark,[[0,.177,.122],[.271,.163,.114],[.509,.246,.143],[.613,.225,.135],[.671,.11,.082],[.738,.077,.063]],pick(14,8,5),.751)
   for(const s of sides){
@@ -611,11 +637,14 @@ function rider(k,skull){
       if(full)glove(weapon,s)
       spear(k,weapon)
       motion.push(({breath,phase,move,attack})=>{
-        const tilt=p?-.653*attack:1.725*attack
+        const after=sin(PI*attack)*attack,ride=move*sin(phase*tau+.174)
+        const tilt=(p?-.653:1.725)*attack+(p?.119:.251)*after+.043*ride
         limb.rotation.x=tilt
-        limb.rotation.y=-.144*attack
-        weapon.rotation.x=(p?-.371:-.229)+.024*cos(breath)-move*(.16+.048*sin(phase*tau))-tilt+(p?.213:.192)*attack
-        weapon.rotation.y=-.025+.104*attack
+        limb.rotation.y=-.144*attack-.137*after+.033*cos(.841*breath)
+        limb.rotation.z=.037*ride+(p?.042:-.165)*after
+        weapon.rotation.x=(p?-.371:-.229)+.024*cos(breath)-move*(.16+.048*sin(phase*tau))-tilt+(p?.213:.192)*attack+.153*after
+        weapon.rotation.y=-.025+.104*attack+.166*after
+        weapon.rotation.z=.069*ride+(p?.129:-.263)*after
       })
     }
   }
@@ -623,9 +652,11 @@ function rider(k,skull){
   banner(k,g,[0,.536,-.09],p?1.541:1.818,.457,false,.78)
   if(mid)banner(k,g,[.123,.582,-.113],1.227,.224,false,2.69)
   motion.push(({phase,breath,move,attack})=>{
-    g.rotation.x=.061+.019*cos(breath)+move*(.188+.061*sin(phase*tau))+.148*attack
-    g.rotation.y=-.062-.122*attack
-    g.position.y=move*.047*(1-cos(phase*tau))
+    const bounce=tau*phase,stop=sin(PI*attack),brace=p?1:-1
+    g.rotation.x=.067+.029*cos(breath)+move*(.164+.077*sin(bounce-.39))+.217*attack+.081*stop
+    g.rotation.y=-.062-.221*attack+.044*sin(.738*breath)-.052*move*cos(bounce)
+    g.rotation.z=brace*(.024*sin(1.176*breath)+.063*attack+.041*move*sin(bounce+.193))
+    g.position.y=move*.04*(1-cos(bounce))-.018*attack+.007*sin(breath)
   })
   reins(k,seat,g,skull,grip)
 }

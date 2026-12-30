@@ -1,7 +1,26 @@
+import {
+  flowFragment,
+  sparksGeometry,
+  sparksVertex,
+  sparksFragment,
+  vaneVertex,
+  vaneFragment,
+} from './field-astra-flow.mjs';
 import { clipGeometry, skinShader } from './field-palette.mjs';
 // The grand field can contain several overlapping casts. These streams
 // are shared across both armies. No hero owns a per-particle scene graph.
 const T = globalThis.THREE;
+
+// Suppress foreground glints that cross the eyes in a close portrait.
+// The field and Cinema composite use the same physical-pixel viewport.
+const portraitFade = `
+  uniform vec3 portrait;
+  float faceClearance(){
+    if(portrait.z<=0.)return 1.;
+    float r=length(gl_FragCoord.xy-portrait.xy)/portrait.z;
+    return .043+.957*smoothstep(.47,1.,r);
+  }
+`;
 
 class Layer {
   constructor(scene, uniforms, source, capacity, attributes, vertex, fragment, order, additive) {
@@ -17,7 +36,7 @@ class Layer {
     const material = new T.ShaderMaterial({
       uniforms,
       vertexShader: vertex,
-      fragmentShader: fragment,
+      fragmentShader: portraitFade + fragment,
       transparent: true,
       depthWrite: false,
       side: T.DoubleSide,
@@ -84,7 +103,7 @@ const lineVertex = `
     p+=across*(2.*uv.y-1.)*max(r,stepWidth);
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
     paint=colorFade;
-    paint.a*=smoothstep(.08,.52,depth/max(.01,r));
+    paint.a*=smoothstep(.31,2.31,depth/max(.01,r));
     seed=bend.w;
     q=vec2(u,uv.y*2.-1.);
   }
@@ -101,7 +120,7 @@ const lineFragment = `
     float core=1.-smoothstep(.015,.18,v);
     float glow=(1.-v)*(1.-v);
     float caps=smoothstep(0.,.042,min(u,1.-u));
-    gl_FragColor=vec4(paint.rgb*drift+core*.71,paint.a*caps*(glow*.72+core*.42));
+    gl_FragColor=vec4(paint.rgb*drift+core*.71,paint.a*faceClearance()*caps*(glow*.72+core*.42));
   }
 `;
 
@@ -121,7 +140,7 @@ const spriteVertex = `
     p.xy+=(mat2(c,s,-s,c)*vec2(q.x,q.y*shape.y))*rad;
     gl_Position=projectionMatrix*p;
     paint=colorFade;
-    paint.a*=smoothstep(.05,.83,-p.z/max(.01,origin.w));
+    paint.a*=smoothstep(.27,1.41,-p.z/max(.01,origin.w));
     detail=shape.zw;
   }
 `;
@@ -136,7 +155,7 @@ const glowFragment = `
     float f=1.-r;
     float core=exp(-15.*r);
     float streak=detail.x*pow(max(0.,1.-abs(q.y)),50.)*f*f;
-    gl_FragColor=vec4(paint.rgb+core*.83,paint.a*(core+f*f*f*.63+streak));
+    gl_FragColor=vec4(paint.rgb+core*.83,paint.a*faceClearance()*(core+f*f*f*.63+streak));
   }
 `;
 
@@ -149,9 +168,10 @@ const dustFragment =
   void main() {
     float r=length(q);
     if(r>1.) discard;
-    float soot=wisp(q*3.05+detail.y);
+    vec2 p=q*3.19+detail.y;
+    float soot=wisp(p+1.12*grain(p*1.36));
     float a=1.-smoothstep(.04,.94,r+(.55-soot)*.54);
-    gl_FragColor=vec4(paint.rgb*(1.24-.25*q.y-.47*soot),paint.a*a*(.53+.65*soot));
+    gl_FragColor=vec4(paint.rgb*(1.37+.33*q.y-.78*soot),paint.a*faceClearance()*a*(.53+.65*soot));
   }
 `;
 
@@ -179,15 +199,15 @@ function arrowhead() {
   const face = (a, b, c) => points.push(...a, ...b, ...c);
   const ring = (i, r, z) => [Math.cos((i * Math.PI) / 2) * r, Math.sin((i * Math.PI) / 2) * r, z];
   for (let i = 0; i < 4; i++) {
-    const a = ring(i, 0.089, -0.216),
-      b = ring(i + 1, 0.089, -0.216);
+    const a = ring(i, 0.077, -0.138),
+      b = ring(i + 1, 0.077, -0.138);
     face(a, b, [0, 0, 0]);
-    face(b, a, [0, 0, -0.157]);
+    face(b, a, [0, 0, -0.106]);
     face(ring(i, 0.011, -0.952), ring(i + 1, 0.011, -0.952), ring(i, 0.011, -0.14));
     face(ring(i + 1, 0.011, -0.952), ring(i + 1, 0.011, -0.14), ring(i, 0.011, -0.14));
     face(ring(i, 0, -0.693), ring(i, 0.061, -1), ring(i, 0, -0.938));
     face(ring(i, 0, -0.693), ring(i, 0.05, -0.847), ring(i, 0.061, -1));
-    face(ring(i, 0, -0.111), ring(i, 0.128, -0.31), ring(i, 0.039, -0.196));
+    face(ring(i, 0, -0.111), ring(i, 0.092, -0.183), ring(i, 0.039, -0.134));
   }
   geo.setAttribute('position', new T.Float32BufferAttribute(points, 3));
   geo.computeVertexNormals();
@@ -422,6 +442,7 @@ const sealVertex = `
 const sealFragment =
   noise +
   `
+  uniform float clock;
   varying vec2 q;
   varying vec4 paint, dial;
   void main(){
@@ -442,6 +463,27 @@ const sealFragment =
     float aa=clamp(fwidth(r)*.84,.001,.053);
     float a=atan(q.y,q.x+.000001)+dial.x;
     float n=dial.y;
+    if(dial.w<.5) {
+      // Dust lifted from the footprint picks up grazing light. A broken
+      // rim follows the exact hit radius even on an uneven battlefield.
+      vec2 tangent=q/max(.002,r);
+      float plume=wisp(q*9.1-tangent*clock*.62);
+      float grit=grain(q*61.+plume);
+      float heat=plume+.49*(grit-.5);
+      float lip=abs(r-.93+.032*(heat-.5));
+      float ridge=exp(-lip*49.)*smoothstep(.29,.64,heat);
+      float shine=exp(-lip*12.)*(.13+.62*heat);
+      float fronts=exp(-12.*abs(r-dial.z*.93+.11*(plume-.5)))*step(.001,dial.z);
+      float rays=grain(tangent*21.+cos(clock*.71))*grain(tangent*53.+sin(clock*.64));
+      float creases=pow(max(0.,cos(a*n+plume*3.)),7.)*step(3.,n)*.43;
+      float inner=(.12+creases+.46*rays)*smoothstep(.25,.88,r);
+      float sparks=pow(smoothstep(.58,.97,heat),4.)*(ridge+fronts);
+      vec3 tint=paint.rgb;
+      vec3 glow=tint*(.08+shine+1.11*fronts+inner)+vec3(1.,.77,.37)*(.68*ridge+sparks);
+      float alpha=min(1.,ridge+.48*shine+fronts*.68+inner*(.29+.5*plume));
+      gl_FragColor=vec4(glow,alpha*paint.a*(1.-smoothstep(.94,1.,r)));
+      return;
+    }
     float edge=abs(r-.93);
     float halo=exp(-25.*edge);
     float edgeLine=stroke(edge,.005,aa)+.61*stroke(r-.891,.002,aa);
@@ -455,6 +497,19 @@ const sealFragment =
     float mist=.066*(1.-smoothstep(.66,.93,r));
     vec3 tint=paint.rgb;
     float ink=min(1.,edgeLine+filigree+.31*halo);
+    if(dial.w<2.5){
+      // The light above a weapon is cut into engraved, hammered leaves.
+      float bend=sin(a*max(6.,n));
+      float leaf=r+.11*abs(bend);
+      float chisel=stroke(leaf-.96,.007,aa)*smoothstep(.08,.41,abs(bend));
+      float light=grain(q*21.+dial.x*.53);
+      float flare=pow(max(0.,cos(a*3.+clock*1.8)),7.);
+      float ray=grain(q/max(.004,r)*37.)*smoothstep(.46,.89,r);
+      float foil=chisel+lotus*.48+teeth*.37+inner*.12;
+      ink=min(1.,(.38+light+.39*flare)*(foil+.33*ribs)+(.15+.36*flare)*edgeLine);
+      pulse*=.69;
+      mist=.35*halo*(.12+.68*ray)+.43*ray*(1.-smoothstep(.77,.98,r));
+    }
     vec3 rgb=tint*(.29+.64*ink+.41*halo)+vec3(.92,.76,.35)*(.71*ink+.23*pulse);
     if(dial.w>3.5) {
       float frame=stroke(r-.81,.009,aa)+stroke(r-.966,.004,aa);
@@ -463,7 +518,7 @@ const sealFragment =
       ink+=frame+.19*glint;
       mist+=.19*(1.-smoothstep(.77,.97,r));
     }
-    gl_FragColor=vec4(rgb,paint.a*min(1.,ink+mist+pulse*.57));
+    gl_FragColor=vec4(rgb,paint.a*faceClearance()*min(1.,ink+mist+pulse*.57));
   }
 `;
 const domeVertex = `
@@ -476,9 +531,10 @@ const domeVertex = `
     vec3 p=origin.xyz+position*vec3(origin.w,params.x,origin.w);
     if(params.w<-.5) {
       float angle=(uv.x-.25)*6.2831853, h=position.y;
-      float crest=.88+.09*sin(15.*angle)+.09*sin(23.*angle+params.z*8.);
+      float crest=.81+.13*sin(15.*angle+params.z*4.3)+.17*sin(23.*angle+params.z*8.);
+      angle+=.27*h*sin(params.z+3.*angle)+.11*h;
       vec2 rim=vec2(sin(angle),cos(angle));
-      p.xz=origin.xz+rim*origin.w*(1.-h*.24+.043*sin(8.*h));
+      p.xz=origin.xz+rim*origin.w*(1.-h*.24+.043*sin(8.*h)+h*.071*sin(angle*13.+params.z*3.25));
       p.y=origin.y+params.x*h*crest;
       local.xz=rim;
     }
@@ -487,6 +543,7 @@ const domeVertex = `
     paint=colorFade;
     dial=params;
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+    paint.a*=smoothstep(.014,.207,gl_Position.w/max(.02,origin.w));
   }
 `;
 const domeFragment =
@@ -508,30 +565,35 @@ const domeFragment =
     float skirt=.53*exp(-18.*y);
     float glint=pow(max(0.,cos(17.*y-t*5.)),9.);
     float fold=.5+.5*cos(a*16.);
+    float edgeLight=fresnel;
     float highlight=0.;
     float opacity=0.;
     if(dial.w<-.5) {
       vec2 flow=local.xz*7.+vec2(.32*t,y*2.8-3.61*t);
-      float smoke=wisp(flow);
+      float smoke=wisp(flow+wisp(flow*1.87+t));
       float ridge=y-(smoke*.82+.13);
       float veil=1.-smoothstep(-.24,.13,ridge);
-      float fire=pow(max(0.,1.-abs(ridge)),12.);
+      float fire=pow(max(0.,1.-abs(ridge)),9.)+.51*smoothstep(.37,.71,smoke);
       vec3 heat=mix(vec3(.38,.008,.012),paint.rgb,smoke);
       vec3 surge=heat+vec3(1.,.38,.089)*(fire+.95*exp(-9.*y));
       gl_FragColor=vec4(surge,paint.a*veil*(.18+.46*smoke+fire));
       return;
     }
     if(dial.w>.5) {
-      highlight=min(1.,rib+scallop+petal+.74*crown);
-      opacity=.083+.055*fold+.055*glint;
+      float fabric=wisp(local.xz*9.+vec2(t*.47,y*6.44));
+      float gilt=stroke(abs(sin(a*8.))-.74*cos(12.*y),.013,aa);
+      highlight=min(1.,rib+scallop+petal+.74*crown+.39*gilt)*(.38+.72*fabric);
+      glint*=.71+fabric;
+      opacity=(.056+.055*fold+.055*glint)*(.45+.84*fabric);
     } else {
       float fog=wisp(local.xz*6.+vec2(t*.19,y*9.-t*1.7));
-      highlight=glint*.42+.81*smoothstep(.61,.82,fog);
+      highlight=glint*.21+.81*smoothstep(.56,.82,fog);
+      edgeLight*=.17+.79*fog;
       opacity=.12+.28*fog;
     }
     vec3 gold=vec3(1.,.73,.19);
-    vec3 rgb=paint.rgb*(.48+.39*fold+fresnel)+gold*highlight+vec3(.54,.51,.4)*fresnel;
-    gl_FragColor=vec4(rgb,paint.a*min(1.,opacity+.72*highlight+.75*fresnel+skirt));
+    vec3 rgb=paint.rgb*(.48+.39*fold+edgeLight)+gold*highlight+vec3(.54,.51,.4)*edgeLight;
+    gl_FragColor=vec4(rgb,paint.a*min(1.,opacity+.72*highlight+.75*edgeLight+skirt));
   }
 `;
 
@@ -587,6 +649,7 @@ const riderVertex =
   `
   attribute vec4 origin,colorFade,params;
   varying vec4 paint;
+  attribute vec3 color, surface;
   void main(){
     vec3 p=position,n=normal;
     skin(params.y,p,n);
@@ -599,8 +662,13 @@ const riderVertex =
     float sun=dot(n,normalize(vec3(-.41,.7,-.34)));
     float glint=pow(abs(dot(n,normalize(v+vec3(-.48,.75,-.41)))),19.);
     float band=smoothstep(.86,.99,sin(position.y*75.+params.z+position.z*6.));
-    vec3 rgb=mix(vec3(.14,.025,.041),colorFade.rgb,clamp(.25+.49*sun+.75*rim,0.,1.));
-    paint=vec4(rgb+vec3(1.,.84,.42)*(.84*glint+.61*rim+.18*band),colorFade.a);
+    // Keep the lacquer, leather and metal from the cavalry mesh visible
+    // within the hot edge light of the summoned cohort.
+    float warmth=clamp(.031+.27*sun+.61*rim,0.,1.);
+    vec3 base=color*(.47+1.12*max(0.,sun)+.24*rim);
+    vec3 rgb=base+colorFade.rgb*(warmth+.41*surface.z);
+    float gloss=mix(.066,.96,surface.x);
+    paint=vec4(rgb+vec3(1.,.76,.28)*(gloss*glint+.34*rim+.061*band),colorFade.a);
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
   }
 `;
@@ -614,6 +682,7 @@ export class AstraBatches {
     this.floor = scene.userData.surfaceHeight;
     this.uniforms = {
       clock: { value: 0 },
+      portrait: { value: new T.Vector3() },
       focal: { value: 0 },
       heightMap: { value: scene.userData.heightMap },
     };
@@ -623,16 +692,20 @@ export class AstraBatches {
     const sprites = ['origin', 'colorFade', 'shape'];
     // Reserve enough stream rows for concurrent volleys and residual
     // shields. Layers upload only the prefix touched on this frame.
+    // Keep the lights present through prewarm. Changing the light count
+    // during a power cut would recompile every affected surface shader.
+    this.bounce = new T.PointLight(0xffffff, 0, 2, 2);
+    scene.add(this.bounce);
     this.marks = layer(
       new T.PlaneGeometry(2, 2, 24, 24),
-      256,
+      480,
       source,
       scene.userData.surfaceShader + sealVertex,
       sealFragment,
       5,
       false
     );
-    this.shards = layer(fracturedStone(), 2048, body, solidVertex, solidFragment, 6, false);
+    this.shards = layer(fracturedStone(), 3072, body, solidVertex, solidFragment, 6, false);
     this.crags = layer(
       fracturedStone(5),
       20,
@@ -646,7 +719,7 @@ export class AstraBatches {
     const forged = (saber) =>
       layer(
         castSteel(saber),
-        32,
+        saber ? 16 : 256,
         body,
         (saber ? '#define SABER\n' : '') + '#define FLETCHED\n' + solidVertex,
         solidFragment,
@@ -667,22 +740,55 @@ export class AstraBatches {
       8,
       false
     );
-    this.dust = layer(new T.PlaneGeometry(2, 2), 1152, sprites, spriteVertex, dustFragment, 9, false);
+    this.vanes = layer(
+      new T.PlaneGeometry(1, 1, 19, 10),
+      196,
+      source,
+      vaneVertex,
+      noise + vaneFragment,
+      7,
+      false
+    );
+    const chain = new T.TorusGeometry(0.31, 0.079, 6, 16);
+    chain.rotateY(Math.PI * 0.5);
+    chain.scale(0.81, 0.74, 1.52);
+    this.links = layer(chain, 320, body, solidVertex, solidFragment, 7, false);
+    this.links.mesh.material.depthWrite = true;
+    this.dust = layer(new T.PlaneGeometry(2, 2), 2048, sprites, spriteVertex, dustFragment, 9, false);
+    this.flow = layer(
+      new T.PlaneGeometry(1, 1, 12, 1),
+      3200,
+      ['startPoint', 'endPoint', 'colorFade', 'bend'],
+      lineVertex,
+      noise + flowFragment,
+      9,
+      false
+    );
+    this.spray = layer(
+      sparksGeometry(T),
+      1792,
+      ['origin', 'colorFade', 'velocity', 'params'],
+      sparksVertex,
+      sparksFragment,
+      11,
+      true
+    );
     this.lines = layer(
       new T.PlaneGeometry(1, 1, 12, 1),
-      9216,
+      12288,
       ['startPoint', 'endPoint', 'colorFade', 'bend'],
       lineVertex,
       lineFragment,
       10,
       true
     );
-    this.glows = layer(new T.PlaneGeometry(2, 2), 11264, sprites, spriteVertex, glowFragment, 11, true);
+    this.glows = layer(new T.PlaneGeometry(2, 2), 13312, sprites, spriteVertex, glowFragment, 11, true);
     this.dice = layer(new T.BoxGeometry(2, 2, 2, 10, 10, 10), 20, source, dieVertex, dieFragment, 7, false);
     // Share the ground cavalry's vertex and joint streams where the
     // army includes them. A small scenario may omit cavalry altogether.
     const mount = cavalry?.geometry ?? clipGeometry('K04', 0, 1);
     this.riders = layer(mount, 24, source, riderVertex, riderFragment, 7, false);
+    this.riders.mesh.material.depthWrite = true;
     const palette = cavalry?.material.userData.palette ?? { value: mount.userData.palette };
     this.riders.mesh.material.uniforms = { ...this.uniforms, palette };
     if (!cavalry) this.riders.mesh.geometry.addEventListener('dispose', () => mount.dispose());
@@ -701,18 +807,63 @@ export class AstraBatches {
       this.dust,
       this.lines,
       this.glows,
+      this.flow,
+      this.spray,
+      this.vanes,
+      this.links,
     ];
   }
   time(t, focal) {
     this.uniforms.clock.value = t;
+    this.uniforms.portrait.value.z = 0;
+    this.strongest = 0;
+    this.bounce.intensity = 0;
     this.uniforms.focal.value = focal;
   }
   finish() {
     for (const layer of this.layers) layer.submit();
   }
-  ray(a, b, width, color, alpha, to = width, bendX = 0, bendY = 0, bendZ = 0) {
-    const batch = this.lines,
+  illuminate(p, color, power, radius) {
+    if (power < 0.005 || radius < 0.01) return;
+    const distance = this.field.camera.position.distanceTo(p);
+    const score = power * Math.min(1, radius / Math.max(0.1, distance));
+    if (score <= this.strongest) return;
+    this.strongest = score;
+    this.bounce.color.fromArray(color);
+    this.bounce.distance = radius;
+    this.bounce.position.copy(p);
+    this.bounce.intensity = power;
+  }
+  // At normal distances, all loose sparks for one localized blast or
+  // ricochet share a single row. Time is elapsed fraction of its life.
+  sparks(p, time, radius, c, alpha, dx = 0, dy = 0, dz = 0, gravity = radius, width = radius * 0.006) {
+    const batch = this.spray,
       data = batch.rows.array;
+    if (time <= 0 || time > 1.1 || radius < 0.001 || alpha < 0.003 || batch.cursor >= data.length) return;
+    let i = batch.cursor;
+    data[i++] = p.x;
+    data[i++] = p.y;
+    data[i++] = p.z;
+    data[i++] = width;
+    data[i++] = c[0];
+    data[i++] = c[1];
+    data[i++] = c[2];
+    data[i++] = alpha;
+    data[i++] = dx;
+    data[i++] = dy;
+    data[i++] = dz;
+    data[i++] = radius;
+    data[i++] = time;
+    data[i++] = gravity;
+    data[i++] = p.x + p.z;
+    data[i++] = 0;
+    batch.cursor = i;
+  }
+  plume(a, b, width, color, alpha, to = width, bendX = 0, bendY = 0, bendZ = 0, seed = 0) {
+    this.ray(a, b, width, color, alpha, to, bendX, bendY, bendZ, this.flow, seed);
+  }
+  ray(a, b, width, color, alpha, to = width, bendX = 0, bendY = 0, bendZ = 0, batch = this.lines, seed) {
+    const data = batch.rows.array;
     if (alpha < 0.003 || width <= 0 || batch.cursor >= data.length) return;
     let i = batch.cursor;
     data[i++] = a.x;
@@ -730,7 +881,7 @@ export class AstraBatches {
     data[i++] = bendX;
     data[i++] = bendY;
     data[i++] = bendZ;
-    data[i++] = a.z + 2.37 * b.x;
+    data[i++] = seed ?? a.z + 2.37 * b.x;
     batch.cursor = i;
   }
   put(batch, p, r, c, a, u, v, w, k) {

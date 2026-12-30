@@ -102,7 +102,7 @@ function cutSilk(owner,F,cloth,kind,anchor,side,width,drop,trail,spread,phase){
   const vertical=front?1:-1;
   const ground=new T.Matrix4();
 
-  function deform(t,move,attack,cast,fall){
+  function deform(t,move,attack,cast,fall,motion){
     // finishCairn clones each mesh before baking contact shadows. Always
     // deform the live buffers so armory and field share the same motion.
     const geometry=panel.geometry,{position,normal}=geometry.attributes;
@@ -113,6 +113,7 @@ function cutSilk(owner,F,cloth,kind,anchor,side,width,drop,trail,spread,phase){
     // ground normal in panel space, which stays valid even at 90 degrees.
     const upX=e[1],upY=e[5],upZ=e[9],normalScale=1/(upX*upX+upY*upY+upZ*upZ);
     const calm=1-fall*fall*(3-2*fall);
+    const age=motion?.impactAge??1,deflect=motion?.hitSide??1;
     const wind=t*(cape?2.16:2.93)/weight+phase,walk=t*(F.heavy?7.5:9.58);
     let x=ax,y=ay,z=az;
     for(let i=0;i<=rows;i++){
@@ -125,9 +126,15 @@ function cutSilk(owner,F,cloth,kind,anchor,side,width,drop,trail,spread,phase){
       // A bow's recoil is short. The shoulder moves first and a smaller
       // reverse wave follows into the tail as the string settles.
       const loose=archer&&back?max(0,1-abs(cast-.647-lag*.026)*11):0;
-      const force=(.52*move+.31*attack+.64*pulse+.31*loose*loose)*calm;
+      // An impact sends a transverse wave from clasp to hem. Heavy
+      // brocade arrives later. A parry transmits less force to the back.
+      const delta=age-.08-lag*.042*weight;
+      const hit=age<.7?max(0,1-abs(delta)*12.5)*(1-.53*(motion.block??0)):0;
+      const rebound=age<.7?max(0,1-abs(delta-.126)*6.21):0;
+      const flinch=(hit-.481*rebound)*calm;
+      const force=(.52*move+.31*attack+.64*pulse+.31*loose*loose)*calm-.241*flinch;
       if(wrap){
-        const shift=u*u*(.093*swell+.131*step+.143*pulse*calm);
+        const shift=u*u*(.093*swell+.131*step+.143*pulse*calm+.089*flinch*deflect);
         const lift=u*u*(.26*force+.049*flutter);
         for(let j=0;j<=cols;j++){
           const k=i*pitch+j;
@@ -143,7 +150,7 @@ function cutSilk(owner,F,cloth,kind,anchor,side,width,drop,trail,spread,phase){
         drag*(force*min(1,4*u)*(.31+.69*u)+billow)+.15*drag*u*swell+curl;
       const yaw=side*sweep*(1+.47*cos(pi*u))-bowTurn*min(1,2.6*u)
         +(.27*swell+.086*step+.19*sin(6.4*u+.71*wind)*calm)*u*drag
-        +side*(.144*pulse+.063*attack+.16*loose)*min(1,u*6)*calm;
+        +(side*(.144*pulse+.063*attack+.16*loose)*calm+.268*flinch*deflect)*min(1,u*6);
       const dx=sin(yaw),dy=-cos(rake)*cos(yaw),dz=vertical*sin(rake)*cos(yaw);
       if(i){x+=ds*dx;y+=ds*dy;z+=ds*dz}
       // Each row is orthogonal to the local tangent. Fixed segment lengths
@@ -281,13 +288,14 @@ function chestScarf(chest,F,cloth){
   panel.geometry.boundingSphere.radius+=.29;
   const start=panel.geometry.attributes.position.array.slice();
   for(const a of ['position','normal'])panel.geometry.attributes[a].setUsage(T.DynamicDrawUsage);
-  return (t,move,attack,cast,fall)=>{
+  return (t,move,attack,cast,fall,motion)=>{
     const g=panel.geometry,p=g.attributes.position;
     for(let i=0;i<=rows;i++){
       const u=i/rows;
       const recoil=archer?max(0,1-abs(cast-.648-.082*u)*12):0;
       const wind=(full?.056:.025)*sin(t*3.09-u*6.4)+.04*move*sin(t*9.58-u*3.3);
-      const flick=(.161*recoil+.068*attack+wind)*sin(pi*u)*(1-fall);
+      const jolt=max(0,1-abs((motion?.impactAge??1)-.037-.121*u)*7.61);
+      const flick=min(.242,.161*recoil+.068*attack+wind+.178*jolt)*sin(pi*u)*(1-fall);
       for(let j=0;j<=cols;j++){
         const k=i*(cols+1)+j;
         const spread=(.22+.78*j/cols)*flick;
@@ -326,9 +334,9 @@ export function royalSilks(hip,chest,F){
   const sash=(s,w,d,z,x,m=face,phase=2.28*s)=>poses.push(
     cutSilk(hip,F,m,'sash',[s*.418,-.086,-.511],s,w,d,z,x,phase));
   dress(F,{tab,skirts,shoulder,sash,face,lining});
-  return (time,move,attack,cast=0,fall=0)=>{
+  return (time,move,attack,cast=0,fall=0,motion)=>{
     hip.parent.updateMatrix();
     hip.updateMatrix();chest.updateMatrix();
-    for(const pose of poses)pose(time,move,attack,cast,fall);
+    for(const pose of poses)pose(time,move,attack,cast,fall,motion);
   };
 }

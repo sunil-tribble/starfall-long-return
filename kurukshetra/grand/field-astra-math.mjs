@@ -24,3 +24,7 @@ export function random(i) {
   const x = sin(31.279 * i + 1.171) * 47132.55;
   return x - Math.floor(x);
 }
+// The vanguard resolves from its summoning wave into a ground gallop.
+export function chargePath(q) {
+  return 0.67 * (1 - (1 - q) ** 9) + 0.33 * q;
+}

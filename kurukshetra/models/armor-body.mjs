@@ -221,16 +221,19 @@ export function pauldron(g,s,F){
   const h=group(g,[0,.057,0],[0,0,.236*s]);
   h.scale.setScalar(F.device?.866*F.bulk:heavy?1.071:shade?.738:type===5?.856:.904);
   const wide=heavy?.768:.673;
-  shell(h,dark,[[-.469,wide*.667,.439],[.023,wide*.969,.564],[.21,wide*.871,.476],
-    F.hero?[.421,.262,.295]:[.227,.132,.183]]);
-  // Offset ribbed shells let the shoulder read as a stack from the side.
-  const bend=([x,y,z],u)=>[x,y+.092*u*s-.248*Math.abs(u)**6,z];
+  shell(h,dark,[[-.469,wide*.616,.423],[-.149,wide*.771,.491],[.123,wide*.591,.384],[.247,.186,.211]]);
+  // The flared hem dips at each side. Taper the bend toward the crown so
+  // successive rings nest without exposing the dark lining at the shoulder.
+  const bend=([x,y,z],u)=>{
+    const flare=1-Math.max(0,(y-.045)/.428);
+    return [x,y+(.092*u*s-.245*Math.abs(u)**6)*flare,z];
+  };
   for(let i=0;i<(mid?3:2);i++){
     const y=.085-i*.245, x=wide-.033*i, z=wide*.947-.043*i;
     const part=group(h,[i*.053*s,y,0]);
     shell(part,i===1?accent:armor,[[-.11,x,z],[.018,x+.041,z+.062],[.159,x-.015,z+.043],
-      [.324,x-.172,z-.096],[.455,x*.377,z*.354],[.473,.092,.085]],n(24,12,7),bend);
-    if(mid)shell(part,i===1?brass:gold,[[-.126,x-.021,z-.018],[-.111,x+.007,z+.018],[-.055,x+.022,z+.044]],n(24,12,7),bend);
+      [.324,x-.172,z-.096],[.455,x*.377,z*.354],[.473,.092,.085]],n(32,12,7),bend);
+    if(mid)shell(part,i===1?brass:gold,[[-.126,x-.021,z-.018],[-.111,x+.007,z+.018],[-.055,x+.022,z+.044]],n(32,12,7),bend);
     if(high)for(let j=0;j<12;j++){
       const a=tau*j/12;
       stud(part,brass,bend([(x+.031)*sin(a),-.024,(z+.058)*cos(a)],sin(a),cos(a)),.021);

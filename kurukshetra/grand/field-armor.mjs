@@ -4,14 +4,13 @@ import { skinShader, stride } from './field-palette.mjs';
 import { finish } from '../models/index.mjs';
 
 const T = globalThis.THREE;
-export const rankStride = 10;
 
 // Use the same articulated posture and YXZ basis for the armor and shadow.
 const pose =
   skinShader +
   `
   attribute vec4 home,motion;
-  attribute vec2 variant;
+  attribute vec4 variant;
   uniform float span;
   vec3 weathered(vec3 pigment,float height){
     float grit=(1.-smoothstep(.025,.54,height))*(.07+.20*fract(variant.x*27.));
@@ -19,22 +18,73 @@ const pose =
     vec3 base=pigment*mix(vec3(.91,.94,1.01),vec3(1.07,.99,.85),variant.x)*exposure;
     return mix(base,vec3(.205,.111,.061),grit);
   }
+
+  #ifdef FOOT_SOLDIER
+    attribute vec2 flex;
+    uniform vec3 neck,leftGrip,rightGrip;
+    void gesture(inout vec3 p,inout vec3 n) {
+      float part=flex.x;
+      // Cloth billows away from its fixed brooch. An embroidered rim and
+      // the cloth beneath it bend together, including in the depth pass.
+      if(part>5.) {
+        // Only the guards carry independent weapons. Transform the whole
+        // gauntlet and blade around the wrist, leaving bows untouched.
+        vec3 grip=part==6.?leftGrip:rightGrip;
+        float angle=(.22*(fract(variant.x*part)-.5)+variant.z*.19)*(1.-motion.w);
+        mat2 tilt=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
+        p.yz=grip.yz+tilt*(p.yz-grip.yz);
+        n.yz=tilt*n.yz;
+      }else if(part>=3.){
+        float reach=flex.y/255.;
+        float wave=variant.w-reach*11.+p.x*3.2;
+        float bend=part==4.?.112:.078;
+        p.x+=sin(wave)*reach*bend;
+        p.y+=sin(wave*1.39)*reach*.045;
+        n.x+=cos(wave)*reach*.42;
+      }
+      if(part==2.||part==3.){
+        // A turn about the rest neck is inherited by the plume and visor.
+        float a=variant.z;
+        mat2 turn=mat2(cos(a),-sin(a),sin(a),cos(a));
+        p.xz=neck.xz+turn*(p.xz-neck.xz);
+        n.xz=turn*n.xz;
+      }
+    }
+  #endif
   void posture(out vec3 world,out vec3 posedNormal) {
     vec3 p=position;
     posedNormal=normal;
-    skin(motion.z,p,posedNormal);
-    if(variant.y>0.){
-      vec3 next=position, otherNormal=normal;
-      skin(motion.z+${stride}.,next,otherNormal);
-      p=mix(p,next,variant.y);
-      posedNormal=normalize(mix(posedNormal,otherNormal,variant.y));
+    float row=motion.z,second=row+${stride}.,blend=variant.y;
+    #ifdef FOOT_SOLDIER
+      gesture(p,posedNormal);
+      // A negative blend carries the underlying stride row during an
+      // attack. Preserve the running legs while both hands and their
+      // weapon share the entire upper-body release and recovery.
+      if(blend<0.){
+        second=-blend-1.;
+        if(flex.x==0.) {row=second; blend=0.;}
+        else blend=1.-smoothstep(0.,.45,motion.w);
+      }
+    #endif
+    vec3 next=p, otherNormal=posedNormal;
+    skin(row,p,posedNormal);
+    if(blend>0.){
+      skin(second,next,otherNormal);
+      p=mix(p,next,blend);
+      posedNormal=normalize(mix(posedNormal,otherNormal,blend));
     }
-    vec3 s = sin(vec3(motion.x,home.w,motion.y));
-    vec3 c = cos(vec3(motion.x,home.w,motion.y));
-    mat3 basis = mat3(
-      c.y*c.z+s.y*s.z*s.x,c.x*s.z,c.y*s.z*s.x-s.y*c.z,
-      s.y*c.z*s.x-c.y*s.z,c.x*c.z,s.y*s.z+c.y*c.z*s.x,
-      c.x*s.y,-s.x,c.x*c.y);
+    mat3 basis;
+    if(motion.x==0.&&motion.y==0.){
+      float s=sin(home.w),c=cos(home.w);
+      basis=mat3(c,0.,-s,0.,1.,0.,s,0.,c);
+    }else{
+      vec3 s = sin(vec3(motion.x,home.w,motion.y));
+      vec3 c = cos(vec3(motion.x,home.w,motion.y));
+      basis = mat3(
+        c.y*c.z+s.y*s.z*s.x,c.x*s.z,c.y*s.z*s.x-s.y*c.z,
+        s.y*c.z*s.x-c.y*s.z,c.x*c.z,s.y*s.z+c.y*c.z*s.x,
+        c.x*s.y,-s.x,c.x*c.y);
+    }
     world = home.xyz + basis * p * (span * (.956+.088*variant.x));
     posedNormal=basis*posedNormal;
   }
@@ -120,10 +170,15 @@ export function material(rig, air, haze, palette) {
         )
         .replace('#include <begin_vertex>', 'vec3 transformed=world;');
   };
+  const { landmarks } = palette.userData;
+  if (landmarks) {
+    for (const [name, value] of Object.entries(landmarks)) uniforms[name] = { value };
+    for (const m of [plate, cast, metal]) m.defines = { ...m.defines, FOOT_SOLDIER: 1 };
+  }
   return { plate, cast, metal };
 }
 
-export function surfaces(geo) {
+export function surfaces(geo, full, closeCutoff) {
   const select = detailLevels([{ geo, mat: {} }], 1, [
     [1, 5],
     [2, 6],
@@ -139,19 +194,27 @@ export function surfaces(geo) {
     const hull = orbitalSurface(geo, 1);
     if (hull.index.count >= 12 * 3 && hull.index.count < tiny.index.count) tiny = hull;
   }
-  return [tiny, select(3)[0], select(4)[0], select(5)[0], geo];
+  const levels = [tiny, select(3)[0], select(4)[0], select(5)[0], geo];
+  if (full) {
+    // Preserve the same close sculpt, cloth pins, joints and PBR finish.
+    // Remove bevels only where centering a cluster moves a corner < .65px.
+    const close = detailLevels([{ geo: full, mat: {} }], 1, [[closeCutoff, closeCutoff * 0.81]]);
+    levels.push(close(closeCutoff)[0], full);
+  }
+  return levels;
 }
 
 export function batch(scene, source, capacity, { plate, cast, metal }, close = false) {
   const geo = new T.InstancedBufferGeometry();
   geo.index = source.index;
   geo.attributes = { ...source.attributes };
+  const rankStride = geo.attributes.flex ? 12 : 10;
   const rows = new T.InstancedInterleavedBuffer(new Float32Array(rankStride * capacity), rankStride).setUsage(
     T.DynamicDrawUsage
   );
   geo.setAttribute('home', new T.InterleavedBufferAttribute(rows, 4, 0));
   geo.setAttribute('motion', new T.InterleavedBufferAttribute(rows, 4, 4));
-  geo.setAttribute('variant', new T.InterleavedBufferAttribute(rows, 2, 8));
+  geo.setAttribute('variant', new T.InterleavedBufferAttribute(rows, rankStride - 8, 8));
   const body = new T.Mesh(geo, close ? metal : plate);
   body.receiveShadow = close;
   body.customDepthMaterial = cast;

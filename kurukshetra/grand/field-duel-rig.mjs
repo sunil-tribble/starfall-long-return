@@ -8,26 +8,61 @@ function ease(lo, hi, t) {
   return u * u * (3 - 2 * u);
 }
 
-function swing(e, tick) {
+function swing(e, tick, ready) {
   const strike = e.melee ? e.impact : e.tick;
+  // A quick blade can begin another stroke after only six ticks. Finish
+  // recovering by the real next draw, so neither hand jumps back to guard.
+  const recovery = ready > strike ? Math.min(0.7 / DT, ready - strike) : 0.7 / DT;
   // Each weapon already supplies its own timing curves. A second ease
   // here slows down the bowstring precisely as it needs to accelerate.
   return tick < strike
     ? (release * (tick - e.start)) / (strike - e.start)
-    : Math.min(1, release + ((1 - release) * (tick - strike) * DT) / 0.7);
+    : Math.min(1, release + ((1 - release) * (tick - strike)) / recovery);
 }
 
 function react({ motion, actorId }, events, tick) {
   motion.hit = motion.block = motion.dodge = 0;
+  motion.shock = motion.brace = motion.recoil = motion.stagger = motion.watch = 0;
+  motion.hitSide = 1;
+  motion.impactAge = 1;
   for (const e of events) {
-    if (e.to !== actorId || e.kind === 'cancelled' || tick < e.tick || tick > e.impact + 14) continue;
+    if (e.to !== actorId || e.kind === 'cancelled' || tick < e.start) continue;
+    const age = (tick - e.impact) * DT;
+    // Once struck, keep the direction for the whole fall. The original
+    // impulse is over before the head and trailing hand meet the ground.
+    const side = ((e.sequence ?? e.start) + e.side) & 1 ? 1 : -1;
+    if (age >= 0 && (e.kind === 'block' || e.kind === 'hit')) {
+      motion.hitSide = side;
+      motion.impactAge = Math.min(1, age);
+    }
+    if (tick > e.impact + 14) continue;
+    // Look toward the wind-up. Only a recorded defense can move the
+    // weapon into a parry or lead the feet into an evasive step.
+    const watch = ease(e.start + 4, e.tick, tick) * (1 - ease(0, 0.14, age));
+    motion.watch = Math.max(motion.watch, watch);
+    if (tick < e.tick) continue;
     const defense = e.defense ?? e.kind;
-    const raise = ease(e.tick, e.impact - 0.3, tick) * (1 - ease(e.impact + 1, e.impact + 11, tick));
-    if (defense === 'block') motion.block = raise;
-    if (defense === 'evade') motion.dodge = raise * (e.start & 1 ? 1 : -1);
-    if (e.kind === 'hit')
-      motion.hit = ease(e.impact, e.impact + 2, tick) * (1 - ease(e.impact + 2, e.impact + 13, tick));
+    const raise = ease(e.tick, e.impact - 0.25, tick) * (1 - ease(0.068, 0.54, age));
+    if (defense === 'block') {
+      motion.block = raise;
+      motion.brace = ease(e.tick, e.impact, tick) * (1 - ease(0.02, 0.218, age));
+      motion.recoil = ease(0, 0.051, age) * (1 - ease(0.051, 0.257, age));
+    } else if (defense === 'evade') {
+      motion.dodge = raise * side;
+    } else if (e.kind === 'hit' && age >= 0) {
+      // The head follows the chest, then the knees buckle and the rear
+      // foot arrests the backward travel. Each impulse has its own decay.
+      motion.shock = ease(0, 0.054, age) * (1 - ease(0.054, 0.241, age));
+      motion.hit = ease(0, 0.118, age) * (1 - ease(0.118, 0.547, age));
+      motion.stagger = ease(0.051, 0.218, age) * (1 - ease(0.218, 0.684, age));
+    }
   }
+}
+
+function effort(motion, phase, sequence) {
+  motion.exchange = sequence ?? 0;
+  motion.strain = ease(0.263, 0.549, phase) * (1 - ease(release, 0.691, phase));
+  motion.exhale = ease(release, 0.681, phase) * (1 - ease(0.733, 0.94, phase));
 }
 
 // Reconstruct the launch from the exact release pose, even when playback
@@ -50,6 +85,7 @@ function aim(rig, other, e, tick, floor, events, feed) {
     motion.aim = pitch(foot + 0.85 * unit.high, Math.hypot(dx, dz) - 0.5 * unit.high);
     if (tick < e.tick) return;
     rig.launchTick = e.tick;
+    effort(motion, swing(e, e.tick), e.sequence);
     react(rig, events, e.tick);
     hero.position.set(x, foot, z);
     hero.rotation.set(0, Math.atan2(dx, dz), 0);
@@ -75,18 +111,31 @@ export function duelPose(rig, other, duel, tick, floor, feed) {
   motion.targetHeight = other.unit.high;
   motion.victory = duel.end && duel.winner === rig.side ? clamp((tick - duel.end) / celebration, 0, 1) : 0;
   let phase = 0;
+  let exchange = 0;
   for (const e of duel.events) {
-    if (e.from !== rig.actorId || tick < e.start || tick > e.impact + 14 || e.kind === 'cancelled') continue;
+    if (e.from !== rig.actorId || tick < e.start || tick > e.impact + 14) continue;
+    if (e.kind === 'cancelled') {
+      // A defeated archer is interrupted in the draw. Hold that posture
+      // until the falling rig takes the weight, without emitting a shot.
+      if (rig.fallen && duel.end < e.tick) {
+        phase = swing(e, duel.end);
+        exchange = e.sequence;
+      }
+      continue;
+    }
     motion.blocked = e.defense === 'block' || e.kind === 'block';
     aim(rig, other, e, tick, floor, duel.events, feed);
-    phase = swing(e, tick);
+    phase = swing(e, tick, duel.ready?.[rig.side]);
+    exchange = e.sequence;
   }
+  effort(motion, phase, exchange);
   react(rig, duel.events, tick);
   if (rig.fallen) {
     rig.fell = duel.end;
     const age = (tick - duel.end) * DT;
     motion.fall = clamp(age / 0.9, 0, 1);
     motion.hit = ease(0, 0.11, age) * (1 - ease(0.11, 0.45, age));
+    motion.strain *= 1 - motion.fall;
   }
   return phase;
 }

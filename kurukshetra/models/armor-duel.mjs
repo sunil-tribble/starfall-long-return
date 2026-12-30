@@ -1,4 +1,4 @@
-import {sin} from './armor-forge.mjs';
+import {sin,cos} from './armor-forge.mjs';
 
 export function ease(a,b,x){
   const f=Math.max(0,Math.min(1,(x-a)/(b-a)));
@@ -150,31 +150,40 @@ export function ready(F,R,L,rest,sway,attack){
 }
 
 export function reaction(F,body,chest,hip,head,R,L,motion,cast,time,tip,offset){
-  const {dodge=0,hit=0,block=0,aim=0}=motion;
-  const slip=Math.abs(dodge),guard=block*(1-hit*.48),sign=F.K?1:-1;
-  const sink=.41*guard+.624*slip+.313*hit;
-  const shake=hit*sin(41*time);
+  const {dodge=0,hit=0,block=0,aim=0,shock=hit,stagger=hit,watch=0,recoil=0}=motion;
+  const slip=Math.abs(dodge),guard=block*(1-hit*.48),sign=motion.hitSide??(F.K?1:-1);
+  // Light fighters slip further off the line. The rib cage takes the
+  // first impulse, then the pelvis drops as the back foot catches up.
+  const yieldToHit=F.heavy?.81:1;
+  const sink=.358*guard+.198*recoil+.614*slip+.391*stagger+.077*watch;
+  const tremor=watch*.026*sin(time*7.6);
   body.position.y=Math.max(2.279,body.position.y-sink);
-  body.position.x+=.458*dodge-.24*sign*hit;
-  body.position.z-=.323*slip+.491*hit;
-  hip.rotation.y+=.376*dodge-.251*guard+.314*sign*hit;
-  chest.rotation.x+=.21*guard+.151*slip-.416*hit;
-  chest.rotation.y+=.553*dodge-.267*guard+.371*sign*hit;
-  chest.rotation.z-=.31*dodge-.159*guard+.19*sign*hit;
+  body.position.x+=.552*dodge-sign*(.086*hit+.17*stagger)*yieldToHit+.126*guard;
+  body.position.z-=.278*slip+(.298*hit+.289*stagger)*yieldToHit+.231*recoil-.089*guard;
+  hip.rotation.y+=.341*dodge-.178*guard+.261*sign*stagger;
+  hip.rotation.z+=.081*dodge-.087*sign*stagger;
+  chest.rotation.x+=.187*guard-.212*recoil+.171*slip+(.19*stagger-.23*shock-.343*hit)*yieldToHit+.051*watch;
+  chest.rotation.y+=.56*dodge-.277*guard+.257*recoil+(.282*hit+.138*shock)*sign+tremor;
+  chest.rotation.z-=.349*dodge-.125*guard+(.157*hit+.104*shock)*sign;
   if(F.archer){
     const sight=ease(.176,.441,cast)*ease(.846,.666,cast);
     head.rotation.x*=1-.927*sight;
     head.rotation.y*=1-.822*sight;
   }
-  head.rotation.x+=.19*guard-.29*hit+.051*shake-.82*(aim??0);
-  head.rotation.y+=.145*dodge+.217*sign*hit;
-  head.rotation.z-=.229*dodge-.19*sign*hit;
+  const track=ease(.094,.374,cast)*ease(.881,.689,cast);
+  head.rotation.x+=.119*guard-.133*recoil-.383*hit+.116*shock+.163*stagger-.82*(aim??0)*track+.057*watch;
+  head.rotation.y+=.145*dodge+(.361*hit-.176*shock)*sign-.074*guard;
+  head.rotation.z-=.229*dodge-(.19*hit+.089*stagger)*sign+.133*recoil;
   if(F.heavy||F.weapon==='sword'){
     // Arrest a cut on the opposing guard before its normal follow-through.
     // The strike rebounds into the shoulder while both heels stay planted.
     const brake=ease(.534,.614,cast)*ease(.836,.693,cast);
     const catchWeight=motion.blocked?brake:0;
-    R.rotation.x-=.271*catchWeight;
+    const rebound=motion.blocked?ease(.62,.657,cast)*ease(.821,.657,cast):0;
+    R.rotation.x-=.271*catchWeight+.419*rebound;
+    R.position.z-=.433*rebound;
+    R.position.y+=.301*rebound;
+    chest.rotation.y-=.239*rebound;
     let contact=0;
     if(brake&&motion.separation>0){
       // Use the real blade tip in wrist coordinates, including the curvature
@@ -199,10 +208,10 @@ export function reaction(F,body,chest,hip,head,R,L,motion,cast,time,tip,offset){
   const defend=guard*(1-Math.max(0,1-Math.abs(cast-.59)*6));
   const brace=(o,x,y,z,rx,ry,rz)=>{
     const p=o.position,r=o.rotation;
-    p.x+=(x-p.x)*defend-.313*dodge;
-    p.y+=(y-p.y)*defend+.094*shake;
-    p.z+=(z-p.z)*defend-.161*hit;
-    r.x+=(rx-r.x)*defend-.194*hit;
+    p.x+=(x-p.x)*defend-.313*dodge+.243*sign*(shock-stagger);
+    p.y+=(y-p.y)*defend+.251*shock-.236*stagger+.137*recoil;
+    p.z+=(z-p.z)*defend-.161*hit-.369*recoil;
+    r.x+=(rx-r.x)*defend-.194*hit-.169*recoil;
     r.y+=(ry-r.y)*defend;
     r.z+=(rz-r.z)*defend+.214*sign*hit;
   };
@@ -213,26 +222,44 @@ export function reaction(F,body,chest,hip,head,R,L,motion,cast,time,tip,offset){
     brace(R,-1.411,2.226,1.896,.029,.104,F.heavy?-.99:-.871);
     brace(L,.634,2.019,1.657,-.127,.126,-.178);
   }
+  // The camera sees the eyes follow the opponent's head rather than
+  // looking down the ballistic arc. Undo the head turn, then its bank.
+  offset.set(0,2.781,.154).applyQuaternion(chest.quaternion).add(body.position);
+  const range=Math.max(1,(motion.separation>0?motion.separation/F.meters:20)-offset.z);
+  const high=motion.targetHeight>0?.84*motion.targetHeight/F.meters:offset.y+.415;
+  const azimuth=Math.atan2(-offset.x,range)-head.rotation.y;
+  const elevation=Math.atan2(high-offset.y-.415,Math.hypot(range,offset.x))+head.rotation.x;
+  const c=cos(head.rotation.z),s=sin(head.rotation.z),focus=1-.69*hit;
+  motion.gazeX=focus*Math.max(-.36,Math.min(.36,c*azimuth+s*elevation));
+  motion.gazeY=focus*Math.max(-.31,Math.min(.31,c*elevation-s*azimuth));
 }
 
 // The hips move first. Knees absorb the initial drop, then the torso turns
 // about the pelvis and takes one small bounce. The feet retain their own IK
 // targets throughout, so the planted foot stays down as the back hits.
-export function fallPose(F,u,body,hip,chest,head,R,L){
+export function fallPose(F,u,body,hip,chest,head,R,L,motion){
   const sink=ease(.09,.573,u),down=ease(.378,.862,u),rest=ease(.712,.975,u);
   const yieldArm=ease(.037,.336,u),out=ease(.322,.908,u);
   const bounce=.089*ease(.849,.913,u)*ease(.991,.913,u);
-  const side=F.K?-1:1;
+  const side=motion?.hitSide??(F.K?-1:1);
+  const clutch=ease(.118,.342,u)*ease(.763,.441,u);
+  const lag=ease(.418,.682,u)*ease(.881,.749,u);
+  const headBounce=ease(.848,.921,u)*ease(1,.921,u);
+  if(motion){
+    motion.gazeX*=1-yieldArm;
+    motion.gazeY*=1-yieldArm;
+  }
   const approach=(o,x,y,z,t)=>o.set(o.x+(x-o.x)*t,o.y+(y-o.y)*t,o.z+(z-o.z)*t,o.order);
   body.position.y+=(2.081-body.position.y)*sink;
   body.position.y+=(.79-body.position.y)*down+bounce;
   body.position.z+=(-.93-body.position.z)*sink;
   body.position.z+=(-2.279-body.position.z)*down;
-  body.position.x+=(side*.16-body.position.x)*down;
+  body.position.x+=(side*.16-body.position.x)*down-.193*side*clutch;
   body.rotation.x=-.289*sink-1.209*down+bounce*.69;
-  approach(chest.rotation,.199*(1-down),-.074*side,.074*side*(1-down),sink);
-  approach(hip.rotation,0,-.063*side,0,sink);
-  approach(head.rotation,.281-.211*rest,side*(.162+.331*rest),-.127*side,yieldArm);
+  approach(chest.rotation,.199*(1-down)+.247*clutch,-side*(.074+.236*clutch),side*(.074*(1-down)+.185*clutch),sink);
+  approach(hip.rotation,0,side*(-.063+.188*clutch),0,sink);
+  approach(head.rotation,.233+.196*clutch-.334*lag-.163*rest+.103*headBounce,
+    side*(.162+.331*rest+.16*lag),-side*(.127+.143*clutch),yieldArm);
   const to=(hand,t,x,y,z,a,b,c)=>{
     approach(hand.position,x,y,z,t);
     approach(hand.rotation,a,b,c,t);
@@ -241,8 +268,8 @@ export function fallPose(F,u,body,hip,chest,head,R,L){
   // Lay the longbow on its side as the arm relaxes beyond the hip.
   if(F.archer){
     to(R,yieldArm,-.139,1.907,1.043,-.08,.547,-.983);
-    to(R,out,-2.368,.439,-.198,.438,-.73,.306);
-    to(L,yieldArm,2.29,1.323,.956,.165,-.794,-.338);
+    to(R,ease(.456,.953,u),-2.368,.439,-.198+.134*headBounce,.438,-.73,.306);
+    to(L,yieldArm,2.29,1.323,.956,.139,-1.248,1.178);
     to(L,out,3.076,.925,-.273,-.071,-1.569,.011);
   }else if(F.heavy){
     to(R,yieldArm,-.634,1.271,1.176,-.167,0,.988);
@@ -258,30 +285,45 @@ export function fallPose(F,u,body,hip,chest,head,R,L){
 
 // A sharp exhale before looking up. The hand returns to the heart while the
 // bow descends. Return to guard just as the camera leaves the close-up.
-export function recover(F,u,body,hip,chest,head,R,L){
-  const blend=ease(.079,.344,u)*ease(1,.902,u);
+export function recover(F,u,body,hip,chest,head,R,L,motion){
+  const blend=ease(.054,.298,u)*ease(1,.867,u);
   const breath=ease(.297,.625,u)*ease(.943,.686,u);
   const chin=ease(.349,.638,u)*ease(.97,.793,u);
+  const nod=ease(.139,.327,u)*ease(.523,.375,u);
+  const salute=ease(.264,.516,u)*ease(.898,.711,u);
   const direction=F.K?1:-1;
-  const heavy=F.heavy,archer=F.archer;
+  const {heavy,archer,solar}=F;
+  const humble=F.id==='P13'||F.id==='K18'||F.elder;
+  if(motion){
+    motion.gazeX*=1-blend;
+    motion.gazeY=motion.gazeY*(1-blend)+blend*(.103*chin-.152*nod);
+    motion.exhale=Math.max(motion.exhale??0,nod);
+  }
   const set=(p,x,y,z)=>p.set(p.x+blend*(x-p.x),p.y+blend*(y-p.y),p.z+blend*(z-p.z),p.order);
-  set(body.position,.071*direction,3.368+.208*breath+.162*chin,.093);
-  set(chest.rotation,.144-.291*breath,direction*(.241+.103*breath),.034*direction);
-  set(hip.rotation,.01,direction*.213,.016);
-  set(head.rotation,.247-.577*chin,direction*(.083+.179*breath),direction*(.134-.161*chin));
-  if(archer||F.type===16){
-    set(R.position,-.272-.124*breath,1.536+.362*chin,1.221-.21*breath);
+  set(body.position,direction*(.071-.174*salute),3.416+.109*breath+.142*chin-.178*nod,.093-.12*salute);
+  set(chest.rotation,.091-.248*breath+.161*nod,direction*(.241+.141*breath),.034*direction);
+  set(hip.rotation,.01,direction*(.213-.084*salute),.016);
+  set(head.rotation,.166-(humble?.216:.517)*chin+.184*nod,direction*(.083+.179*breath),direction*(.111-.161*chin));
+  if(solar){
+    // Karna turns to the sun, fist above his brow and bow held wide.
+    set(R.position,-.727-.826*salute,1.318+3.11*salute,1.236-.817*salute);
+    set(R.rotation,-.127-.328*salute,.728-.41*salute,-.716+.967*salute);
+    set(L.position,1.998+.516*salute,1.329+.755*salute,1.384-.761*salute);
+    set(L.rotation,.09,-.621,-.289-.27*salute);
+  }else if(archer||F.type===16){
+    // A quiet hand-to-heart salute. The bow arm yields before the nod.
+    set(R.position,-.374+.467*salute,1.421+.516*salute,1.179-.175*salute);
     set(R.rotation,-.059,.782,-.769-.317*breath);
-    set(L.position,2.163+.122*chin,.952+.462*breath,1.043);
-    set(L.rotation,.129,-.847,-.419-.134*chin);
+    set(L.position,2.163+.302*chin,.964+.226*breath-.183*nod,1.043);
+    set(L.rotation,.129,-.847,-.614-.143*chin);
   }else if(heavy){
-    set(R.position,-1.329-.12*breath,.967+.699*chin,1.204);
-    set(R.rotation,-.111,.169,.773-.489*breath);
+    set(R.position,-1.329+.465*salute,1.142+2.328*salute,1.204-.423*salute);
+    set(R.rotation,-.111-.36*salute,.169,.773-.566*salute);
   }else{
-    const pole=F.weapon==='spear';
-    set(R.position,-1.943,1.17+.357*breath+.647*chin,1.061);
+    const pole=F.weapon==='spear'||F.id==='K21';
+    set(R.position,-1.943+.443*salute,1.17+.357*breath+(pole?.647:2.219)*salute,1.061);
     set(R.rotation,.103,-.137,(pole?.049:.633)-.264*chin);
-    set(L.position,1.466,1.029+.236*breath,1.183);
+    set(L.position,1.466-.743*salute,1.029+.693*salute,1.183);
     set(L.rotation,.146,.492,-.221);
   }
   return blend;

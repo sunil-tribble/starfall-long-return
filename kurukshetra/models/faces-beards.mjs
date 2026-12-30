@@ -1,88 +1,204 @@
 import {sides,tau} from './faces-atelier.mjs';
 
-const {sin,cos,PI,abs,min}=Math;
+const {sin,cos,PI,abs,min,max,exp}=Math;
+const limit=x=>min(1,max(0,x));
 // Length of chin locks, jaw coverage, growth above the jaw, whisker length,
 // moustache curl and drift into the wind.
 const forms={
-  king:   [.36,1.36,.22,.196,-.104,.022],
-  sage:   [.69,1.35,.195,.172,-.144,.024],
-  moustache:[0,0,0,.147,-.023,0],
+  king:   [.36,1.42,.235,.196,-.104,.022],
+  sage:   [.69,1.39,.225,.172,-.144,.024],
+  moustache:[0,0,0,.152,-.023,0],
   handlebar:[0,0,0,.239,.126,0],
   goatee: [.29,.378,.061,.166,.049,.106],
   spike:  [.175,.718,.063,.179,-.042,.044],
-  curled: [.096,1.37,.223,.245,.083,.002],
+  curled: [.096,1.42,.233,.245,.083,.002],
   fork:   [.213,1.22,.174,.147,-.034,.011],
   blade:  [.105,.81,.083,.247,.041,.009],
   braid:  [.366,1.36,.204,.19,-.172,.024],
   trim:   [.073,1.39,.171,.168,-.051,.007],
+  P14:    [.132,1.46,.24,.178,.032,.005],
+  P15:    [.026,1.309,.125,.136,-.006,.002],
+  K14:    [.068,1.46,.219,.207,.092,.003],
+  K15:    [.652,1.49,.232,.199,-.117,.076],
 };
-export function whiskers(h){
-  const {gear,hair,hairTone,surface,sweep,rand,high,mid,n,id}=h;
-  const form=gear?.beard;
-  if(!form)return;
-  const [length,reach,rise,span,bend,drift]=forms[form];
-  const pointed=form==='goatee'||form==='spike';
-  const binding=form==='braid';
-  const split=form==='fork';
-  const salt=id==='K20'||form==='king';
-  const curly=pointed||form==='curled'||form==='blade'||form==='handlebar';
-  const locks=length?n(pointed?18:27,pointed?7:9,pointed?4:6):0;
-  for(let i=0;i<locks;i++){
-    const u=i*2/(locks-1)-1,d=abs(u),a=u*reach;
-    const r=n(.031,.066,.092)*min(1,reach*1.28);
-    const spread=Math.sign(u);
-    const base=.026+.097*d*d;
-    const root=.115+rise*d*d;
-    const face=(v,lift)=>{
-      const p=surface(a,v);
-      p[0]+=sin(a)*lift;
-      p[2]+=cos(a)*lift;
-      return p;
-    };
-    const end=face(base,.046);
-    const ribbon=split?.074*spread:binding?.058*Math.round(2*u):0;
-    const extent=length*(1-.55*d*d)*(.83+.25*rand());
-    const path=[face(root,-.03),face((root+base)*.5,.005),end];
-    for(let j=1;j<=4;j++){
-      const t=j/4,gather=pointed?.94:split?.893:binding?.91:form==='king'?.18:form==='sage'?.985:.64;
-      const dx=ribbon*t+.017*sin(t*7+u*8);
-      const x=end[0]*(1-t*gather)+dx+drift*t*t;
-      const y=base-(extent+.034)*t-.019*sin(u*11)*t;
-      const z=end[2]+t*(.087+.071*sin(t*2.74+u*3))*length-(length<.125?.079:.004)*t*t;
-      path.push([x,y,z]);
+
+// Keep the roots on the actual cheek and the combed ends free. The
+// lengthwise guide blends into a drooping or rising tip past the lip.
+function moustache(h,span,bend){
+  const {hair,hairTone,id,n,high,surface,sweep,rand}=h;
+  const color=id==='K21'?0x382323:id==='K23'?0x5d504d:hairTone;
+  const y0=id==='P14'?.239:id==='K14'?.225:.232;
+  const elder=id==='K15'||id==='K18';
+  const width=id==='P15'?.011:id==='K23'?.017:id==='K14'?.016:.021;
+  for(const side of sides){
+    function arc(t,layer=0) {
+      const u=limit(t);
+      const curl=bend*(bend>0?u**4:u**2);
+      const x=.002+(span-.002)*u-(bend>0?.019*u**6:0);
+      const y=y0-(elder?.026:.042)*sin(u*1.92)+curl+.005*sin(u*PI)+layer*width*(1-u**3);
+      const root=surface(side*Math.asin(x/.273),y);
+      const lift=.002+.011*sin(u*PI)+.003*u+.011*(bend>0?u**4:0);
+      return [side*x,y,root[2]+lift];
     }
-    const tone=salt&&i%5===1?(form==='king'?0xcab69e:0x9b7f68):hairTone;
-    sweep(hair,tone,path,[.003,.75*r,1.16*r,.91*r,.65*r,.0004],n(14,6,3),n(6,4,3),1,true);
-    if(high){
-      for(let j=0;j<6;j++){
-        const phase=rand()*tau,fuzz=.005+rand()*.02;
-        const line=path.map(([x,y,z],k)=>[x+fuzz*cos(k*2+phase),
-          y+.03*rand()-.016,z+r*.83*min(k*.5,1)+.017*cos(k+phase)]);
-        h.fiber(line,.0015+.0024*rand(),13,j%4?undefined:tone,.014);
+    if(high&&elder)for(let i=0;i<11;i++){
+      const q=i/10;
+      const first=surface(side*(.012+q*.34),.24-.02*q);
+      const line=[first];
+      for(let j=0;j<7;j++){
+        const t=j/6,u=.39*q+(1-.39*q)*t;
+        const [x,y,z]=arc(u);
+        line.push([x+side*.029*q*sin(PI*t),y+.017*q+.011*sin(8*t+i),z+.003+.009*sin(9*t+3*q)]);
       }
+      sweep(hair,i%3?color:0xa59386,line,[.002,.01,.007,.0001],15,4,.64,true);
+    }
+    const body=Array.from({length:9},(_,i)=>arc(i/8));
+    sweep(hair,color,body,[.009,width,width*1.11,width*.85,.0005],n(15,7,4),n(7,4,3),.75,true);
+    if(!high)continue;
+    // Individual hairs emerge over the full breadth of the upper lip.
+    // Their staggered terminal lengths keep the two halves from looking
+    // like matching tubes suspended in front of the philtrum.
+    const count=id==='P15'?59:106;
+    for(let i=0;i<count;i++){
+      const start=(i+rand())/count*.688;
+      const layer=rand()*2-1,phase=rand()*tau;
+      const length=.248+.79*rand();
+      const end=min(1,start+length);
+      const root=arc(start);
+      const p=surface(side*Math.asin(abs(root[0])/.275),y0+.014*rand()-.004*start);
+      p[2]-=.003;
+      const path=[p];
+      for(let j=0;j<=6;j++){
+        const t=j/6,u=start+(end-start)*t;
+        const [x,y,z]=arc(u,layer);
+        const spread=.004*sin(phase+t*7);
+        const lift=(id==='P15'?.001:.006)+.013*sin(.35+PI*u*.82)+.004*cos(t*9+phase);
+        path.push([x+side*t*t*(.015*layer+spread),y+.007*layer*t+spread+.006*(1-t)**3,
+          z+lift*(1-layer*layer*.75)*(.82+t*.18)]);
+      }
+      const tone=i%7===0&&id!=='K21'?undefined:color;
+      h.fiber(path,.0011+rand()*.0012,12,tone,.0024);
+    }
+  }
+}
+
+// The boundary follows the masseter. A low recessed shoulder sits under
+// hundreds of tapered cheek hairs, closing the gaps when the jaw opens.
+function jaw(h,form,length,reach,rise,drift) {
+  const {gear,hair,hairTone,surface,sweep,rand,high,mid,n,id}=h;
+  const pointed=form==='goatee'||form==='spike';
+  const binding=form==='braid',split=form==='fork';
+  const silver=id==='K20'||form==='king';
+  const long=length>.16,elder=form==='sage'||form==='K15';
+  const width=min(1,reach*1.3);
+  const rootLine=u=>{
+    const d=abs(u);
+    const patch=.036*exp(-((d*5)**2));
+    return .087+patch+rise*d*d+.009*sin(31*u)+.004*cos(61*u);
+  };
+  function guide(u,t,relief=0,phase=0) {
+    const a=reach*u,d=abs(u),base=.042+.086*d*d;
+    const f=limit(t*(long?3.13:1.91));
+    const v=rootLine(u)*(1-f)+base*f;
+    const [x,y,z]=surface(a,v);
+    const r=limit((t-(long?.32:.525))/(long?.68:.475));
+    const depth=(long?.052:id==='P15'?.019:.031)*(.85+.15*sin(19*u))*sin(f*PI*.57);
+    const offset=depth-.012*(1-f)+relief;
+    const strand=split?.069*Math.sign(u):binding?.071*Math.round(2*u):0;
+    const gather=pointed?.96:split?.893:binding?.923:form==='king'?.31:elder?(id==='K15'?.581:.771):.179;
+    const taper=(1-r*gather);
+    const wave=(elder?.048:.019)*sin(7*r+u*8+phase)*sin(PI*r);
+    const lift=(.007+.014*long)*sin(u*17+phase);
+    const fall=length*(1-.526*d*d)+.028+lift;
+    const tip=elder?.143:long?.035:-.061;
+    return [
+      (x+sin(a)*offset)*taper+strand*r+drift*r*r+wave,
+      y-fall*r-.041*min(1,t*1.64)+.006*r*sin(9*u+phase),
+      z+cos(a)*offset+tip*r*r+(long?.056:.014)*sin(r*PI)*cos(u*5+phase),
+    ];
+  }
+  // A continuous undercoat only reaches the start of the separated tips.
+  h.grid(hair,hairTone,n(68,24,12),n(11,5,3),(u,v)=>{
+    const a=u*2-1,t=(1-v)*(long?.504:.854);
+    const p=guide(a,t,-.005);
+    if(v===0){p[0]*=.85;p[2]-=long?.016:.049;p[1]+=.029;}
+    if(v===1){p[0]*=.92;p[2]-=.019;}
+    return [...p,.54+.12*cos(37*a+6*v),u,1-v];
+  },false);
+  const locks=n(pointed?23:41,pointed?7:11,pointed?4:7);
+  for(let i=0;i<locks;i++){
+    const u=i*2/(locks-1)-1;
+    const phase=.57*sin(11*u)+.29*rand();
+    const r=n(id==='P15'?.012:.017,long?.043:.031,long?.072:.055)*width*(.81+.33*rand());
+    const extent=.896+.166*rand();
+    const path=Array.from({length:10},(_,j)=>{
+      const t=j/9;
+      const p=guide(u,t*extent,.003,phase);
+      p[0]+=(.008+.011*long)*sin(11*t+17*u)*t;
+      p[1]+=t*t*(long?.058:.016)*sin(7*u+phase);
+      return p;
+    });
+    const tone=silver&&i%5===1?(form==='king'?0xbda694:0x9b7f68):hairTone;
+    sweep(hair,tone,path,[.001,.78*r,1.13*r,r,.79*r,.0004],n(long?18:13,6,3),n(6,4,3),1,true);
+    if(!high)continue;
+    for(let j=0;j<6;j++) {
+      const phase=rand()*tau,fuzz=.005+rand()*.012;
+      const line=path.map(([x,y,z],k)=>{
+        const t=k/9,lift=.021*sin(PI*t*.843);
+        return [x+fuzz*cos(k*1.4+phase)+sin(reach*u)*lift,
+          y+.014*sin(phase+k*.831)-t*t*rand()*.018,
+          z+lift*cos(reach*u)+.009*cos(k*1.22+phase)];
+      });
+      h.fiber(line,.001+.0015*rand(),long?17:11,j%3?undefined:tone,.0061);
+    }
+  }
+  if(high)for(let i=0;i<225;i++){
+    const u=2*(i+rand())/225-1;
+    const a=reach*u,v=rootLine(u)+.021*(rand()-.24);
+    const path=[surface(a,v)];
+    const dx=(rand()-.5)*.031,shift=.19+.215*rand();
+    for(let k=1;k<=4;k++){
+      const f=k/4;
+      const p=guide(u+dx*f,f*shift,.006+.012*sin(f*PI));
+      path.push(p);
+    }
+    h.fiber(path,.0009+.0011*rand(),6,i%4?hairTone:undefined,.0028);
+  }
+  // A few long, pale locks lift away from the body of the beard.
+  // These loose sweeps carry the beard away from the throat and let the
+  // wind separate it into an uneven, softly forked edge.
+  if(high&&elder)for(let i=0;i<13;i++){
+    const q=2*i/12-1;
+    const side=q<0?-1:1;
+    const offset=(id==='K15'?.117:.061)*(.53+.47*abs(q));
+    const phase=rand()*tau;
+    const path=Array.from({length:13},(_,k)=>{
+      const t=k/12;
+      const p=guide(q*.87,t,0,.31*sin(4*q));
+      p[0]+=offset*side*(.74*sin(t*PI)+.61*t)*sin(10*t+q*4.42)+t*.056*sin(i*5.7);
+      p[1]+=.056*t*sin(phase)-.047*t*t*sin(17*q);
+      p[2]+=(.055+.049*cos(8*t+phase))*t;
+      return p;
+    });
+    const width=.008+.011*rand();
+    sweep(hair,i%5?hairTone:0x907566,path,[.001,width,width*.86,width*.53,.0004],22,4,.87,true);
+    for(let j=0;j<3;j++){
+      const curl=path.map(([x,y,z],k)=>[
+        x+.019*cos(k+j+phase),y+.024*sin(k*.614+phase+j),z+.023*sin(.84*k+j)]);
+      h.fiber(curl,.0019+rand()*.001,19,undefined,.009);
     }
   }
   if(binding&&mid)for(let i=-1;i<=1;i++){
-    h.jewel(h.metal,gear.metal,[.087*i+.014,-.194+.053*abs(i),.424-.026*abs(i)],.047,.023,.043,n(12,5,4),n(5,3,2));
+    const p=guide(.457*i,.738,.014);
+    h.jewel(h.metal,gear.metal,p,.047,.023,.043,n(12,5,4),n(5,3,2));
   }
-  for(const side of sides){
-    const color=id==='K21'?0x382323:hairTone;
-    const formAt=(t,dy,dz)=>{
-      const u=t/6;
-      const curl=bend*(curly?u**4:u**2);
-      const x=.005+(span-.005)*u-.017*(curly?u**5:0);
-      const y=.229-.042*sin(u*1.96)+.006*sin(u*PI)+curl+dy;
-      const z=.392+.016*sin(u*PI)-.068*(x/.21)**2+dz;
-      return [x*side,y,z];
-    };
-    const arc=Array.from({length:7},(_,j)=>formAt(j,0,0));
-    sweep(hair,color,arc,[.008,.021,.024,.014,.0005],n(14,6,3),n(8,4,3),.77,true);
-    if(high)for(let k=0;k<43;k++){
-      const shift=(rand()-.5)*.041;
-      const path=arc.map((_,j)=>formAt(j+.43*rand(),shift-.009*rand(),.010+.011*rand()));
-      h.fiber(path,.001+.0024*rand(),13,k%4?color:undefined,.0062);
-    }
-  }
+}
+
+export function whiskers(h){
+  const form=h.gear?.beard||h.id;
+  if(!forms[form])return;
+  const [length,reach,rise,span,bend,drift]=forms[form];
+  if(length)jaw(h,form,length,reach,rise,drift);
+  moustache(h,span,bend);
 }
 
 // Broad flat plaits with a center seam and gold cuffs rest in front of the
@@ -115,20 +231,21 @@ export function braids(h){
 }
 export function mohawk(h){
   const {n,hair,hairTone,sweep,high}=h;
-  const count=n(19,9,5);
+  const count=n(26,9,5);
   for(let i=0;i<count;i++){
     const t=i/(count-1);
     const a=2.88*t-.51;
     const line=Array.from({length:7},(_,j)=>{
       const v=j/6;
       const x=.06*sin(9*t+4*v)*(.71+v);
-      const r=.251+.383*v;
+      const r=.251+(.368+.039*sin(18*t))*v;
       return [x,.64+cos(a)*r+.053*sin(i+v),.019-r*sin(a)-.231*v*v];
     });
-    sweep(hair,hairTone,line,[.024,.093,.083,.052,.003],n(13,6,4),n(7,4,3),1,true);
+    sweep(hair,hairTone,line,[.024,.088,.075,.043,.003],n(17,6,4),n(7,4,3),1,true);
     if(high)for(let j=0;j<8;j++){
-      const line2=line.map(([x,y,z],k)=>[x+.089*sin(j+k),y+.035*cos(i+j),z+.044*sin(j)]);
-      h.fiber(line2,.0034,15,undefined,.013);
+      const line2=line.map(([x,y,z],k)=>[x+.068*sin(j+.67*k),y+.052*cos(i+j),z+.051*sin(j)-.008*k]);
+      h.fiber(line2,.0025,16,undefined,.012);
+      if(j<4)sweep(hair,hairTone,line2,[.004,.013,.014,.001],15,4,.7,true);
     }
   }
 }
