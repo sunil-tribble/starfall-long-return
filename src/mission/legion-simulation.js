@@ -1,4 +1,4 @@
-import { legionEngine } from './legion-engine.js?v=1ca7a9a1fd6b';
+import { legionEngine } from './legion-engine.js?v=359fcfbead7b';
 
 let advance;
 self.onmessage = ({ data }) => {

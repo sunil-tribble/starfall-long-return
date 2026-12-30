@@ -1,7 +1,7 @@
 // An open-field battle. All combatants deploy at once and keep their campaign
 // identities, footprints, weapon ranges and weapons. Formation and supply change combat effectiveness.
 import { DT, STATS, find, spawn, stats } from './state.js?v=647e29fe6239';
-import { contactBytes } from './legion-contacts.js?v=5e1869df162a';
+import { contactBytes } from './legion-contacts.js?v=8f2e136e19c5';
 
 export const GRAND_SIZE = 576;
 export const ARMY_SIZE = 50000;
@@ -163,12 +163,16 @@ export function createLegions(player = 0, factions = [0, 1, 2]) {
 }
 
 function selected(s, ids) {
-  const set = ids instanceof Set ? ids : new Set(ids);
+  // The worker receives packed ids. Mark them directly instead of
+  // building a hash table for up to 50,000 entries on every order.
+  const marks = ids instanceof Uint32Array ? new Uint8Array(s.nextId) : null;
+  if (marks) for (const id of ids) marks[id] = 1;
+  const set = marks || ids instanceof Set ? ids : new Set(ids);
   // Deployments stay in side order even when casualties are compacted.
   const group = [];
   for (const u of s.units) {
     if (u.side > s.player) break;
-    if (u.side === s.player && u.hp > 0 && set.has(u.id)) group.push(u);
+    if (u.side === s.player && u.hp > 0 && (marks ? marks[u.id] : set.has(u.id))) group.push(u);
   }
   return group;
 }
@@ -263,7 +267,7 @@ export function legionPreview(s, chosen, cmd) {
   return chosen.length ? layout(s.armies[s.player], chosen, cmd, 'project', slots) : [];
 }
 
-export function legionOrder(s, ids, cmd) {
+export function legionOrder(s, ids, cmd, record) {
   if (s.result) return 'Battle over.';
   const units = selected(s, ids);
   if (!units.length) return 'Select your own troops first.';
@@ -298,6 +302,7 @@ export function legionOrder(s, ids, cmd) {
     } else u.order = type === 'hold' ? hold : { type, target: cmd.target };
     u.focus = undefined;
     u.pass = null;
+    record?.(u);
   }
   return null;
 }
@@ -319,7 +324,7 @@ function contacts(size) {
   contactModule ??= new WebAssembly.Module(Uint8Array.from(atob(contactBytes), (c) => c.charCodeAt(0)));
   const { memory, __heap_base, collisions } = new WebAssembly.Instance(contactModule).exports;
   const offset = __heap_base.value;
-  // Each entry needs a 64-byte hull, 12-byte links and initially two
+  // Each entry needs a 64-byte hull, 12 bytes of cell data and initially two
   // 8-byte pairs. A dense pileup may grow memory and detach both views.
   const pages = Math.ceil((offset + size * (64 + 12 + 16) - memory.buffer.byteLength) / 65536);
   if (pages > 0) memory.grow(pages);
@@ -344,6 +349,7 @@ function frameFor(s) {
       supply: new Uint8Array(area),
       pack: new Uint8Array(s.nextId),
       heads: new Uint32Array(area * s.factions.length),
+      targetOffsets: new Uint32Array(area * s.factions.length),
       rows: new Uint32Array(zones * s.factions.length),
       guides: new Uint32Array(zones * zones * s.factions.length),
       pursuit: new Uint32Array(zones * zones * s.factions.length),
@@ -374,11 +380,45 @@ export function copyLegionPursuit(s, backup, restore = false) {
   return backup;
 }
 
+// Watch where formations move, never which orders a rival issued. Sample
+// every sixteenth unit once per second. Measure net progress toward the
+// center from deployment so a sideways regroup does not signal a raid.
+function assessWings(s) {
+  const reports = s.armies.map(({ rotation }) => ({
+    dx: Math.sin(rotation), dz: Math.cos(rotation), left: 0, right: 0, center: 0, support: 0,
+  }));
+  for (let i = 0; i < s.units.length; i += 16) {
+    const u = s.units[i];
+    if (u.wing !== 'left' && u.wing !== 'right' && u.wing !== 'center' && u.wing !== 'support') continue;
+    const r = reports[u.side];
+    if ((u.x - u.ox) * r.dx + (u.z - u.oz) * r.dz >= .5) r[u.wing] += 16;
+  }
+  // Half a flank (or a battery of similar size) can draw a charge
+  // before the first 3,000-strong center wave commits. Screen just
+  // the approach. Once the armies meet, local contact takes over.
+  const raid = r => r.center < 3000 && Math.max(r.left, r.right, r.support) >= 3600;
+  const single = r => (r.left >= 3600) !== (r.right >= 3600);
+  for (const a of s.armies) {
+    if (a.side === s.player) continue;
+    const left = reports[(a.side + 2) % 3], right = reports[(a.side + 1) % 3];
+    const fromLeft = s.time < 30 && raid(left), fromRight = s.time < 30 && raid(right);
+    // Keep reserves in formation through the first air pass. A feint
+    // must not draw the entire army out while interceptors are en route.
+    if (a.screen && s.time < 16) continue;
+    a.screen = fromLeft || fromRight;
+    a.exposed = fromLeft && single(left) && left.right >= 3600 ? -1 :
+      fromRight && single(right) && right.left >= 3600 ? 1 : 0;
+  }
+}
+
 function snapshot(s) {
+  if (s.time >= 2 && s.time <= 30 && s.tick % 20 === 0) assessWings(s);
   const f = frameFor(s);
   const { heads, rows, next, live, guides } = f;
   guides.fill(0);
   heads.fill(0);
+  f.targetOffsets.fill(0);
+  f.targetEnd = 1;
   f.supply.fill(0);
   f.pack.fill(0);
   rows.fill(0);
@@ -491,40 +531,62 @@ function pursuitTarget({ guides, rows, live, pursuit, threat, threatWeight }, u)
   return live[id];
 }
 
-function acquire({ heads, next, live, rows }, u, reach, range2) {
-  const west = Math.max(0, Math.floor((u.x - reach) / cell));
-  const east = Math.min(stride - 1, Math.floor((u.x + reach) / cell));
-  const north = Math.max(0, Math.floor((u.z - reach) / cell));
-  const south = Math.min(stride - 1, Math.floor((u.z + reach) / cell));
+// Only pack enemy cells reached by a scan. Their linked order breaks ties.
+// Until the march stages hulls, the contact buffer is free. Each target
+// takes four doubles plus at most one cell boundary, within eight per hull.
+function packTargets(f, key, first) {
+  const { live, next, contacts: { data } } = f;
+  const start = f.targetEnd;
+  let p = start + 1;
+  for (let id = first; id; id = next[id]) {
+    const u = live[id];
+    data[p++] = u.x;
+    data[p++] = u.z;
+    data[p++] = u.kind;
+    data[p++] = id;
+  }
+  data[start] = p;
+  f.targetEnd = p;
+  f.targetOffsets[key] = start;
+  return start;
+}
+
+function acquire(f, u, reach, range2) {
+  const { heads, live, rows, targetOffsets, contacts: { data } } = f;
+  const { x, z } = u;
+  const west = Math.max(0, Math.floor((x - reach) / cell));
+  const east = Math.min(stride - 1, Math.floor((x + reach) / cell));
+  const north = Math.max(0, Math.floor((z - reach) / cell));
+  const south = Math.min(stride - 1, Math.floor((z + reach) / cell));
   const penalty = priority[u.kind];
   const mask = (-1 << Math.floor(west / 3)) & (-1 >>> (31 - Math.floor(east / 3)));
-  let best, score = Infinity, nearest = reach * reach;
+  let best = 0, score = Infinity, nearest = reach * reach;
   for (let side = 0; side < 3; side++) {
     if (side === u.side) continue;
     const z0 = side * zones + Math.floor(north / 3);
     if (!((rows[z0] | rows[z0 + 1] | rows[z0 + 2]) & mask)) continue;
     for (let row = side * stride + north; row <= side * stride + south; row++) {
       for (let col = west; col <= east; col++) {
-        const first = heads[row * stride + col];
+        const key = row * stride + col, first = heads[key];
         if (!first) continue;
-        const dx = Math.max(col * cell - u.x, u.x - (col + 1) * cell, 0);
-        const z = (row - side * stride) * cell;
-        const dz = Math.max(z - u.z, u.z - z - cell, 0);
+        const dx = Math.max(col * cell - x, x - (col + 1) * cell, 0);
+        const top = (row - side * stride) * cell;
+        const dz = Math.max(top - z, z - top - cell, 0);
         if (dx * dx + dz * dz > nearest) continue;
-        for (let id = first; id; id = next[id]) {
-          const v = live[id];
-          const d = distance2(u, v);
+        const start = targetOffsets[key] || packTargets(f, key, first), end = data[start];
+        for (let p = start + 1; p < end; p += 4) {
+          const d = (x - data[p]) ** 2 + (z - data[p + 1]) ** 2;
           if (d > nearest) continue;
-          const cost = d + (penalty[v.kind] + (d > range2 ? 1 : 0)) * range2;
+          const cost = d + (penalty[data[p + 2]] + (d > range2 ? 1 : 0)) * range2;
           if (cost >= score) continue;
-          best = v;
+          best = data[p + 3];
           score = cost;
           nearest = Math.min(nearest, cost);
         }
       }
     }
   }
-  return best;
+  return best ? live[best] : undefined;
 }
 
 // A bomb catches adjacent ground troops. A battleship's two secondary
@@ -662,7 +724,7 @@ function intent(s, f, u) {
 // defenders. Pinning on the arrival tick can lock two hulls together.
 const pinned = (u, tick) => u.order.type === 'hold' && (u.order.pin ?? 0) <= tick;
 
-function march(u, goal, tick, arrival) {
+function march(u, goal, tick, arrival, army) {
   const dx = goal.x - u.x, dz = goal.z - u.z;
   const d = Math.sqrt(dx * dx + dz * dz);
   const step = stats(u).speed * DT;
@@ -679,6 +741,15 @@ function march(u, goal, tick, arrival) {
       if (goal.bend != null) {
         const early = remaining / (goal.until - goal.start);
         bend = goal.bend * early;
+        // Keep the main line behind the screen. Reinforce the exposed
+        // flank with an extra flight. Local locks still take priority.
+        if (army.screen) {
+          if (u.wing === 'center') return;
+          // Oruun can cover the approaches at range. The lead escorts
+          // advance with the screen while the capital ships wait.
+          if (u.wing === 'fleet' && !(u.faction === 2 && u.kind === 11 && u.wave === 0)) return;
+          if (u.wing === 'air' && u.wave >= (army.exposed && u.lane === army.exposed ? 3 : 2)) return;
+        }
         // A smooth rolling start carries through each company in turn.
         const t = Math.min(1, (tick - goal.start) / goal.ramp);
         pace *= (1 - goal.gather * early) * (0.22 + 0.78 * t * t * (3 - 2 * t));
@@ -732,7 +803,7 @@ export function stepLegions(s) {
   for (const u of s.units) {
     if (u.hp <= 0) continue;
     const goal = f.goals[u.id];
-    if (goal && goal.hp !== 0) march(u, goal, s.tick, f.arrival);
+    if (goal && goal.hp !== 0) march(u, goal, s.tick, f.arrival, s.armies[u.side]);
     if (u.focus && !f.live[u.focus]?.hp) u.focus = null;
     const p = 8 * ++active;
     data[p] = u.x;
@@ -750,24 +821,33 @@ export function stepLegions(s) {
   f.contacts.run(active, s.tick);
   const positions = f.contacts.data, flags = f.contacts.ids;
   for (const a of s.armies) a.x = a.z = a.count = 0;
+  // Deployment keeps each army together. Accumulate in roster order and
+  // write back once per run, preserving partial sums for mixed rosters.
+  const units = s.units;
   let n = 0;
-  for (const u of s.units) {
-    if (u.hp <= 0) {
-      s.events.push([1, u.id, u.x, u.z]);
-      s.losses[u.side]++;
-      continue;
-    }
-    const p = 8 * (n + 1);
-    u.x = positions[p];
-    u.z = positions[p + 1];
-    if (flags[p * 2 + 15] & ARRIVED) u.order = f.arrival;
-    const a = s.armies[u.side];
-    a.count++;
-    a.x += u.x;
-    a.z += u.z;
-    s.units[n++] = u;
+  for (let i = 0; i < units.length;) {
+    const side = units[i].side, army = s.armies[side], base = n;
+    let x = army.x, z = army.z;
+    do {
+      const u = units[i++];
+      if (u.hp <= 0) {
+        s.events.push([1, u.id, u.x, u.z]);
+        s.losses[side]++;
+        continue;
+      }
+      const p = 8 * (n + 1);
+      u.x = positions[p];
+      u.z = positions[p + 1];
+      if (flags[p * 2 + 15] & ARRIVED) u.order = f.arrival;
+      x += u.x;
+      z += u.z;
+      units[n++] = u;
+    } while (i < units.length && units[i].side === side);
+    army.count += n - base;
+    army.x = x;
+    army.z = z;
   }
-  s.units.length = n;
+  units.length = n;
   const alive = [];
   for (const a of s.armies) {
     if (a.count) {

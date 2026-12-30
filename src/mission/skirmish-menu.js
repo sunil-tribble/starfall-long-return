@@ -230,6 +230,7 @@ function battleGuide(done) {
   openMenu('Grand Battle', `
     <p>Your ${formatCount(ARMY_SIZE)} units start in formation on a ${GRAND_SIZE} × ${GRAND_SIZE} field. Defeat both rivals without reinforcements. Choose <strong>Charge (G)</strong> to attack, or <strong>Start</strong> to hold the line.</p>
     <p><strong>Timing.</strong> Each wing needs time to form up when it leaves the line. Sending the fleet alone can draw both rivals toward your reserves. Keep an escort screen and time the ground advance to meet it.</p>
+    <p><strong>Flanks.</strong> Send a wing or artillery ahead and watch the enemy aircraft. Your rivals can hold back their center and send an extra flight to the threatened flank. Watch for Oruun escorts ahead of their battleships. After the first air pass, advance your center to draw out the reserves.</p>
     <p><strong>Cairn.</strong> Keep a heavy, siege battery, battleship or carrier near your front line to supply ammunition. Isolated troops reload more slowly.</p>
     <p><strong>Serein.</strong> Close with both wings. After reloading, fighters regenerate within 5 tiles of a squadmate. Pull back to heal. Synchronized volleys still deal extra damage.</p>
     <p><strong>Oruun.</strong> Use your longer range to fire first. Guard your rear. You take 6% more damage if a second unit from the attacking army gets at least 1 tile behind you and stays within 5 tiles.</p>

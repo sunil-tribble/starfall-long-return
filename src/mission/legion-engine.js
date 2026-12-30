@@ -1,6 +1,6 @@
 // The simulation can run two ticks ahead while the other worker poses
 // the previous step. An order invalidates both speculative steps.
-import { copyLegionPursuit, createLegions, legionOrder, stepLegions } from './legions.js?v=226c006cd233';
+import { copyLegionPursuit, createLegions, legionOrder, stepLegions } from './legions.js?v=cb5092760be7';
 import { checkpointRanks, LiveFeed } from './live-feed.js?v=18f79b067068';
 import { fillFormationPoses, formationLength } from '../armada/formation.js?v=c80d9a6d0ec1';
 
@@ -10,8 +10,13 @@ function checkpoint(s) {
   const cooldown = new Float64Array(s.nextId), rotation = new Float64Array(s.nextId);
   const focus = new Array(s.nextId), orders = new Array(s.nextId), passes = new Array(s.nextId);
   let saved, pursuit, ranks;
+  function record(u) {
+    focus[u.id] = u.focus;
+    orders[u.id] = u.order;
+    passes[u.id] = u.pass;
+  }
   return {
-    rotation, orders,
+    rotation, orders, record,
     save(previous) {
       pursuit = copyLegionPursuit(s, pursuit);
       const { tick, time, lastAlarm, reason, result, units, armies, losses } = s;
@@ -34,15 +39,14 @@ function checkpoint(s) {
         details[4 * i + 2] = u.focus ?? 0;
         cooldown[id] = u.cooldown;
         rotation[id] = u.rotation;
-        focus[id] = u.focus;
-        orders[id] = u.order;
-        passes[id] = u.pass;
+        record(u);
       }
       const frame = { t: tick + 1, coords, details, events: s.events, shotIds: s.shots };
       return { changes, frame, armies, losses, result, reason, lastAlarm, time };
     },
     restore(roster) {
-      Object.assign(s, saved);
+      // Replaying the same tick twice must not accumulate casualties.
+      Object.assign(s, saved, { armies: saved.armies.map(a => ({ ...a })), losses: saved.losses.slice() });
       copyLegionPursuit(s, pursuit, true);
       const { details, coords } = ranks;
       s.units.length = coords.length / 2;
@@ -72,9 +76,10 @@ export function legionEngine(player, factions) {
     if (tick !== s.tick) throw Error('Grand Battle simulation lost its place');
     if (s.result) return;
     if (command) {
-      const error = legionOrder(s, command.ids, command.cmd);
+      // A second command can rewind to this same tick. Keep the issued
+      // orders without recopying the physical state of every army.
+      const error = legionOrder(s, command.ids, command.cmd, before.record);
       if (error) throw Error(error);
-      before.save();
     }
     stepLegions(s);
     return { revision, ...checkpoints[s.tick % checkpoints.length].save(before) };
