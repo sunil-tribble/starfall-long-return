@@ -2,6 +2,7 @@
 // The simulation can run two ticks ahead while the other worker poses
 // the previous step. An order invalidates both speculative steps.
 import { castFrame, checkpointHeroes } from '../heroes.mjs';
+import { automaticCommand } from '../power-orders.mjs';
 import { copyLegionPursuit, createLegions, legionOrder, stepLegions } from './legions.mjs';
 import { checkpointRanks, LiveFeed } from '../../src/mission/live-feed.mjs';
 import { fillFormationPoses, formationLength } from '../../src/armada/formation.mjs';
@@ -75,7 +76,7 @@ export function legionEngine(player, factions) {
   const s = createLegions(player, factions), roster = [null, ...s.units];
   const checkpoints = Array.from({ length: 3 }, () => checkpoint(s));
   checkpoints[0].save();
-  return ({ tick, command, revision }) => {
+  return ({ tick, command, revision, cinema }) => {
     const before = checkpoints[tick % checkpoints.length];
     if (tick < s.tick && s.tick - tick < checkpoints.length) before.restore(roster);
     if (tick !== s.tick) throw Error('Grand Battle simulation lost its place');
@@ -86,6 +87,16 @@ export function legionEngine(player, factions) {
       const error = legionOrder(s, command.ids, command.cmd, before.record);
       if (error) throw Error(error);
       before.cast();
+    }
+    // Decide automatic casts inside the speculative step. Sending them from
+    // the camera invalidates the next two frames at every release. Unlike
+    // user orders these must disappear on rewind when leaving Cinema.
+    if (cinema && tick && !(tick % 10)) {
+      const cmd = automaticCommand(s, player);
+      if (cmd) {
+        const error = legionOrder(s, [], cmd);
+        if (error) throw Error(error);
+      }
     }
     stepLegions(s);
     return { revision, ...checkpoints[s.tick % checkpoints.length].save(before) };

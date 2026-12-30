@@ -4,7 +4,7 @@ import { legionOrder } from './legions.mjs';
 
 // Unit and army identities are shared with the selection, follow camera and
 // order previews. Reuse those identities as the packed combat frame arrives.
-export function legionStream(s, feed, worker, fail, onReady) {
+export function legionStream(s, feed, worker, fail, onReady, cinema = false) {
   const roster = [null, ...s.units];
   if (feed) {
     const opening = feed.get(feed.latest);
@@ -12,8 +12,8 @@ export function legionStream(s, feed, worker, fail, onReady) {
   }
   let revision = 0, requested = s.tick, failure;
   const waiters = [], pending = [];
-  function request(command) {
-    if (command) {
+  function request(command, reset = false) {
+    if (command || reset) {
       pending.length = 0;
       requested = s.tick;
       revision++;
@@ -22,7 +22,7 @@ export function legionStream(s, feed, worker, fail, onReady) {
     const transfer = [];
     if (buffer) transfer.push(buffer);
     if (endpoints) transfer.push(endpoints);
-    worker.postMessage({ player: s.player, factions: s.factions, tick: requested++, revision, command, buffer, endpoints }, transfer);
+    worker.postMessage({ player: s.player, factions: s.factions, tick: requested++, revision, cinema, command, buffer, endpoints }, transfer);
   }
   worker.onmessage = ({ data }) => {
     if (failure || data.revision !== revision) return;
@@ -43,6 +43,11 @@ export function legionStream(s, feed, worker, fail, onReady) {
   };
   request();
   return {
+    direct(active) {
+      if (active === cinema || failure || s.result) return;
+      cinema = active;
+      request(undefined, true);
+    },
     ready() {
       if (failure) return Promise.reject(failure);
       if (!pending.length && !s.result) return new Promise((resolve, reject) => waiters.push({ resolve, reject }));

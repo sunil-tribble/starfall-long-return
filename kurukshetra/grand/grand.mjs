@@ -4,7 +4,6 @@ import { legionStream } from './runtime/legion-stream.mjs';
 import { BattleFeed } from './feed.mjs';
 import { marshalUI } from './runtime/marshal.mjs';
 import { legionCamera } from './runtime/legion-camera.mjs';
-import { automaticCommand } from './powers.mjs';
 import { duelCamera } from './field-duel-camera.mjs';
 import { powerCamera } from './field-power-camera.mjs';
 import { GrandField } from './field.mjs';
@@ -120,6 +119,7 @@ function wake() {
 function cinema(active) {
   if (active === field.filming) return;
   field.filming = active;
+  stream.direct(active);
   if (active) {
     restored = { shot, yaw: field.yaw };
     ui.hide(false);
@@ -158,8 +158,8 @@ function pause(value) {
     // A deployment order invalidates the workers' preview. Keep the HUD
     // responsive but start interpolation from the fresh pose, with no debt
     // for the time spent resolving the opening formation.
+    debt = DT;
     if (!cinematic) {
-      debt = DT;
       openingOrder = stream.ready();
       openingOrder?.then(() => {
         openingOrder = undefined;
@@ -185,10 +185,6 @@ function advance() {
   while (debt >= DT && !s.result) {
     if (!stream.commit()) return;
     debt -= DT;
-    if (field.filming && !s.result && !(s.tick % 10)) {
-      const cmd = automaticCommand(s, side);
-      if (cmd) stream.order(s, [], cmd);
-    }
   }
   if (s.result) {
     $('pause').disabled = true;
@@ -346,7 +342,7 @@ async function start() {
     /* Use the page default. */
   }
   feed = new BattleFeed(s);
-  stream = legionStream(s, feed, worker, fail, advance);
+  stream = legionStream(s, feed, worker, fail, advance, cinematic);
   $('load').value = 1;
   $('phase').textContent = 'Preparing formations and terrain…';
   field = new GrandField($('world'), s);
@@ -385,7 +381,9 @@ async function start() {
     await stream.ready();
   }
   $('load').value = 4;
-  frame(performance.now());
+  // Use the browser's animation clock from the first presentation. An
+  // eager draw can be newer than the next callback's vsync timestamp.
+  frame(await new Promise(requestAnimationFrame));
   if (failed) return;
   $('boot').hidden = true;
   window.warfront = {
