@@ -274,9 +274,30 @@ export function battlefield(s, canvas, overlay) {
       const travel = rec.travel - (1 - frac) * rec.step;
       const y = u.air ? 2.4 + 0.108 * Math.sin(phase * 2) : 0;
       const size = buildings[code] ?? spans[+code.slice(1)];
+      const range = camera.position.distanceTo(scratch.set(x, y, z));
+      // At ground zoom the camera can enter a passing hull. Use its ground
+      // track for both the flight marker and picking until the ship clears.
+      if (u.air && range < size * 0.82) {
+        const track = project(x, 0.55, z);
+        if (track.clip < -1 || track.clip > 1) continue;
+        // Keep the marker above the command tray during a flyover.
+        track.y = clamp(track.y, 0.1 * innerHeight, 0.7 * innerHeight);
+        const active = selected.has(u.id) || hover?.id === u.id;
+        const tint = color[u.side];
+        shown.push({ x: track.x, y: track.y, r: 18, u });
+        brush.beginPath();
+        brush.arc(track.x, track.y, 14, 0, Math.PI * 2);
+        brush.fillStyle = "#100c0bcc";
+        brush.fill();
+        brush.strokeStyle = active ? "#fff9ce" : tint;
+        brush.lineWidth = active ? 2 : 1;
+        brush.stroke();
+        labels.push([{ x: track.x, y: track.y + 4 }, "▲", tint]);
+        labels.push([{ x: track.x, y: track.y - 20 }, catalog[code].name, tint]);
+        continue;
+      }
       const p = project(x, y + 0.37 * size, z);
-      const scale = px / camera.position.distanceTo(scratch.set(x, y, z));
-      const extent = scale * size;
+      const extent = (px * size) / range;
       if (
         p.clip > 1 ||
         p.x < -extent ||
