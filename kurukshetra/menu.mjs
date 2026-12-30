@@ -33,7 +33,7 @@ $("full").onclick = () =>
     : document.documentElement.requestFullscreen?.();
 $("help").onclick = () => {
   $("page").innerHTML =
-    `<small>Field manual</small><h2>Command the host</h2><p>In Grand Battle, choose an army and deploy. Press <b>Charge</b> to send the entire host forward. Press <b>E</b> to find Krishna or Ashwatthama. Press <b>R</b> for Vishvarupa, or press <b>R</b> and mark the ground for Brahmastra. Each side has one cast. Cinema follows the battle and uses both powers automatically.</p>
+    `<small>Field manual</small><h2>Command the host</h2><p>In Grand Battle, choose an army and deploy. Press <b>Charge</b> to send the entire host forward. Select a hero with <b>7, 8, 9 or 0</b>. Press <b>Y</b> for their repeatable skill or <b>R</b> for their divine weapon. Mark a target when prompted. Each hero has one divine cast per battle. Press <b>J</b> to let both armies fight in Cinema.</p>
   <p>In the campaign and skirmishes, drag over your troops or use <b>Army</b>. Right-click ground to move, an enemy to strike, or use <b>A</b> then click to fight along the way. Tap an action first on touchscreens.</p>
   <p>Send builders to ore. Build a Forge for foot soldiers and a Relay for supplies. Research tiers in the Citadel. At the Sanctum choose your champion. Tier III unlocks Krishna or Ashwatthama and a single divine weapon.</p>
   <p><b>Arrows</b> pan · <b>Wheel</b> zoom · <b>Space</b> pause · <b>Esc</b> cancel an order. Audio is in Hindi with English captions.</p>`;
@@ -98,7 +98,7 @@ function choose(grand) {
   main.innerHTML = `<section class="panel">${back}<small>${grand ? "Grand Battle &nbsp; / &nbsp; 150,000 troops" : "Skirmish"}</small>
   <h2>Choose your army</h2><div class="sides">${names.map((name, i) => `<button class="side ${i === side ? "selected" : ""}" data-i="${i}" style="background-image:linear-gradient(0deg,#090a0f 1%,transparent 62%),url('./art/${name}.webp')"><span>${name}</span><small>${i ? "Ashwatthama · Brahmastra" : "Krishna · Vishvarupa"}</small></button>`).join("")}</div>
   <div class="switches">${grand ? '<button data-view="0">Command</button><button data-view="1">Cinema</button>' : '<button data-host="host">Full armies</button><button data-host="camp">Build from scratch</button><span>·</span>' + ["easy", "normal", "hard"].map((v) => '<button data-level="' + v + '">' + v + "</button>").join("")}</div>
-  <p id="desc"></p><button id="play" class="gold">${grand ? "Deploy 75,000 troops" : "Begin skirmish"} &nbsp; ❯</button>${grand ? "" : '<a class="replay" id="watch">Watch AI battle</a>'}</section>`;
+  <p id="desc"></p><button id="play" class="gold">${grand ? "Deploy 75,000 troops" : "Begin skirmish"} &nbsp; ❯</button>${grand ? '<a class="replay" href="./grand-battle.mp4">Watch the eight heroes ▸</a>' : '<a class="replay" id="watch">Watch AI battle</a>'}</section>`;
   $("back").onclick = home;
   function set() {
     for (const el of main.querySelectorAll("[data-i],[data-level],[data-view],[data-host]")) {
@@ -111,7 +111,7 @@ function choose(grand) {
         if (d.i != null) {
           side = +d.i;
           silence();
-          say(side ? "kaurava" : "pandava", side);
+          if (!grand) say(side ? "kaurava" : "pandava", side);
         }
         if (d.level) difficulty = d.level;
         if (d.view) cinema = !!+d.view;
@@ -124,10 +124,10 @@ function choose(grand) {
         "battle.html?watch=1&side=" + side + "&level=" + difficulty + "&host=" + muster;
     $("desc").textContent = grand
       ? cinema
-        ? "Follow the fighting with the battlefield camera."
+        ? "Follow eight heroes as both armies charge. Press J to take command."
         : side
-          ? "Lead Ashwatthama and unleash Brahmastra."
-          : "Lead Krishna and summon Vishvarupa."
+          ? "Command Karna, Duryodhana, Bhishma and Ashwatthama."
+          : "Command Arjuna, Bhima, Yudhishthira and Krishna."
       : muster === "camp"
         ? "Start with six builders and a Citadel."
         : "Start with both bases at Tier III and your champions in the field.";

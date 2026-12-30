@@ -31,7 +31,8 @@ const hints = {
 };
 const hotkeys = {
   army: 'F', left: '1', center: '2', right: '3', support: '4', air: '5', fleet: '6',
-  charge: 'G', assault: 'Q', move: 'M', hold: 'H', rally: 'T', commander: 'E', ultimate: 'R',
+  charge: 'G', assault: 'Q', move: 'M', hold: 'H', rally: 'T', commander: 'E', ultimate: 'R', skill: 'Y',
+  hero0: '7', hero1: '8', hero2: '9', hero3: '0',
   line: 'L', wedge: 'B', column: 'N',
 };
 const symbols = {
@@ -138,7 +139,7 @@ function commandDeck(s, units, go, act) {
         press(button, !!picked && picked === alive && (id === 'army' || chosen.length < units.length));
         button.classList.toggle('partial', !!picked && picked < alive);
       }
-      set($('picked'), chosen.length === 1 ? design(chosen[0].kind, side).name : formatCount(chosen.length) + ' selected');
+      set($('picked'), chosen.length === 1 ? design(chosen[0].kind, side, chosen[0].slot).name : formatCount(chosen.length) + ' selected');
     }
     for (const id of [...orders, ...formations]) {
       const button = buttons.get(id);
@@ -311,7 +312,7 @@ export function marshalUI({ s, field, feed, display, project, go, target, paused
       front = Math.min(front, z);
       rear = Math.max(rear, z);
     }
-    const dock = $('dock').offsetHeight;
+    const dock = $('dock').offsetHeight + $('summon').offsetHeight;
     const focal = .5 * innerHeight * field.camera.projectionMatrix.elements[5];
     const depth = rear - front;
     // At deployment pitch the nearest rank can be cos(1.12) × depth
@@ -347,7 +348,7 @@ export function marshalUI({ s, field, feed, display, project, go, target, paused
     toast(caption + '  ·  ' + formatCount(selected.size) + (selected.size === 1 ? ' unit' : ' units'));
   }
   function action(id, add, pressed) {
-    if (id === 'ultimate' || id === 'commander') return powers.action(id);
+    if (id === 'ultimate' || id === 'commander' || id === 'skill' || id.startsWith('hero')) return powers.action(id);
     if (divisions.includes(id)) {
       const group = id === 'army' ? units : units.filter((u) => u.wing === id);
       if (!group.length) return toast(labels[id] + ' has fallen');
@@ -447,7 +448,7 @@ export function marshalUI({ s, field, feed, display, project, go, target, paused
     if (u.side !== side) return submit({ type: 'attack', target: u.id });
     const now = performance.now();
     if (u.id === tap?.id && now - tap.at < 380)
-      select(units.filter((v) => v.kind === u.kind), shift);
+      select(units.filter((v) => v.kind === u.kind && (u.kind || u.slot === v.slot)), shift);
     else if (shift && selected.delete(u.id)) syncSelection();
     else select([u], shift);
     tap = { id: u.id, at: now };
@@ -522,7 +523,7 @@ export function marshalUI({ s, field, feed, display, project, go, target, paused
     $('tools').hidden = $('command').hidden = value;
   }
   const shortcuts = new Map(Object.entries(hotkeys).map(([id, key]) => [
-    (Number(key) ? 'Digit' : 'Key') + key, id,
+    (/^[0-9]$/.test(key) ? 'Digit' : 'Key') + key, id,
   ]));
   addEventListener('keydown', (e) => {
     if (e.defaultPrevented || $('modal').open || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -587,7 +588,7 @@ export function marshalUI({ s, field, feed, display, project, go, target, paused
   function instructions(now) {
     if (s.result) return 'Battle over  ·  Open Menu for results';
     if (now < until) return message;
-    if (mode === 'ultimate') return 'Mark a point inside the gold ring';
+    if (mode === 'ultimate') return powers.tip();
     if (!selected.size) return touch ? 'Tap Army or choose a wing' : 'Choose a wing or press F for the army';
     if (mode) {
       const tip = mode === 'move' ? 'Choose a destination' : 'Target an enemy or advance on ground';
@@ -734,7 +735,7 @@ export function marshalUI({ s, field, feed, display, project, go, target, paused
       lastTick = s.tick;
       changed = false;
     }
-    powers.update();
+    powers.update(chosen);
     set($('notice'), instructions(now));
     if (now >= nextMap) {
       minimap(chosen);
@@ -773,9 +774,9 @@ export function marshalUI({ s, field, feed, display, project, go, target, paused
   function status() {
     return {
       player: side, selected: [...selected], mode, formation,
-      units: s.units.map(({ id, side, kind, wing, hp, x, z, order }) => {
+      units: s.units.map(({ id, side, kind, wing, hero, slot, hp, x, z, order }) => {
         const v = field.screen.get(id);
-        return { id, side, kind, wing, hp, x, z, order, screen: v ? { x: v.sx, z: v.sy } : null };
+        return { id, side, kind, wing, hero, slot, hp, x, z, order, screen: v ? { x: v.sx, z: v.sy } : null };
       }),
     };
   }

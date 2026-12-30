@@ -1,24 +1,35 @@
 import { DT } from '../src/mission/state.mjs';
-import { active, heroes, ultimates, inner, radii, reach } from './powers.mjs';
-import { $, formatCount } from './ui.mjs';
+import { catalog } from '../data.mjs';
+import { active, powerError, powerSpec, powerState, powerTarget } from './powers.mjs';
+import { $, impact } from './ui.mjs';
 import { colors } from './roster.mjs';
 
 const set = (node, text) => { if (node.textContent !== text) node.textContent = text; };
-const seconds = (end, tick) => ((end - tick) * DT).toFixed(1) + 's';
+const attr = (node, key, value) => {
+  if (node.getAttribute(key) !== String(value)) node.setAttribute(key, value);
+};
+const seconds = (end, now) => (Math.max(0, end - now) * DT).toFixed(1) + 's';
+const cost = spec => spec.cooldown ? spec.cooldown + 's cooldown' : 'Once per battle';
+const target = spec => spec.input === 'point' ? 'Aim' : 'Self';
 
-// Project the same rings as the simulation uses for distance tests. At
-// command zoom the terrain can cross the camera, so clip the far arc.
-function ring(ctx, p, radius, project, tint, fill) {
+// Project the same radii as the simulation. Clip the far arc when terrain
+// crosses the camera at command zoom.
+function ring(ctx, p, radius, project, tint, fill, heading = 0, arc = Math.PI) {
   ctx.beginPath();
-  let open = false;
+  let open = arc === Math.PI;
+  if (!open) {
+    const [x, y] = project(p);
+    ctx.moveTo(x, y);
+  }
   for (let i = 0; i <= 96; i++) {
-    const t = i * Math.PI / 48;
+    const t = heading - arc + i * arc / 48;
     const [x, y, z] = project({ x: p.x + radius * Math.cos(t), z: p.z + radius * Math.sin(t) });
     if (z > 1 || z < -1) { open = true; continue; }
     if (open) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
     open = false;
   }
+  if (arc !== Math.PI) ctx.closePath();
   ctx.lineWidth = 2;
   ctx.strokeStyle = tint;
   ctx.stroke();
@@ -28,115 +39,317 @@ function ring(ctx, p, radius, project, tint, fill) {
   }
 }
 
-export function powerControls({ s, aim, mode, toast, select, project, order, go, ready, start }) {
-  const side = s.player, commander = s.commanders[side], hero = heroes[side], spell = ultimates[side];
-  const summon = $('summon'), cast = $('ultimate'), portrait = $('commander'), cancel = $('cancelPower');
-  portrait.title = 'Select and center on ' + hero.name + ' (E)';
-  portrait.innerHTML = `<img src="../art/${hero.id}.webp" alt="${hero.name}"><i></i><kbd>E</kbd>`;
-  const health = portrait.querySelector('i');
-  cast.title = side
-    ? 'Mark a strike within ' + reach + ' tiles. After 4s, enemies take 260 damage inside the core and 100 in the outer ring. One use.'
-    : 'Transform Krishna for 12s. Six pulses deal 32 damage each. The first shields nearby allies for 30 HP for 6s. One use.';
-  cast.innerHTML = `<img src="../art/${spell.id}.webp" alt=""><span>${spell.name}<small></small></span><kbd>R</kbd>`;
-  const detail = cast.querySelector('small');
-  const alert = $('omen');
-  function focus(point, radius) {
-    const d = Math.max(1, innerHeight / innerWidth) * radius;
-    if (point.kind === 'P17') go(point.x, point.z, d, 11, .47);
-    else if (point.kind === 'K17') go(point.x, point.z, d, 9, .73);
-    else go(point.x, point.z, d, .23);
+function preview(ctx, s, u, spec, point, project) {
+  ctx.setLineDash([6, 5]);
+  ring(ctx, u, spec.range, project, '#ffda87');
+  ctx.setLineDash([]);
+  if (!point) return;
+  const valid = Math.hypot(point.x - u.x, point.z - u.z) <= spec.range;
+  const tint = valid ? '#ff833d' : '#ad9f9f';
+  const end = powerTarget(s, u, spec, point);
+  const dx = end.x - u.x, dz = end.z - u.z, length = Math.hypot(dx, dz);
+  if (spec.halfAngle) {
+    const heading = Math.atan2(dz, dx);
+    ring(ctx, u, length, project, tint, true, heading, spec.halfAngle);
+    if (spec.coreAngle) ring(ctx, u, length, project, valid ? '#ffe891' : tint, true, heading, spec.coreAngle);
+    return;
   }
-  function invoke(point = {}) {
-    const error = order(s, [], { type: 'ultimate', ...point });
+  if (spec.halfWidth && length) {
+    const nx = -dz * spec.halfWidth / length, nz = dx * spec.halfWidth / length;
+    ctx.beginPath();
+    for (const [p, sign] of [[u, 1], [end, 1], [end, -1], [u, -1]]) {
+      const [x, y] = project({ x: p.x + nx * sign, z: p.z + nz * sign });
+      ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.strokeStyle = tint;
+    ctx.fillStyle = tint + '38';
+    ctx.stroke(); ctx.fill();
+    if (spec.code === 'P14') return;
+  }
+  if (spec.code === 'P16') {
+    // Divine passage selects nearby companions at departure.
+    ring(ctx, u, spec.radius, project, '#77e2ff', true);
+    const [x, y] = project(u), [tx, ty] = project(point);
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(tx, ty);
+    ctx.strokeStyle = tint;
+    ctx.stroke();
+  }
+  if (spec.code === 'P16' || !spec.radius) {
+    const [x, y] = project(end);
+    ctx.beginPath();
+    ctx.arc(x, y, 8, 0, 2 * Math.PI);
+    ctx.strokeStyle = tint;
+    ctx.stroke();
+    return;
+  }
+  ring(ctx, end, spec.radius, project, tint, true);
+  if (spec.innerRadius) ring(ctx, end, spec.innerRadius, project, valid ? '#ffe891' : tint, true);
+}
+
+function champion(u, slot, action) {
+  const button = document.createElement('button'), hero = catalog[u.hero];
+  const key = (slot + 7) % 10;
+  if (slot === 3) button.id = 'commander';
+  button.dataset.command = 'hero' + slot;
+  button.setAttribute('aria-keyshortcuts', slot === 3 ? '0 E' : key);
+  button.innerHTML = `<img alt="" draggable="false" src="../art/${u.hero}-thumb.webp">
+    <kbd>${slot === 3 ? '0 / E' : key}</kbd><b>${hero.name}</b><i></i>`;
+  button.onclick = () => action(button.dataset.command);
+  $('champions').append(button);
+  const bar = button.querySelector('i');
+  return { button, bar, u, name: hero.name, key };
+}
+
+// Match the tactical map's rotation for the Kaurava player. A separate
+// layer keeps the range ring visible between radar refreshes during pause.
+function mapRange(s) {
+  const overlay = $('mapRange'), radar = $('radar'), ctx = overlay.getContext('2d');
+  overlay.width = overlay.height = s.size;
+  let width, height;
+  return (u, radius) => {
+    if (!u) {
+      if (!overlay.hidden) overlay.hidden = true;
+      return;
+    }
+    if (overlay.hidden || width !== innerWidth || height !== innerHeight) {
+      const rect = radar.getBoundingClientRect();
+      Object.assign(overlay.style, { left: rect.left + 'px', top: rect.top + 'px',
+        width: rect.width + 'px', height: rect.height + 'px', transform: radar.style.transform });
+      width = innerWidth;
+      height = innerHeight;
+      overlay.hidden = false;
+    }
+    ctx.clearRect(0, 0, s.size, s.size);
+    ctx.beginPath();
+    ctx.arc(u.x, u.z, radius, 0, Math.PI * 2);
+    ctx.lineWidth = 15;
+    ctx.strokeStyle = '#21121e';
+    ctx.stroke();
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = '#ffdf78';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(u.x, u.z, 11, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffdf78';
+    ctx.fill();
+  };
+}
+
+export function powerControls({ s, aim, mode, toast, select, project, order, go, ready, start }) {
+  const side = s.player, heroes = s.heroes[side], cards = heroes.map((u, i) => champion(u, i, action));
+  const guide = $('guide'), insight = $('insight'), omen = $('omen');
+  const markMap = mapRange(s);
+  const spells = [true, false].map(regular => {
+    const id = regular ? 'skill' : 'ultimate';
+    const cast = $(id), cancel = $(regular ? 'cancelSkill' : 'cancelPower');
+    cast.onclick = () => action(id);
+    cancel.onclick = () => {
+      if (mode() === 'ultimate' && regular === targeting) return aim();
+      const error = order(s, [], { type: 'cancelPower', slot, regular });
+      toast(error || powerSpec(side, slot, regular).name + ' ended');
+    };
+    return { cast, cancel, regular };
+  });
+
+  // The active champion persists independently of wing orders. A single
+  // hero selected on the field also becomes the caster for the two keys.
+  let slot = 3, shown, previous, targeting, pinned = false;
+  function focus(p) {
+    const scale = Math.max(1, innerHeight / innerWidth);
+    if (p.hero) go(p.x, p.z, 8.5, .67, .44, p.id);
+    else if (p.kind === 'P17') go(p.x, p.z, 171 * scale, 11, .47);
+    else if (p.kind === 'K17') go(p.x, p.z, 242 * scale, 9, .73);
+    else if (p.angle || p.width) {
+      const length = Math.hypot(p.x - p.fromX, p.z - p.fromZ);
+      go((p.x + p.fromX) / 2, (p.z + p.fromZ) / 2, Math.max(95, length * 2.75) * scale, .23);
+    } else go(p.x, p.z, Math.max(16, (p.radius ?? 0) * 3.6) * scale, .23);
+  }
+  function tip() {
+    const spec = powerSpec(side, slot, targeting);
+    return spec.name + ' · Aim inside the gold ring';
+  }
+  function invoke(point) {
+    const error = order(s, [], { type: targeting ? 'skill' : 'ultimate', slot, ...point });
     if (error) return toast(error);
     aim();
-    focus(s.powers[side], side ? 242 : 171);
+    const p = powerState(s, side, slot, targeting);
+    focus(p);
+    toast(cards[slot].name + ' · ' + powerSpec(side, slot, targeting).name);
     if (ready()) start();
   }
-  function action(name) {
+  function action(id) {
     if (s.result) return;
-    if (name === 'commander') {
-      if (!commander.hp) return toast(hero.name + ' has fallen');
-      select([commander]);
-      focus(commander, 16);
+    hideGuide();
+    if (id === 'commander' || id.startsWith('hero')) {
+      const index = id === 'commander' ? 3 : Number(id.at(-1));
+      const { u, name } = cards[index];
+      if (!u.hp) return toast(name + ' has fallen');
+      slot = index;
+      select([u]);
+      const live = active(s, side, slot);
+      focus(live?.kind === 'P17' ? live : u);
+      toast(name + ' · ' + Math.ceil(u.hp) + ' / ' + u.max + ' HP');
       return;
     }
-    if (s.powers[side]) {
-      if (active(s, side)) focus(s.powers[side], side ? 242 : 171);
-      else toast(spell.name + ' has already been used');
-      return;
+    const regular = id === 'skill';
+    if (mode() === 'ultimate' && targeting === regular) return aim();
+    const live = active(s, side, slot, regular);
+    if (live) { aim(); return focus(live); }
+    const error = powerError(s, side, slot, regular);
+    if (error) return toast(error);
+    const spec = powerSpec(side, slot, regular);
+    targeting = regular;
+    if (spec.input === 'self') {
+      aim();
+      return invoke();
     }
-    if (!commander.hp) return toast(hero.name + ' has fallen');
-    if (!side) return invoke();
-    if (mode() === 'ultimate') return aim();
-    focus(commander, 457);
+    const u = heroes[slot];
+    go(u.x, u.z, Math.max(1, innerHeight / innerWidth) * spec.range * 3.8, .23);
     aim('ultimate');
   }
-  portrait.onclick = () => action('commander');
-  cast.onclick = () => action('ultimate');
-  cancel.onclick = () => {
-    const error = order(s, [], { type: 'cancelPower' });
-    if (error) return toast(error);
-    toast(spell.name + ' ended');
+
+  function hideGuide() {
+    pinned = false;
+    insight.hidden = true;
+    attr(guide, 'aria-expanded', false);
+  }
+  guide.onclick = () => {
+    if (pinned) return hideGuide();
+    pinned = true;
+    attr(guide, 'aria-expanded', true);
+    insight.hidden = false;
   };
-  alert.onclick = () => {
-    const p = active(s, 1) ?? active(s, 0);
-    if (p) focus(p, p.radius * 3.5);
+  document.addEventListener('pointerdown', e => {
+    if (!e.target.closest('#summon')) hideGuide();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Escape' && pinned) {
+      e.preventDefault();
+      hideGuide();
+    } else if (!['Enter', 'Space'].includes(e.code)) hideGuide();
+  });
+  for (const { cast } of spells) {
+    cast.parentElement.onpointerenter = e => {
+      if (e.pointerType === 'mouse' && !mode()) insight.hidden = false;
+    };
+    cast.parentElement.onpointerleave = () => { if (!pinned) hideGuide(); };
+  }
+
+  function bind() {
+    const { name, u } = cards[slot];
+    insight.innerHTML = `<h3><img alt="" src="../art/${u.hero}-thumb.webp">${name}<span></span></h3>`;
+    for (const spell of spells) {
+      const { cast, regular } = spell, spec = powerSpec(side, slot, regular);
+      const mark = !regular && slot === 3 ? `<img alt="" src="../art/${side ? 'K' : 'P'}17-thumb.webp">`
+        : `<svg aria-hidden="true" viewBox="0 0 40 40"><use href="#${regular ? 'bow' : 'star'}"/></svg>`;
+      cast.innerHTML = mark + `<span>${spec.name}<small></small></span><kbd>${regular ? 'Y' : 'R'}</kbd><i></i>`;
+      spell.label = cast.querySelector('small');
+      spell.bar = cast.querySelector('i');
+      spell.spec = spec;
+      const section = document.createElement('section');
+      section.innerHTML = `<h4>${spec.name}<span>${cost(spec)}</span></h4><p>${spec.description}</p><b></b>`;
+      insight.append(section);
+      spell.result = section.querySelector('b');
+    }
+    shown = slot;
+  }
+  function updateSpell({ regular, cast, label, bar, cancel, result, spec }, tick) {
+    const p = powerState(s, side, slot, regular), live = active(s, side, slot, regular);
+    const aiming = mode() === 'ultimate' && regular === targeting;
+    const cooldown = regular && p?.ready > tick;
+    const error = powerError(s, side, slot, regular);
+    const status = aiming ? 'Choose target' : live ? seconds(p.end, tick) + ' active' :
+      p && !regular ? p.cancelled ? 'Interrupted' : impact(p, true) :
+      !heroes[slot].hp ? 'Fallen' : cooldown ? seconds(p.ready, tick) + ' left' :
+      error ? 'Unavailable' : target(spec) + ' · ' + (regular ? spec.cooldown + 's' : 'Once');
+    set(label, status);
+    set(result, p ? impact(p) : '');
+    attr(cast, 'aria-pressed', aiming || !!live);
+    attr(cast, 'aria-label', spec.name + ' · ' + status + '. ' + cost(spec) + '. ' + spec.description);
+    const disabled = !!s.result || !!error && !live;
+    const hideCancel = !!s.result || !aiming && !live;
+    if (cast.disabled !== disabled) cast.disabled = disabled;
+    if (cancel.hidden !== hideCancel) cancel.hidden = hideCancel;
+    if (!cancel.hidden) {
+      attr(cancel, 'title', aiming ? 'Cancel aim' : 'End ' + spec.name + (regular ? '' : ' without restoring the charge'));
+      attr(cancel, 'aria-label', cancel.title);
+    }
+    const fraction = live ? (p.end - tick) / (p.end - p.start) : cooldown ? (tick - p.start) / (p.ready - p.start) : 0;
+    bar.style.transform = 'scaleX(' + fraction + ')';
+  }
+
+  function alertPower() {
+    // Preserve the blast warning even when several powers overlap.
+    const commander = active(s, 1) ?? active(s, 0);
+    if (commander) return commander;
+    for (const team of [1 - side, side]) {
+      for (let i = 0; i < 3; i++) {
+        const p = active(s, team, i);
+        if (p) return p;
+      }
+    }
+  }
+  omen.onclick = () => {
+    const p = alertPower();
+    if (p) focus(p);
   };
-  function update() {
+  function update(chosen) {
+    if (chosen !== previous && chosen.length === 1 && chosen[0].hero) slot = chosen[0].slot;
+    previous = chosen;
+    if (slot !== shown) bind();
+    if (mode() === 'ultimate' && powerError(s, side, slot, targeting)) aim();
     const tick = s.tick + 1;
-    const p = s.powers[side], live = active(s, side);
-    if (mode() === 'ultimate' && (!commander.hp || p)) aim();
-    const aiming = mode() === 'ultimate';
-    const label = live ? seconds(p.end, tick) + ' · Active' : p?.cancelled ? 'Interrupted' :
-      p ? formatCount(p.kills) + ' slain' : !commander.hp ? hero.name + ' fallen' :
-      aiming ? 'Choose a target' : hero.name + ' · Ready';
-    set(detail, label);
-    const pressed = aiming || !!live;
-    if ((cast.getAttribute('aria-pressed') === 'true') !== pressed) cast.setAttribute('aria-pressed', pressed);
-    if (cancel.hidden !== !live) cancel.hidden = !live;
-    const disabled = !!s.result || !live && (!!p || !commander.hp);
-    if (disabled !== cast.disabled) cast.disabled = disabled;
-    if (portrait.disabled !== !commander.hp) portrait.disabled = !commander.hp;
-    health.style.transform = 'scaleX(' + commander.hp / commander.max + ')';
-    summon.classList.toggle('casting', !!live);
-    const k = active(s, 1), v = active(s, 0);
-    if ((!k && !v) !== alert.hidden) alert.hidden = !k && !v;
-    if (!alert.hidden) {
-      const info = k ? 'Brahmastra · ' + (side ? 'Impact in ' : 'Evacuate · ') + seconds(k.end, tick)
-        : 'Vishvarupa · Pulse ' + Math.min(v.count + 1, v.pulses.length) + ' in ' + seconds(v.pulses[v.count], tick);
-      set(alert, info);
-      alert.style.setProperty('--alert', colors[k ? 1 : 0]);
+    for (const [i, { button, bar, u, name, key }] of cards.entries()) {
+      const spent = !!powerState(s, side, i);
+      const life = u.hp ? Math.ceil(u.hp) + ' / ' + u.max + ' HP' : 'Fallen';
+      const use = spent ? 'Divine power used' : 'Divine power ready';
+      attr(button, 'aria-pressed', i === slot);
+      attr(button, 'aria-label', name + ' · ' + life + (u.hp ? ' · ' + use : ''));
+      attr(button, 'title', name + ' (' + key + ') · ' + life + (u.hp ? ' · ' + use : ''));
+      if (button.disabled !== !u.hp) button.disabled = !u.hp;
+      bar.style.transform = 'scaleX(' + u.hp / u.max + ')';
+      button.classList.toggle('spent', spent);
+      button.classList.toggle('casting', !!(active(s, side, i) || active(s, side, i, true)));
+      if (i === slot) set(insight.querySelector('h3 span'), life);
+    }
+    for (const spell of spells) updateSpell(spell, tick);
+    const p = alertPower();
+    if (omen.hidden !== !p) omen.hidden = !p;
+    if (p) {
+      const name = powerSpec(p.side, p.slot).name;
+      const info = p.kind === 'K17' ? (side ? 'Impact in ' : 'Evacuate · ') :
+        p.pulses.length > 1 ? 'Pulse ' + (p.count + 1) + ' in ' : 'Cast in ';
+      set(omen, name + ' · ' + info + seconds(p.pulses[p.count], tick));
+      omen.style.setProperty('--alert', colors[p.side]);
     }
   }
   function draw(ctx, point) {
     ctx.save();
     if (mode() === 'ultimate') {
-      ctx.setLineDash([6, 5]);
-      ring(ctx, commander, reach, project, '#ffda87');
-      ctx.setLineDash([]);
-      if (point) {
-        const inRange = Math.hypot(point.x - commander.x, point.z - commander.z) <= reach;
-        const color = inRange ? '#ff5a23' : '#998888';
-        ring(ctx, point, radii[side], project, color, true);
-        ring(ctx, point, inner, project, inRange ? '#ffe891' : color, true);
-      }
-    }
-    if (commander.hp && !active(s, side)) {
-      const [x, y, depth] = project(commander);
-      if (depth >= -1 && depth <= 1) {
-        ctx.translate(x, y - 10);
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(-6, -8); ctx.lineTo(0, -16); ctx.lineTo(6, -8); ctx.closePath();
-        ctx.strokeStyle = '#fff3bf';
-        ctx.fillStyle = colors[side];
-        ctx.shadowBlur = 4; ctx.shadowColor = '#000';
-        ctx.fill(); ctx.stroke();
-      }
+      const spec = powerSpec(side, slot, targeting);
+      markMap(heroes[slot], spec.range);
+      preview(ctx, s, heroes[slot], spec, point, project);
+    } else markMap();
+    ctx.lineWidth = 1.6;
+    ctx.shadowBlur = 4;
+    ctx.shadowColor = '#000';
+    for (const u of heroes) {
+      if (!u.hp || active(s, side, u.slot)) continue;
+      const [x, y, depth] = project(u, 2.4);
+      if (Math.abs(depth) > 1) continue;
+      const focused = slot === u.slot;
+      ctx.save();
+      ctx.translate(x, y - 16);
+      ctx.beginPath();
+      const r = focused ? 7 : 4;
+      ctx.moveTo(0, r + 2); ctx.lineTo(-r, 0); ctx.lineTo(0, -r - 2); ctx.lineTo(r, 0); ctx.closePath();
+      ctx.strokeStyle = focused ? '#fff3bf' : '#381f09';
+      ctx.fillStyle = focused ? colors[side] : '#ffd883';
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
     }
     ctx.restore();
   }
-  return { action, invoke, update, draw };
+  return { action, invoke, update, draw, tip };
 }

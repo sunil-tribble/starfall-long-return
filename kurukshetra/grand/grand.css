@@ -47,6 +47,7 @@ body.grand {
   box-shadow: 0 12px 42px #0008, inset 0 1px #ffe4b02d;
 }
 .grand #radar { border-color: #ba985e }
+.grand #mapRange { position: absolute; pointer-events: none }
 .grand #dock button {
   color: #f7e6cb;
   background: linear-gradient(165deg, #322b38, #191620);
@@ -72,16 +73,20 @@ body.grand {
 .grand .formation-status span { color: #dfc9b3 }
 .grand #notice { background: #150f1bec; border-color: var(--rim); color: #ffe2ae }
 .grand dialog { background: linear-gradient(133deg, #242131, #120f1b 65%); border-color: var(--rim); width: min(562px, 95vw) }
-.grand dialog .eyebrow { margin-bottom: 10px }
-.grand dialog p { font-size: 14px }
+.grand dialog[open] { display: flex; flex-direction: column; max-height: 94dvh }
+.grand dialog .eyebrow { margin-bottom: 8px }
+.grand dialog h2 { margin-bottom: 10px }
+.grand dialog .report { overflow: auto; overscroll-behavior: contain }
+.grand dialog p { font-size: 14px; line-height: 1.42; margin: 0 0 10px }
 .grand dialog p strong { color: var(--gold) }
-.grand dialog footer { gap: 8px; margin-top: 18px }
+.grand dialog footer { gap: 8px; margin-top: 10px }
 .grand dialog footer > * { font-size: 13px; padding: 9px 13px }
-.tallies { display: flex; gap: 8px; margin: 14px 0 }
-.tallies > div { flex: 1; padding: 10px; border: 1px solid var(--rim); display: grid; gap: 5px }
+.tallies { display: flex; gap: 8px; margin: 3px 0 14px }
+.tallies > div { flex: 1; padding: 10px; border: 1px solid var(--rim); display: grid; align-content: start; gap: 5px }
 .tallies strong { color: #43c7ff }
 .tallies > :last-child strong { color: #ff5742 }
-.tallies span { font-size: 11px; color: #e1caa9 }
+.tallies span { font-size: 12px; line-height: 1.32; color: #e1caa9 }
+.tallies span strong { font-weight: 600 }
 @media (max-width: 1210px) {
   .grand #standings { left: min(42%, calc(100vw - 512px)) }
   .grand #standings button { width: 136px }
@@ -98,6 +103,8 @@ body.grand {
   .grand #economy { font-size: 10px; letter-spacing: .065em }
   .grand #economy small { font-size: 8px }
   .grand dialog { padding: 15px }
+  .grand dialog footer { display: grid; grid-template-columns: 1fr 1fr; gap: 4px }
+  .grand dialog footer > * { padding: 5px 3px }
 }
 @media (max-width: 380px) {
   .grand #economy { font-size: 0 }
@@ -108,82 +115,288 @@ body.grand {
   .grand #standings button { width: min(16vw, 112px) }
 }
 
-@media (max-width: 880px) and (min-height: 481px) {
-  body.grand #saarthi { top: 89px }
-}
-body.grand:has(#saarthi.on) dialog::backdrop { backdrop-filter: none; background: #0606118c }
-
-/* The champion always casts independently of the selected wing. */
-#summon, #omen {
+/* The champion strip and the order prompt share one safe area over the
+   army dock. On narrow screens the prompt moves above the portraits. */
+#council {
+  --hero: clamp(55px, 6.7vh, 69px);
+  --space: 4px;
   position: absolute;
+  bottom: calc(var(--dock) + var(--edge-gap) + 7px);
+  width: min(1140px, calc(100vw - 2 * var(--edge-gap)));
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: 66% minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+#council #notice {
+  position: static;
+  transform: none;
+  max-width: 100%;
+  justify-self: center;
+  text-wrap: balance;
+  line-height: 1.4;
+  padding: 7px 10px;
+  font-weight: 550;
+}
+#summon, #insight, #omen {
   pointer-events: auto;
-  border: 1px solid #daab69b8;
-  box-shadow: 0 5px 18px #08071680;
-  border-radius: 3px;
-  background: #15131ff2;
+  border: 1px solid #dbad6dab;
+  box-shadow: 0 5px 20px #08071688, inset 0 1px 0 #fff2d027;
+  border-radius: 4px;
+  background: linear-gradient(150deg, #282231fc, #14111de8);
   color: #ffe5b0;
 }
 #summon {
-  --hero: clamp(44px, 6.2vh, 61px);
-  display: flex;
-  left: max(var(--edge-gap), 50vw - 570px);
-  bottom: calc(var(--dock) + var(--edge-gap) + 8px);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) repeat(2, minmax(0, 1fr)) 34px;
+  gap: var(--space);
+  padding: var(--space);
 }
 #summon button {
-  display: flex;
-  align-items: center;
-  position: relative;
-  border: none;
-  border-radius: 0;
-  background: none;
-  padding: 0;
-  color: var(--gold);
   height: var(--hero);
+  min-width: 0;
+  padding: 0;
+  position: relative;
   overflow: hidden;
+  border: 1px solid #e5bf782b;
+  border-radius: 2px;
+  color: #ffeac0;
+  background: #140f18;
+  gap: 0;
 }
-#summon button:hover:enabled, #summon #ultimate[aria-pressed=true] { background: #74552475; color: #fff4D8 }
-#summon button + button { border-left: 1px solid #ffd58463 }
-#summon button:disabled { opacity: .66; filter: saturate(.4) }
-#summon img { width: var(--hero); height: var(--hero); object-fit: cover; pointer-events: none }
-#summon i { position: absolute; bottom: 0; left: 0; right: 0; height: 3px; transform-origin: left; background: var(--own) }
-#summon kbd { font: 600 11px/1 system-ui; padding: 3px 5px; color: #fff2d0; background: #110a15bb; border-radius: 2px }
-#commander kbd { position: absolute; top: 2px; left: 2px }
-#summon #ultimate img { mask-image: linear-gradient(90deg, #000 67%, transparent) }
-#ultimate span { padding-left: 5px; margin-right: 12px; font: 500 18px/1.1 Georgia, serif; text-align: left }
-#ultimate small { display: block; text-transform: none; letter-spacing: .02em; margin-top: 3px; font: 500 11px/1.1 system-ui; color: #fff0d7 }
-#ultimate kbd { align-self: flex-start; margin: 5px; color: #18101b; background: var(--gold) }
-#summon #cancelPower { padding: 0 8px; font-size: 22px }
+#summon button:hover:enabled, #summon button[aria-pressed=true] {
+  border-color: #ffda89;
+  color: #fff8df;
+  box-shadow: 0 0 8px #df9c3436;
+}
+#summon button:focus-visible { outline-offset: 1px }
+#summon button:disabled { opacity: .78; filter: saturate(.25) }
+#summon kbd {
+  font: 700 10px/1 system-ui;
+  padding: 3px 4px;
+  color: #fff2d0;
+  background: #110a15dc;
+  border-radius: 2px;
+}
+#summon i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  transform-origin: left;
+  background: var(--own);
+}
+#champions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0,1fr));
+  gap: var(--space);
+}
+#champions img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 22%;
+  pointer-events: none;
+}
+#champions b {
+  position: absolute;
+  bottom: 2px;
+  left: 0;
+  right: 0;
+  padding: 10px 0 4px;
+  color: #fff5dc;
+  font: 600 11px/1 -apple-system, BlinkMacSystemFont, sans-serif;
+  text-shadow: 0 1px 4px black;
+  background: linear-gradient(transparent, #120d1de3 55%, #110c19);
+}
+#champions kbd { position: absolute; top: 2px; left: 2px }
+#champions button::after {
+  content: '';
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  top: 6px;
+  right: 6px;
+  transform: rotate(45deg);
+  background: #ffde87;
+  border: 1px solid #fff8d4;
+  box-shadow: 0 0 1px 1px #51320e, 0 0 6px #ffb72c;
+}
+#champions .spent::after { background: #19131c; border-color: #d1b587; box-shadow: none }
+#champions .casting::after { background: white; box-shadow: 0 0 3px 2px var(--own) }
+#summon #champions [aria-pressed=true] {
+  border-color: #fff2ad;
+  box-shadow: 0 0 0 1px #ffa847, 0 0 10px #eaad515e;
+}
+#champions button:not(:hover,[aria-pressed=true]) img { opacity: .78 }
+#champions button:disabled img { opacity: .28 }
+#champions button:disabled::after { display: none }
+#summon .power { position: relative; min-width: 0 }
+#summon .power [data-command] {
+  width: 100%;
+  gap: 7px;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 0 22px 0 9px;
+  color: #ffdf9e;
+  border-color: #c6884a80;
+  background: radial-gradient(ellipse at 5% 10%, #e4a05732, transparent 90%), #2f1e20;
+}
+#summon #skill {
+  border-color: #91839a63;
+  background: linear-gradient(135deg, #39313e, #1c1827);
+  color: #fff1d6;
+}
+#summon .power [data-command]:hover:enabled, #summon .power [data-command][aria-pressed=true] {
+  color: #fff7dc;
+  background: linear-gradient(140deg, #7e5429, #371e21);
+  border-color: var(--gold);
+}
+.power span { font: 17px/1.04 Georgia, serif; z-index: 1 }
+.power small {
+  display: block;
+  text-transform: none;
+  color: #f6e3c5;
+  margin-top: 5px;
+  font: 550 11px/1.08 -apple-system, BlinkMacSystemFont, sans-serif;
+  letter-spacing: .01em;
+}
+.power svg { width: 31px; height: 31px; color: #ffda88; flex-shrink: 0 }
+.power img { height: 100%; width: 28%; object-fit: cover; margin-left: -9px; mask-image: linear-gradient(90deg, #000 75%, transparent) }
+.power kbd { position: absolute; top: 4px; right: 4px }
+#summon #ultimate kbd { background: var(--gold); color: #281616 }
+#summon .power i { background: #ffd47c }
+#summon .power:has(.cancel:not([hidden])) [data-command] { padding-right: 34px }
+#summon .power:has(.cancel:not([hidden])) :is(kbd,svg,img) { display: none }
+#summon .power .cancel {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 32px;
+  font-size: 20px;
+  background: #3c2021;
+  border-color: #ffc4799c;
+}
+#summon .cancel:hover:enabled { color: white; background: #743327 }
+#summon #guide { background: #14121c77; color: #f7cf85 }
+#summon #guide[aria-expanded=true] { color: #17101d; background: var(--gold) }
+#insight {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 5px);
+  width: min(366px, 100%);
+  padding: 10px 14px;
+  background: linear-gradient(154deg, #2b2436, #14111dfc 66%);
+  max-height: calc(100dvh - var(--dock) - var(--hero) - 145px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#insight h3, #insight h4 {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  margin: 0;
+  font: 17px Georgia, serif;
+}
+#insight img { width: 31px; height: 31px; border: 1px solid var(--rim) }
+#insight h3 span, #insight h4 span { font: 600 11px system-ui; margin-left: auto }
+#insight h3 span { color: #fff7df }
+#insight section { border-top: 1px solid var(--rim); padding-top: 8px; margin-top: 8px }
+#insight h4 { font-size: 16px; color: var(--gold) }
+#insight p { font-size: 13px; margin: 3px 0; line-height: 1.4; color: var(--ink) }
+#insight b { display: block; font-size: 12px; font-weight: 500 }
+#insight b:empty { display: none }
 #omen {
-  top: 66px;
+  position: absolute;
+  top: 65px;
   left: 50%;
   transform: translateX(-50%);
   color: #fff;
   font-size: 13px;
   letter-spacing: .02em;
   padding: 8px 14px;
-  background: linear-gradient(90deg, #13131f, #251620);
   border-color: var(--alert);
   border-bottom-width: 3px;
 }
 #omen:hover { color: var(--alert) }
-@media (max-width: 1050px), (max-height: 615px) {
-  #summon { --hero: 39px }
-  #ultimate span { font-size: 15px }
-  #ultimate small { font-size: 10px }
+body.grand:has(#saarthi.on) dialog::backdrop { backdrop-filter: none; background: #0606118c }
+body.grand #saarthi { top: 66px }
+@media (max-width: 1160px) {
+  #council { grid-template-columns: 69% minmax(0, 1fr); --hero: 55px }
+  #summon { grid-template-columns: minmax(0, 1.84fr) repeat(2, minmax(0, 1fr)) 31px }
+  #champions b { font-size: 10px }
+  .power span { font-size: 15px }
+  .power svg { display: none }
+  #council #notice { font-size: 12px }
+  #omen { left: var(--edge-gap); transform: none }
 }
-@media (max-width: 940px) {
-  .grand #notice { left: auto; right: var(--edge-gap); max-width: calc(100vw - 260px); transform: none }
-  #summon { bottom: calc(var(--dock) + var(--edge-gap) + 5px) }
+@media (max-width: 1010px), (max-height: 630px) {
+  #council {
+    width: min(980px, calc(100vw - 2 * var(--edge-gap)));
+    --hero: 47px;
+    --space: 3px;
+    gap: 7px;
+    bottom: calc(var(--dock) + var(--edge-gap) + 5px);
+  }
+  #summon { grid-template-columns: minmax(0, 1.7fr) repeat(2, minmax(0, 1fr)) 30px }
+  #summon kbd, .power svg { display: none }
+  #summon .power [data-command] { padding-right: 7px }
+  .power span { font-size: 14px }
+  .power small { font-size: 10px; margin-top: 4px }
+  #champions b { font-size: 9px }
+  #council #notice { font-size: 11px; padding: 5px 7px }
+}
+@media (max-width: 899px) {
+  #champions b { display: none }
+  #summon { grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr)) 29px }
+  #summon .power [data-command] { justify-content: center; padding: 0 3px; text-align: center }
+  .power img { display: none }
 }
 @media (max-width: 880px) and (min-height: 481px) {
-  #omen { left: var(--edge-gap); top: 91px; transform: none; font-size: 11px; padding: 8px }
+  body.grand #saarthi, #omen { top: 86px }
+  #omen { font-size: 11px; padding: 6px 8px }
 }
-@media (max-width: 535px), (max-height: 480px) {
-  #summon { --hero: 34px }
-  #ultimate span { font-size: 13px; margin-right: 6px }
-  #ultimate small { font-size: 9px; margin-top: 2px }
-  #summon kbd, #summon #ultimate img { display: none }
-  .grand #notice { max-width: calc(100vw - 175px); font-size: 10px; padding: 4px 5px }
-  #summon #cancelPower { padding: 0 5px }
-  #omen { top: auto; bottom: calc(var(--dock) + var(--edge-gap) + 45px); left: var(--edge-gap); font-size: 10px; padding: 4px 6px; transform: none }
+@media (max-width: 705px) and (min-height: 481px), (max-width: 549px) {
+  #council { display: flex; flex-direction: column-reverse; gap: 4px; --hero: 45px; --space: 2px }
+  #summon { width: 100%; grid-template-columns: minmax(0, 1.63fr) repeat(2, minmax(0, 1fr)) 29px }
+  #council #notice { padding: 4px 8px; font-size: 10px }
+  #insight { right: 0; width: min(100%,390px) }
+  #council:has(#insight:not([hidden])) #notice { visibility: hidden }
+  .power span { font-size: 13px }
+  .power small { margin-top: 2px }
+  #omen { top: 86px; left: 50%; transform: translateX(-50%); font-size: 11px }
+  body.grand:has(#omen:not([hidden])) #saarthi { top: 121px }
+  body.grand #saarthi { width: calc(100vw - 10px) }
+}
+@media (max-width: 480px), (max-height: 480px) {
+  .power span { font-size: 12px }
+  #summon .power .cancel { width: 28px; font-size: 18px }
+  #summon .power:has(.cancel:not([hidden])) [data-command] { padding-right: 29px }
+  #summon .power:has(.cancel:not([hidden])) span { font-size: 0 }
+  #summon .power:has(.cancel:not([hidden])) small { font-size: 11px; margin: 0; line-height: 1.25 }
+  #insight { padding: 6px 9px; max-height: calc(100dvh - var(--dock) - var(--hero) - 113px) }
+  #insight img { width: 24px; height: 24px }
+  #insight section { padding-top: 5px; margin-top: 5px }
+  #insight h3, #insight h4 { font-size: 14px }
+  #insight p { font-size: 12px; margin: 2px 0 }
+  #champions button::after { width: 4px; height: 4px; top: 4px; right: 4px }
+}
+@media (max-width: 379px) {
+  .power small { font-size: 9px }
+  #summon { grid-template-columns: minmax(0, 1.72fr) repeat(2, minmax(0, 1fr)) 24px }
+}
+@media (max-height: 480px) and (min-width: 550px) {
+  #council { --hero: 36px; --space: 2px; bottom: calc(var(--dock) + var(--edge-gap) + 3px) }
+  .power small { margin-top: 2px }
+  #council #notice { padding: 3px 5px; font-size: 10px }
+  body.grand #saarthi, #omen { top: 43px }
+  #omen { padding: 5px 7px; font-size: 10px; transform: none; left: var(--edge-gap) }
+  #insight { max-height: calc(100dvh - 197px); width: 95% }
+  #insight h3 { display: none }
+  #insight section { display: inline-block; width: 50%; margin: 0; padding: 2px 5px; vertical-align: top; border: none }
+  #insight h4 { flex-wrap: wrap; gap: 2px }
 }

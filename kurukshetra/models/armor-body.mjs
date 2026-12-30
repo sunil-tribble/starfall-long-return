@@ -1,15 +1,17 @@
 import {group,sides,pi,tau,sin,cos,mix} from './armor-forge.mjs';
 import {quiver} from './armor-weapons.mjs';
+import {neckline} from './armor-anatomy.mjs';
+import {medallion,palmTree,quiverFire,warPlate} from './armor-insignia.mjs';
 
 // Coordinates on the cuirass are relative to the pelvic girdle. Back and
 // front plates meet at the same inset rails, leaving the pistons exposed.
 export function cuirass(t,F){
   const {id,type,K,hero,heavy,elder,solar,shade,n,mid,high,gold,light,brass,steel,dark,
-    iron,armor,accent,energy,skin,cloak,hem,archer,
+    iron,armor,accent,energy,cloak,hem,archer,
     shell,rod,orb,thread,panel,stud,leaf,lotus,seal,cloth}=F;
   shell(t,iron,[[-.175,.622,.424],[.179,.68,.459],[.689,.634,.443],[1.41,.802,.488],
     [1.866,.994,.561],[2.312,1.046,.527],[2.50,.84,.46],[2.69,.332,.31]]);
-  shell(t,hero?skin:dark,[[2.401,.582,.413],[2.584,.405,.341],[2.834,.245,.244,.021],[3.074,.235,.229,.047]]);
+  neckline(t,F);
   shell(t,iron,[[2.382,.705,.464],[2.503,.623,.5],[2.648,.462,.364,0,0,.144],[2.701,.432,.338,0,0,.162]]);
   shell(t,gold,[[2.664,.464,.392,0,0,.161],[2.697,.46,.397,0,0,.155],[2.716,.451,.391,0,0,.154]]);
   if(high){
@@ -112,23 +114,31 @@ export function cuirass(t,F){
       [-.386,2.328,.621],[-.612,2.269,.589],[-.473,1.674,.688]],.107);
   if(mid)thread(t,gold,[[-.538,2.263,.649],[-.23,2.296,.717],[0,2.21,.758],[.23,2.296,.717],[.538,2.263,.649]],.026);
   if(solar||elder)seal(t,[0,1.894,.808],solar?.352:.23,'sun');
-  else if(heavy&&!K)seal(t,[0,1.931,.806],.216);
-  else if(id==='P16'||id==='P15'||id==='K16'||id==='K05')seal(t,[0,1.936,.801],.329);
+  else if(heavy&&!K){
+    if(mid){
+      const crest=group(t,[0,1.939,.176]);
+      crest.scale.set(.853,.805,.918);
+      lion(crest,F);
+    }else seal(t,[0,1.931,.806],.216);
+  }
+  else if(id==='P16'||id==='K16'||id==='K05'||(id==='P15'&&!mid))seal(t,[0,1.936,.801],.329);
+  else if(id==='P15')medallion(t,F);
   else if(shade){
     for(const s of sides)leaf(t,gold,[0,1.416,.747],.649,.039,s*.652,-.052);
   }else lotus(t,[0,1.626,.79],id==='P02'?.427:.526);
+  if(mid&&(solar||id==='K16'||id==='P16'))medallion(t,F);
   const spine=group(t,[0,0,0],[0,pi,0]);
   for(let i=0;i<n(7,4,2);i++){
     const h=2/n(7,4,2), p=group(spine,[0,.301+i*h,.531+i*h*.043]);
     panel(p,solar?gold:iron,[[-.174,.074],[0,-.044],[.174,.074],[.155,h+.057],[-.153,h+.057]],.064);
     if(mid)rod(p,solar?brass:energy,[-.094,.141,.071],[.093,.141,.071],.026);
   }
-  if(id==='P16'||id==='P15')seal(spine,[0,1.787,.785],.326,'wheel');
+  if(id==='P16'||(id==='P15'&&mid))seal(spine,[0,1.787,.785],.326,'wheel');
   else if(solar)seal(spine,[0,1.984,.771],.366,'sun');
   else if(archer)quiver(t,F);
-  else if(type!==5)seal(spine,[0,2.011,.687],.231);
+  else if(type!==5&&mid)seal(spine,[0,2.011,.687],.231);
   if(solar)quiver(t,F);
-  if(hero&&!shade){
+  if(hero&&mid){
     for(const s of sides){
       if(s!==-1&&id!=='K14'&&id!=='K15'&&id!=='P15')continue;
       const sash=group(t,[.64*s,2.529,.442],[0,.24*s,.012]);
@@ -160,6 +170,16 @@ function lion(h,F){
       leaf(f,ivory,[.278,.267,.176],.321,.159,-.745,-.066,true);
       thread(f,gold,[[0,-.523,.253],[.19,-.387,.229],[.421,-.214,.097]],.029);
       horn(f,ivory,[[.116,-.428,.221],[.153,-.326,.253],[.163,-.278,.274]],[.045,.029,.002],5,5);
+      if(F.high){
+        panel(f,ivory,[[.124,-.408,.221],[.348,-.27,.121],[.37,-.097,.179],[.238,-.182,.251]],.087);
+        panel(f,ivory,[[.197,.27,.343],[.368,.146,.243],[.477,.173,.107],[.351,.331,.212]],.051);
+        thread(f,gold,[[.014,.328,.366],[.147,.41,.276],[.321,.381,.264]],.017);
+        for(let i=0;i<3;i++){
+          const x=.026+.037*i;
+          horn(f,ivory,[[x,-.033,.389],[x,-.067,.407],[x,-.114,.383]],[.023,.021,.003],4,6);
+          horn(f,ivory,[[x,-.43,.278],[x,-.394,.286],[x,-.361,.286]],[.023,.021,.003],4,6);
+        }
+      }
     }
   }
 }
@@ -177,6 +197,16 @@ function elephant(h,F){
     if(mid)thread(f,gold,[[0,.493,.311],[.233,.453,.175],[.505,.211,.154]],.027);
   }
   horn(face,iron,[[0,.231,.337],[0,-.194,.424],[0,-.617,.315]],[.139,.131,.087],n(11,6,3));
+  if(F.high){
+    for(let i=0;i<7;i++){
+      const t=i/7;
+      F.ring(face,i===1||i===6?gold:F.brass,[0,.037-.626*t,.421-.092*t*t],.133-.041*t,.017,[pi/2,0,0],13);
+    }
+    const brow=group(face,[0,.027,.386]);
+    panel(brow,armor,[[0,.054,.124],[.11,.234,.069],[0,.467,.021],[-.11,.234,.069]],.089);
+    thread(brow,gold,[[0,.101,.164],[0,.249,.132],[0,.467,.039]],.017);
+    F.stud(brow,F.lens,[0,.257,.155],.034);
+  }
 }
 
 export function pauldron(g,s,F){
@@ -215,6 +245,8 @@ export function pauldron(g,s,F){
       const p=group(face,[0,.102,.559],[.111,-i*.175,0]);
       leaf(p,ivory,[i*.158,0,.056],1.174-.078*Math.abs(i),.255,i*.518-.472*s,-.012,true);
     }
+  }else if(id==='K16'&&mid){
+    warPlate(h,s,F);
   }else if(id==='K02'||id==='K16'){
     const p=group(h,[0,0,0]);p.scale.x=s;
     panel(p,armor,[[-.27,.043,.596],[.38,-.182,.58],[.819,.014,.33],[.611,.407,.383],[.221,.529,.334],[-.135,.412,.413]],.117);
@@ -227,10 +259,12 @@ export function pauldron(g,s,F){
     if(mid){
       thread(p,gold,[[-.171,.327,.619],[.159,.021,.759],[.509,.041,.548]],.018);
       const motif=group(p,[.253,.105,.763],[-.442,.174,0]);
-      if(solar||elder)seal(motif,[0,.147,0],.087,'sun');
+      if(elder)palmTree(motif,F);
+      else if(solar)seal(motif,[0,.147,0],.087,'sun');
       else lotus(motif,[0,0,0],.267);
     }
   }
+  if(F.hero&&mid)orb(h,armor,[0,.512,0],.261,.068,.261,n(17,8,6));
   if(high)for(const u of sides)thread(h,gold,[[u*.52,.24,.3],[u*.368,.443,.286],[0,.561,.046],[u*.31,.451,-.269],[u*.518,.244,-.311]],.019);
 }
 
@@ -247,7 +281,8 @@ export function backRig(t,F){
       panel(p,lens,[[-.102,1.583,.061],[0,2.024,.037],[.102,1.583,.061],[0,1.63,.067]],.04);
       if(mid)rod(p,energy,[0,1.693,.098],[0,1.914,.084],.022);
     }
-    seal(h,[0,.296,.289],.248);
+    if(mid)quiverFire(h,F);
+    seal(h,[0,.296,mid?.469:.289],.248);
   }else if(id==='P05'){
     shell(h,ivory,[[-1.323,.073],[-1.04,.268],[-.62,.479],[-.134,.697],[.315,.836],[.614,.747],[.865,.501],[.971,.18]]);
     for(let i=-3;i<=3;i++){

@@ -1,141 +1,257 @@
 import { mute, say } from '../voice.mjs';
+import { studio, limit } from './sound-studio.mjs';
+import { manifestations } from './sound-powers.mjs';
 
-// One acoustic scene for the whole formation. Resolve a small sample of
-// actual volleys in camera space instead of allocating a node per shot.
-export function battleSounds(s) {
-  let audio, output, noise, wind, enabled = true, lastTick = 0, nextShot = 0, nextImpact = 0;
-  const unlock = () => {
-    if (!enabled) return;
-    if (!audio) {
-      const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
-      if (!Context) return;
-      audio = new Context();
-      output = audio.createGain();
-      output.gain.value = .42;
-      const limit = audio.createDynamicsCompressor();
-      output.connect(limit).connect(audio.destination);
-      noise = audio.createBuffer(1, 2 * audio.sampleRate, audio.sampleRate);
-      const data = noise.getChannelData(0);
-      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-      const air = audio.createBufferSource();
-      air.buffer = noise;
-      air.loop = true;
-      const filter = audio.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = 230;
-      wind = audio.createGain();
-      wind.gain.value = 0;
-      air.connect(filter).connect(wind).connect(output);
-      air.start();
-    }
-    if (audio.state === 'suspended') audio.resume();
+const variation = n => Math.sin(n * 177.131 + .34);
+const contact = kind => kind === 1 || kind === 5 || kind === 8;
+const aircraft = kind => kind === 2 || kind === 7 || kind === 9 || kind === 11 || kind === 13;
+
+// Anchor the listener to the look-at point. At map scale an entire front
+// fits in either ear. At ground level distant formations stay behind the
+// featured combatant, even if it is audible across a camera cut.
+function listener(field) {
+  const { center, yaw, distance, camera } = field;
+  const x = Math.cos(yaw), z = Math.sin(yaw);
+  const width = Math.max(4, distance * camera.aspect * Math.tan(camera.fov * Math.PI / 360));
+  const depth = Math.max(7, .69 * distance);
+  const zoom = 1 / (1 + .007 * distance);
+  return (px, pz) => {
+    const dx = px - center.x, dz = pz - center.z;
+    const across = (x * dx - z * dz) / width;
+    const back = (z * dx + x * dz) / depth;
+    const r = across * across + back * back;
+    return { pan: limit(.86 * across, -.89, .89), gain: (.54 + .46 * zoom) / (1 + .68 * r) };
   };
+}
+
+function volley(mix, unit, shot, locate, tick) {
+  const { hero, kind, side } = unit;
+  const from = locate(.01 * shot[0], .01 * shot[1]);
+  const to = locate(.01 * shot[2], .01 * shot[3]);
+  const level = Math.max(from.gain, to.gain);
+  const strike = hero ? mix.hero : level > .29 ? mix.close : mix.distant;
+  const space = hero ? .33 + .74 * level : .147 + .868 * level;
+  const pitch = 1 + .13 * variation(tick + unit.id);
+  const hit = (sample, gain, rate, delay, take) =>
+    strike(sample, space * gain, to.pan, pitch * rate, delay, take);
+  const shoot = (sample, gain, rate, take) =>
+    strike(sample, space * gain, from.pan, pitch * rate, 0, take);
+  if (contact(kind) || hero?.endsWith('14')) {
+    const heavy = hero || kind === 8;
+    shoot('rush', heavy ? .222 : .125, heavy ? .81 : 1.51)?.bend(to.pan, .85, .137);
+    hit(heavy ? 'maul' : 'stone', heavy ? .327 : .193, heavy ? .74 : 1.14, .08);
+    hit('strike', heavy ? .24 : .21, side ? .88 : 1.12, .094, 'steel');
+    if (hero) hit(side ? 'plate' : 'fracture', .237, .79, .114);
+  } else if (kind === 4 || kind === 7 || kind === 9) {
+    shoot(side ? 'blast' : 'flare', .334, .96, side ? 'ordnance' : 'horizon');
+    hit('blast', .303, .93, .114);
+    if (kind === 4 && side) hit('maul', .23, .87, .186);
+  } else if (aircraft(kind)) {
+    shoot('flare', .197, .987, side ? 'rend' : 'prism');
+    hit('stone', .206, .846, .084);
+  } else {
+    shoot('shaft', .214, 1.09);
+    shoot('shaftPass', .134, 1.53)?.bend(to.pan, 1.04, .124);
+    if (hero) shoot(side ? 'lance' : 'flare', .167, 1.17);
+    hit('grit', .212, .94, .089);
+  }
+}
+
+function front(mix, roster) {
+  const air = mix.loop('drive');
+  const wind = mix.loop('wind', mix.ranks);
+  const march = mix.loop('ranks');
+  const clash = mix.loop('front');
+  const next = new Map();
+  let tension = 0, stamp = 0;
+  function admit(key, interval) {
+    const now = mix.ctx.currentTime;
+    if (now < next.get(key)) return false;
+    next.set(key, now + interval);
+    return true;
+  }
+  return function draw(feed, frame, since, field, locate) {
+    const { live, steering, t } = frame;
+    const now = mix.ctx.currentTime;
+    const zoom = 1 / (1 + .013 * field.distance);
+    let feet = 0, lift = 0, bearing = 0, nearest, overhead;
+    // Rotate a bounded sample with the front and always follow the subject.
+    // Accessing frame.units here would expand the full 150,000-row army.
+    const stride = Math.max(1, Math.ceil(live.size / 384));
+    for (let i = -1; i < live.size; i = i < 0 ? (113 * t) % stride : i + stride) {
+      const id = i < 0 ? field.focalActor : live.details[i * 4];
+      if (!id) continue;
+      const actor = steering.sample(id);
+      if (!actor || actor.speed < .11) continue;
+      const unit = roster[id], flying = aircraft(unit.kind);
+      const p = locate(actor.x, actor.z);
+      if (flying) {
+        lift += actor.speed;
+        bearing += actor.speed * p.pan;
+        if (p.gain > (overhead?.gain ?? .41)) overhead = { ...p, unit };
+      } else {
+        feet += actor.speed;
+        if (p.gain > (nearest?.gain ?? .14)) nearest = { ...p, unit };
+      }
+    }
+    let deaths = 0, shots = 0, wreck;
+    const reports = new Map();
+    for (let k = Math.max(t - 5, since + 1); k <= t; k++) {
+      const wave = k === t ? frame : feed.view.get(k);
+      if (!wave) continue;
+      shots += wave.shots.length;
+      deaths += wave.events.length;
+      // Resolve every hero shot, then thin regular volleys before computing
+      // camera coordinates. Pick one foreground report per weapon family.
+      const stride = Math.max(1, Math.ceil(wave.shots.length / 241));
+      for (let j = 0; j < wave.shotIds.length; j++) {
+        const id = wave.shotIds[j][0], unit = roster[id];
+        const featured = unit.hero || id === field.focalActor;
+        if (!featured && (j + k) % stride) continue;
+        const shot = wave.shots[j];
+        const kind = unit.kind;
+        const family = unit.hero || (kind === 4 ? 'siege' : contact(kind) ? 'blade' : kind === 3 ? 'bow' : 'air');
+        const score = locate(.01 * shot[0], .01 * shot[1]).gain + Number(!!featured);
+        if (score > (reports.get(family)?.score ?? -1)) reports.set(family, { shot, unit, score });
+      }
+      for (const [type, id, x, z] of wave.events) {
+        if (type !== 1) continue;
+        const unit = roster[id], p = locate(x, z);
+        const large = unit.kind === 4 || unit.kind >= 8;
+        const score = unit.hero ? 4 : p.gain * (large ? 1.46 : 1);
+        if (!wreck || score > wreck.score) wreck = { score, p, large, unit };
+      }
+    }
+    for (const [key, report] of reports) {
+      const interval = { siege: .359, blade: .119, bow: .147, air: .21 }[key] ?? .21;
+      if (admit(key, interval * (1 + .23 * variation(t)))) volley(mix, report.unit, report.shot, locate, t);
+    }
+    if (wreck && (wreck.unit.hero || admit('fall', .287))) {
+      const { p, large, unit } = wreck;
+      if (unit.hero) mix.hero('plate', .317, p.pan, .58);
+      const play = p.gain > .31 ? mix.close : mix.distant;
+      play(large ? 'blast' : 'maul', .077 + .21 * p.gain, p.pan, .84, .08, large ? 'breakup' : 'tread');
+    }
+    const gap = Math.max(1, t - since);
+    const intensity = Math.sqrt((shots + 4 * deaths) / (131 * gap));
+    tension = Math.max(limit(intensity), tension * Math.exp(-(now - stamp) * 1.34));
+    stamp = now;
+    if (nearest && admit('step', .137 + .033 * variation(t))) {
+      const kind = nearest.unit.kind;
+      const mass = kind === 8 || kind === 4;
+      const p = nearest.pan, level = nearest.gain * (.14 - .084 * tension);
+      const rate = (mass ? .71 : 1.22) + .09 * variation(t);
+      mix.close('stone', level, p, rate, 0, mass ? 'tread' : 'talon');
+      if (mass || kind === 1) mix.close('stone', level * 1.13, p, rate * .77, .069);
+    }
+    if (overhead && admit('pass', 2.31)) {
+      const x = overhead.pan, side = overhead.unit.side ? 1 : -1;
+      mix.close('rush', .181 * overhead.gain, x - side * .51, 1.03, 0, side > 0 ? 'burn' : 'wings')
+        ?.bend(x + side * .51, .76, 1.21);
+    }
+    const speed = Math.min(1, 5 * feet * stride / Math.max(1, live.size));
+    const liftSpeed = Math.min(1, 9 * lift * stride / Math.max(1, live.size));
+    wind.ride(.107 + .019 * Math.cos(now * .77), .42 * Math.sin(now * .46), .87, .32);
+    march.ride(.337 * speed * (1 - .39 * tension), 0, .81 + .19 * speed, .153);
+    clash.ride(.394 * tension, 0, .87 + .14 * tension, .249);
+    air.ride(.115 * liftSpeed, .6 * bearing / (.001 + lift), .73 + .29 * liftSpeed, .284);
+    mix.far.frequency.setTargetAtTime(1270 + 2390 * zoom, now, .14);
+  };
+}
+
+function command(mix, key) {
+  const play = mix.command;
+  switch (key) {
+    case 'start': case 'charge': case 'victory':
+      play('conch', .281, -.07, key === 'charge' ? .89 : 1.04);
+      play('maul', .26, .09, .78);
+      break;
+    case 'attack':
+      play('rush', .227, .07, 1.09);
+      play('strike', .209, -.07, .76, .074);
+      break;
+    case 'loss': case 'defeat':
+      play('shock', .263, 0, .78); play('plate', .156, .06, .54, .127);
+      break;
+    case 'capture':
+      play('shards', .248, .03, 1.322); break;
+    case 'hold': case 'cancelPower':
+      play('maul', .213, 0, 1.04); break;
+    default:
+      play('stone', .183, 0, 1.47); play('strike', .124, -.08, 1.17, .048);
+  }
+}
+
+export function battleSounds(s) {
+  // Capture identities before the first casualty. Sound can be enabled far
+  // into a battle, after the simulation has already compacted its army.
+  const roster = [null, ...s.units];
+  let mix, powers, army, speaker, enabled = true, playing = false, last = 0, sleep;
+  function unlock() {
+    if (!enabled || document.hidden) return;
+    if (!mix) {
+      const Audio = globalThis.AudioContext ?? globalThis.webkitAudioContext;
+      if (!Audio) return;
+      let ctx;
+      try { ctx = new Audio({ latencyHint: 'interactive' }); } catch { return; }
+      mix = studio(ctx);
+      powers = manifestations(mix, s.player);
+      army = front(mix, roster);
+    }
+    if (mix.ctx.state !== 'running') mix.ctx.resume().catch(() => {});
+  }
+  function volume() {
+    const on = enabled && !document.hidden;
+    clearTimeout(sleep);
+    if (on) unlock();
+    if (!mix) return;
+    const { ctx, main } = mix;
+    main.gain.setTargetAtTime(on ? .412 : 0, ctx.currentTime, .015);
+    if (!on) {
+      mix.stop();
+      sleep = setTimeout(() => ctx.suspend().catch(() => {}), 166);
+    }
+  }
   addEventListener('pointerdown', unlock, { capture: true });
   addEventListener('keydown', unlock, { capture: true });
-  function burst(from, to, life, volume, pan, hiss = false) {
-    if (!audio || !enabled) return;
-    const now = audio.currentTime;
-    const source = hiss ? audio.createBufferSource() : audio.createOscillator();
-    let pitch = source.frequency;
-    const gain = audio.createGain();
-    if (hiss) {
-      source.buffer = noise;
-      const filter = audio.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.Q.value = 1.1;
-      pitch = filter.frequency;
-      source.connect(filter).connect(gain);
-    } else source.connect(gain);
-    const stereo = audio.createStereoPanner();
-    stereo.pan.value = pan;
-    pitch.setValueAtTime(from, now);
-    pitch.exponentialRampToValueAtTime(to, now + life);
-    gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(volume, now + .006);
-    gain.gain.exponentialRampToValueAtTime(.0001, now + life);
-    gain.connect(stereo).connect(output);
-    source.start(now);
-    source.stop(now + life);
-  }
+  document.addEventListener('visibilitychange', volume);
   function set(flag) {
     enabled = flag;
-    if (flag) unlock();
-    if (audio) output.gain.setTargetAtTime(flag ? .42 : 0, audio.currentTime, .015);
     mute(!flag);
+    volume();
   }
   function cue(event) {
-    if (!enabled || !audio) return;
+    if (!enabled || !mix) return;
     const key = event === 'assault' ? 'attack' : event;
-    const strong = key === 'start' || key === 'charge';
-    burst(strong ? 180 : 350, strong ? 53 : 144, strong ? .43 : .12, .18, 0);
-    burst(2400, 610, .16, .07, 0, true);
+    command(mix, key);
     if (['start', 'charge', 'move', 'hold', 'rally', 'attack', 'victory', 'defeat'].includes(key))
       say(key, s.player);
   }
-  const announced = [false, false], lastPulse = [0, 0];
-  let remaining = 0;
-  function powers(frame, field) {
-    for (let side = 0; side < 2; side++) {
-      const p = frame.powers?.[side];
-      if (!p || p.cancelled || frame.t > p.end + 3) continue;
-      const dx = p.x - field.center.x, dz = p.z - field.center.z;
-      const pan = Math.max(-.66, Math.min(.66, (dx * Math.cos(field.yaw) - dz * Math.sin(field.yaw)) / field.distance));
-      if (!announced[side]) {
-        announced[side] = true;
-        if (!side || !s.player) say(side ? 'warning' : 'vishva', s.player);
-        burst(85, side ? 185 : 490, .93, .15, pan);
-        burst(230, 1720, 1.05, .32, pan, true);
-      }
-      if (side && p.end > frame.t) {
-        const left = Math.ceil((p.end - frame.t) / 20);
-        if (remaining !== left) {
-          remaining = left;
-          burst(280 - 30 * left, 58, .46, .28, pan);
-          burst(2750, 340, .5, .4, pan, true);
-        }
-      }
-      if (p.count <= lastPulse[side]) continue;
-      lastPulse[side] = p.count;
-      burst(side ? 122 : 181, side ? 31 : 52, side ? 1.88 : .91, .46, pan);
-      burst(side ? 3600 : 1750, 83, side ? 2.1 : .85, .77, pan, true);
-      burst(110, side ? 540 : 1440, side ? 1.37 : .65, .44, -.5 * pan, true);
+  function update(feed, tick, field, running) {
+    const t = Math.floor(tick);
+    // Autoplay can leave the context suspended for an entire cinematic.
+    // Never accumulate clips at time zero to unleash on the next gesture.
+    if (!enabled || !mix || document.hidden || mix.ctx.state !== 'running') {
+      last = t;
+      return;
     }
-  }
-  function update(feed, tick, field, playing) {
-    if (!audio || !enabled) return;
-    const now = audio.currentTime;
-    const frame = feed.get(Math.floor(tick));
-    const strength = Math.min(1, frame.shots.length / 75);
-    wind.gain.setTargetAtTime(playing ? .07 + .13 * strength : 0, now, .1);
-    if (!playing || frame.t === lastTick) return;
-    lastTick = frame.t;
-    powers(frame, field);
-    const { center, distance, yaw } = field;
-    function closest(entries, x, z, scale) {
-      let best, d = Infinity;
-      for (let i = 0, stride = Math.max(1, Math.floor(entries.length / 100)); i < entries.length; i += stride) {
-        const dx = entries[i][x] * scale - center.x, dz = entries[i][z] * scale - center.z;
-        const r = dx * dx + dz * dz;
-        if (r >= d) continue;
-        d = r;
-        best = { dx, dz };
-      }
-      if (!best) return;
-      const pan = (best.dx * Math.cos(yaw) - best.dz * Math.sin(yaw)) / Math.max(3, distance * .45);
-      return { pan: Math.max(-.93, Math.min(.93, pan)), amp: .13 + .87 / (1 + Math.sqrt(d) / Math.max(distance * .6, 7)) };
+    const { ctx, world, ranks, powers: divine } = mix;
+    const now = ctx.currentTime;
+    if (running !== playing) {
+      playing = running;
+      world.gain.setTargetAtTime(playing ? 1 : 0, now, playing ? .027 : .016);
     }
-    if (frame.shots.length && now > nextShot) {
-      const { pan, amp } = closest(frame.shots, 0, 1, .01);
-      burst(650 + Math.random() * 850, 123, .2, .052 * amp, pan);
-      burst(3600 + Math.random() * 1800, 490, .23, .28 * amp, pan, true);
-      nextShot = now + .045 + .07 * Math.random();
-    }
-    if (frame.t > 1 && frame.events.length && now > nextImpact) {
-      const { pan, amp } = closest(frame.events, 2, 3, 1);
-      burst(136 + Math.random() * 45, 32, .58, .28 * amp, pan);
-      burst(1700, 60, .74, .51 * amp, pan, true);
-      nextImpact = now + .13 + .15 * Math.random();
-    }
+    if (!playing) return;
+    const frame = feed.get(t);
+    if (!frame) return;
+    const locate = listener(field);
+    const weight = powers(frame, tick, locate);
+    if (last !== t) army(feed, frame, last, field, locate);
+    last = t;
+    speaker ??= document.querySelector('#saarthi video');
+    const speaking = speaker && !speaker.paused && !speaker.ended;
+    ranks.gain.setTargetAtTime((1 - .72 * weight) * (speaking ? .43 : .86), now, .067);
+    divine.gain.setTargetAtTime(speaking ? .714 : 1, now, .032);
   }
   return { unlock, set, cue, update, get enabled() { return enabled; } };
 }

@@ -1,4 +1,5 @@
 import {group,sides,pi,tau,sin,cos} from './armor-forge.mjs';
+import {orbitals} from './armor-insignia.mjs';
 
 // Dhal with concentric raised borders and an inset field on a spherical cap.
 export function shield(g,F){
@@ -138,6 +139,22 @@ export function spear(g,F){
     }
   }
   if(mid)rod(g,energy,[0,.478,.066],[0,2.96,.066],.012);
+  if(high){
+    // Twisted silver ribs, interrupted by the collars on the royal spear.
+    for(const s of sides){
+      for(const [a,b] of [[-4.563,-1.83],[-1.826,-.473],[.438,2.907]]){
+        const spiral=F.range(36,(_,u)=>[s*.065*sin(4*pi*u),a+u*(b-a),s*.065*cos(4*pi*u)]);
+        F.thread(g,s===1?gold:light,spiral,.012,36);
+      }
+      const vane=group(tip,[0,0,s*.071],[0,s<0?pi:0,0]);
+      F.thread(vane,gold,[[.019,.179,.076],[.107,.418,.121],[0,1.559,.032]],.022);
+      F.thread(vane,light,[[-.12,.216,.134],[-.161,.428,.132],[0,1.559,.032]],.017);
+      for(let j=0;j<7;j++)F.stud(vane,light,[.209-.03*j,.262+.181*j,.052],.023);
+    }
+    for(const y of [-3.26,-1.845,-.421,.421,1.701,2.956]){
+      for(const v of sides)ring(g,gold,[0,y+v*.093,0],.081,.013,[pi/2,0,0],14);
+    }
+  }
 }
 
 export function sword(g,F){
@@ -216,6 +233,40 @@ export function gada(g,F){
   ring(head,gold,[0,0,0],1.064,.062,[pi/2,0,0]);
   if(mid)for(const s of sides)ring(head,light,[0,.074*s,0],1.065,.017,[pi/2,0,0]);
   rod(head,brass,[0,1.309,0],[0,1.554,0],.202,.003);
+  if(high&&F.heavy){
+    // The broad central seam is keyed to a damascened bronze band. The
+    // two gada have different insets but the same ground-contact radius.
+    for(let i=0;i<28;i++){
+      const a=i*pi/14,h=group(head,undefined,[0,a,0]);
+      F.panel(h,K?iron:brass,[[-.096,-.062,1.097],[.069,-.062,1.097],[.092,.064,1.096],[-.071,.064,1.096]],.031,.065);
+      if(i%2===0)stud(h,K?gold:light,[0,0,1.134],.027);
+      else F.panel(h,energy,[[-.062,-.034,1.127],[.046,-.034,1.127],[.062,.036,1.128],[-.046,.036,1.129]],.007,.015);
+      if(i%2===1)for(const s of sides){
+        const x=group(h);x.scale.y=s;
+        thread(x,K?brass:gold,[[-.21,.28,1.021],[0,.491,.966],[.21,.28,1.021]],.017);
+        F.leaf(x,K?gold:ivory,[0,.192,1.062],.269,.079,0,-.071);
+        stud(x,K?energy:gold,[0,.294,1.087],.025);
+      }
+    }
+    for(const s of sides){
+      ring(head,brass,[0,s*1.199,0],.437,.039,[pi/2,0,0],35);
+      ring(head,light,[0,s*1.259,0],.306,.017,[pi/2,0,0],28);
+      for(let i=0;i<18;i++){
+        const a=i*pi/9;
+        stud(head,gold,[.598*sin(a),.993*s,.598*cos(a)],.038);
+      }
+    }
+    const braid=F.range(100,(_,u)=>[.123*sin(51*u),-1.202+u*2.911,.123*cos(51*u)]);
+    thread(g,K?brass:F.steel,braid,.013,99);
+    for(const y of [-1.184,-.577,.443,1.693]){
+      ring(g,light,[0,y+.037,0],.156,.013,[pi/2,0,0],19);
+      ring(g,iron,[0,y-.011,0],.16,.021,[pi/2,0,0],19);
+      for(let i=0;i<12;i++){
+        const a=i*pi/6;
+        stud(g,gold,[.172*sin(a),y-.012,.172*cos(a)],.019);
+      }
+    }
+  }
 }
 
 export function bow(g,F){
@@ -224,9 +275,10 @@ export function bow(g,F){
   const h=group(g,[0,0,0],[0,-pi/2,0]);
   rod(h,leather,[0,-.76,0],[0,.76,0],.084);
   if(high)for(let i=0;i<9;i++)rod(h,brass,[0,-.485+i*.115,0],[0,-.459+i*.115,0],.088);
-  const reach=hero?3.81:3.22;
+  const reach=hero?3.81:3.22,limbs=[];
   for(const s of sides){
-    const limb=group(h); limb.scale.y=s*reach/3.81;
+    const limb=group(h,undefined,undefined,hero); limb.scale.y=s*reach/3.81;
+    limbs.push(limb);
     rod(limb,gold,[0,.346,0],[0,.46,0],.121,.144);
     const spine=[[0,.612,0],[.01,1.272,0],[-.208,1.933,0],[-.732,2.56,0],[-.944,3.199,0],[-.835,3.81,0]];
     thread(limb,iron,spine,.115);
@@ -256,10 +308,22 @@ export function bow(g,F){
         }
       }
       seal(d,[0,.706,.097],.222);
+      if(hero&&mid)bowInlay(d,F);
     }
     if(high)rod(limb,light,[-.822,3.684,0],[-.816,3.84,0],.109,.039);
   }
-  return {tip:[0,reach,-.838]};
+  const tip=[0,reach,-.835];
+  return angle=>{
+    // The tips on opposite limbs travel the same arc in the draw plane.
+    // Return their folded coordinates so the two string anchors follow.
+    if(hero){
+      limbs[0].rotation.z=-angle;
+      limbs[1].rotation.z=angle;
+      tip[1]=reach*cos(angle)-.835*sin(angle);
+      tip[2]=-.835*cos(angle)-reach*sin(angle);
+    }
+    return tip;
+  };
 }
 
 export function arrow(g,F){
@@ -270,6 +334,24 @@ export function arrow(g,F){
   if(mid)rod(a,energy,[-.021,.071,0],[-.021,3.325,0],.018);
   broadhead(group(a,[0,3.184,0],[0,.34,0]),F,.139,.464);
   if(mid)for(let i=0;i<3;i++)leaf(group(a,[0,0,0],[0,i*tau/3,0]),energy,[0,-.103,0],.455,.037,0,.091);
+  if(hero&&mid){
+    for(const z of [.47,2.886,3.1]){
+      rod(a,F.brass,[0,z-.058,0],[0,z+.06,0],.046);
+      if(F.high)F.ring(a,F.light,[0,z,0],.048,.008,[pi/2,0,0],9);
+    }
+    if(F.solar){
+      // The solar lance has three cutting planes on a tapered red core.
+      for(let i=0;i<3;i++){
+        const h=group(a,[0,3.032,0],[0,i*tau/3,0]);
+        F.panel(h,gold,[[.012,-.31],[.207,-.061],[.181,.204],[0,.653]],.047);
+        F.panel(h,F.lens,[[.024,-.184,.032],[.162,-.021,.037],[.107,.191,.048],[0,.538,.01]],.027);
+        if(F.high){
+          F.thread(h,energy,[[.166,-.032,.067],[.165,.147,.052],[0,.651,.015]],.012);
+          F.horn(h,gold,[[.034,.013,0],[.25,.154,0],[.29,.316,0]],[.046,.034,.002],8,5);
+        }
+      }
+    }
+  }
 }
 
 export function quiver(g,F){
@@ -338,6 +420,7 @@ export function mystic(g,F){
   const {id,n,gold,light,lens,energy,high,ring,orb,stud}=F;
   const h=group(g,[0,.69,0],[0,0,0],true);
   const size=id==='K16'?.554:.417;
+  orbitals(h,F);
   orb(h,lens,[0,0,0],.197,.197,.197,n(18,10,5));
   for(let i=0;i<3;i++){
     const orbit=group(h,[0,0,0],[i*pi/3,i*1.46,i*.508]);
@@ -349,4 +432,57 @@ export function mystic(g,F){
     }
   }
   return h;
+}
+
+// Inlaid feathers for Gandiva, flames for Vijaya and pale crescent blades
+// for Bhishma. Each motif climbs out of the limb at a different angle.
+function bowInlay(d,F){
+  const {high,energy,light,brass,blue,ivory,gold,lens,thread,leaf,panel,orb,horn}=F;
+  const nock=group(d,[-.835,3.597,.088]);
+  if(F.solar){
+    for(let i=0;i<(high?5:3);i++){
+      const q=i/(high?4:2);
+      leaf(d,i%2?brass:gold,[.16-.233*q,.911+.976*q,.072],.761-.213*q,.118,-.453-.387*q,.018);
+      if(high)leaf(d,energy,[.209-.234*q,1.051+.946*q,.131],.519-.201*q,.031,-.419-.388*q,.034);
+    }
+    horn(nock,gold,[[-.139,-.175,0],[.052,-.03,0],[.152,.341,.014],[.019,.664,0]],[.116,.096,.063,.001],12,7);
+    horn(nock,lens,[[.056,-.043,.044],[.109,.253,.071],[.029,.603,.012]],[.05,.043,.002],9,5);
+    if(high){
+      const sun=group(d,[-.284,2.058,.152]);
+      F.seal(sun,[0,0,.04],.119,'sun');
+      F.ring(d,light,[.002,.717,.231],.235,.011);
+      for(let i=0;i<10;i++){
+        const a=i*.487;
+        leaf(d,gold,[.17*cos(a),.708+.17*sin(a),.139],.212,.053,a-pi*.5,.03);
+      }
+    }
+  }else if(F.elder){
+    horn(d,ivory,[[.082,.871,.069],[.304,1.133,.139],[.224,1.587,.128],[-.087,1.969,.067]],[.079,.121,.08,.003],14,7);
+    horn(d,ivory,[[-.651,2.73,.081],[-.517,3.255,.097],[-.629,3.734,.037],[-.947,4.143,.039]],[.113,.139,.071,.003],14,8);
+    for(const s of sides)leaf(d,gold,[-.712,3.119,.127],.65,.067,.231+s*.199,-.037);
+    if(high)for(let i=0;i<5;i++){
+      const y=1.014+i*.129,x=.246-.009*(i-1)**2;
+      orb(d,brass,[x,y,.223],.081,.091,.027,9);
+      orb(d,ivory,[x,y,.244],.067,.075,.027,8);
+      if(i!==2)orb(d,brass,[x+(i-2)*.021,y,.263],.049,.062,.014,7);
+    }
+  }else{
+    for(let i=0;i<(high?6:3);i++){
+      const q=i/(high?5:2),a=-.614+.819*q;
+      const plume=group(d,[.172-.466*q,.937+1.061*q,.119-i*.008],[0,0,a]);
+      const length=.713-.167*q;
+      leaf(plume,gold,[0,0,0],length,.119,0,.033);
+      leaf(plume,i%2?ivory:blue,[0,.018,.017],length*.898,.088,0,.018);
+      if(high){
+        thread(plume,light,[[0,.072,.079],[.021,length*.51,.085],[0,length*.863,.053]],.008);
+        orb(plume,energy,[.017,length*.62,.096],.027,.057,.018,7);
+      }
+    }
+    const wing=group(nock,[0,-.312,0],[0,0,-.291]);
+    horn(wing,gold,[[0,0,0],[.012,.271,.037],[-.118,.571,.05],[-.311,.786,.017]],[.083,.073,.047,.001],13,7);
+    if(high){
+      panel(wing,blue,[[0,.123,.041],[.061,.346,.039],[-.229,.653,.019],[-.081,.363,.051]],.058);
+      orb(wing,lens,[-.028,.332,.097],.051,.092,.027,10);
+    }
+  }
 }

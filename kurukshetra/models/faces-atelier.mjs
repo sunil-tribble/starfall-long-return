@@ -23,19 +23,31 @@ export function atelier(id,detail) {
     return out;
   }
   function bake() {
-    for(const {position,color,index,uv,material,batchColor} of batches) {
+    for(const batch of batches) {
+      const {position,color,index,uv,material,batchColor,morph}=batch;
       if(!index.length)continue;
       const geo=new T.BufferGeometry();
       for(const [name,attr,size] of [['position',position,3],['color',color,3],['uv',uv,2]]) {
         if(attr.length)geo.setAttribute(name,new T.Float32BufferAttribute(attr,size));
       }
       if(batchColor)geo.setAttribute('batchColor',new T.Float32BufferAttribute(batchColor,3));
+      if(morph)geo.morphAttributes.position=[new T.Float32BufferAttribute(morph,3)];
       geo.setIndex(index);
       geo.computeVertexNormals();
+      if(morph&&batch.relight){
+        // The brow furrow and rolling lid expose different planes during
+        // the motion. Recalculate their normals once for the end pose.
+        const posed=new T.BufferGeometry();
+        posed.setIndex(geo.index);
+        posed.setAttribute('position',geo.morphAttributes.position[0]);
+        posed.computeVertexNormals();
+        geo.morphAttributes.normal=[posed.attributes.normal];
+      }
       const mesh=new T.Mesh(geo,material);
       mesh.castShadow=mesh.receiveShadow=true;
       mesh.name=material.name;
-      if(material.map)mesh.userData.joint=true;
+      if(material.map||morph||batch.separate)mesh.userData.joint=true;
+      if(morph||batch.separate)batch.mesh=mesh;
       if(material.userData.baseTone!==undefined)mesh.userData.baseTone=material.userData.baseTone;
       group.add(mesh);
     }

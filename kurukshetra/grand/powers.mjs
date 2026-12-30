@@ -1,140 +1,199 @@
-import { DT, stats } from '../src/mission/state.mjs';
+import { stats } from '../src/mission/state.mjs';
 import { catalog } from '../data.mjs';
+import { active, d2, inner, powerState, powerSpec, ticks } from './power-rules.mjs';
+import { actor, automaticCommand, cast } from './power-orders.mjs';
 
-// A formation spans hundreds of world units. Give one tile of the archive's
-// ultimate range to a 12-wide file, retaining exact timing and HP values.
-const scale = 12;
-const rules = [catalog.P17.ability, catalog.K17.ability];
-const effect = (side, op) => rules[side].effects.find(e => e.op === op);
-const shield = effect(0, 'shield'), pulse = effect(0, 'ability_damage'), blast = effect(1, 'radial_damage');
-const ticks = seconds => Math.round(seconds / DT);
-const d2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
-export const heroes = [catalog.P16, catalog.K16];
-export const ultimates = [catalog.P17, catalog.K17];
-export const radii = rules.map(a => a.target.radius_tiles * scale);
-export const inner = blast.bands[0].max_tiles * scale;
-export const reach = rules[1].target.cast_range_tiles * scale;
-export const transformedSpeed = effect(0, 'transform').speed_tiles_per_s;
+export * from './power-rules.mjs';
+export { cast, automaticCast, automaticSkill, automaticCommand } from './power-orders.mjs';
 
-export function appoint(s, u) {
-  const { hp, speed, armor } = heroes[u.side].base;
-  u.hp = u.max = hp;
-  u.profile = { ...stats(u), hp, speed, armor };
-  s.commanders[u.side] = u;
+const effect = (code, op) => catalog[code].ability.effects.find(e => e.op === op);
+const blast = effect('K17', 'radial_damage');
+const shield = effect('P17', 'shield');
+const clamp = (s, n) => Math.min(s.size - .5, Math.max(.5, n));
+
+export const stunned = (s, u) => s.stuns?.[u.id] > s.tick + 1;
+export const rooted = (s, u) => active(s, u.side, u.slot)?.root > s.tick + 1 ||
+  active(s, u.side, u.slot, true)?.root > s.tick + 1;
+export const silenced = (s, u) => u.hero && rooted(s, u);
+
+export function weaponBonus(s, u, hp) {
+  const ward = u.side === 0 && active(s, 1, 3, true);
+  if (!ward || d2(ward, u) > ward.radius ** 2) return hp;
+  const reduced = Math.min(hp, Math.max(1, Math.round(hp * .75)));
+  ward.absorbed += hp - reduced;
+  return reduced;
 }
 
-export function cast(s, side, cmd) {
-  const u = s.commanders[side], a = rules[side], power = s.powers[side];
-  if (cmd.type === 'cancelPower') {
-    if (!power || power.cancelled || s.tick + 1 >= power.end) return 'No active power.';
-    power.cancelled = true;
-    power.end = s.tick + 1;
-    return null;
-  }
-  if (u.hp <= 0) return heroes[side].name + ' has fallen.';
-  if (power) return a.name + ' has already been used.';
-  const point = side ? cmd : u;
-  if (side && (![point.x, point.z].every(v => v >= 0 && v <= s.size && Number.isFinite(v)) ||
-      d2(u, point) > reach * reach)) return 'Aim inside Ashwatthama’s range ring.';
-  // LiveFeed starts at frame 1. Use its clock for both the simulation
-  // trigger and the visual warning so repeated orders never shift impact.
-  const start = s.tick + 1;
-  const pulses = (a.pulse_offsets_s ?? [a.channel_s]).map(offset => start + ticks(offset));
-  s.powers[side] = {
-    x: point.x, z: point.z, caster: u.id, kind: ultimates[side].id,
-    radius: radii[side], innerRadius: side ? inner : 0, start, end: pulses.at(-1),
-    root: start + ticks(side ? a.channel_s : effect(0, 'root').duration_s),
-    pulses, count: 0, hits: 0, kills: 0, damage: 0, shielded: 0, absorbed: 0, cancelled: false,
-  };
-  return null;
+function block(s, u, hp) {
+  if (!s.shields?.[u.id] || s.shieldExpiry[u.id] <= s.tick + 1) return hp;
+  const source = s.shieldSource[u.id];
+  const spell = source === 1 ? s.powers[0] : powerState(s, 0, 2, source === 3);
+  const amount = Math.min(hp, s.shields[u.id]);
+  s.shields[u.id] -= amount;
+  spell.absorbed += amount;
+  return hp - amount;
 }
 
-export function active(s, side) {
-  const p = s.powers[side];
-  return p && !p.cancelled && s.tick + 1 < p.end ? p : null;
-}
-
-export function automaticCast(s, side) {
-  const hero = s.commanders[side];
-  if (s.powers[side] || !hero.hp || s.tick < ticks(side ? 20 : 5.5)) return;
-  if (!side) return { type: 'ultimate' };
-  // Aim into a packed file. Binning once at cast time keeps the choice
-  // deterministic without running a radius scan for every possible target.
-  const width = inner, cells = Math.ceil(s.size / width), votes = new Uint32Array(cells * cells);
-  for (const u of s.units) {
-    if (u.side === side || d2(hero, u) > (reach + inner) ** 2) continue;
-    votes[Math.floor(u.z / width) * cells + Math.floor(u.x / width)]++;
+export function damage(s, u, hp, attacker) {
+  if (!u.hp) return;
+  if (attacker && u.hero === 'K14') {
+    const p = active(s, 1, 1) ?? active(s, 1, 1, true);
+    if (p) {
+      const stopped = Math.round(hp * (p.regular ? .35 : .5));
+      p.absorbed += stopped;
+      hp -= stopped;
+      if (p.regular && (stats(attacker).range <= 2 || [1, 5, 8].includes(attacker.kind)))
+        hit(s, p, attacker, 12);
+    }
   }
-  let score = 0, target;
-  for (let i = 0; i < votes.length; i++) {
-    if (!votes[i]) continue;
-    const x = (i % cells + .5) * width, z = (Math.floor(i / cells) + .5) * width;
-    const dx = x - hero.x, dz = z - hero.z;
-    const r = Math.hypot(dx, dz);
-    const weight = votes[i] / (1 + Math.max(0, r - reach) / inner);
-    if (weight <= score) continue;
-    const factor = Math.min(1, (reach - .01) / r);
-    target = { type: 'ultimate', x: hero.x + dx * factor, z: hero.z + dz * factor };
-    score = weight;
-  }
-  return target;
-}
-
-export function damage(s, u, hp) {
-  const shields = s.shields;
-  if (shields?.[u.id]) {
-    const amount = Math.min(hp, shields[u.id]);
-    shields[u.id] -= amount;
-    hp -= amount;
-    s.powers[0].absorbed += amount;
-  }
-  u.hp = Math.max(0, u.hp - hp);
+  u.hp = Math.max(0, u.hp - block(s, u, hp));
   if (u.side === s.player) s.lastAlarm = s.time;
   if (!u.hp) s.armies[1 - u.side].kills++;
 }
 
+function hit(s, p, u, amount, stun = 0) {
+  if (!u.hp) return;
+  const hp = u.hp;
+  damage(s, u, !p.regular && u.hero ? amount / 2 : amount);
+  p.hits++;
+  p.damage += hp - u.hp;
+  if (!u.hp) p.kills++;
+  else if (stun && !u.hero) {
+    s.stuns ??= new Int32Array(s.nextId);
+    const until = s.tick + 1 + ticks(stun);
+    s.stunEnd = Math.max(s.stunEnd, until);
+    s.stuns[u.id] = Math.max(s.stuns[u.id], until);
+  }
+}
+
+function protect(s, p, u, hp) {
+  if (!s.shields) {
+    // A reflected shockwave can inflict half a point against a hero.
+    // Keep the residual shield exact across speculative frame rewinds.
+    s.shields = new Float32Array(s.nextId);
+    s.shieldExpiry = new Int32Array(s.nextId);
+    s.shieldSource = new Uint8Array(s.nextId);
+  }
+  if (s.shieldExpiry[u.id] > s.tick + 1 && s.shields[u.id] > hp) return;
+  s.shields[u.id] = hp;
+  s.shieldExpiry[u.id] = p.shieldUntil = s.tick + 1 + ticks(shield.duration_s);
+  s.shieldSource[u.id] = p.kind === 'P17' ? 1 : p.regular ? 3 : 2;
+  p.shielded++;
+}
+
+function relocate(s, p, u) {
+  if (p.kind === 'P16') {
+    p.moved = 0;
+    for (const target of p.targets) {
+      const v = actor(s, target.id);
+      if (!v) continue;
+      p.moved++;
+      v.x = clamp(s, v.x + p.x - u.x);
+      v.z = clamp(s, v.z + p.z - u.z);
+    }
+  }
+  u.x = p.x = clamp(s, p.x);
+  u.z = p.z = clamp(s, p.z);
+}
+
+function impact(s, p) {
+  const { kind, regular } = p;
+  if (regular && p.targets) {
+    for (const { id } of p.targets) {
+      const u = actor(s, id);
+      if (!u) continue;
+      if (kind === 'P15') protect(s, p, u, 45);
+      else if (kind === 'P13' || kind === 'K13') hit(s, p, u, effect(kind, 'ability_damage').hp);
+    }
+    return;
+  }
+  if (regular && kind !== 'P14' && kind !== 'K15') return;
+  const dx = p.x - p.fromX, dz = p.z - p.fromZ;
+  const length = Math.hypot(dx, dz);
+  const cosine = p.angle ? Math.cos(p.angle) : 0, core = p.coreAngle ? Math.cos(p.coreAngle) : 0;
+  for (const u of s.units) {
+    if (!u.hp) continue;
+    const distance = d2(p, u);
+    if (u.side === p.side) {
+      if (p.count === 1 && (kind === 'P17' || kind === 'P15') && distance <= p.radius ** 2)
+        protect(s, p, u, kind === 'P17' ? shield.hp : 90);
+      continue;
+    }
+    if (kind === 'P15' || kind === 'P14' && stats(u).air) continue;
+    if (p.angle || p.width) {
+      const x = u.x - p.fromX, z = u.z - p.fromZ;
+      const along = x * dx + z * dz;
+      const square = x * x + z * z;
+      if (kind === 'P13') {
+        const distance = Math.sqrt(square) * length;
+        if (square <= length ** 2 && along >= distance * cosine) hit(s, p, u, along >= distance * core ? 144 : 72);
+      } else if (kind === 'K13' && distance <= p.radius ** 2) hit(s, p, u, 192);
+      else if (along >= 0 && along <= length ** 2 && Math.abs(dx * z - dz * x) <= p.width * length)
+        hit(s, p, u, kind === 'P14' ? 150 : 96, kind === 'P14' ? 1.5 : 0);
+      continue;
+    }
+    if (distance > p.radius ** 2) continue;
+    if (kind === 'P17') hit(s, p, u, 32);
+    if (kind === 'K17') hit(s, p, u, blast.bands[distance <= inner ** 2 ? 0 : 1].hp);
+    if (kind === 'P14') hit(s, p, u, 60, 1);
+    if (kind === 'K14') hit(s, p, u, 96 + Math.min(84, p.absorbed));
+    if (kind === 'K15') hit(s, p, u, regular ? 20 : distance <= p.innerRadius ** 2 ? 32 : 24);
+  }
+}
+
+function endPower(p, now) {
+  p.cancelled = true;
+  p.end = p.expires = now;
+}
+
+function advance(s, p, now) {
+  if (!p || p.cancelled || now > p.end) return;
+  const u = s.heroes[p.side][p.slot];
+  if (!u.hp) return endPower(p, now);
+  if (p.kind === 'K13' && p.regular) {
+    const target = actor(s, p.target);
+    if (!target || d2(u, target) > powerSpec(1, 0, true).range ** 2) return endPower(p, now);
+    p.x = target.x;
+    p.z = target.z;
+  }
+  if (powerSpec(p.side, p.slot, p.regular).input === 'self') {
+    p.x = u.x;
+    p.z = u.z;
+  }
+  if (p.count === p.pulses.length || now < p.pulses[p.count]) return;
+  p.count++;
+  impact(s, p);
+}
+
 export function preparePowers(s) {
-  const side = 1 - s.player;
-  if (!s.powers[side] && !(s.tick % 10)) {
-    const cmd = automaticCast(s, side);
+  const now = s.tick + 1;
+  if (!(s.tick % 10)) {
+    const side = 1 - s.player;
+    const cmd = automaticCommand(s, side);
     if (cmd) cast(s, side, cmd);
   }
-  if (s.shields && s.tick + 1 >= s.powers[0].pulses[0] + ticks(shield.duration_s)) s.shields = null;
+  if (s.stuns && now >= s.stunEnd) s.stuns = null;
+  if (s.shields) {
+    const owners = [s.powers[0], s.abilities[0][2], s.skills[0][2]];
+    if (!owners.some(p => p?.shieldUntil > now)) s.shields = s.shieldExpiry = s.shieldSource = null;
+    else if (owners.some(p => p?.shieldUntil === now)) {
+      // Only scan when one shield expires while a later pulse is still live.
+      for (let i = 1; i < s.nextId; i++) if (s.shieldExpiry[i] <= now) s.shields[i] = 0;
+    }
+  }
+  // The contact grid must see the landing position on the impact tick.
+  for (const slot of [1, 3]) {
+    const p = s.skills[0][slot], u = s.heroes[0][slot];
+    if (p && !p.cancelled && !p.count && u.hp && now >= p.pulses[0]) relocate(s, p, u);
+  }
 }
 
 export function resolvePowers(s) {
   const now = s.tick + 1;
   for (let side = 0; side < 2; side++) {
-    const p = s.powers[side];
-    if (!p || p.cancelled || now > p.end) continue;
-    const caster = s.commanders[side];
-    if (!caster.hp) {
-      p.cancelled = true;
-      p.end = now;
-      continue;
-    }
-    if (!side) { p.x = caster.x; p.z = caster.z; }
-    if (now !== p.pulses[p.count]) continue;
-    const first = !side && !p.count;
-    if (first) s.shields = new Uint8Array(s.nextId);
-    p.count++;
-    for (const u of s.units) {
-      if (u.hp <= 0) continue;
-      const distance = d2(p, u);
-      if (distance > p.radius * p.radius) continue;
-      if (u.side === side) {
-        if (first) {
-          s.shields[u.id] = shield.hp;
-          p.shielded++;
-        }
-        continue;
-      }
-      const amount = side ? blast.bands[distance <= inner * inner ? 0 : 1].hp : pulse.hp;
-      const hp = u.hp;
-      damage(s, u, u.kind === 0 ? amount * (side ? blast : pulse).hero_multiplier : amount);
-      p.hits++;
-      p.damage += hp - u.hp;
-      if (!u.hp) p.kills++;
+    for (let slot = 0; slot < 4; slot++) {
+      advance(s, powerState(s, side, slot), now);
+      advance(s, s.skills[side][slot], now);
     }
   }
 }

@@ -4,7 +4,9 @@
 import { DT, STATS, find, spawn, stats } from '../../src/mission/state.mjs';
 import { contactBytes } from '../../src/mission/legion-contacts.mjs';
 
-import { appoint, cast, active as activePower, preparePowers, resolvePowers, damage, transformedSpeed } from '../powers.mjs';
+import { cast, active as activePower, preparePowers, resolvePowers, damage, transformedSpeed,
+  rooted, stunned, silenced, weaponBonus } from '../powers.mjs';
+import { appoint, heroState, groundPursuit } from '../heroes.mjs';
 import { deployRanks } from '../deployment.mjs';
 
 export const GRAND_SIZE = 576;
@@ -74,9 +76,9 @@ function deploy(s, side) {
   const rotation = side === 0 ? Math.PI : 0;
   const dx = Math.sin(rotation), dz = Math.cos(rotation);
   const troops = [];
-  function place(wing, kind, across, depth, wave, section, lane = across) {
+  function place(wing, kind, across, depth, wave, section, lane = across, slot = -1) {
     const u = spawn(s, kind, side, middle - dx * depth - dz * across, middle - dz * depth + dx * across);
-    if (kind === 0) appoint(s, u);
+    if (slot >= 0) appoint(s, u, slot);
     u.wing = wing;
     u.lane = Math.sign(lane);
     u.wave = wave;
@@ -97,8 +99,7 @@ export function createLegions(player = 0, factions = [0, 1]) {
   const s = {
     mode: 'legions', size: GRAND_SIZE, player, factions, mission: 1, duration: Number.MAX_SAFE_INTEGER,
     tick: 0, time: 0, nextId: 1, lastAlarm: -60, result: null,
-    commanders: [], powers: [null, null], shields: null,
-    units: [], armies: [], events: [], shots: [], losses: [0, 0], nodes: [],
+    ...heroState(), units: [], armies: [], events: [], shots: [], losses: [0, 0], nodes: [],
   };
   for (let side = 0; side < factions.length; side++) deploy(s, side);
   return s;
@@ -211,7 +212,11 @@ export function legionPreview(s, chosen, cmd) {
 
 export function legionOrder(s, ids, cmd, record) {
   if (s.result) return 'Battle over.';
-  if (cmd.type === 'ultimate' || cmd.type === 'cancelPower') return cast(s, s.player, cmd);
+  if (cmd.type === 'ultimate' || cmd.type === 'skill' || cmd.type === 'cancelPower') {
+    if (cmd.slot != null && (!Number.isInteger(cmd.slot) || cmd.slot < 0 || cmd.slot > 3))
+      return 'Choose a hero.';
+    return cast(s, s.player, cmd);
+  }
   const units = selected(s, ids);
   if (!units.length) return 'Select your own troops first.';
   const type = cmd.type === 'stop' ? 'hold' : cmd.type;
@@ -233,6 +238,7 @@ export function legionOrder(s, ids, cmd, record) {
   } else if (type === 'attack') {
     const target = find(s, cmd.target);
     if (!target || target.side === s.player) return 'Choose a living enemy.';
+    if (STATS[target.kind].air && units.every(u => u.profile?.groundOnly)) return 'Choose a ground target.';
   } else if (type !== 'charge' && type !== 'hold') return 'Unknown battlefield order.';
   for (const u of units) {
     const assigned = orders?.get(u.id);
@@ -468,6 +474,7 @@ function packTargets(f, key, first) {
   return start;
 }
 
+const groundPriority = STATS.map(target => target.air ? Infinity : 0);
 function acquire(f, u, reach, range2) {
   const { heads, live, rows, targetOffsets, contacts: { data } } = f;
   const { x, z } = u;
@@ -475,7 +482,7 @@ function acquire(f, u, reach, range2) {
   const east = Math.min(stride - 1, Math.floor((x + reach) / cell));
   const north = Math.max(0, Math.floor((z - reach) / cell));
   const south = Math.min(stride - 1, Math.floor((z + reach) / cell));
-  const penalty = priority[u.kind];
+  const penalty = u.kind === 0 && u.profile.groundOnly ? groundPriority : priority[u.kind];
   const mask = (-1 << Math.floor(west / 3)) & (-1 >>> (31 - Math.floor(east / 3)));
   let best = 0, score = Infinity, nearest = reach * reach;
   {
@@ -556,9 +563,9 @@ function inPack(f, u) {
 }
 
 function intent(s, f, u) {
-  // The two unarmed commanders follow the center but do not lock or
-  // shoot. Direct move and attack orders let them approach a marked file.
-  if (u.kind === 0) {
+  // Unarmed champions accompany a formation or approach a designated
+  // enemy. Warriors keep their individual weapon lock and reload period.
+  if (u.kind === 0 && u.slot === 3) {
     const order = u.order;
     if (order.type === 'hold') return null;
     if (order.type === 'attack') return f.live[order.target];
@@ -580,6 +587,7 @@ function intent(s, f, u) {
   let enemy;
   if (order.type === 'attack') {
     enemy = f.live[order.target];
+    if (u.kind === 0 && u.profile.groundOnly && enemy && STATS[enemy.kind].air) enemy = null;
     if (!enemy) order = u.order = charge;
   }
   const held = order.type === 'hold';
@@ -591,17 +599,21 @@ function intent(s, f, u) {
     if (scan && (!enemy || distance2(u, enemy) > range2 || priority[u.kind][enemy.kind])) {
       const reach = held ? range : range + 1.5;
       enemy = acquire(f, u, reach, range2);
-      if (!enemy && !held && order.x == null) enemy = pursuitTarget(f, u);
+      if (!enemy && !held && order.x == null) {
+        enemy = pursuitTarget(f, u);
+        if (u.kind === 0 && u.profile.groundOnly && enemy && STATS[enemy.kind].air)
+          enemy = groundPursuit(s, u);
+      }
     }
   }
   u.focus = enemy?.id ?? null;
   if (!enemy) return order.x == null ? null : order;
   const d2 = distance2(u, enemy);
   if (d2 > range2) return held ? null : enemy;
-  if (u.cooldown < 1e-8) {
+  if (u.cooldown < 1e-8 && (u.kind !== 0 || !silenced(s, u))) {
     volley(s, f, u, enemy, range2);
     if (u.faction === 1 && f.pack[enemy.id] < 2) f.pack[enemy.id]++;
-    u.cooldown = u.faction === 0 && !supplied(f, u) ? period + (STATS[u.kind].air ? 2 : 1) * DT : period;
+    u.cooldown = u.kind !== 0 && u.faction === 0 && !supplied(f, u) ? period + (STATS[u.kind].air ? 2 : 1) * DT : period;
     if (!held && (u.kind === 7 || (u.kind === 2 && !STATS[enemy.kind].air))) {
       // Split alternate files into opposite banks on the way out, leaving
       // a firing lane for the rest of the squadron.
@@ -678,7 +690,7 @@ export function stepLegions(s) {
     const zone = f.scanZones[i] - 1;
     if (zone >= 0 && !(f.danger[zone >>> 5] & (1 << (zone & 31)))) continue;
     const id = f.scans[i];
-    f.goals[id] = intent(s, f, f.live[id]);
+    f.goals[id] = s.stuns && stunned(s, f.live[id]) ? null : intent(s, f, f.live[id]);
   }
   if (s.tick % 20 === 0) {
     for (const u of s.units) {
@@ -695,8 +707,11 @@ export function stepLegions(s) {
     const armor = v.kind === 8 ? u.kind === 3 ? 1.25 : 0.85 : 1;
     let impact = to === u.focus ? 1 : 0.4;
     if (u.faction === 1 && f.pack[to] >= 2 && to === u.focus) impact *= 1.1;
-    const hit = Math.round(stats(u).damage * armor * impact * 0.4);
-    damage(s, v, v.kind === 0 ? Math.max(1, hit - v.profile.armor) : hit);
+    // Heroes retain archive weapon damage. Rank-and-file volleys keep
+    // Starfall's mass-battle damage reduction and pack bonus.
+    const hit = u.kind === 0 ? u.profile.damage : Math.round(stats(u).damage * armor * impact * 0.4);
+    const raw = weaponBonus(s, u, hit);
+    damage(s, v, v.kind === 0 ? Math.max(1, raw - v.profile.armor) : raw, u);
   }
   resolvePowers(s);
   // Staged in roster order, which determines collision and reserve order.
@@ -706,9 +721,9 @@ export function stepLegions(s) {
   for (const u of s.units) {
     if (u.hp <= 0) continue;
     const goal = f.goals[u.id];
-    const power = u.kind === 0 ? activePower(s, u.side) : null;
-    const rooted = power && s.tick + 1 < power.root;
-    if (!rooted && goal && goal.hp !== 0) march(u, goal, s.tick, f.arrival, s.armies[u.side], power);
+    const power = u.kind === 0 && u.slot === 3 && !u.side ? activePower(s, u.side, 3) : null;
+    const blocked = (s.stuns && stunned(s, u)) || (u.kind === 0 && rooted(s, u));
+    if (!blocked && goal && goal.hp !== 0) march(u, goal, s.tick, f.arrival, s.armies[u.side], power);
     if (u.focus && !f.live[u.focus]?.hp) u.focus = null;
     const p = 8 * ++active;
     data[p] = u.x;
@@ -720,7 +735,7 @@ export function stepLegions(s) {
     ids[p * 2 + 12] = u.id;
     ids[p * 2 + 13] = layer(u);
     ids[p * 2 + 14] = u.side;
-    ids[p * 2 + 15] = (rooted || pinned(u, s.tick) ? PINNED : 0) |
+    ids[p * 2 + 15] = (blocked || pinned(u, s.tick) ? PINNED : 0) |
       (u.order.rotation != null ? ROTATING : 0) | (u.order.type === 'charge' ? CHARGING : 0);
   }
   f.contacts.run(active, s.tick);
@@ -761,7 +776,7 @@ export function stepLegions(s) {
       alive.push(a);
     } else a.defeated = true;
   }
-  if (n === 2 && units.every(u => u.kind === 0) && alive.length === 2) {
+  if (n === 2 && units.every(u => u.slot === 3) && alive.length === 2) {
     s.result = -1;
     s.reason = 'No armed troops remain';
   } else if (alive.length < 2) {

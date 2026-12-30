@@ -1,4 +1,5 @@
 import {group,sides,pi,sin,cos,vec} from './armor-forge.mjs';
+import {upperArm,fingers} from './armor-anatomy.mjs';
 const T=globalThis.THREE;
 
 // Both knees and elbows use a two-link solve. The bend direction, projected
@@ -82,11 +83,13 @@ export function leg(root,s,F){
     if(high)thread(foot,brass,[[-.307,-.106,.552],[0,.031,.714],[.308,-.116,.543]],.019);
   }
   const hip=vec([s*(heavy?.504:.453),0,0]), front=vec([s*(F.archer?.83:.594),0,1]);
-  return (height,phase,move,attack)=>{
+  return (height,phase,move,attack,offset=null,step=0)=>{
     const swing=s*sin(phase), lift=Math.max(0,s*cos(phase));
     hip.y=height;
+    hip.x=s*(heavy?.504:.453)+(offset?.x??0);
+    hip.z=offset?.z??0;
     const stride=move*1.241*swing, rest=(1-move)*(shade?1.245:F.archer?1.137:heavy?.81:.669)*s;
-    foot.position.set(s*((heavy?1.189:shade?1.076:F.archer?.768:.94)-move*.227),.314+move*lift*.714,rest+stride+.324*s*attack);
+    foot.position.set(s*((heavy?1.189:shade?1.076:F.archer?.768:.94)-move*.227+.19*step),.314+move*lift*.714,rest+stride+.324*s*attack+s*step*.413);
     foot.rotation.set(move*lift*.527,.199*s+(F.archer&&s<0?-.931:.163*s)*(1-move),0);
     pose(hip,foot.position,front);
   };
@@ -142,25 +145,24 @@ function glove(g,s,open,F){
 }
 
 export function arm(body,s,open,F){
-  const {id,type,n,mid,high,heavy,shade,skin,iron,dark,steel,gold,brass,accent,armor,energy,
+  const {id,type,mid,high,heavy,shade,iron,dark,steel,gold,brass,accent,armor,energy,
     shell,rod,leaf,orb,panel,thread,stud,ring}=F;
   const {upper,lower,pose}=chain(body,1.312,1.346);
   const plate=id==='P05'?F.mat(0x94b7a7,.45,.34):armor;
   const hand=group(body,undefined,undefined,true);
-  glove(hand,s,open,F);
+  const express=high&&(id==='K16'||(F.archer&&F.hero&&s<0)||id==='P16'&&F.dark!==F.skin);
+  const flex=express?fingers(hand,s,open,F):null;
+  if(!flex)glove(hand,s,open,F);
   const bare=heavy||type===13;
   const girth=heavy?1.229:shade?.897:1;
   // Rotate the bracer's ridge outwards, away from the inside of the elbow.
   const biceps=group(upper,[0,0,0],[0,-.473*s,0]);
   biceps.scale.x=biceps.scale.z=girth;
-  shell(biceps,bare?skin:iron,[[-1.311,.197,.204],[-1.185,.251,.232],[-1.011,.277,.258],
-    [-.81,.336,.315,-.053],[-.563,.351,.347,-.076],[-.314,.316,.318,-.049],[-.091,.327,.315],[.143,.231,.262]]);
   if(bare){
-    orb(biceps,skin,[.072*s,-.649,-.188],.226,.435,.237,n(18,8,5)).rotation.z=s*.176;
-    orb(biceps,skin,[.079*s,-.62,.131],.221,.421,.196,n(15,7,5)).rotation.z=-s*.168;
-    shell(biceps,gold,[[-.582,.377,.403,-.031],[-.502,.386,.427,-.029],[-.436,.368,.394,-.025]]);
-    if(mid)shell(biceps,brass,[[-.609,.373,.406,-.036],[-.583,.384,.41,-.041]]);
+    upperArm(biceps,s,F);
   }else{
+    shell(biceps,iron,[[-1.311,.197,.204],[-1.185,.251,.232],[-1.011,.277,.258],
+      [-.81,.336,.315,-.053],[-.563,.351,.347,-.076],[-.314,.316,.318,-.049],[-.091,.327,.315],[.143,.231,.262]]);
     shell(biceps,plate,[[-1.077,.29,.294],[-.873,.361,.366,-.033],[-.494,.369,.411,-.042],[-.345,.31,.348]]);
     panel(biceps,accent,[[0,-1.219,.369],[.266,-.913,.217],[.246,-.574,.264],[-.241,-.587,.286],[-.27,-.87,.218]],.1);
     if(mid)shell(biceps,gold,[[-1.047,.312,.312],[-1.013,.322,.317]]);
@@ -213,5 +215,5 @@ export function arm(body,s,open,F){
       leaf(vambrace,gold,[0,-.291,.427],.291,.061,0,-.046,true);
     }
   }
-  return {hand,pose,vambrace,biceps};
+  return {hand,pose,vambrace,biceps,flex};
 }

@@ -16,6 +16,12 @@ const captions = {
   hero: "Our champion has joined the battle.",
   warning: "Brahmastra! Move the army out of the circle!",
   vishva: "Krishna has taken his cosmic form.",
+  P13: "Arjuna has raised Gandiva!",
+  K13: "Karna’s spear! Get out of the way!",
+  P14: "Bhima’s mace is splitting the earth!",
+  K14: "Duryodhana is striking back!",
+  P15: "Get behind Yudhishthira’s shield!",
+  K15: "Bhishma’s arrows! Shields up!",
   pandava: "The Pandavas stand ready. Send the builders to the mines.",
   kaurava: "The Kauravas are under your command. Defend the mines.",
   ending:
@@ -42,6 +48,8 @@ function install() {
   </style><video playsinline poster="${url("src/mission/command-link/sunil.jpg")}"></video><div><b></b><p></p></div>`;
   document.body.append(channel);
   video = channel.querySelector("video");
+  // Leave headroom for weapon peaks while the adviser is speaking.
+  video.volume = .76;
 }
 export function silence() {
   stamp++;
@@ -55,7 +63,7 @@ export function mute(flag) {
   if (flag) silence();
 }
 export function say(key, side = 0, brief = false) {
-  const urgent = ["victory", "defeat", "warning", "danger", "citadel", "vishva"].includes(key);
+  const urgent = /^[PK]1[345]$/.test(key) || ["victory", "defeat", "warning", "danger", "citadel", "vishva"].includes(key);
   if (muted || (!urgent && performance.now() < until && !brief)) return;
   if (!channel) install();
   silence();

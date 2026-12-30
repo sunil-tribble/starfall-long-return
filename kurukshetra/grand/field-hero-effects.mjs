@@ -1,0 +1,727 @@
+import { DT } from '../src/mission/state.mjs';
+import { departure } from './field-heroes.mjs';
+import { powerState } from './power-rules.mjs';
+import { AstraBatches } from './field-astra-batches.mjs';
+
+const T = globalThis.THREE;
+const { sin, cos, PI, abs, sqrt } = Math;
+const tau = PI * 2,
+  turn = PI * (3 - sqrt(5));
+const lingeringTicks = Math.ceil(2.4 / DT);
+const gold = [1, 0.68, 0.164],
+  pearl = [1, 0.918, 0.719],
+  blue = [0.073, 0.476, 1],
+  sky = [0.13, 0.811, 1];
+const ember = [1, 0.174, 0.025],
+  red = [1, 0.034, 0.097],
+  rose = [1, 0.315, 0.424];
+const amethyst = [0.576, 0.19, 1],
+  indigo = [0.172, 0.154, 0.513],
+  lunar = [0.463, 0.822, 1];
+const soil = [0.493, 0.324, 0.192],
+  ash = [0.218, 0.142, 0.108],
+  iron = [0.172, 0.12, 0.109];
+const clamp = (x) => Math.max(0, Math.min(1, x));
+const mix = (a, b, f) => a + (b - a) * f;
+function smooth(lo, hi, x) {
+  const t = clamp((x - lo) / (hi - lo));
+  return t * t * (3 - 2 * t);
+}
+function random(i) {
+  const x = sin(31.279 * i + 1.171) * 47132.55;
+  return x - Math.floor(x);
+}
+
+// Every effect is reconstructed from the presentation tick. There is no
+// particle history to drift during a pause or disappear after a camera cut.
+export class HeroEffects extends AstraBatches {
+  constructor(scene) {
+    super(scene);
+    this.points = [];
+  }
+  point(x, y, z) {
+    const i = this.next++;
+    return (this.points[i] ??= new T.Vector3()).set(x, y, z);
+  }
+  above(p, y) {
+    return this.point(p.x, p.y + y, p.z);
+  }
+  // Start at the moving weapon, then detach the wake before the bow
+  // recoils. The cast record remains the origin for distant volleys.
+  launch(height) {
+    return this.above(this.start, height).lerp(this.hand, 1 - smooth(0, 0.22, this.age - this.release));
+  }
+  radial(p, a, r, y = 0) {
+    return this.point(p.x + sin(a) * r, p.y + y, p.z + cos(a) * r);
+  }
+  ground(x, z, h = 0.074) {
+    return this.point(x, this.floor(x, z) + h, z);
+  }
+  along(d, s = 0, h = 0.094) {
+    const x = this.start.x + this.dx * d + this.dz * s,
+      z = this.start.z + this.dz * d - this.dx * s;
+    return this.ground(x, z, h);
+  }
+  actor(id, x, z) {
+    const { from, to, alpha, field } = this;
+    const rig = field.actors[id];
+    const k = 12 * id;
+    if (from[k + 9] >= 0) {
+      const f = to[k + 9] < 0 ? 0 : alpha;
+      x = mix(from[k], to[k], f);
+      z = mix(from[k + 1], to[k + 1], f);
+    }
+    return this.ground(x, z, rig.lift + rig.unit.high * 0.61);
+  }
+
+  draw(a, b, tick, focal, field) {
+    this.field = field;
+    this.from = a.endpoints;
+    this.to = b.endpoints;
+    this.alpha = tick - Math.floor(tick);
+    this.time(tick * DT, focal);
+    for (let side = 0; side < 2; side++)
+      for (let slot = 0; slot < 4; slot++) {
+        for (let j = 0; j < 2; j++) {
+          const regular = j === 1;
+          const p = powerState(a, side, slot, regular);
+          if (!p || p.cancelled || tick < p.start || tick > p.expires + lingeringTicks) continue;
+          const q = powerState(b, side, slot, regular);
+          const f = q?.start === p.start && !q.cancelled ? this.alpha : 0;
+          this.next = 0;
+          this.start = this.ground(p.fromX, p.fromZ);
+          this.target = this.ground(f ? mix(p.x, q.x, f) : p.x, f ? mix(p.z, q.z, f) : p.z);
+          const yaw = Math.atan2(this.target.x - this.start.x, this.target.z - this.start.z);
+          this.dx = sin(yaw);
+          this.dz = cos(yaw);
+          this.bearing = yaw;
+          this.age = (tick - p.start) * DT;
+          this.after = (tick - p.pulses[0]) * DT;
+          this.remaining = (p.expires - tick) * DT;
+          this.source = field.actors[p.caster];
+          this.hand = this.source.sockets.weapon;
+          this.unit = this.source.unit.span;
+          this.p = p;
+          this.tick = tick;
+          this.release = departure(p);
+          this.flight = (p.pulses[0] - p.start) * DT - this.release;
+          if (regular) this.technique(side, slot);
+          else {
+            if (this.age < this.release + 0.5) this.charge(side, slot);
+            // The two avatars have their own post-launch effects.
+            if (slot === 3) continue;
+            if (slot === 0) side ? this.solarLance() : this.tempest();
+            else if (slot === 1) side ? this.countershock() : this.fissure();
+            else side ? this.rain(true) : this.canopy();
+          }
+        }
+      }
+    this.finish();
+  }
+
+  // Ballistic debris has a finite take-off and landing time. At a low lens
+  // angle the grains separate from the front before falling into the dust.
+  debris(p, time, radius, life, count, color, rocks = false) {
+    if (time < 0 || time >= life) return;
+    const t = time / life;
+    for (let i = 0; i < count; i++) {
+      const a = turn * i + p.x,
+        seed = random(i + p.z);
+      const f = ((t - 0.082 * random(1 + i)) * 1.038) / (0.49 + 0.51 * seed);
+      if (f < 0 || f >= 1) continue;
+      const d = radius * (0.33 + 0.67 * random(i + 44.56));
+      const h = (0.149 + 0.474 * seed) * radius;
+      const end = this.radial(p, a, d * f, 4 * h * f * (1 - f));
+      const opacity = 1 - smooth(0.58, 1, f);
+      if (rocks && i % 4 === 0) {
+        this.solid(
+          this.shards,
+          end,
+          radius * (0.015 + seed * 0.054),
+          i % 8 ? iron : ash,
+          opacity,
+          cos(a + f * 8),
+          sin(a - f * 5),
+          cos(7 * f),
+          0.63 + 0.37 * seed
+        );
+      } else {
+        const k = Math.max(0, f - 0.047);
+        const start = this.radial(p, a, d * k, 4 * h * k * (1 - k));
+        this.ray(start, end, d * 0.009, color, opacity * 0.83, d * 0.017);
+        this.light(end, d * 0.057, i % 3 ? color : pearl, opacity);
+      }
+    }
+  }
+  flash(p, r, time, c) {
+    if (time < 0 || time > 0.67) return;
+    const f = time / 0.67,
+      glow = (1 - f) ** 3,
+      span = r * (0.41 + 0.62 * smooth(0, 0.52, f));
+    this.light(p, span, c, glow * 1.66, 1, 0, 0.62);
+    this.light(p, span * 1.48, pearl, glow * 0.89, 0.074, -0.09, 0.51);
+    this.light(p, span * 0.89, c, glow, 0.061, PI * 0.5 - 0.09);
+  }
+  // Compose an actual arcing flight, including the parabolic segment of
+  // the tail and the instantaneous tangent of its metal head.
+  arrow(a, b, f, h, len, color, alpha, tail = 0.36) {
+    if (f <= 0 || alpha < 0.007) return;
+    const u = clamp(f),
+      k = clamp(f - tail);
+    const x = b.x - a.x,
+      y = b.y - a.y,
+      z = b.z - a.z;
+    const head = this.point(a.x + x * u, a.y + y * u + 4 * h * u * (1 - u), a.z + z * u);
+    const prev = this.point(a.x + x * k, a.y + y * k + 4 * h * k * (1 - k), a.z + z * k);
+    // The divine shaft grows after leaving the bow. At the instant of
+    // release its full size would extend back through the close-up camera.
+    len = Math.min(len, 0.53 + (0.16 + 0.52 * u) * head.distanceTo(a));
+    if (k < u) {
+      const brightness = alpha * (this.field.filming ? 0.69 : 1);
+      this.ray(prev, head, len * 0.021, color, brightness, len * 0.083, 0, h * (u - k) ** 2);
+      this.ray(prev, head, len * 0.107, color, brightness * 0.25, len * 0.349, 0, h * (u - k) ** 2);
+    }
+    this.solid(this.arrows, head, len, pearl, alpha, x, y + 4 * h * (1 - 2 * u), z, 1.14);
+    this.light(head, len * 0.402, color, alpha * 0.93);
+    return head;
+  }
+  charge(side, slot) {
+    const t = this.age;
+    const c = side ? [ember, red, rose, ember][slot] : [sky, gold, blue, sky][slot];
+    const hue = slot === 2 && !side ? gold : c;
+    const rise = smooth(0, 0.46, t),
+      power = smooth(0.21, this.release, t);
+    const since = t - this.release,
+      alpha = rise * (1 - smooth(-0.04, 0.46, since));
+    const { start, hand, unit } = this;
+    const size = unit * (0.19 + 0.28 * power);
+    const eye = this.field.camera.position;
+    const chest = this.source.sockets.chest;
+    const halo = this.point(chest.x, chest.y + 0.16 * unit, chest.z);
+    const d = Math.max(0.1, halo.distanceTo(eye));
+    halo.lerp(eye, (-unit * 0.269) / d);
+    this.seal(halo, unit * (0.31 + 0.32 * rise), hue, alpha * 0.79, t * 0.31, 8 + slot * 2, 0, 1);
+    this.seal(start, unit * (0.47 + 0.64 * power), c, alpha * 0.72, -t * 0.49, 10);
+    this.light(hand, size * 0.78, hue, alpha * (0.67 + 0.19 * cos(11 * t)), 1, 0, 0.31);
+    this.light(hand, size * 0.85, pearl, alpha * 0.61, 0.047, t * 0.8);
+    this.seal(hand, size * (slot === 0 ? 0.19 : 0.278), hue, alpha * 0.52, -t * 2, 8, 0, 1);
+    for (let i = 0; i < 64; i++) {
+      const u = (t * 0.891 + random(i)) % 1,
+        a = i * turn + u * 2;
+      const r = unit * (0.081 + 0.761 * (1 - u) ** 2);
+      const p = this.radial(hand, a, r, (1 - u) * unit * (random(i + 23) - 0.51) * 1.67);
+      const alpha1 = sin(PI * u) * alpha;
+      this.light(p, 0.037 * unit * (1.31 - u), i % 3 ? c : gold, 0.972 * alpha1);
+      if (i % 3 === 0) {
+        const end = this.radial(hand, a + 0.24, r * 0.73, (p.y - hand.y) * 0.86);
+        this.ray(p, end, 0.0049 * unit, c, 0.63 * alpha1);
+      }
+    }
+    if (slot === 3) {
+      this.seal(hand, size * 0.56, c, alpha * 0.91, t * 2.41, 12, 0, 1);
+      this.light(hand, size, c, alpha * 0.71, 1, 0, 0.49);
+      for (let i = 0; i < 12; i++) {
+        const q = (i * tau) / 12 + t;
+        const end = this.radial(hand, q, 0.39 * size, 0.173 * size * cos(q * 2));
+        this.ray(
+          end,
+          hand,
+          0.021 * size,
+          c,
+          0.61 * alpha,
+          0.006 * size,
+          0.11 * size * sin(q + 1),
+          0.081 * size,
+          0.11 * size * cos(q + 1)
+        );
+      }
+    }
+    if (slot === 0 || (side && slot === 2)) {
+      const m = this.field.camera.matrixWorld.elements;
+      for (let j = -6; j <= 6; j++) {
+        const phi = j * 0.293,
+          x = sin(phi) * m[0],
+          y = cos(phi),
+          z = sin(phi) * m[2];
+        const radius = unit * (0.41 + 0.27 * rise);
+        const head = this.point(halo.x + x * radius, halo.y + y * radius, halo.z + z * radius);
+        this.solid(this.arrows, head, unit * (0.13 + 0.071 * power), gold, alpha * 0.74, x, y, z, 1.14);
+        this.light(head, 0.062 * unit, c, alpha * 0.83);
+      }
+    }
+    if (slot === 1)
+      for (let j = 0; j < 5; j++) {
+        const a = t * 3 + (j * tau) / 5;
+        this.ray(
+          this.radial(start, a, unit * 0.61, 0.169),
+          hand,
+          unit * 0.014,
+          c,
+          0.56 * alpha,
+          0.009,
+          sin(a + 1) * 0.27,
+          0.16,
+          cos(a + 1) * 0.27
+        );
+      }
+    this.flash(hand, unit * 1.18, since + 0.041, hue);
+  }
+
+  tempest() {
+    const { start, age, after, p, bearing } = this;
+    const reach = Math.hypot(p.x - p.fromX, p.z - p.fromZ);
+    const alpha = smooth(1.13, 1.52, age) * (1 - smooth(1.25, 2.32, after));
+    if (alpha <= 0) return;
+    const source = this.launch(1.54);
+    let previous;
+    for (let i = -18; i <= 18; i++) {
+      const a = bearing + (p.angle * i) / 18;
+      const far = this.radial(start, a, reach);
+      far.y = this.floor(far.x, far.z) + 0.23;
+      if (previous) this.ray(previous, far, 0.28, sky, 0.58 * alpha);
+      previous = far;
+      if (abs(i) === 18) this.ray(start, far, 0.21, sky, 0.47 * alpha);
+      for (let j = 0; j < 3; j++) {
+        const seed = random(i + j * 62);
+        const lead = i === 0 && j === 0;
+        const distance = j ? reach * (0.793 - j * 0.182 + 0.187 * seed) : reach;
+        const end = j ? this.radial(start, a, distance) : far;
+        end.y = this.floor(end.x, end.z) + 0.31;
+        const t = after - (lead ? 0 : 0.041 * abs(i / 18) + j * 0.132 + seed * 0.104);
+        const f = 1 + t / this.flight;
+        const h = lead ? 19 : 19 + seed * 3.5 + j * 4.74 - abs(i) * 0.44;
+        const len = lead ? 13.3 : 3.5 + 1.64 * seed;
+        this.arrow(
+          source,
+          end,
+          f,
+          h,
+          len,
+          (abs(i) * p.angle) / 18 <= p.coreAngle ? gold : sky,
+          alpha * (1 - smooth(0.31, 1.4, t)),
+          0.63
+        );
+        if (t < 0 || t > 1.95) continue;
+        const fade = 1 - smooth(0.3, 1.92, t);
+        this.flash(end, lead ? 26 : 8.41, t, sky);
+        this.debris(end, t, lead ? 19 : 6.45, 1.3, lead ? 39 : 8, j === 1 ? gold : lunar);
+        this.smoke(this.above(end, 1.68 * t), 2.4 + t * 3, soil, fade * 0.67, seed * 49);
+        this.ray(end, this.above(end, seed * 8 + 2), 0.72, sky, fade * 0.86, 0.13);
+        if (i % 5 === 0) this.seal(end, 7 * smooth(0, 0.49, t), sky, fade * 0.66, t);
+      }
+    }
+  }
+  solarLance() {
+    const { target, age, after, p } = this;
+    const reach = Math.hypot(p.x - p.fromX, p.z - p.fromZ),
+      r = p.radius;
+    const alpha = smooth(0.69, 1.46, age) * (1 - smooth(1.19, 2.39, after));
+    if (alpha <= 0) return;
+    const f = clamp(1 + after / this.flight),
+      origin = this.launch(1.52),
+      end = this.above(target, 0.9);
+    const hot = alpha * (1 - smooth(0.059, 0.92, after));
+    this.seal(target, r, ember, 0.84 * alpha, -age * 0.71, 16, f);
+    for (const sign of [-1, 1]) {
+      this.ray(this.along(0, sign * p.width), this.along(reach, sign * p.width), 0.24, ember, 0.47 * alpha);
+    }
+    if (f > 0 && hot > 0.01) {
+      const tip = this.arrow(origin, end, f, 6, Math.min(27, reach * 0.52), gold, hot, 1.35);
+      const glow = hot * smooth(0.035, 0.21, f);
+      this.light(tip, 15, gold, glow, 1, 0, 0.72);
+      this.ray(origin, tip, 0.72, pearl, glow, 1.68, 0, 6 * f * f);
+      for (let j = 0; j < 5 && glow > 0.01; j++) {
+        let prev = origin;
+        for (let i = 1; i <= 30; i++) {
+          const q = (i * f) / 30,
+            a = 16 * q + (j * tau) / 5 - 17 * age;
+          const radius = sin((i * PI) / 30) * 4.6;
+          const cur = this.along(q * reach, cos(a) * radius, 1.36 + 24 * q * (1 - q) + sin(a) * radius);
+          this.ray(prev, cur, 0.44, j % 2 ? ember : gold, 0.95 * glow);
+          this.light(cur, 2.49, ember, 0.52 * glow);
+          prev = cur;
+        }
+      }
+    }
+    for (let i = 1; i <= 33; i++) {
+      const u = i / 33,
+        t = after + this.flight * (1 - u);
+      if (t < 0 || t > 2) continue;
+      const c = this.along(u * reach, (random(i) - 0.5) * p.width);
+      this.debris(c, t, 8.56, 1.31, 12, ember, true);
+      this.smoke(this.above(c, t * 2.9), 3.26 + t * 3, ash, 0.71 * (1 - smooth(0.41, 2, t)), i * 0.5);
+    }
+    if (after < 0) return;
+    const rise = smooth(0, 0.48, after),
+      blaze = 1 - smooth(0.41, 1.78, after);
+    this.flash(end, 44, after, gold);
+    this.dome(target, r * rise, 24 * rise * (1 - after * 0.3), ember, blaze * 0.97, age, age);
+    this.debris(target, after, r * 1.69, 2.24, 265, gold, true);
+    this.light(this.above(target, 7 * rise), r * 1.5, ember, blaze * 1.17);
+    for (let i = 0; i < 48; i++) {
+      const a = i * turn,
+        seed = random(i);
+      const top = this.radial(target, a, seed * r * rise * 0.84, (10 + seed * 23) * rise * blaze);
+      this.ray(end, top, 1.27, i % 3 ? ember : gold, blaze, 0.13, 0, 6 * rise);
+      this.smoke(
+        this.radial(target, a, r * rise * 0.81, after * (seed * 9 + 1)),
+        4 + after * 6,
+        i % 3 ? ash : soil,
+        0.61 * (1 - smooth(0.76, 2.41, after)),
+        seed * 26
+      );
+    }
+  }
+  fissure() {
+    const { age, after, p } = this;
+    if (age < this.release) return;
+    const reach = Math.hypot(p.x - p.fromX, p.z - p.fromZ),
+      alpha = 1 - smooth(1.47, 2.4, after);
+    let previous = this.start;
+    this.rift(previous, reach * clamp((age - this.release) / this.flight), this.bearing, iron, alpha);
+    this.flash(previous, 12, age - this.release, gold);
+    for (let i = 1; i <= 45; i++) {
+      const f = i / 45,
+        seed = random(i);
+      const t = age - this.release - f * this.flight;
+      if (t < 0) break;
+      const d = reach * f,
+        s = 1.33 * sin(d * 0.63) + 1.03 * sin(d * 1.24 + 0.31);
+      const top = this.along(d, s, 0.28);
+      const glow = 1 - smooth(0.19, 1.88, t);
+      this.ray(previous, top, 1.91, ember, alpha * 0.69);
+      this.ray(previous, top, 0.44, gold, alpha * glow);
+      if (i % 2)
+        for (const k of [-1, 1]) {
+          let point = top;
+          for (let j = 1; j <= 5; j++) {
+            const extent = Math.min(1, t * 6);
+            const v = this.along(
+              d + extent * (j + 6 * random(i + 13 * j) - 1.6),
+              s + k * extent * j * p.width * 0.192,
+              0.32
+            );
+            this.ray(point, v, 1.22 - 0.18 * j, ember, alpha * 0.92);
+            if (j < 4) this.light(v, 2.45, gold, 0.71 * glow);
+            point = v;
+          }
+        }
+      this.debris(top, t, 10 + seed * 11, 1.65, 32, gold, true);
+      this.flash(top, 10, t, gold);
+      for (const sign of [-1, 1]) {
+        const x = s + sign * (1.91 + seed * 1.8);
+        const rise = smooth(0, 0.16, t) * (1 - smooth(0.62, 2.4, t));
+        const h = (0.73 + 4.12 * random(i + sign)) * rise;
+        const chip = this.along(d, x, h * 0.47);
+        this.solid(this.shards, chip, h, iron, alpha, sign * (0.09 + seed * 0.53), 1, 0.23, 0.51);
+        this.light(chip, h * 1.16, ember, 0.67 * glow);
+        const foot = this.along(d, x + sign * t * 3, 1 + t * (1 + 2.9 * seed));
+        this.smoke(
+          foot,
+          2.37 + t * 3.3,
+          seed > 0.48 ? ash : soil,
+          0.69 * (1 - smooth(0.6, 2.45, t)),
+          i * 0.41
+        );
+      }
+      previous = top;
+    }
+    this.flash(previous, 18, after, gold);
+  }
+
+  countershock() {
+    const { age, after, target, p } = this;
+    const radius = p.radius;
+    const alpha = smooth(0.29, 1.71, age) * (1 - smooth(1.23, 2.27, after));
+    const f = clamp(after / 0.93);
+    if (alpha < 0.001) return;
+    this.seal(target, radius, red, 0.61 * alpha, -age * 0.14, 12, f);
+    if (after < 0) {
+      const gather = smooth(-0.71, -0.03, after);
+      if (!gather) return;
+      const r = radius * (1 - gather) * 0.73 + 1.14;
+      this.dome(target, r, r * 0.479, red, gather * 0.96, age, age);
+      for (let i = 0; i < 111; i++) {
+        const a = i * turn,
+          h = 6 * random(i);
+        const start = this.radial(target, a, r + 0.38, 1 + h * (1 - gather));
+        const end = this.radial(target, a + 0.036, r * (1.17 + 0.15 * random(i + 17)), h * 1.31);
+        this.ray(start, end, 0.33, red, gather, 0.041);
+        this.light(start, 2.62, red, gather);
+      }
+      return;
+    }
+    const blast = 1 - smooth(0.87, 1.62, after);
+    const r = f * radius,
+      h = (0.41 + 0.57 * sin(PI * f)) * 11;
+    this.flash(target, 36, after, red);
+    this.dome(target, r, h * 0.73, red, 0.71 * blast, age, age);
+    this.crest(target, r, h * 1.51, red, blast, age);
+    this.debris(target, after, 32, 1.63, 122, red, true);
+    this.seal(target, r, ember, blast, age, 0);
+    for (let i = 0; i < 111; i++) {
+      const a = (i * tau) / 111,
+        seed = random(i);
+      const base = this.radial(target, a, r, 0.37);
+      const top = this.radial(target, a + seed * 0.084, r * (0.71 + 0.41 * seed), h * (0.23 + 0.74 * seed));
+      const next = this.radial(target, a + tau / 111, r, 0.37);
+      this.ray(base, next, 0.82, red, blast);
+      this.ray(base, top, 1.03, red, 0.69 * blast, 0.061, 0, 1.04);
+      this.light(top, 3.71, red, blast * 0.74);
+      if (i % 3 === 0)
+        this.solid(
+          this.shards,
+          top,
+          1.95 * seed,
+          iron,
+          blast,
+          sin(a + age * 4) * f,
+          1,
+          cos(a + age * 2) * f,
+          0.53
+        );
+      const q = random(i + 123);
+      const t = after - 0.93 * q;
+      const point = this.radial(target, a, q * radius);
+      this.debris(point, t, 11, 1.28, 11, ember, true);
+      if (t > 0)
+        this.smoke(
+          this.above(point, t * 3),
+          2 + t * 4.53,
+          ash,
+          0.78 * alpha * (1 - smooth(0.42, 1.59, t)),
+          i * 0.43
+        );
+    }
+  }
+  canopy() {
+    const { age, after, remaining, target, p } = this;
+    const g = smooth(0, 0.99, age - this.release),
+      a = smooth(-0.2, 0.44, remaining);
+    if (g * a < 0.0001) return;
+    const r = p.radius * g,
+      h = 27 * sqrt(g),
+      spin = age * 0.213;
+    const apex = this.above(target, h);
+    this.seal(target, r, sky, 0.77 * a, -spin, 16, clamp(after));
+    this.dome(target, r, h, blue, 0.93 * a, spin, age, true);
+    this.light(apex, r * 0.27, gold, a, 1, 0, 0.39);
+    this.seal(apex, r * 0.27, gold, 0.93 * a, spin, 8, 0, 2);
+    this.flash(apex, 32, after, gold);
+    const spire = this.above(apex, 7.3 * g);
+    this.ray(apex, spire, r * 0.042, pearl, a, 0.12);
+    this.light(spire, r * 0.12, gold, a, 1, 0, 0.67);
+    for (let i = 0; i < 16; i++) {
+      const theta = (i * tau) / 16 - spin;
+      const pin = this.radial(target, theta, r * 0.96, h * 0.281);
+      const foot = this.radial(target, theta, r);
+      const next = this.radial(target, theta + tau / 16, r * 0.96, h * 0.281);
+      const shoulder = this.radial(target, theta, r * 0.61, h * 0.797);
+      this.ray(pin, next, 0.34, gold, a, 0.34, 0, -h * 0.124);
+      this.ray(pin, foot, 0.35, sky, a, 0.69);
+      this.ray(apex, shoulder, 0.21, pearl, a, 0.21, 0, h * 0.052);
+      this.ray(shoulder, pin, 0.21, gold, a, 0.21, 0, h * 0.083);
+      this.light(pin, 5.28 * g, pearl, a);
+      this.light(foot, 6.56 * g, sky, a);
+      for (let k = 0; k < 7; k++) {
+        const knot = this.radial(target, theta, r * 0.96, h * (0.281 - 0.0224 * k));
+        this.light(knot, (k === 6 ? 2 : 0.84) * g, gold, a);
+      }
+    }
+    for (let i = 0; i < 286; i++) {
+      const f = (random(i) + 0.281 * age) % 1,
+        theta = i * turn + f * 0.12;
+      const point = this.radial(target, theta, r * sqrt(random(i + 47)) * 0.94, f * h * 0.81);
+      this.light(point, g * (0.63 + 1.21 * random(i + 71)), i % 3 ? gold : sky, a * sin(f * PI));
+    }
+  }
+  rain(divine) {
+    const { p, age, target, remaining, tick } = this;
+    const r = p.radius,
+      h = divine ? 62 : 27,
+      hue = divine ? rose : ember;
+    const alpha = smooth(0, divine ? 1.1 : 0.58, age) * smooth(-1.27, -0.31, remaining);
+    if (!alpha) return;
+    const skyGate = this.above(target, h);
+    const open = divine ? smooth(1.24, 1.68, age) : smooth(0.06, 0.57, age);
+    const phase = (age * 2) % 1;
+    this.seal(target, r, hue, 0.81 * alpha, -age * 0.35, divine ? 16 : 0, phase);
+    if (divine) this.seal(target, p.innerRadius, gold, 0.83 * alpha, age * 0.51, 8, phase);
+    if (divine) {
+      this.seal(skyGate, r * open, hue, 0.84 * alpha, age * 0.71, 12, phase, 2);
+      this.seal(this.above(skyGate, 3.3), r * 0.76 * open, gold, 0.67 * alpha, -age * 0.83, 16, 0, 2);
+      for (let i = 0; i < 17; i++) {
+        const q = (i * tau) / 17 + age * 0.36;
+        const top = this.radial(skyGate, q, r * 0.95);
+        const base = this.radial(skyGate, q, r * 0.95, -4);
+        this.ray(top, base, 0.56, hue, open * alpha, 0.08);
+        this.light(top, 6, hue, open * alpha);
+      }
+    }
+    const count = divine ? 155 : 46;
+    for (let j = 0; j < p.pulses.length; j++) {
+      const time = (tick - p.pulses[j]) * DT;
+      if (time < -this.flight || time > 1.54) continue;
+      const launch = time + this.flight;
+      this.arrow(
+        this.hand,
+        skyGate,
+        launch / 0.24,
+        3.3,
+        divine ? 3.79 : 1.62,
+        gold,
+        alpha * (1 - smooth(0.17, 0.38, launch)),
+        0.72
+      );
+      this.flash(skyGate, divine ? 21 : 6, launch, hue);
+      this.flash(target, divine ? 32 : 12, time, hue);
+      for (let i = 0; i < count; i++) {
+        const seed = random(i + j * count);
+        const theta = i * turn + 0.37 * j,
+          d = r * sqrt((i + 0.5) / count);
+        const end = this.radial(target, theta, d);
+        end.y = this.floor(end.x, end.z) + 0.142;
+        const origin = this.radial(skyGate, theta, d * 0.922);
+        origin.x -= this.dx * h * 0.168;
+        origin.z -= this.dz * h * 0.168;
+        const t = time - seed * 0.25;
+        const f = 1 + t / this.flight;
+        const shade = divine ? (d <= p.innerRadius ? gold : hue) : i % 4 ? hue : gold;
+        this.arrow(
+          origin,
+          end,
+          f,
+          0.79,
+          divine ? 6.64 : 2.87,
+          shade,
+          alpha * (1 - smooth(0.36, 0.92, t)),
+          0.46
+        );
+        if (t <= 0) continue;
+        const fade = 1 - smooth(0.3, 1.18, t);
+        this.light(end, divine ? 5 : 2.36, shade, alpha * fade, 1, 0, 0.17);
+        if (i % 5 === 0) {
+          this.debris(end, t, divine ? 6.45 : 4.36, 0.86, 9, shade);
+          this.smoke(this.above(end, t * 2.42), 2 + t * 3, soil, fade * 0.72, seed * 43);
+          this.seal(end, (divine ? 6 : 2.64) * smooth(0, 0.5, t), shade, fade * 0.68, theta);
+        }
+      }
+    }
+  }
+
+  technique(side, slot) {
+    const { p, start, target, age, after, hand, remaining } = this;
+    const fade = 1 - smooth(0.42, 1.52, after);
+    const sustain = smooth(-0.04, 0.29, remaining);
+    if (slot === 0) {
+      if (side) {
+        const end = this.actor(p.target, target.x, target.z);
+        const focus = smooth(0, 1.25, age);
+        if (after < 0) {
+          this.seal(end, 1 + 3 * (1 - focus), ember, 0.86 * focus, age * 3, 8, 0, 1);
+          this.light(hand, 1.23 * focus, gold, focus, 1, 0, 0.55);
+          this.ray(hand, end, 0.062, ember, 0.61 * focus);
+        }
+        this.arrow(hand, end, 1 + after / this.flight, 1.15, 5.83, gold, fade, 1.23);
+        if (after >= 0) this.seal(end, 4.1 * smooth(0, 0.25, after), ember, fade, age, 8);
+        this.flash(end, 8, after, ember);
+        this.debris(end, after, 5, 0.93, 36, ember);
+      } else if (fade > 0) {
+        for (let i = 0; i < p.targets.length; i++) {
+          const aim = p.targets[i];
+          const end = this.actor(aim.id, aim.x, aim.z);
+          this.arrow(hand, end, age / 0.16, 1.45 + i * 0.79, 2.47, i % 2 ? sky : gold, fade, 2.7);
+          this.flash(end, 4.19, age - 0.16, sky);
+          this.debris(end, age - 0.16, 3.21, 0.87, 13, pearl);
+        }
+      }
+      return;
+    }
+    if (slot === 1) {
+      if (side) {
+        if (!sustain || this.from[12 * p.caster + 9] < 0) return;
+        const pivot = this.source.sockets.center;
+        const floor = this.ground(pivot.x, pivot.z);
+        const size = this.unit;
+        this.seal(floor, 1.15 * size, red, 0.94 * sustain, age * 0.67, 8);
+        this.dome(floor, 1.08 * size, 1.32 * size, red, 0.69 * sustain, age, age);
+        for (let i = 0; i < 8; i++) {
+          const q = (tau * i) / 8 + age * 2;
+          const point = this.radial(floor, q, size * 0.94, size * (0.47 + 0.192 * sin(age * 4 + i)));
+          this.solid(this.arrows, point, size * 0.47, rose, sustain, sin(q), 0.38, cos(q), 2.67);
+          this.light(point, size * 0.47, red, sustain);
+        }
+      } else if (fade > 0 && after >= 0) {
+        const r = p.radius,
+          t = smooth(0, 0.44, after);
+        this.ray(start, target, 0.67, gold, fade, 0.47, 0, 6);
+        this.flash(target, 17, after, gold);
+        this.seal(target, r * t, gold, fade, age);
+        this.debris(target, after, r * 0.84, 1.51, 86, gold, true);
+        for (let i = 0; i < 24; i++) {
+          const point = this.radial(target, i * turn, t * r, age * 2 * random(i));
+          this.smoke(point, 1.31 + 3.61 * age, soil, 0.61 * fade, i * 0.24);
+          this.ray(target, point, 0.56, ember, fade * 0.87, 0.126, 1.26 * sin(i), 0.34, 1.26 * cos(i));
+        }
+      }
+      return;
+    }
+    if (slot === 2) {
+      if (side) this.rain(false);
+      else if (sustain) {
+        this.flash(target, 5, after, sky);
+        for (const aim of p.targets) {
+          if (this.from[12 * aim.id + 9] < 0) continue;
+          const point = this.actor(aim.id, aim.x, aim.z);
+          const rig = this.field.actors[aim.id],
+            size = rig.unit.high;
+          const base = this.above(point, -size * 0.61);
+          this.ray(hand, point, 0.073, gold, fade, 0.088, 0, 1.27);
+          this.dome(
+            base,
+            Math.max(size * 0.8, 0.55 * rig.unit.span),
+            size * 1.31,
+            blue,
+            sustain,
+            age,
+            age,
+            true
+          );
+          this.light(this.above(point, size * 0.72), size * 0.33, gold, sustain);
+        }
+      }
+      return;
+    }
+    if (side) {
+      const a = smooth(0, 0.41, age) * sustain,
+        r = p.radius;
+      if (a < 0.001) return;
+      this.seal(target, r, amethyst, a, -age * 0.47, 11, (age * 0.68) % 1);
+      this.dome(target, r, r * 0.19, indigo, 0.79 * a, age, age);
+      this.ray(hand, target, 0.35, amethyst, fade, 0.81, 0, r * 0.51);
+      for (let i = 0; i < 81; i++) {
+        const f = (random(i) + age * 0.71) % 1,
+          q = i * turn + f * 0.16;
+        const base = this.radial(target, q, r * (0.54 + 0.46 * random(i + 29)));
+        const point = this.above(base, 1 + 10 * f * random(i + 9));
+        this.smoke(point, 1.2 + 3 * f, indigo, 0.46 * a * sin(PI * f), i * 0.32);
+        this.ray(base, point, 0.21, amethyst, 0.83 * a * sin(PI * f), 0.06, 0.7, 0, 0.7);
+        this.light(point, 1.34, amethyst, a * sin(PI * f));
+      }
+    } else if (fade > 0) {
+      for (const portal of [start, target]) {
+        const point = this.above(portal, 1.73);
+        this.seal(point, 2.71, sky, fade, age * 1.74, 12, 0, 1);
+        this.light(point, 4.46, blue, fade, 1, 0, 0.31);
+        this.debris(point, after, 6.22, 1.32, 43, lunar);
+      }
+      this.ray(start, target, 0.77, blue, fade, 0.71, 0, 3.36);
+      for (const aim of p.targets) {
+        const origin = this.ground(aim.x, aim.z, 1.03);
+        const end = this.actor(aim.id, aim.x + p.x - p.fromX, aim.z + p.z - p.fromZ);
+        this.ray(origin, end, 0.34, sky, fade, 0.27, 0, 2.66);
+        this.flash(end, 4, after, lunar);
+      }
+    }
+  }
+}

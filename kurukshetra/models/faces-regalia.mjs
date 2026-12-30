@@ -1,3 +1,4 @@
+import {gemstone,peacock,chase,tie} from './faces-crown.mjs';
 import {sides,tau} from './faces-atelier.mjs';
 const {sin,cos,PI,abs}=Math;
 const gold=0xe6a338,sun=0xffdc81,bronze=0x985327,pearl=0xfff0cc;
@@ -6,6 +7,7 @@ const ruby=0xe30f25,azure=0x1449bf,emerald=0x03ae94;
 // Build a cut stone or chased metal leaf from nested rings. The final ring
 // forms the table of the stone, the others form its crown and girdle.
 function cut(h,out,tone,at,w,length,d,shape=.5) {
+  if(h.high&&out===h.stone)return gemstone(h,tone,at,w,length,d,shape);
   const coords=[[0,0],[.74,.2],[1,shape],[.61,.74],[0,1],[-.61,.74],[-1,shape],[-.74,.2]];
   const edges=h.high?coords:coords.filter((_,i)=>!(i%2));
   const rings=h.high?[[.06,-.52],[1,0],[.78,.59],[.42,1]]:[[.06,-.52],[1,0],[.23,1]];
@@ -43,11 +45,16 @@ function crown(h) {
     const panel=(x,y,z)=>at(a+2.2*x+(red&&!primary?.25*y:0),y0+y,.03+z+y*(red?.122:.093));
     const width=primary?(red?.097:lunar?.126:.103):red?.043:lunar?.056:.075;
     cut(h,metal,gold,panel,width,height,.045,.39);
+    if(!high){
+      const diadem=(x,y,z)=>panel(x,height*.66+y,z-.013);
+      cut(h,metal,sun,diadem,width*.46,height*.56,.024,.34);
+      if(mid||primary)cut(h,stone,gems,(x,y,z)=>diadem(x,.031+y,z+.019),width*.232,height*.265,.023,.3);
+    }
     if(!mid)continue;
     cut(h,metal,red?0x311f1c:bronze,(x,y,z)=>panel(x,y+.022,z+.029),width*.725,height*.758,.026,.42);
-    if(primary||(high&&!red)) {
+    if(primary||high) {
       const stoneAt=(x,y,z)=>panel(x,y+height*.179,z+.041);
-      cut(h,stone,primary?gems:azure,stoneAt,width*(primary?.59:.43),height*(primary?.53:.37),.043,.43);
+      cut(h,stone,primary?gems:red?0x66051c:azure,stoneAt,width*(primary?.59:.43),height*(primary?.53:.37),.043,.43);
       jewel(metal,sun,panel(0,height*.108,.043),.012,.012,.012,5,3);
     }
     if(!high&&i!==0)continue;
@@ -76,11 +83,14 @@ function crown(h) {
       }
     }
   }
+  if(high)chase(h,at,level,count);
   if(lunar)orbital(h);
-  if(krishna)plume(h);
+  if(krishna)peacock(h);
 }
 function orbital(h) {
-  const {n,metal,high,mid,sweep,jewel}=h;
+  const {n,high,mid,sweep,jewel}=h;
+  const metal=high?h.finish('orbits',.85,.31):h.metal;
+  if(high){h.orbit=metal;metal.separate=true;}
   for(const side of (mid?sides:[1])) {
     const orbit=(u,out=0)=>[(.798+out)*sin(u),.941+.16*cos(u)+side*.19*sin(u),.594*cos(u)-.099];
     const count=n(48,18,12);
@@ -94,34 +104,6 @@ function orbital(h) {
     }
   }
 }
-function plume(h) {
-  const {stone,hair,n,mid,high,sweep,jewel}=h;
-  const a=.859;
-  const at=(x,y,z)=>[-.259+x*cos(a)-y*sin(a),.807+y*cos(a)+x*sin(a)+.19*y*y,.344+z-.27*y*y];
-  cut(h,stone,0x244928,at,.151,.604,.019,.62);
-  if(high) {
-    for(const [color,r,v,d] of [[0x7e8b38,.091,.423,-.015],[0x038997,.06,.426,-.023],[0x152050,.036,.417,-.032]]) {
-      jewel(stone,color,at(0,v,d),r,r*1.13,.012,9,4,a);
-    }
-  }
-  sweep(hair,0xbdae56,[at(0,-.042,.016),at(0,.23,.022),at(0,.549,.018)],.006,n(10,4,2),4);
-  const hues=[0x398f6b,0x649348,0x9b963d,0x127e77];
-  const count=n(21,5,0);
-  for(const side of sides)for(let i=0;i<count;i++) {
-    const f=i/count,length=.222+f*.282;
-    const w=(.08+.106*sin(f*PI))*side;
-    const tip=at(w*(.912+.17*cos(i*3)),length+.121+.039*sin(i*1.25),.013);
-    const barbs=[at(0,length-.121,.019),at(w*.596,length-.05,.022),at(w,length+.023,.015),tip];
-    sweep(hair,hues[i%4],barbs,[.008,.005,.0003],n(6,3,2),3);
-  }
-  for(const [color,r,v,d] of [[0x91a441,.098,.423,.028],[0x9e7429,.084,.425,.036],
-    [0x0496a2,.069,.426,.044],[0x1249ab,.053,.424,.052],[0x07193d,.04,.418,.058]]) {
-    if(!mid&&(color===0x9e7429||color===0x1249ab))continue;
-    jewel(stone,color,at(0,v,d),r,r*1.13,.012,n(11,7,4),n(5,3,2),a);
-  }
-  if(high)jewel(stone,0x1280aa,at(-.019,.453,.071),.012,.026,.005,7,4,a);
-}
-
 function earrings(h) {
   const {id,n,metal,high,mid,sweep,jewel,stone,brow}=h;
   if(id==='K15'||id==='K16')return;
@@ -143,6 +125,15 @@ function earrings(h) {
       });
       if(mid)ring(-.126,r,.011,sun);
       jewel(metal,gold,at(0,-.126,.026),.036,.036,.025,n(8,5,4),n(4,3,2));
+      if(high){
+        ring(-.126,r*.793,.0037,gold);
+        ring(-.126,r*.466,.0037,sun);
+        jewel(stone,sunDisc?ruby:azure,at(0,-.126,.046),.017,.017,.016,12,6);
+        for(let j=0;j<23;j++){
+          const a=tau*j/23;
+          jewel(metal,sun,at(r*.896*sin(a),-.126+r*.896*cos(a),.022),.005,.005,.005,5,3);
+        }
+      }
       if(high)for(let j=0;j<15;j++) {
         const a=tau*j/15;
         const ray=k=>at(sin(a)*r*k,-.126+cos(a)*r*k,.029-.008*k);
@@ -177,5 +168,6 @@ export function regalia(h) {
     cut(h,h.metal,gold,inset,.031,.101,.009);
     cut(h,h.stone,ruby,(x,y,z)=>inset(x,y+.008,z+.006),.024,.083,.016);
   }
+  if(h.high&&['P13','P14','K16'].includes(h.id))tie(h);
   earrings(h);
 }

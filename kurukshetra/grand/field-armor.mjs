@@ -47,7 +47,7 @@ export function material(rig, air, haze, palette) {
         vec3 world,n;
         posture(world,n);
         vec3 eye = normalize(cameraPosition-world);
-        vec3 sun = normalize(vec3(-34.,22.,-14.));
+        vec3 sun = normalize(vec3(11.,22.,-34.));
         float diffuse = max(0.,dot(n,sun));
         float sky = clamp(.5+.5*n.y,0.,1.);
         float shine = max(0.,dot(n,normalize(sun+eye)));
@@ -135,13 +135,14 @@ export function batch(scene, source, capacity, { plate, cast, metal }, close = f
 
 // The soft core stays under each actor even when flat sunlight throws the
 // full body shadow several strides away. Sky lanes cast a broader penumbra.
-export function contacts(scene, capacity) {
+export function contacts(scene, capacity, uniforms) {
   const geo = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
   const rows = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(T.DynamicDrawUsage);
   geo.setAttribute('floorSize', rows);
   const body = new T.Mesh(
     geo,
     new T.ShaderMaterial({
+      uniforms,
       transparent: true,
       depthWrite: false,
       polygonOffset: true,
@@ -149,10 +150,13 @@ export function contacts(scene, capacity) {
       polygonOffsetUnits: -2,
       vertexShader: `
       attribute vec4 floorSize;
+      uniform float density;
       varying vec3 shadow;
       void main(){
         vec3 world=floorSize.xyz+position*abs(floorSize.w);
         gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+        float distanceFade = gl_Position.w*density;
+        shadow.z *= exp(-distanceFade*distanceFade);
         shadow=vec3(uv*2.-1.,floorSize.w<0.?.26:.64);
       }`,
       fragmentShader: `

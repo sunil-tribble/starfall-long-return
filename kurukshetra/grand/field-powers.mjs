@@ -27,7 +27,7 @@ class Manifestation {
       wave: { value: 0 },
       inner: { value: 0 },
     });
-    this.avatar = model(code, 1);
+    this.avatar = model(code, 2);
     this.glory = corona(u);
     this.beam = shaft(u);
     this.shock = shockwave(u);
@@ -98,13 +98,6 @@ export class DivinePowers {
   constructor(scene) {
     this.blue = new Manifestation(scene, 'P17');
     this.red = new Manifestation(scene, 'K17');
-  }
-  poseCaster(rig, pose, frame, tick) {
-    const cast = frame.powers[rig.side];
-    if (!cast || cast.cancelled || tick < cast.start || tick >= cast.root) return;
-    pose.yaw = rig.side ? Math.atan2(cast.x - pose.x, cast.z - pose.z) : Math.PI;
-    pose.fireAge = 0;
-    pose.speed = 0;
   }
   draw(a, b, tick, focal, field) {
     const blue = this.blue.draw(a.powers?.[0], b.powers?.[0], tick, focal, field);

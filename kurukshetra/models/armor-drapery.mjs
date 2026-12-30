@@ -1,7 +1,8 @@
 import {group,sides,pi,tau,sin,cos} from './armor-forge.mjs';
+import {royalSilks} from './armor-cloth.mjs';
 
 export function regalia(hip,chest,F){
-  const {id,type,K,hero,heavy,shade,n,mid,high,cloak,hem,gold,light,brass,armor,
+  const {id,type,K,hero,shade,n,mid,high,cloak,hem,gold,light,brass,armor,
     accent,blue,dark,leather,range,shell,panel,seal,stud,rod,leaf,lotus,
     thread,cloth}=F;
   const belt=group(hip);
@@ -31,10 +32,12 @@ export function regalia(hip,chest,F){
       }
     }
   }
+  seal(belt,[0,-.016,.719],.242,K?'sun':'gem');
+  if(hero)return royalSilks(hip,chest,F);
   const front=group(hip,[0,-.161,.599],[0,0,0],true);
   const frontPoint=(u,v)=>{
     const x=v-.5;
-    return [x*(.573+.427*u)+.045*sin(u*7),-u*(hero?1.938:1.479)+.398*Math.abs(x)*u*u,
+    return [x*(.573+.427*u)+.045*sin(u*7),-u*1.479+.398*Math.abs(x)*u*u,
       .104+.414*u+.133*sin(u*3.39)+(.033+.057*u)*sin(x*16+u*3)];
   };
   cloth(front,K?cloak:blue,frontPoint,n(14,8,4),n(13,7,4));
@@ -48,7 +51,6 @@ export function regalia(hip,chest,F){
       rod(front,hem,[x,y,z],[x+.013,y-.09-.047*sin(i*.5),z],.011,.008,4);
     }
   }
-  seal(belt,[0,-.016,.719],.242,K?'sun':'gem');
   const flags=[];
   // Each flying silk has independent pleats, a rolled edge and gilt embroidery.
   // Rotation is around the brooch, so the strip never separates from the belt.
@@ -72,9 +74,9 @@ export function regalia(hip,chest,F){
     }
     flags.push({h,s,phase});
   }
-  if(heavy||id==='K15'||id==='P15'||id==='K03'||id==='K05'){
-    for(const s of sides)streamer(chest,[.607*s,2.488,-.397],s,hero?1.551:1.234,
-      hero?5.113:4.311,2.315+.237*s,.791,s*.722);
+  if(id==='K03'||id==='K05'){
+    for(const s of sides)streamer(chest,[.607*s,2.488,-.397],s,1.234,
+      4.311,2.315+.237*s,.791,s*.722);
   }else if(id==='P08'){
     streamer(chest,[-.146,2.548,-.417],-1,1.133,3.132,2.765,1.236,2.56);
     streamer(chest,[.357,2.558,-.443],1,.961,2.803,2.716,.894,1.11);
@@ -82,11 +84,9 @@ export function regalia(hip,chest,F){
     streamer(chest,[-.67,2.523,-.276],-1,.659,1.294,3.124,1.266,2.117);
     if(mid)streamer(chest,[-.641,2.49,-.299],-1,.441,2.109,2.971,1.602,1.425);
   }
-  if(id!=='P15'&&id!=='K15'){
-    const side=K?1:-1;
-    streamer(hip,[.42*side,-.082,-.461],side,.819,shade?2.318:2.739,2.289,1.234,.797);
-    if(mid)streamer(hip,[-.312*side,-.147,-.511],-side,.658,shade?2.309:2.773,1.974,.945,1.344,K?cloak:blue);
-  }
+  const side=K?1:-1;
+  streamer(hip,[.42*side,-.082,-.461],side,.819,shade?2.318:2.739,2.289,1.234,.797);
+  if(mid)streamer(hip,[-.312*side,-.147,-.511],-side,.658,shade?2.309:2.773,1.974,.945,1.344,K?cloak:blue);
   return (time,move,attack)=>{
     front.rotation.x=-.176-.116*sin(time*4.1)-.335*move-.271*attack;
     front.rotation.z=.117*sin(time*3.7)+.091*move;

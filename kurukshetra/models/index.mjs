@@ -65,6 +65,7 @@ function sculpt(id, detail, side) {
   root.add(pivot);
   pivot.add(raw);
   root.userData.animate = raw.userData.animate ?? (() => {});
+  if (raw.userData.sockets) root.userData.sockets = raw.userData.sockets;
   root.userData.size = size.multiplyScalar(k);
   root.updateMatrixWorld(true);
   return root;

@@ -4,7 +4,7 @@ import { legionStream } from './runtime/legion-stream.mjs';
 import { BattleFeed } from './feed.mjs';
 import { marshalUI } from './runtime/marshal.mjs';
 import { legionCamera } from './runtime/legion-camera.mjs';
-import { automaticCast } from './powers.mjs';
+import { automaticCommand } from './powers.mjs';
 import { powerCamera } from './field-power-camera.mjs';
 import { GrandField } from './field.mjs';
 import { colors } from './roster.mjs';
@@ -19,7 +19,7 @@ const display = $('display'), ctx = display.getContext('2d');
 const vector = new THREE.Vector3();
 document.body.style.setProperty('--own', colors[side]);
 
-let field, s, feed, stream, ui, sound, worker;
+let field, s, feed, stream, ui, sound, worker, heroes;
 let paused = true, begun = false, speed = 1, last, debt = 0, failed = false;
 let x, z, commandFov, restored, sleepControls, lastView;
 const wide = { d: 820, x: GRAND_SIZE / 2, z: GRAND_SIZE / 2, pitch: 1.21, lift: .23 };
@@ -36,7 +36,7 @@ function resize() {
 }
 function fitOverview() {
   const top = Math.max(52, $('standings').getBoundingClientRect().bottom) + 8;
-  const bottom = $('dock').offsetHeight + 55;
+  const bottom = $('dock').offsetHeight + $('summon').offsetHeight + 55;
   const lens = Math.tan(commandFov * Math.PI / 360);
   const sine = Math.sin(wide.pitch), cosine = Math.cos(wide.pitch);
   const a = lens * (1 - 2 * top / innerHeight);
@@ -62,9 +62,9 @@ function overview() {
   shot = wide;
   $('wide').setAttribute('aria-pressed', true);
 }
-function go(x, z, d = shot.d, lift = shot.lift, pitch) {
+function go(x, z, d = shot.d, lift = shot.lift, pitch, focalActor = 0) {
   shot = { x: clamp(x, 0, s.size), z: clamp(z, 0, s.size), d: clamp(d, 3.4, Math.max(3 * s.size, wide.d)),
-    pitch: pitch ?? clamp(.41 + d * .019, .49, 1.12), lift };
+    pitch: pitch ?? clamp(.41 + d * .019, .49, 1.12), lift, subject: heroes.get(focalActor) };
   $('wide').setAttribute('aria-pressed', false);
 }
 function wake() {
@@ -86,6 +86,7 @@ function cinema(active) {
     field.camera.fov = commandFov;
     field.camera.updateProjectionMatrix();
     field.focalActor = field.focalTarget = 0;
+    field.heroYaw = undefined;
     shot = restored.shot;
     field.yaw = restored.yaw;
     snap();
@@ -123,7 +124,7 @@ function advance() {
     if (!stream.commit()) return;
     debt -= DT;
     if (field.filming && !s.result && !(s.tick % 10)) {
-      const cmd = automaticCast(s, side);
+      const cmd = automaticCommand(s, side);
       if (cmd) stream.order(s, [], cmd);
     }
   }
@@ -149,6 +150,8 @@ function frame(now) {
       shot = powerCamera(s, tick, field.camera.aspect) ?? legionCamera(s, (tick - 1) * DT, field.camera.aspect, feed.view);
       snap();
       field.yaw = shot.yaw;
+      field.heroYaw = shot.heroYaw;
+      field.title = shot.title;
       field.focalActor = shot.focalActor;
       field.focalTarget = shot.focalTarget;
       if (field.camera.fov !== shot.fov) {
@@ -156,6 +159,11 @@ function frame(now) {
         field.camera.updateProjectionMatrix();
       }
     } else {
+      // A portrait follows the same actor across compaction. Any free
+      // camera gesture creates a shot without a subject and releases it.
+      const hero = shot.subject;
+      field.focalActor = hero?.hp ? hero.id : 0;
+      if (field.focalActor) { shot.x = hero.x; shot.z = hero.z; }
       const ease = 1 - Math.exp(-dt * 7);
       x += (shot.x - x) * ease;
       z += (shot.z - z) * ease;
@@ -164,7 +172,7 @@ function frame(now) {
     }
     // A tactical pause keeps its last WebGL image while the cursor moves.
     // Redraw the ranks only if the camera moves or another tick arrives.
-    const view = [tick, x, z, field.distance, field.pitch, field.yaw, shot.lift, field.filming];
+    const view = [tick, x, z, field.distance, field.pitch, field.yaw, shot.lift, field.filming, field.focalActor];
     if (!paused || !lastView || view.some((v, i) => v !== lastView[i])) {
       field.pose(x, z, shot.lift ?? .23);
       field.draw(feed.view, tick);
@@ -225,6 +233,7 @@ function fail(err) {
 }
 async function start() {
   s = createLegions(side);
+  heroes = new Map(s.heroes.flat().map(u => [u.id, u]));
   worker = new Worker(new URL('./runtime/legion-worker.mjs', import.meta.url), { type: 'module' });
   sound = battleSounds(s);
   try { if (localStorage.getItem('astra.sound') === 'off') sound.set(false); } catch { /* Use the page default. */ }
@@ -261,7 +270,10 @@ async function start() {
     ready: stream.ready,
     status: (detail = true) => ({
       ...(detail && ui.status()), player: side, tick: s.tick, time: s.time, paused, speed,
-      powers: s.powers, commanders: s.commanders.map(({id,hp,x,z}) => ({id,hp,x,z})),
+      powers: s.powers, skills: s.skills, abilities: s.abilities,
+      heroes: s.heroes.map(team => team.map(({ id, slot, hero, hp, max, x, z, focus, order }) =>
+        ({ id, slot, hero, hp, max, x, z, focus, order }))),
+      commanders: s.commanders.map(({ id, hp, x, z }) => ({ id, hp, x, z })),
       peak: s.nextId - 1, alive: s.units.length, shots: s.shots.length,
       scores: s.armies.map(a => a.count), losses: s.losses, result: s.result,
       camera: field.filming ? 'cinema' : shot === wide ? 'wide' : 'manual',

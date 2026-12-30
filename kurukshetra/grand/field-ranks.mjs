@@ -1,13 +1,12 @@
 // Full rigs animate in close portraits. Contracted armor keeps the moving
 // ranks 3D and the map paints one point per individual at orbital scale.
 import { material, surfaces, batch, contacts } from './field-armor.mjs';
-import { model } from '../models/index.mjs';
 import { clipGeometry, poseRow } from './field-palette.mjs';
 const T = globalThis.THREE;
 const portraitCount = 3;
-const cutoffs=[10,20,44,96,188];
+const cutoffs = [10, 20, 44, 96, 188];
 function tier(pixels) {
-  for(let i=0;i<cutoffs.length;i++) if(pixels<cutoffs[i]) return i;
+  for (let i = 0; i < cutoffs.length; i++) if (pixels < cutoffs[i]) return i;
   return cutoffs.length;
 }
 const haze = `
@@ -85,24 +84,19 @@ export class Ranks {
     this.scene = scene;
     this.air = { density: { value: 0 }, mist: { value: scene.fog.color } };
     this.map = overview(scene, capacity, this.air);
-    this.contacts = contacts(scene, capacity);
+    this.contacts = contacts(scene, capacity, this.air);
     this.batches = [];
-    this.heroes = [];
     this.close = [];
     this.portraits = [];
   }
 
-  async prepare(rigs) {
+  async prepare(rigs, heroes) {
     const hardware = new Map();
     for (const rig of rigs) {
       const id = rig.unit.id;
       if (rig.unit.kind === 0) {
-        // A unique commander keeps the face and hair texture maps that
-        // opaque rank geometry cannot encode in its vertex pigments.
-        rig.hero = model(id, 1);
-        rig.hero.scale.setScalar(rig.unit.span);
-        this.heroes.push(rig.hero);
-        this.scene.add(rig.hero);
+        heroes.prepare(rig);
+        if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
         continue;
       }
       let levels = hardware.get(id);
@@ -129,7 +123,6 @@ export class Ranks {
     this.air.density.value = this.scene.fog.density;
     this.map.count = this.contacts.count = this.n = this.close.length = 0;
     for (const b of this.batches) b.count = 0;
-    for (const hero of this.heroes) hero.visible = false;
   }
 
   dot(rig, x, y, z, pixels) {
@@ -141,11 +134,7 @@ export class Ranks {
     const { x, z } = pose;
     write4(this.contacts, x, floor + 0.009, z, rig.unit.span * (rig.lift ? -1.26 : 0.89));
     if (rig.hero) {
-      const { hero } = rig;
-      hero.visible = true;
-      hero.position.set(x, pose.base, z);
-      hero.rotation.set(pose.pitch, pose.yaw, pose.roll, 'YXZ');
-      hero.userData.animate((tick - 1) / 20, pose.speed, Math.max(0, 1 - pose.fireAge * 0.24), 0);
+      rig.hero.visible = true;
       return;
     }
     if (subject || pixels > 148) {
@@ -164,7 +153,7 @@ export class Ranks {
   march(rig, pose, pixels, portrait = false) {
     const { x, z, base, yaw, pitch, roll, speed, phase, fireAge } = pose;
     const attack = Math.max(0, 1 - fireAge * 0.24);
-    const level=portrait?cutoffs.length:tier(pixels);
+    const level = portrait ? cutoffs.length : tier(pixels);
     const group = rig.ranks[level];
     if (rig.drives && pixels > 32 && speed > 0.12)
       this.effects.trail(rig, pose, level === 5 ? rig.full.drives : rig.drives);

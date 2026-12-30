@@ -173,10 +173,11 @@ export function forge(id,detail){
       if(kind==='wheel')ring(h,gold,origin,r*2.31,r*.15);
     }
     orb(h,brass,origin,r*1.08,r*1.08,r*.41);
-    if(mid)ring(h,light,[0,0,r*.29],r*.9,r*.09);
+    const bezel=high||mid&&r>.188;
+    if(bezel)ring(h,light,[0,0,r*.29],r*.9,r*.09);
     const sun=kind==='sun';
     orb(h,sun?gold:lens,[0,0,r*.28],r*.74,r*.74,r*.32,n(16,8,5));
-    if(mid){
+    if(bezel){
       ring(h,sun?brass:gold,[0,0,r*.52],r*.46,r*.052);
       orb(h,sun?light:energy,[0,0,r*.55],r*.29,r*.29,r*.13,8);
     }

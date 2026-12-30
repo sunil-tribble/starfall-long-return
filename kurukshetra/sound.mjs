@@ -11,7 +11,7 @@ const center = { pan: 0, strength: 1 };
 
 // Synthesize a small set of attacks once. Their short transients also carry the
 // first command and volley while Starfall's longer field recordings decode.
-function transients(ctx) {
+export function transients(ctx) {
   const rate = 32000;
   const noise = seededNoise(0x4b5341, rate * 4);
   let index = 0;

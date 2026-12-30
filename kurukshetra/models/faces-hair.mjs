@@ -1,3 +1,4 @@
+import {strands,hairlineY,hairline,stubble} from './faces-strands.mjs';
 import {sides,tau} from './faces-atelier.mjs';
 const {sin,cos,PI,abs,pow}=Math;
 const clamp=x=>Math.max(0,Math.min(1,x));
@@ -31,18 +32,18 @@ export function fibers() {
 // surface underneath the curls keeps the silhouette intact at lower LOD.
 function cap(h) {
   const {id,n,hair,hairTone,brow,grid,surface}=h;
-  const forehead=id==='K15'?.758:.718;
-  const line=a=>forehead+.03*sin(abs(a)*6)-.055*clamp(abs(a)*2)-.215*clamp((abs(a)-.8)*2)-.29*clamp(abs(a)-1.57);
-  grid(hair,hairTone,n(64,24,12),n(15,7,4),(u,v)=>{
+  const line=a=>hairlineY(id,a);
+  grid(hair,hairTone,n(106,24,12),n(11,7,4),(u,v)=>{
     const a=(u-.5)*tau;
-    const t=1-(1-v)**1.45,y=line(a)+(1-line(a))*t;
+    const t=1-(1-v)**1.45;
+    const y=line(a)+(1-line(a))*t+(h.high?.0053*sin(57*a)+.0035*sin(39*a+.2):0)*(1-t);
     const [x,,z]=surface(a,y);
-    const depth=sin(PI*v)*.052+.014*(1-v);
+    const depth=sin(PI*v)*.056+(h.high?-.005:.014)*(1-v);
     const shade=.55+.17*cos(43*a-4*v)+.09*sin(3*v+a*13);
     return [x+sin(a)*depth,y+.065*t,z+cos(a)*depth,shade];
   });
   if(!h.mid)return;
-  const spread=n(12,5,0);
+  const spread=n(16,5,0);
   const loose=id==='K15'||id==='K13'||id==='K16';
   const parting=id==='K13'?-.077:id==='K16'?.063:id==='P14'?-.041:.019;
   for(const side of sides)for(let i=0;i<spread;i++) {
@@ -63,7 +64,12 @@ function cap(h) {
       [corner*.55,.623+.189*e,-.446+.063*w],
       [corner*.28,.57,-.439+.096*w],
     ];
-    const r=n(.052,.078,0)*(1+h.rand()*.30);
+    const r=n(.041,.078,0)*(1+h.rand()*.30);
+    if(h.high)for(let k=1;k<path.length-1;k++){
+      path[k][0]+=.016*sin(3.73*i+1.83*k);
+      path[k][1]+=.019*sin(1.57*i+1.13*k);
+      path[k][2]+=.016*cos(1.43*i+2.31*k);
+    }
     h.sweep(hair,hairTone,path,[.002,r*.59,r,r,r*.98,r*.96,r*.77,.001],n(18,7,0),n(7,4,3),.93,true);
     if(h.high&&i%2===1) {
       const thin=path.map(([x,y,z],j)=>[
@@ -116,6 +122,17 @@ function tail(h,tied) {
         return wave;
       });
       sweep(hair,hairTone,path,[.006,r,r*1.04,r*.94,r*.76,r*.43,.001],n(15,7,4),n(layer?5:8,4,3),.91,true);
+      if(high&&layer){
+        for(let k=0;k<(flowing?4:2);k++){
+          const d=rand()*.086;
+          const curl=path.map(([x,y,z],i)=>{
+            const u=i/7;
+            return [x+sin(a)*d+.062*sin(1.42*i+k+j*.71)*u,
+              y+.076*u*cos(1.71*i+phase+k)-u*.046,z+cos(a)*d+.091*u*sin(2.37*i+k)];
+          });
+          h.fiber(curl,.002+rand()*.0027,20,undefined,.021);
+        }
+      }
       if(high&&layer&&j%2===1) {
         const thin=path.map(([x,y,z],i)=>[x+.04*sin(i+phase)+sin(a)*.022,y-.087*sin(i*2.3),z+.056*cos(i*1.7)]);
         sweep(hair,hairTone,thin,[.002,.007,.003,.0001],19,3,1,true);
@@ -216,15 +233,19 @@ function knot(h) {
     });
     sweep(hair,hairTone,path,[.017,.055,.046,.008],n(11,5,4),n(7,4,3),.8,true);
     if(high&&j%2===0) {
-      const loop=path.map(([x,y,z],i)=>[x*1.45,y+.058*rand(),z+.082*sin(i*2)]);
-      sweep(hair,hairTone,loop,[.001,.006,.001],14,3,1,true);
+      const lift=.046*rand();
+      for(let k=0;k<5;k++){
+        const loop=path.map(([x,y,z],i)=>[x*(1.17+.044*k),y+lift+.016*cos(i+k),
+          z+.041*sin(i*1.34+j+.27*k)]);
+        h.fiber(loop,.0023,21,undefined,.0048);
+      }
     }
   }
 }
 // The beard follows the jaw all the way under the chin. Broken silhouettes
 // come from fine edge curls, while the mass retains a continuous lower edge.
 function shortBeard(h) {
-  const {id,n,hair,hairTone,grid,surface,high,rand,sweep}=h;
+  const {id,n,hair,hairTone,grid,surface,high,rand,fiber}=h;
   const laugh=id==='P14';
   function whisker(a,t) {
     const d=abs(a)/1.54;
@@ -247,17 +268,18 @@ function shortBeard(h) {
     if(v===1){p[0]*=.928;p[2]-=.026;}
     return [...p,.79+.21*sin(47*a+4*v),u*3.2,v];
   },false);
-  if(high)for(let i=0;i<40;i++) {
-    const a=i*3/39-1.5;
+  if(high)for(let i=0;i<173;i++) {
+    const a=(i+rand())*3/173-1.5,reach=.73+rand()*.21;
+    const offset=.031*rand();
     const curve=Array.from({length:5},(_,j)=>{
-      const t=.065+.89*j/4;
-      const p=whisker(a+.035*sin(i*.4+5*t),t);
+      const t=offset+reach*j/4;
+      const p=whisker(a+.043*sin(i*.4+5*t)+.026*cos(i*.25+8*t),t);
       p[2]+=.006*cos(a);
       p[0]+=.005*sin(a);
-      p[1]+=(rand()-.41)*.027;
+      p[1]+=(rand()-.41)*.034;
       return p;
     });
-    sweep(hair,hairTone,curve,[.001,.007,.008,.006,.0006],6,4,.68,true);
+    fiber(curve,.0012+.0026*rand(),7,i%4?hairTone:undefined,.008);
   }
 }
 function longBeard(h) {
@@ -276,7 +298,11 @@ function longBeard(h) {
     sweep(hair,hairTone,path,[.003,r*.79,r*1.18,r*.87,.001],n(15,5,3),n(7,4,3),.96,true);
     if(high)for(let k=0;k<2;k++) {
       const shift=rand()*tau;
-      const thread=path.map(([x,y,z],i)=>[x+.031*sin(i*3+shift),y-.052*rand(),z+.048+.018*cos(i+shift)]);
+      const thread=path.map(([x,y,z],i)=>[x+.031*sin(i*3+shift),y-.036*rand(),z+.062*Math.min(1,i*.59)+.018*cos(i+shift)]);
+      for(let f=0;f<3;f++){
+        const curl=thread.map(([x,y,z],i)=>[x+.022*sin(i+shift+f),y+.018*sin(i*1.33+f),z+.014*f*Math.min(1,i)]);
+        h.fiber(curl,.0024+rand()*.0023,15,undefined,.014);
+      }
       sweep(hair,hairTone,thread,[.004,.014,.01,.004,.0003],17,4,1,true);
     }
   }
@@ -296,9 +322,14 @@ function beard(h) {
 }
 export function locks(h) {
   const tied=h.id==='P13'||h.id==='P14'||h.id==='K16';
+  if(h.high)h.fiber=strands(h);
   cap(h);
   tail(h,tied);
   if(tied)knot(h);
   beard(h);
-  if(h.high)flyaways(h);
+  if(h.high){
+    flyaways(h);
+    hairline(h);
+    stubble(h);
+  }
 }

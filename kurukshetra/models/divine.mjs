@@ -114,7 +114,8 @@ function vishvarupa(detail) {
   const root = new T.Group();
   const body = joint(root), hip = joint(body), chest = joint(body), head = joint(chest, [0, 2.802, 0.074]);
   cuirass(chest, f);
-  head.add(heroHead('P16', detail));
+  const face = heroHead('P16', detail);
+  head.add(face);
   const cloth = regalia(hip, chest, f);
   const legs = sides.map((sign) => leg(root, sign, f));
 
@@ -200,6 +201,7 @@ function vishvarupa(detail) {
   ], n(42, 15, 6), n(14, 7, 3));
   root.userData.animate = (time, move = 0, power = 0, seed = 0) => {
     const t = time + seed;
+    face.userData.animate?.(time, move, power, seed);
     const h = 3.899 + 0.045 * sin(t * 2.398);
     body.position.y = h;
     chest.rotation.set(-0.041 + move * 0.06, 0.059 * sin(t * 1.28), 0.013 * cos(t * 1.992));

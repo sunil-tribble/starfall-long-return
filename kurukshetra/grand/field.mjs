@@ -4,6 +4,10 @@ import { skyProbe } from '../src/field/armor.mjs';
 import { blockSize, rankBlocks, rankPose } from '../src/field/formation-render.mjs';
 import { spec } from './roster.mjs';
 import { Ranks } from './field-ranks.mjs';
+import { CinemaLens } from './field-optics.mjs';
+import { horizon } from './field-horizon.mjs';
+import { HeroEffects } from './field-hero-effects.mjs';
+import { HeroRigs } from './field-hero-rig.mjs';
 import { BattleEffects } from './field-effects.mjs';
 import { DivinePowers } from './field-powers.mjs';
 
@@ -37,8 +41,10 @@ export class GrandField {
     this.rigs = [];
     for (const u of s.units) {
       const { kind, side } = u;
-      const rig = (this.rigs[side * 16 + kind] ??= {
-        unit: spec(side, kind),
+      const slot = kind === 0 ? 32 + 4 * side + u.slot : side * 16 + kind;
+      const rig = (this.rigs[slot] ??= {
+        unit: spec(side, kind, u.slot),
+        actorId: kind === 0 ? u.id : 0,
         side,
         lift: grandAltitude(kind),
         count: 0,
@@ -69,29 +75,41 @@ export class GrandField {
     scene.background.set(0xe7c397);
     scene.fog.color.set(0xc8b194);
     scene.environment = skyProbe(renderer);
+    this.sky = horizon(scene, size);
+    this.fill = new T.DirectionalLight(0xffe6d1, 0);
+    scene.add(this.fill, this.fill.target);
+    this.heroes = new HeroRigs(scene);
+    this.heroEffects = new HeroEffects(scene);
     this.effects = new BattleEffects(scene);
     this.powers = new DivinePowers(scene);
     this.ranks = new Ranks(scene, this.capacity, this.effects);
-    await this.ranks.prepare(this.rigs.filter(Boolean));
+    await this.ranks.prepare(this.rigs.filter(Boolean), this.heroes);
     // Three r147 compiles custom depth passes and binds their vertex
     // buffers only on draw. Stage the two light rigs at one pixel before
     // play. The first live frame then supplies all visible instance counts.
-    this.pose(0,0,.5);
-    for (const {body} of [...this.ranks.batches,this.ranks.contacts]) {
-      body.visible=body.castShadow=true;
-      body.geometry.instanceCount=0;
+    this.pose(0, 0, 0.5);
+    for (const { body } of [...this.ranks.batches, this.ranks.contacts]) {
+      body.visible = body.castShadow = true;
+      body.geometry.instanceCount = 0;
     }
-    this.ranks.contacts.body.castShadow=false;
-    this.ranks.map.body.geometry.setDrawRange(0,0);
-    this.effects.streaks.mesh.geometry.instanceCount=0;
-    this.effects.sparks.mesh.geometry.setDrawRange(0,0);
-    this.powers.blue.root.visible=this.powers.red.root.visible=true;
-    renderer.setScissor(0,0,1,1);
+    this.ranks.contacts.body.castShadow = false;
+    this.ranks.map.body.geometry.setDrawRange(0, 0);
+    this.effects.streaks.mesh.geometry.instanceCount = 0;
+    this.effects.sparks.mesh.geometry.setDrawRange(0, 0);
+    this.powers.blue.root.visible = this.powers.red.root.visible = true;
+    renderer.setScissor(0, 0, 1, 1);
     renderer.setScissorTest(true);
-    for (const cast of [false,true]) {
-      this.key.castShadow=cast;
-      renderer.render(scene,this.camera);
+    // The Cinema composite renders in linear light. Its shaders have a
+    // different output transfer function from the command camera's sRGB.
+    const linear = new T.WebGLRenderTarget(1, 1);
+    for (const cast of [false, true]) {
+      this.key.castShadow = cast;
+      renderer.setRenderTarget(linear);
+      renderer.render(scene, this.camera);
+      renderer.setRenderTarget(null);
+      renderer.render(scene, this.camera);
     }
+    linear.dispose();
     renderer.setScissorTest(false);
   }
   pose(x, z, lift = 0.23) {
@@ -110,10 +128,13 @@ export class GrandField {
     const span = clamp(distance * 1.12, 3, 34);
     key.shadow.camera.zoom = 19 / span;
     key.shadow.camera.updateProjectionMatrix();
-    key.shadow.normalBias = span * 0.00096;
+    key.shadow.normalBias = Math.max(0.006, span * 0.00096);
     key.shadow.bias = -0.0000032 * span;
     key.target.position.copy(center);
-    key.position.set(-34, 22, -14).add(center);
+    key.position.set(11, 22, -34).add(center);
+    this.fill.target.position.copy(center);
+    this.fill.position.set(0.54, 0.38, 1).applyQuaternion(camera.quaternion).add(center);
+    this.fill.intensity = this.actors[this.focalActor]?.hero ? 0.93 : clamp(1 - distance / 34, 0, 0.61);
     scene.fog.density = (this.filming ? 0.216 : 0.114) / distance;
     key.castShadow = distance < 26;
   }
@@ -144,7 +165,14 @@ export class GrandField {
       from = a.endpoints,
       to = b.endpoints;
     const focal = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
+    this.heroes.begin(a, b, tick, focal, this);
     const transformed = this.powers.draw(a, b, tick, focal, this);
+    const subject = actors[this.focalActor];
+    const portrait =
+      this.distance < 10 &&
+      subject?.hero &&
+      live.has(this.focalActor) &&
+      Math.hypot(subject.pose.x - this.center.x, subject.pose.z - this.center.z) < subject.unit.span;
     const blocks = this.cull(live.coords, p);
     const far = 2.6 / scene.fog.density;
     this.frame++;
@@ -169,6 +197,14 @@ export class GrandField {
       const dx = p[0] * x + p[4] * y + p[8] * z + p[12];
       const dy = p[1] * x + p[5] * y + p[9] * z + p[13];
       if (Math.abs(dx) > d + margin || Math.abs(dy) > d + margin) continue;
+      // Keep foreground troops out of a hero portrait's sightline.
+      if (
+        portrait &&
+        id !== this.focalActor &&
+        d < (rig.lift ? this.distance * 2.4 : this.distance) &&
+        Math.abs(dx) < 0.34 * d + margin * 0.5
+      )
+        continue;
       visible[id] = this.frame;
       const j = id * 3;
       projected[j] = dx;
@@ -180,8 +216,8 @@ export class GrandField {
         ranks.dot(rig, x, y, z, pixels);
         continue;
       }
-      const pose = rankPose(from, to, id, alpha, rig, floor, cursor);
-      if (rig.unit.kind === 0) this.powers.poseCaster(rig, pose, a, tick);
+      const pose = rig.pose ?? rankPose(from, to, id, alpha, rig, floor, cursor);
+      if (!rig.hero && pixels > 14 && this.heroes.waves.length) this.heroes.recoil(pose, rig, id);
       const offset = pose.base - 0.2 - rig.lift;
       projected[j] += p[4] * offset;
       projected[j + 1] += p[5] * offset;
@@ -199,6 +235,9 @@ export class GrandField {
     }
     ranks.finish(this.key.castShadow);
     this.effects.draw(feed, tick, this);
-    renderer.render(scene, camera);
+    this.heroEffects.draw(a, b, tick, focal, this);
+    this.sky.update((tick - 1) / 20, camera);
+    if (this.filming) (this.optics ??= new CinemaLens(renderer)).render(this);
+    else renderer.render(scene, camera);
   }
 }

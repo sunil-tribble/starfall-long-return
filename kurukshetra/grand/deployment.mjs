@@ -9,8 +9,12 @@ export function deployRanks(place) {
       const across = (col - 112) * 1.03 + block * 1.85;
       const bow = Math.abs(block) * 2.4 + Math.abs(col % 45 - 22) * .24;
       const elephant = row < 6 || (row === 6 && col % 3 !== 1);
-      const commander = row === 10 && col === 112;
-      place('center', commander ? 0 : elephant ? 8 : row < 20 ? 3 : 5, across, depth + bow, Math.floor(row / 20), Math.abs(block), block);
+      // Each champion takes an existing file. The gada bearer fights
+      // beside the elephants while the bowmen cover the two approaches.
+      const slot = row === 7 && col === 96 ? 0 : row === 5 && col === 112 ? 1 :
+        row === 9 && col === 128 ? 2 : row === 34 && col === 112 ? 3 : -1;
+      place('center', slot >= 0 ? 0 : elephant ? 8 : row < 20 ? 3 : 5,
+        across, depth + bow, Math.floor(row / 20), Math.abs(block), block, slot);
     }
   }
   for (let row = 0; row < 60; row++) {
