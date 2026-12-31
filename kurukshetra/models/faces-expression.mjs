@@ -265,7 +265,9 @@ export function performance(h,look) {
     const sight=struck?reopening*(1-smooth((contact-.246)/.229)):0;
     // Fatigue narrows a resting eye. While sighting, that same lower
     // lid is already raised and still needs travel for the release.
-    const strainEye=braceEye*(.238+(solar?.062:.125)*sightline);
+    // Re-engage the lower lid after the startle. Keep the quick
+    // brow response and the held breath independent of the cheek.
+    const strainEye=braceEye*(.307+(solar?.048:.089)*sightline+.079*recovery);
     const tiredEye=.116*fatigue*(1-.78*aim*sightline);
     const squint=clamp(.073+watch+strainEye+.204*max(focus,.935*follow)+.074*move+
       .31*shock-(duelist?.111:.152)*sight+.092*brace+tiredEye+
@@ -284,7 +286,7 @@ export function performance(h,look) {
     const wince=clamp(intensity*((heavy?.295:.174)*attack+(solar?.185:focused?.215:archer?.28:.366)*release+
       .80*flinch+.195*brace+.191*recoil+.136*dodge+.087*recovery+.087*fatigue*hold+.034*inhale*(1-anchor)))*(1-fall);
     const lift=clamp((.064+.041*sin(t*1.13)+.131*shock+.2*victory+.069*closed)*(1-.84*focus)+
-      ease*quiet*(.43+.57*vent)+.455*alert+.148*recovery+.066*restAfter+.619*grin+.372*swagger+
+      ease*quiet*(.43+.57*vent)+(.455-.085*braceEye*recovery)*alert+.148*recovery+.066*restAfter+.619*grin+.372*swagger+
       (solar?.124*anchor:0)+exhale*(.579-.268*release)*(1-.732*focus)*(1-.65*follow)*(1-.89*gesture))*(1-fall);
     // Let the jaw release before the long exhalation. A tired fighter
     // needs more air and takes longer to regain a resting mouth.

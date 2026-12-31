@@ -417,8 +417,12 @@ export function eyeAnimation(h){
     // The upper plate descends in pursuit without retracting the globe.
     // The proud chin lift raises the brow and holds that plate open.
     const drop=(.081*down+.183*deep)*(1-blink)*(1-pride);
-    lid[0]=blink+drop-lag;
-    lid[2]=blink+drop+lag;
+    // Sight down the shaft with a relaxed dominant eye. The opposite
+    // upper lid presses farther in the glare, then eases on release.
+    const shade=motion?.duel&&(arjuna||karna)?(1-blink)*(1-pride)*(1-impact)
+      *(.033+.046*focus+.047*alert+.045*recovery)*(1-.32*up)*(1-.49*down):0;
+    lid[0]=blink+drop-lag+shade*(karna?.57:1);
+    lid[2]=blink+drop+lag+shade*(karna?1:.57);
     lid[1]=(1-lid[0])*clamp(lower-bias);
     lid[3]=(1-lid[2])*clamp(lower+bias);
     globe[0]=blink*blink;

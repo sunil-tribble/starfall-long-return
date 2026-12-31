@@ -206,13 +206,16 @@ export function duelCamera(s, tick, aspect, feed, field) {
     const cycle = cue.sequence + Math.min(1, (tick - cue.start) / Math.max(1, ready - cue.start));
     const between = (from, to) => ease((cycle - from) / (to - from));
     if (!e.sequence && flight < 0.9) {
+      // Clear the nearer pupil before the arrow meets the cheek. Let
+      // the lens continue its original move into the release.
+      const swing = ease(elapsed / .713);
       const k = ease(elapsed / 0.98);
       const follow = ease(elapsed / 1.48);
       // Drift away from the string as the hand brings it back across the chin.
       const recover = ease(flight / 0.9);
       return portrait(
         side,
-        side ? 1.13 - 0.4 * k - 0.14 * follow : 1.44 - 0.8 * k - 0.23 * follow + 0.38 * recover,
+        side ? 1.13 - 0.4 * k - 0.14 * follow : 1.44 - 0.8 * swing - 0.23 * follow + 0.38 * recover,
         0.843 - 0.49 * k - 0.09 * follow,
         -0.03 + (side ? -0.065 : 0.162) * k,
         0.8 * k,
@@ -238,8 +241,8 @@ export function duelCamera(s, tick, aspect, feed, field) {
       const look = portrait(
         side,
         side ? 0.65 + 0.17 * k : 0.92 - 0.27 * between(2, 2.43) + 0.18 * between(2.64, 3),
-        0.318 - 0.185 * k,
-        side ? -0.098 : 0.05 - 0.04 * k + .106 * between(2.42, 2.64),
+        0.323 - 0.159 * k,
+        side ? -0.098 : 0.05 - 0.04 * k + .126 * between(2.42, 2.6),
         0.74 + 0.26 * k,
       );
       // Give the archer a beat to regain his sight through the recoil.
@@ -317,8 +320,8 @@ export function duelCamera(s, tick, aspect, feed, field) {
       }
       // Match the eyes across the reverse cut. Hold until the string
       // comes taut, then open the frame to reveal the release.
-      const open = ease((u - .567) / .433);
-      const shot = portrait(shooter, .411 + .32 * open, .055 + .457 * open,
+      const open = ease((u - .527) / .473);
+      const shot = portrait(shooter, .51 + .238 * open, .055 + .457 * open,
         shooter ? -.09 : .091 + .064 * open, 1 - .6 * open, .245);
       shot.pace = .68 + .32 * ease((u - .52) / .48);
       return shot;

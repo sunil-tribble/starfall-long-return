@@ -221,7 +221,7 @@ export class GrandField {
       // Lower the bounce for the final exchange as Karna bows his
       // head. The upper lid would otherwise mask the sky entirely.
       const insert = sun ? clamp((9 - camera.fov) / 5, 0, 1) : 0;
-      fill.position.lerp(mark.set(sun ? -.69 + .36 * insert : .78, sun ? .22 - .29 * insert : .32, .94), t);
+      fill.position.lerp(mark.set(sun ? -.69 + .29 * insert : .78, sun ? .22 - .501 * insert : .32, .94), t);
       fill.color.g += ((sun ? .825 : .84) - fill.color.g) * t;
       fill.color.b += ((sun ? .633 : .69) - fill.color.b) * t;
       fill.intensity += ((sun ? 1.86 : .84) - fill.intensity) * t;
