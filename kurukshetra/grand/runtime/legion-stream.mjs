@@ -69,6 +69,12 @@ export function legionStream(s, feed, worker, fail, onReady, cinema = false) {
       cinema = active;
       request(undefined, true);
     },
+    start() {
+      // The first pose can take longer than one tick. Queue its successor
+      // while the pose worker runs, using the same two-tick window as commit.
+      if (!failure && !s.result && requested < s.tick + 2) request();
+      return this.ready();
+    },
     ready() {
       if (failure) return Promise.reject(failure);
       if (!pending.length && !s.result) return new Promise((resolve, reject) => waiters.push({ resolve, reject }));

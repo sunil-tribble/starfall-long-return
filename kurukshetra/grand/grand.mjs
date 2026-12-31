@@ -160,7 +160,7 @@ function pause(value) {
     // for the time spent resolving the opening formation.
     debt = DT;
     if (!cinematic) {
-      openingOrder = stream.ready();
+      openingOrder = stream.start();
       openingOrder?.then(() => {
         openingOrder = undefined;
         last = undefined;
