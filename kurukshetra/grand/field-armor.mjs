@@ -12,7 +12,7 @@ const pose =
   `
   attribute vec4 home,motion;
   attribute vec4 variant;
-  uniform float span,side;
+  uniform float span,side,fixedJoint;
   #ifdef FOOT_SOLDIER
     attribute vec4 flex;
   #endif
@@ -100,12 +100,16 @@ const pose =
         else blend=1.-smoothstep(0.,.45,motion.w);
       }
     #endif
-    vec3 next=p, otherNormal=posedNormal;
-    skin(row,p,posedNormal);
-    if(blend>0.){
-      skin(second,next,otherNormal);
-      p=mix(p,next,blend);
-      posedNormal=normalize(mix(posedNormal,otherNormal,blend));
+    if(joint==fixedJoint && blend==0.){
+      posedNormal=normalize(posedNormal);
+    }else{
+      vec3 next=p, otherNormal=posedNormal;
+      skin(row,p,posedNormal);
+      if(blend>0.){
+        skin(second,next,otherNormal);
+        p=mix(p,next,blend);
+        posedNormal=normalize(mix(posedNormal,otherNormal,blend));
+      }
     }
     #ifdef FOOT_SOLDIER
       float build=1.+(.16*fract(variant.x*9.)-.08)*(1.-motion.w);
@@ -174,6 +178,7 @@ export function material(rig, air, haze, palette, faces) {
   const uniforms = {
     ...air,
     palette: { value: palette },
+    fixedJoint: { value: palette.userData.fixedJoint },
     span: { value: rig.unit.span },
     side: { value: rig.side },
   };

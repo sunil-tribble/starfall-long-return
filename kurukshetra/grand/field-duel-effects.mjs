@@ -138,11 +138,7 @@ function fragments(f, origin, t, yaw, c, force, count, sand = false) {
   if (t <= 0 || t >= 1.02) return;
   const floor = f.floor(origin.x, origin.z) + 0.013;
   const height = sand ? 0 : Math.max(0, origin.y - floor);
-  // The solid pass has no portrait mask. Leave only masked sparks
-  // when the lens comes close enough for a single chip to cover an eye.
-  const { filming, camera, actors, focalActor } = f.field;
-  const head = filming && actors[focalActor]?.sockets.head;
-  const size = head ? smooth(1.22, 2.35, camera.position.distanceTo(head)) : 1;
+  const size = f.shardScale;
   const fade = 1 - smooth(0.56, 1.02, t);
   for (let i = 0; i < count; i++) {
     const r = random(i + 27),
@@ -388,16 +384,21 @@ function projectile(f, e, tick, weapon, point, yaw, c, tracking) {
 export function drawDuel(f, duel, tick) {
   if (!duel || tick < duel.start) return;
   f.next = 0;
+  f.shardScale = 1;
   const { filming, focalActor, actors, camera } = f.field;
   if (filming && duel.ids.includes(focalActor)) {
     const rig = actors[focalActor];
     const range = camera.position.distanceTo(rig.sockets.head);
-    if (range < 3 * rig.unit.high) {
+    const projection = camera.projectionMatrix.elements;
+    // A long lens can fill the frame from several metres back. Fade unmasked
+    // chips by the height visible at the head before one can cover an eye.
+    const height = (2 * range) / projection[5];
+    f.shardScale = smooth(0.68, 1.3, height);
+    if (height < 1.65 * rig.unit.high) {
       // Mask foreground embers around the eyes, including on a moving
       // dolly where the face can be well away from the viewport center.
       const face = f.uniforms.portrait.value;
-      const focal = f.uniforms.focal.value,
-        projection = camera.projectionMatrix.elements;
+      const focal = f.uniforms.focal.value;
       face.set(0, 0.32, 0.54).applyMatrix4(rig.hero.userData.sockets.head.matrixWorld).project(camera);
       face.set(
         ((face.x + 1) * focal) / projection[0],

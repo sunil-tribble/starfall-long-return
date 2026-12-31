@@ -295,6 +295,9 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0, ranks = fa
     data.copyWithin((combat + 2) * 4 * width, release, release + 4 * width);
   }
   const palette = new T.DataTexture(data, width, height, T.RGBAFormat, T.FloatType);
+  // The normalized root never moves. Its hull panels have no animated
+  // ancestor and every row, including live portraits, is the identity.
+  palette.userData.fixedJoint = slots.get(root) ?? -1;
   if (landmarks) palette.userData.landmarks = landmarks;
   if (inlay) {
     geo.setAttribute('inlay', inlay);
@@ -329,6 +332,7 @@ export const skinShader = `
   uniform highp sampler2D palette;
   vec4 jointRow(int x,int y,float f) {
     vec4 a=texelFetch(palette,ivec2(x,y),0);
+    if(f==0.) return a;
     vec4 b=texelFetch(palette,ivec2(x,min(y+1,textureSize(palette,0).y-1)),0);
     return mix(a,b,f);
   }

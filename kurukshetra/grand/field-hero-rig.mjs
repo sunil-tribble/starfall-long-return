@@ -41,7 +41,8 @@ export function sequence(cast, tick) {
 }
 
 export class HeroRigs {
-  constructor(scene) {
+  constructor(scene, cinema = false) {
+    this.cinema = cinema;
     this.stage = new T.Group();
     scene.add(this.stage);
     this.floor = scene.userData.surfaceHeight;
@@ -62,10 +63,11 @@ export class HeroRigs {
     for (const name of rig.joints) rig.sockets[name] = new T.Vector3();
     this.heroes.push(rig);
     // A reverse shot can reveal all twelve enemy officers at once.
-    // Include the fifth officer, the first portrait after the transformation.
+    // Cinema can cut straight to any caster. Upload their full geometry
+    // here so the first shot doesn't stall to bind a reserve officer.
     rig.distant.visible = true;
     this.stage.add(rig.distant);
-    if (rig.unit.slot < 5) {
+    if (this.cinema || rig.unit.slot < 5) {
       rig.full.visible = true;
       this.stage.add(rig.full);
     }

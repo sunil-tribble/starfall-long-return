@@ -1,37 +1,11 @@
 import {group,sides,pi,tau,sin,cos} from './armor-forge.mjs';
+import {plate,border} from './armor-torso-sheet.mjs';
+import {archerCuirass} from './armor-torso-archers.mjs';
 
-const {abs,min,exp}=Math;
+const {abs,exp}=Math;
 const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
 const swell=x=>exp(-x*x);
 const span=(a,b,t)=>a+t*(b-a);
-
-// A plate is one continuous sheet with turned-under edges. Its position
-// function takes intrinsic coordinates across and up the sheet, and the
-// height above it. Chased borders use the same coordinates as the metal.
-export function plate(g,F,material,at,cols,rows,thickness=.066,bevel=.024){
-  const {range,strip,mid,high}=F;
-  if(!mid)return strip(g,material,range(rows,(_,v)=>range(cols,(_,u)=>at(u,v,0))));
-  function samples(n,b){
-    const points=range(high?n:Math.max(2,n-2),(_,t)=>[b+(1-2*b)*t,0,1]);
-    const edge=high?[[.002,-thickness,.28],[0,-thickness*.45,.54],[.12*b,-thickness*.19,.87],[.46*b,-.002,1.06]]:[[0,-thickness,.43]];
-    return edge.concat(points,edge.map(([x,d,c])=>[1-x,d,c]).reverse());
-  }
-  const along=samples(cols,bevel),up=samples(rows,min(.13,bevel*cols/rows)),colors=[];
-  const piece=strip(g,material,up.map(([v,y,b])=>along.map(([u,x,a])=>{
-    const shade=min(a,b)*(1-.15*swell((1-v)*8));
-    colors.push(shade,shade,shade);
-    return at(u,v,min(x,y));
-  })));
-  piece.geometry.setAttribute('color',new globalThis.THREE.Float32BufferAttribute(colors,3));
-  return piece;
-}
-
-// Profile of a flared strip of hammered gold on the original plate.
-// The return and burnished high edge share vertices all the way around.
-export function border(g,F,m,at,samples,w,d=.021){
-  const profile=F.high?[[0,-.007],[.07,.4*d],[.21,.87*d],[.86,d],[.97,.72*d],[1,-.004]]:[[0,0],[.66,d],[1,0]];
-  F.strip(g,m,profile.map(([v,z])=>F.range(samples,(_,u)=>at(u,v*w,z))));
-}
 
 // A tailored rib cage with obliques below the armhole and the upper
 // trapezius merging into the neck. The back has a recessed spinal channel.
@@ -55,7 +29,7 @@ function foundation(g,F){
 }
 
 function gorget(g,F){
-  const {range,strip,n,mid,high,elder,id,solar,heavy,type,gold,brass,armor,iron,accent}=F;
+  const {range,strip,n,mid,high,elder,id,heavy,type,gold,brass,armor,iron,accent}=F;
   const upright=type===15||type===16||id==='K18'||id==='P25';
   const tall=upright?.179:heavy?.083:.051;
   const at=(a,v,d)=>{
@@ -68,7 +42,7 @@ function gorget(g,F){
     const count=n(52,20,10);
     return range(count,i=>at(tau*i/count,v,d));
   }),true);
-  loop(solar?brass:upright?iron:armor,mid?[[0,0],[.327,.017],[.67,.018],[.898,.028],[1,.04],[1,-.173],[.42,-.158]]:
+  loop(upright?iron:armor,mid?[[0,0],[.327,.017],[.67,.018],[.898,.028],[1,.04],[1,-.173],[.42,-.158]]:
     [[0,0],[1,.036],[1,-.116]]);
   if(!mid)return;
   loop(gold,[[.835,.02],[.866,.045],[.975,.058],[1,.043],[1,.011]]);
@@ -86,10 +60,10 @@ function gorget(g,F){
 // overlaps the inner hinge of each half. The exposed underplate and
 // raised reveal are visible as the wearer turns to draw the bow.
 function fauld(parent,F,back,mounts){
-  const {id,n,heavy,solar,shade,mid,high,K,type,iron,armor,steel,accent,gold,brass}=F;
+  const {id,n,heavy,shade,mid,high,K,type,iron,armor,steel,accent,gold,brass}=F;
   const long=type===5||id==='K21';
   const split=!long&&!shade;
-  const count=back?3:long?2:solar||shade?4:3;
+  const count=back?3:long?2:shade?4:3;
   const depth=back?.472:.508;
   const waist=(l,y,d)=>{
     const a=l*(heavy?1.063:.968);
@@ -99,7 +73,7 @@ function fauld(parent,F,back,mounts){
   };
   const liner=(u,v,d)=>waist(2*u-1,.027+1.552*v,d-(high&&split&&!back?.031:0));
   if(mid)F.strip(parent,long&&!back?accent:iron,F.range(n(8,4),(_,v)=>F.range(n(21,9),(_,u)=>liner(u,v,0))));
-  const rise=long?.273:shade?.391:heavy?.641:solar?.559:.498;
+  const rise=long?.273:shade?.391:heavy?.641:.498;
   const h=(long?1.35:1.255)/count;
   for(let j=0;j<count;j++){
     // Front and rear can have different counts. Share pivots by height
@@ -107,7 +81,7 @@ function fauld(parent,F,back,mounts){
     const pivot=mounts[Math.round(j*mounts.length/(count-1))];
     const g=pivot?(back?group(pivot,[0,0,0],[0,pi,0]):pivot):parent;
     const jh=h*j-.072,yaw=rise+.062*sin(pi*j/count);
-    const tint=long&&!back?accent:K&&!F.hero&&j===0?iron:solar&&j%2?gold:armor;
+    const tint=long&&!back?accent:K&&!F.hero&&j===0?iron:armor;
     const at=(u,v,d)=>{
       const l=2*u-1,w=abs(l);
       const ribs=.791+.221*v;
@@ -118,7 +92,7 @@ function fauld(parent,F,back,mounts){
     if(!high||back||long||shade){
       plate(g,F,tint,at,n(16,7,7),n(5,2,2),.102,.024);
       if(high){
-        border(g,F,solar?brass:gold,at,27,.119,.019);
+        border(g,F,gold,at,27,.119,.019);
         if(long&&!back){
           border(g,F,gold,(u,v,d)=>at(u,.159+v,d),31,.021,.011);
           for(const sign of sides){
@@ -158,38 +132,38 @@ function fauld(parent,F,back,mounts){
       const slit=(u,v,d)=>tongue(.236+.561*u,.292+.132*v*sin(pi*u),d+.009);
       border(g,F,K?F.lens:accent,slit,15,1,.008);
       plate(g,F,tint,side,14,7,.077,.046);
-      border(g,F,solar?brass:gold,side,24,.109,.017);
+      border(g,F,gold,side,24,.109,.017);
       border(g,F,K?brass:steel,(u,v,d)=>side(1-u,1-v,d),22,.11,.017);
       const inset=(u,v,d)=>{
         const r=sign===1?u:1-u;
         return side(.085+.803*u,.166+.18*r+.326*v*sin(pi*u),d);
       };
-      border(g,F,solar?brass:accent,inset,24,1,.013);
+      border(g,F,accent,inset,24,1,.013);
       for(const t of [.166,.864])F.stud(g,brass,side(t,.729,.004),.019);
     }
     if(!back&&(split||long)&&mid){
       const keel=(u,v,d)=>{
         const x=2*u-1,w=abs(x);
-        const width=(long?.121:heavy?.223:solar?.138:.181)*(.337+.487*v+.329*sin(pi*v));
+        const width=(long?.121:heavy?.223:.181)*(.337+.487*v+.329*sin(pi*v));
         const y=jh+.061+v*(h+.084)+w*(.233-.157*v);
         return waist(x*width,y,.087+.056*(1-v)+.057*(1-w)+d);
       };
-      plate(g,F,solar?armor:K?brass:steel,keel,n(11,5),n(7,3),.119,.053);
+      plate(g,F,K?brass:steel,keel,n(11,5),n(7,3),.119,.053);
       if(high){
         const line=(u,v,d)=>keel(.5+(u-.5)*(.648+.224*v),.141+.798*v,d+.023);
-        plate(g,F,solar?gold:tint,line,7,5,.033,.051);
+        plate(g,F,tint,line,7,5,.033,.051);
         border(g,F,gold,line,15,.107,.012);
         const central=(t,v,d)=>line(.5+(v-.5)*.34*sin(pi*t),1-.91*t,d);
-        border(g,F,solar?brass:accent,central,14,1,.011);
+        border(g,F,accent,central,14,1,.011);
       }
     }
   }
 }
 
 function breast(g,F,back){
-  const {id,device,type,n,solar,elder,K,mid,high,heavy,shade,archer,armor,accent,iron,gold,brass,steel,light}=F;
+  const {id,device,type,n,elder,K,mid,high,heavy,shade,archer,armor,accent,iron,gold,brass,steel,light}=F;
   const open=type===5||type===16||device==='dice';
-  const wing=device==='lotus'||device==='wing'||device==='swan'||elder;
+  const wing=device==='wing'||device==='swan'||elder;
   const martial=type===2||heavy||device==='bull'||device==='fire';
   const tapered=archer||shade||device==='star';
   // The brow of the breastplate clears the collar. The lower rolled
@@ -209,27 +183,27 @@ function breast(g,F,back){
     const r=radius+d;
     return [(width+d)*sin(a),y,r*cos(a)*(1+.192*w*w)];
   };
-  plate(g,F,solar?brass:shade?iron:open?accent:armor,at,n(45,17,11),n(18,6,4),.128,.014);
+  plate(g,F,shade?iron:open?accent:armor,at,n(45,17,11),n(18,6,4),.128,.014);
   if(back&&!high)return;
   if(mid){
-    border(g,F,solar?gold:brass,at,n(57,19),.074,.026);
+    border(g,F,brass,at,n(57,19),.074,.026);
     border(g,F,gold,(u,v,d)=>at(1-u,1-v,d),n(55,19),.065,.026);
   }
   // A curved escutcheon under the emblem. A raised centre keel changes
-  // its silhouette on the turn, particularly on the white lotus suit.
+  // its silhouette on the turn, particularly on the swan suit.
   const face=(u,v,d)=>{
     const w=abs(2*u-1);
     const breadth=back?.173:open?.31:wing?.249:martial?.207:.226;
     const spanX=(breadth+v*.057)*(.319+.681*v**.443);
     return at(.5+(u*2-1)*spanX,.066+.908*v+.119*w*(1-v),d+.049+.015*(1-w));
   };
-  const field=back?iron:solar?armor:elder||type===2&&!K||id==='P03'||type===15?armor:accent;
+  const field=back?iron:elder||type===2&&!K||id==='P03'||type===15?armor:accent;
   plate(g,F,field,face,n(25,9,5),n(14,5,3),.061,.021);
   if(!mid)return;
   for(const s of sides){
     // Both sides advance around the same bevel to keep outward normals.
     const edge=(t,v,d)=>face(s===1?1-v:v,s===1?t:1-t,d);
-    border(g,F,solar?brass:gold,edge,n(39,13),.038,.013);
+    border(g,F,gold,edge,n(39,13),.038,.013);
     if(high){
       border(g,F,back?brass:steel,(t,v,d)=>edge(t,v+.067,d),35,.013,.006);
       for(let i=0;i<8;i++){
@@ -248,46 +222,49 @@ function breast(g,F,back){
       return at(.5+s*x,y,d+.034+.049*(1-r)+.051*rib);
     };
     if(!high)continue;
-    const shell=solar?gold:shade?accent:armor;
+    const shell=shade?accent:armor;
     plate(g,F,shell,cheek,n(16,6),n(14,5),.084,.037);
     border(g,F,gold,cheek,n(26,9),.072,.018);
     if(high){
       const inset=(t,v,d)=>cheek(t,.186+v+.067*sin(pi*t),d);
-      border(g,F,solar?brass:K?iron:accent,inset,32,.106,.011);
+      border(g,F,K?iron:accent,inset,32,.106,.011);
       border(g,F,light,(t,v,d)=>inset(t,v+.107,d),32,.029,.012);
       for(let i=0;i<7;i++){
         const a=.119+i*.127;
         F.stud(g,brass,cheek(a,.132+.04*sin(pi*a),.006),.016);
       }
-      for(let j=0;j<(solar?5:3);j++){
+      for(let j=0;j<3;j++){
         const line=(t,v,d)=>{
           const q=s>0?t:1-t;
           return cheek(.056+.837*t,.316+.091*j+(.184+.048*j)*q+v,d);
         };
-        border(g,F,solar?light:brass,line,22,.014,.008);
+        border(g,F,brass,line,22,.014,.008);
       }
     }
   }
 }
 
 export function torso(g,F){
-  foundation(g,F);
-  gorget(g,F);
   // The upper course is riveted to the breastplate. The lower lames
   // turn progressively towards the hips and telescope under that edge.
   const mounts=[];
   if(F.mid){
-    const count=F.high&&(F.solar||F.shade)?3:2;
+    const count=F.high&&(F.type===13||F.shade)?3:2;
     for(let i=0;i<count;i++){
       const band=group(g,undefined,undefined,true);
       band.name='Fauld '+i;
       mounts.push(band);
     }
   }
-  for(const back of [false,true]){
-    const side=back?group(g,[0,0,0],[0,pi,0]):g;
-    fauld(side,F,back,mounts);
-    breast(side,F,back);
+  if(F.type===13)archerCuirass(g,F,mounts);
+  else{
+    foundation(g,F);
+    gorget(g,F);
+    for(const back of [false,true]){
+      const side=back?group(g,[0,0,0],[0,pi,0]):g;
+      fauld(side,F,back,mounts);
+      breast(side,F,back);
+    }
   }
   if(!mounts.length)return;
   const T=globalThis.THREE,turn=new T.Quaternion(),bend=new T.Euler();

@@ -1,5 +1,6 @@
 import {group,pi,sin,cos,sides} from './armor-forge.mjs';
-import {plate,border} from './armor-torso.mjs';
+import {archerPauldron} from './armor-torso-bowguard.mjs';
+import {plate,border} from './armor-torso-sheet.mjs';
 
 const {abs,exp}=Math;
 const bump=x=>exp(-x*x);
@@ -8,17 +9,18 @@ const bump=x=>exp(-x*x);
 // the head of the humerus. Its lower courses follow the front and back
 // of the deltoid independently, so neither edge is a latitude circle.
 export function shoulder(h,s,F){
-  const {id,type,hero,K,shade,device,n,solar,elder,heavy,high,mid,
+  if(F.type===13)return archerPauldron(h,s,F);
+  const {id,type,hero,K,shade,device,n,elder,heavy,high,mid,
     armor,accent,leather,brass,gold,light,steel,stud}=F;
   const g=group(h);g.scale.x=s;
-  const arched=device==='lotus'||device==='wing'||device==='swan'||elder;
+  const arched=device==='wing'||device==='swan'||elder;
   const spade=id==='K02'||id==='K16'||device==='scorpion'||device==='fire';
   const wide=heavy||device==='bull'||device==='tiger';
   const flared=spade||id==='P02'||id==='P03'||device==='arrow'||device==='spokes';
   const round=id==='P05'||device==='dice'||device==='beads';
   const fork=type===3||device==='fire'||device==='scorpion'||device==='spokes';
-  const rise=id==='P05'?.57:round?.714:wide?.591:spade?.637:arched?.573:solar?.429:.511;
-  const reach=id==='P05'?.566:round?.72:spade?1.046:flared?.969:wide?.866:arched?.871:solar?.859:.772;
+  const rise=id==='P05'?.57:round?.714:wide?.591:spade?.637:arched?.573:.511;
+  const reach=id==='P05'?.566:round?.72:spade?1.046:flared?.969:wide?.866:arched?.871:.772;
   const width=round?.734:wide?.769:shade?.572:.686;
   const arch=(u,v,d)=>{
     const a=(v-.5)*pi,k=abs(sin(a)),hh=cos(a),crown=sin(pi*u);
@@ -50,7 +52,7 @@ export function shoulder(h,s,F){
     const rad=(wide?.694:shade?.532:.628)*r+d;
     return [.046+c*(rad+.049),y,-z*rad];
   };
-  plate(cuff,F,solar?brass:wide?armor:accent,lower,n(23,9,6),n(8,4,2),.126,.032);
+  plate(cuff,F,wide?armor:accent,lower,n(23,9,6),n(8,4,2),.126,.032);
   if(mid){
     border(cuff,F,gold,lower,n(37,13),.069,.021);
     const inset=(u,v,d)=>lower(.028+.944*u,.128+.682*v,d+.028+.023*sin(v*pi));
@@ -83,18 +85,7 @@ export function shoulder(h,s,F){
       const r=.506+(.77-.391*v)*(.5-u);
       return gusset(1-r,.062+.149*notch+v*(.815-.261*notch),d+.033+crest);
     };
-    plate(slide,F,solar?brass:K?armor:accent,cap,n(17,7),n(9,4),.066,.041);
-    if(solar){
-      const wing=(u,v,d)=>{
-        const notch=abs(2*u-1);
-        return cap(.043+u*.914,.134+.273*notch+v*(.646-.298*notch),d+.024+.023*sin(pi*v));
-      };
-      plate(slide,F,armor,wing,n(15,6),n(7,3),.054,.041);
-      if(high){
-        border(slide,F,light,wing,21,.061,.009);
-        border(slide,F,F.lens,(u,v,d)=>cap(.141+.718*u,.071+v*sin(pi*u),d+.012),21,.027,.007);
-      }
-    }
+    plate(slide,F,K?armor:accent,cap,n(17,7),n(9,4),.066,.041);
     border(slide,F,gold,cap,n(27,9),.071,.019);
     if(high){
       for(const sign of sides){
@@ -103,7 +94,7 @@ export function shoulder(h,s,F){
         const rise=(t,v,d)=>cap(.5+sign*(.423*t-.03),.18+t*.36+v,d);
         border(slide,F,gold,rise,16,.045,.013);
       }
-      const plateCentre=group(slide,cap(.504,.387,solar?.051:.008),[0,1.57,0]);
+      const plateCentre=group(slide,cap(.504,.387,.008),[0,1.57,0]);
       F.seal(plateCentre,[0,0,0],.085);
     }
   }
@@ -126,14 +117,14 @@ export function shoulder(h,s,F){
       F.stud(pin,light,[0,0,.068],.021);
     }
   }
-  const field=shade&&K||wide&&!K||id==='P16'||id==='P15'?accent:solar?gold:armor;
+  const field=shade&&K||wide&&!K||id==='P16'||id==='P15'?accent:armor;
   plate(g,F,field,arch,n(22,11,7),n(36,13,7),.151,.021);
   if(high){
     const outside=(u,v,d)=>arch(1-v,u,d);
     const inside=(u,v,d)=>arch(v,1-u,d);
     border(g,F,gold,outside,41,.044,.021);
     border(g,F,brass,inside,41,.056,.021);
-    border(g,F,solar?light:steel,(u,v,d)=>outside(u,v+.066,d),36,.014,.008);
+    border(g,F,steel,(u,v,d)=>outside(u,v+.066,d),36,.014,.008);
     border(g,F,gold,(u,v,d)=>inside(u,v+.079,d),36,.012,.009);
   }
 
@@ -147,7 +138,7 @@ export function shoulder(h,s,F){
     p[1]+=u**3*w*(spade?.204:flared?.076:0);
     return p;
   };
-  const saddle=solar||wide||K&&!hero||arched||round?armor:accent;
+  const saddle=wide||K&&!hero||arched||round?armor:accent;
   plate(g,F,saddle,ridge,n(19,7,5),n(25,9,5),.076,.024);
   if(mid){
     border(g,F,gold,(u,v,d)=>ridge(1-v,u,d),n(44,13),.061,.022);
@@ -173,7 +164,7 @@ export function shoulder(h,s,F){
         const t=sign===1?u:1-u,leaf=sin(pi*(.01+.976*t));
         return flow(.059+.893*u,.018-(.099+.157*(1-v))*leaf,.016*leaf*sin(pi*v)+d);
       };
-      plate(g,F,solar?brass:arched||wide?accent:gold,fillet,13,4,.022,.048);
+      plate(g,F,arched||wide?accent:gold,fillet,13,4,.022,.048);
       border(g,F,gold,fillet,21,.112,.013);
       border(g,F,brass,(t,v,d)=>fillet(1-t,1-v,d),21,.091,.012);
       const spine=(t,v,d)=>fillet(t,.549+.182*sin(pi*t)+v,d);
@@ -203,7 +194,7 @@ export function shoulder(h,s,F){
     const edge=sign===1?blade:(u,v,d)=>blade(1-u,v,d);
     // The v direction runs down the rear face. Reverse the meridian
     // for winding consistency there.
-    plate(g,F,solar?gold:wide?accent:spade||shade?armor:arched?accent:armor,blade,n(19,6),n(9,4),.085,.041);
+    plate(g,F,wide?accent:spade||shade?armor:arched?accent:armor,blade,n(19,6),n(9,4),.085,.041);
     border(g,F,gold,blade,n(31,11),.119,.014);
     if(!high)continue;
     border(g,F,brass,(t,v,d)=>blade(1-t,1-v,d),33,.064,.011);
@@ -219,7 +210,6 @@ export function shoulder(h,s,F){
       border(g,F,brass,etch,17,.031,.006);
     }
   }
-  if(solar)corona(g,F,arch);
   if(mid&&(!hero&&id!=='P05'&&id!=='P08'||id==='P15'||id==='P16')){
     // Anchor the pins directly on the raised cap through a shoulder roll.
     const med=group(g,ridge(.456,.218,-.012),[-.768,.208,-.418]);
@@ -249,34 +239,6 @@ export function shoulder(h,s,F){
       slide.position.copy(cuff.position).multiplyScalar(.472);
     }
   };
-}
-
-// Press the rays into the slope of the shoulder. They wrap the pauldron
-// from a riveted hub instead of projecting into the archer's sightline.
-function corona(g,F,arch){
-  const {gold,brass,light,high,mid,n}=F;
-  const count=n(9,5,3);
-  for(let i=0;i<count;i++){
-    const a=(i/(count-1)-.5)*2.54;
-    const length=i%2?.319:.399;
-    const ray=(u,v,d)=>{
-      const w=(u-.5)*(.011+.108*sin(pi*v)**.644);
-      const t=.051+v*length;
-      const x=.488+t*sin(a)+w*cos(a);
-      const y=.067+.562*(t*cos(a)-w*sin(a));
-      const rib=.052*(1-Math.abs(2*u-1))*sin(pi*v);
-      return arch(x,y,.127+.021*(1-v)+rib+d);
-    };
-    plate(g,F,i%2?brass:gold,ray,n(6,4,3),n(11,5,3),.063,.052);
-    if(high){
-      const line=(t,v,d)=>ray(.421+v,.928-.776*t,d);
-      border(g,F,i%2?gold:light,line,12,.158,.005);
-    }
-  }
-  const hub=group(g,arch(.488,.066,.124),[-.166,.079,0]);
-  F.orb(hub,brass,[0,0,0],.161,.143,.056,n(19,9,5));
-  F.seal(hub,[0,0,.035],.116);
-  if(mid)F.ring(hub,gold,[0,0,.034],.139,.013);
 }
 
 function archFall(t,round){

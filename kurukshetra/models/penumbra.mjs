@@ -13,6 +13,22 @@ float filteredSun(sampler2D depth, vec2 size, float bias, float radius, vec4 coo
   if (any(lessThan(q, vec3(0.))) || any(greaterThan(q, vec3(1.)))) return 1.;
   q.z += bias;
   vec2 texel = 1. / size;
+  #ifdef SKIN_BODY
+    // The jaw projects onto a steeply tilted neck. Sampling a disk whose
+    // radius changes at each blocker produces steps across that surface.
+    // A separable tent moves continuously between shadow texel centres.
+    vec2 cell = q.xy * size - .5;
+    vec2 base = floor(cell);
+    float sum = 0.;
+    for (int j = -2; j <= 3; j++) {
+      for (int i = -2; i <= 3; i++) {
+        vec2 p = base + vec2(float(i), float(j));
+        vec2 weight = 3. - abs(p - cell);
+        sum += weight.x * weight.y * texture2DCompare(depth, (p + .5) * texel, q.z);
+      }
+    }
+    return sum / 81.;
+  #else
   // Probe the occluder gap on a small cross. A brow close to its lid
   // casts a sharper edge than a raised bow falling across a chest.
   vec2 stepUV = texel * 1.45;
@@ -37,6 +53,7 @@ float filteredSun(sampler2D depth, vec2 size, float bias, float radius, vec4 coo
     tap = mat2(-.737369, .67549, -.67549, -.737369) * tap;
   }
   return sum * .0625;
+  #endif
 }
 #define getShadow filteredSun
 #endif

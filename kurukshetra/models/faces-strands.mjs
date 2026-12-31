@@ -58,13 +58,16 @@ export function strands(h) {
   return fiber;
 }
 
+export const archerPart=id=>id==='K13'?-.107:.012;
+
 export function hairlineY(id,a) {
   if(id==='P19')return 1.1;
   if(id==='P13'||id==='K13'){
-    const part=id==='K13'?-.226:.056;
-    return .709+.042*limit(abs(a-part)*2.76)-.147*limit(abs(a)*.836)**2
-      +.006*sin(15*a)+.004*sin(39*a+.83)
-      -.159*limit((abs(a)-.981)*2)-.296*limit(abs(a)-1.57);
+    const sun=id==='K13',d=abs(a),part=archerPart(id);
+    const peak=Math.exp(-(((a-part)/.173)**2));
+    const temple=limit((d-.677)*1.26);
+    return (sun?.727:.734)-.024*peak+.007*sin(12*a)+.003*sin(35*a+.69)
+      -.039*limit(d/.837)**2-.238*temple*temple*(3-2*temple)-.297*limit(d-1.57);
   }
   if(id==='K23')return 1.1-.55*limit((abs(a)-.983)*3);
   const forehead=id==='K15'||id==='K18'?.758:.718;
@@ -196,7 +199,7 @@ export function wind(h) {
   const shape=Float32Array.from(p),flutter=Float32Array.from(p),wave=Float32Array.from(p);
   const [start,end]=h.beard||[-1,-1];
   const [tie,ends]=h.plume||[-1,-1];
-  const sweep=h.id==='K13'?1:h.id==='P13'?-1:0;
+  const quiver=h.id==='P13';
   const poses=[p,shape,flutter,wave];
   const breeze=h.id==='K13'||h.id==='P16'?1.15:.92;
   // Only guided strands bend. The solid cap and jewellery stay fixed.
@@ -228,7 +231,7 @@ export function wind(h) {
       const temple=limit((abs(x)-.232)*6)*limit((.479-y)*4)*limit((z-.061)*7);
       const shelter=max(fall,trail,.53*side,.29*cheek,.213*temple,.31*lift,crest);
       const w=jaw?limit(-y*1.81)*.293:(shelter*(1-free)+free*v)*breeze;
-      if(!w&&!sweep)continue;
+      if(!w&&!quiver)continue;
       const u=limit((v-.086)*1.42);
       const sway=w*u*u*(3-2*u);
       const drift=(4.1*y+2.9*x+1.8*z)*(1-free)+roll*free;
@@ -252,7 +255,7 @@ export function wind(h) {
       wave[j]+=loose*(.079*s-.026*e);
       wave[j+1]-=loose*(.054*c+.038*f);
       wave[j+2]+=loose*(.042*s+.027*f)*clearance;
-      if(!sweep||jaw)continue;
+      if(!quiver||jaw)continue;
       if(tied){
         // Carry the impulse from the tie to the end in quadrature.
         // At release the outer plume still trails the bend above it.
@@ -266,13 +269,16 @@ export function wind(h) {
       // each pose around the swept volume, including the shadow pass.
       // Below the collar the shorter ends settle onto the pauldron.
       if(z>-.08)continue;
+      // Ease out of the fixed root before steering around the arrows.
+      // An immediate change of projection kinks the first free section.
+      const release=limit((v-.086)*4),bendIn=release*release*(3-2*release);
       for(const pose of poses){
         let y=pose[j+1];
         if(y<-.24)pose[j+1]=y=-.24+.16*Math.tanh((y+.24)/.16);
         const back=.281-.58*limit(-y)**2;
         const run=-pose[j+2]-back;
         if(run<=0)continue;
-        const turn=.139*Math.tanh(run/.139),along=run-turn;
+        const turn=.139*Math.tanh(run/.139),along=(run-turn)*bendIn;
         if(tied){
           // The arrow tips sweep a sloped plane across the upper back.
           // Carry the lengths over that plane, then let the ends descend
@@ -283,13 +289,13 @@ export function wind(h) {
           const x=pose[j]-.36*along;
           y+=.136*sin(2.42*along)+.133*along;
           const floor=1.35-.72*exit-1.04*exit*exit;
-          const bend=max(0,floor+.616*x-y)*rise;
+          const bend=max(0,floor+.616*x-y)*rise*bendIn;
           pose[j]=x-1.13*bend;
           pose[j+1]=y+.32*bend;
         }else{
-          pose[j]+=sweep*along*(sweep>0?.5:.32);
-          const clear=limit((sweep*pose[j]-.765-max(0,.69-y)*.71)*3.4);
-          pose[j+2]=-back-turn-.71*along*clear*clear*(3-2*clear);
+          pose[j]-=.32*along;
+          const clear=limit((-pose[j]-.506-max(0,.69-y)*.83)*2.03);
+          pose[j+2]+=along*(1-.78*clear*clear*(3-2*clear));
         }
       }
     }
@@ -305,9 +311,9 @@ export function wind(h) {
 // before joining the longer guides, avoiding a sharp cap edge.
 export function roots(h) {
   const {id,rand,surface,hairTone,fiber}=h;
-  const sun=id==='K13',archer=id==='P13',elder=id==='K15'||id==='K18';
-  const count=archer||sun?334:elder?282:166;
-  const part=sun?-.226:archer?.056:.015;
+  const elder=id==='K15'||id==='K18';
+  const count=elder?282:166;
+  const part=.015;
   for(let i=0;i<count;i++){
     const a=2.68*((i+rand())/count-.5);
     const y=hairlineY(id,a)+.002-.019*rand()**2+.005*cos(65*a);

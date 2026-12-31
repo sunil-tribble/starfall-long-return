@@ -1,5 +1,6 @@
 import {powerGrip,palmShell,phalanx,opposedThumb} from './armor-gauntlet.mjs';
 import {group,sides,pi,sin,cos} from './armor-forge.mjs';
+import {archerFrame} from './armor-frame.mjs';
 import {cranium} from './faces-likeness.mjs';
 
 const relief=(value,width)=>Math.exp(-(value*value)/(width*width));
@@ -17,6 +18,13 @@ function tint(piece,f){
 
 export function neckline(chest,F){
   const {n,high,mid,heavy,skinDetail:skin,brass,gold,light,lens,iron,ivory,shell,orb,thread,range}=F;
+  if(F.type===13){
+    if(high)return archerFrame(chest,F);
+    // A single rigid joint per vertex in the distant field palette.
+    shell(chest,skin,[[1.804,.825,.409],[2.211,.922,.354],[2.423,.791,.32],
+      [2.567,.623,.285],[2.681,.337,.272,.069],[2.841,.237,.227,.083],[3.118,.18,.167,.118]],n(0,18,10));
+    return;
+  }
   if(!mid){
     shell(chest,skin,[[2.401,.582,.413],[2.584,.405,.341],[2.834,.245,.244,.021],[3.074,.235,.229,.047]]);
     return;

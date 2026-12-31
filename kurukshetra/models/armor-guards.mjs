@@ -1,4 +1,5 @@
 import {group,sides,pi,tau,sin,cos} from './armor-forge.mjs';
+import {archerThigh,archerShin,archerKnee} from './armor-leg.mjs';
 
 // Number of sliding plates, sweep of the lower lip and number of leaves in
 // each chased spray. A family's device repeats at arm, knee and ankle.
@@ -251,6 +252,7 @@ export function armPlates(biceps,vambrace,lower,s,bare,F,guard){
 // The cuisse wraps the outer quadriceps. Its upper edge tucks under
 // the faulds and the pointed lower lip clears the kneecap on a high step.
 export function cuisse(thigh,s,F){
+  if(F.high&&F.type===13)return archerThigh(thigh,s,F);
   const {range,thread,stud,armor,brass,gold,iron}=F;
   const length=F.heavy?.803:F.archer?.702:.777;
   const at=(x,t,d=0)=>{
@@ -277,6 +279,11 @@ export function cuisse(thigh,s,F){
 }
 
 export function shinPlates(g,s,F,guard){
+  if(F.high&&F.type===13){
+    archerShin(g,s,F);
+    if(guard)slides(guard,F,true,g);
+    return archerKnee(guard??g,s,F);
+  }
   const {high,mid,n,shell}=F;
   shell(g,F.dark,[[-1.876,.193],[-1.637,.207],[-1.389,.209],[-.67,.291,.317,-.049],[-.079,.27]],n(18,9,6));
   lames(g,F,s,(a,t,h=0)=>{

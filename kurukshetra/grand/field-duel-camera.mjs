@@ -70,10 +70,13 @@ export function duelCamera(s, tick, aspect, feed, field) {
   function both(angle, pitch, d, level = 0.55) {
     return shot(center, side, angle, pitch, d, level * h, 44);
   }
-  function portrait(i, angle, d, pitch, face, lead = 0.1, level = 0.77) {
-    const frame = single(i, angle, d, level, pitch, lead);
+  // Specify the vertical crop in actor heights. Keep the camera beyond the
+  // bow hand and tighten the lens so the wrist never looms over the face.
+  function portrait(i, angle, height, pitch, face, lead = 0.18) {
+    const d = 1.18 + 0.4 * height;
+    const frame = single(i, angle, d, 0.69, pitch, lead);
     frame.face = face;
-    frame.fov = 31;
+    frame.fov = (360 / Math.PI) * Math.atan(height / (2 * d));
     return frame;
   }
   if (end && after >= 0) {
@@ -127,7 +130,7 @@ export function duelCamera(s, tick, aspect, feed, field) {
       frame.x = mix(mark.x, rival.x, lead);
       frame.z = mix(mark.z, rival.z, lead);
       frame.pitch = 0.326 - 0.356 * k;
-      frame.yaw = axis + (side ? 0.41 + 1.03 * k : Math.PI - 0.41 - 1.03 * k);
+      frame.yaw = axis + (side ? 0.41 + 0.72 * k : Math.PI - 0.41 - 1.03 * k);
       frame.d = scale * h * 1.52 * 34 ** (1 - k);
       frame.lift = h * (0.69 + 1.19 * (1 - k));
       frame.fov = 46 - 15 * k;
@@ -203,15 +206,17 @@ export function duelCamera(s, tick, aspect, feed, field) {
     const cycle = cue.sequence + Math.min(1, (tick - cue.start) / Math.max(1, ready - cue.start));
     const between = (from, to) => ease((cycle - from) / (to - from));
     if (!e.sequence && flight < 0.9) {
-      const k = ease(elapsed / 1.39);
+      const k = ease(elapsed / 0.98);
+      const follow = ease(elapsed / 1.48);
+      // Drift away from the string as the hand brings it back across the chin.
+      const recover = ease(flight / 0.9);
       return portrait(
         side,
-        1.36 - 0.61 * k,
-        1.52 - 0.69 * k,
-        -0.03 + 0.105 * k,
-        0.28 * k,
-        0.22 - 0.051 * k,
-        0.69 + 0.07 * k,
+        side ? 1.13 - 0.4 * k - 0.14 * follow : 1.44 - 0.8 * k - 0.23 * follow + 0.38 * recover,
+        0.843 - 0.49 * k - 0.09 * follow,
+        -0.03 + (side ? -0.065 : 0.162) * k,
+        0.8 * k,
+        0.22 - 0.04 * k,
       );
     }
     // The countershot starts just before contact. Hold through the hit,
@@ -220,23 +225,22 @@ export function duelCamera(s, tick, aspect, feed, field) {
       const k = between(0.87, 2);
       return portrait(
         rival,
-        side ? 0.46 + 0.38 * k : 0.57 + 0.16 * k,
-        0.49 + 0.64 * k,
-        -0.084 + 0.146 * k + recoil,
-        0.97 - 0.76 * k,
-        0.19,
+        side ? 0.46 + 0.19 * k : 0.71 - 0.09 * k,
+        0.235 + 0.16 * k,
+        (side ? 0.097 : -0.061 - 0.066 * Math.sin(Math.PI * k) + 0.106 * between(1.55, 1.92)) + recoil,
+        0.87 - 0.48 * k,
       );
     }
     if (cycle < 3) {
       const k = between(2, 2.94);
       // Karna lifts his inside pauldron at recovery. Drift around it
       // while Arjuna's reverse needs space for the returning bow.
-      const look = close(
+      const look = portrait(
         side,
-        side ? 0.61 + 0.28 * k : 0.73 - 0.13 * k,
-        0.63 - 0.27 * k,
-        0.07 - 0.058 * k,
-        0.73 + 0.27 * k,
+        side ? 0.65 + 0.17 * k : 0.92 - 0.27 * between(2, 2.43) + 0.18 * between(2.64, 3),
+        0.318 - 0.145 * k,
+        side ? -0.098 : 0.05 - 0.04 * k + .106 * between(2.49, 2.7),
+        0.74 + 0.26 * k,
       );
       // Give the archer a beat to regain his sight through the recoil.
       look.pace = 1 - .4 * Math.sin(Math.PI * k) ** 2;
@@ -303,17 +307,21 @@ export function duelCamera(s, tick, aspect, feed, field) {
       const u = (tick - charge.start) / (charge.tick - charge.start);
       const target = 1 - shooter;
       if (u < .495) {
-        const closeup = close(target, .705 + .065 * ease(u / .50), .392 - .14 * ease(u / .50), .025);
+        const k = ease(u / .5);
+        // Rise with the chin as the near shoulder recoils. Holding
+        // the low attack angle here hides the eyes behind the cheek.
+        const closeup = portrait(target, .58 + .19 * k, .218 - .074 * k,
+          target ? .024 + .094 * k : .092, 1);
         closeup.pace = .68 + .32 * (1 - ease(u / .42));
         return closeup;
       }
-      const shot = portrait(shooter, 1.16 + .3 * u, 1.19 + .37 * u, -.073, .16, .33, .74);
+      const shot = portrait(shooter, .18 + .6 * u, .15 + .35 * u, shooter ? -.09 : .104, .95 - .55 * u, .245);
       shot.pace = .68 + .32 * ease((u - .52) / .48);
       return shot;
     }
     const k = between(reveal, 12.02);
-    return portrait(shooter, shooter ? .68 + .22 * k : .57 + .37 * k,
-      .36 + .52 * k, .045 - .098 * k, 1 - .42 * k, .16, .79);
+    return portrait(shooter, shooter ? .63 + .12 * k : .51 + .23 * k,
+      .20 + .21 * k, shooter ? -.073 - .043 * k : .093, .91 - .39 * k);
   }
 
   // Spears and ranged implements pivot across a different line of

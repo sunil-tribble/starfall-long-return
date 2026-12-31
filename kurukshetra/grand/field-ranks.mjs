@@ -105,6 +105,35 @@ function submit({ body, rows, count }, stride) {
   else body.geometry.instanceCount = count;
 }
 
+// The depth index already groups identical positions, joints and cloth
+// parameters. Within each group share only bit-identical painted corners.
+// Keep triangle order, including coincident faces and hard normal seams.
+function rankIndices(surface) {
+  const depth = jointDepthIndex(surface);
+  const index = surface.index.array;
+  const { normal, color, surface: finish, inlay } = surface.attributes;
+  const paint = [normal, color, finish, inlay].filter(Boolean);
+  const next = new Uint32Array(normal.count);
+  function matches(a, b) {
+    for (const { array, itemSize } of paint) {
+      for (let k = 0; k < itemSize; k++) {
+        if (!Object.is(array[a * itemSize + k], array[b * itemSize + k])) return false;
+      }
+    }
+    return true;
+  }
+  for (let i = 0; i < index.length; i++) {
+    const v = index[i];
+    let w = depth.array[i];
+    while (w !== v && !matches(v, w)) {
+      if (!next[w]) next[w] = v + 1;
+      w = next[w] - 1;
+    }
+    index[i] = w;
+  }
+  return depth;
+}
+
 // Three r147 has no per-object shadow callback. Only the sun pass uses
 // the welded index and compact rows. Preserve the camera's draw order.
 function bindShadows(scene, shadowMap, batches) {
@@ -188,7 +217,7 @@ export class Ranks {
         if (!this.renderer?.shadowMap) continue;
         const color = (group.color = group.body.geometry);
         const depth = (group.depth = new T.InstancedBufferGeometry());
-        if (!indices.has(color.index)) indices.set(color.index, jointDepthIndex(color));
+        if (!indices.has(color.index)) indices.set(color.index, rankIndices(color));
         depth.index = indices.get(color.index);
         depth.attributes = { ...color.attributes };
         depth.instanceCount = 0;

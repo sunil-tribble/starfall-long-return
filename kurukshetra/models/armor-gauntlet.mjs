@@ -3,11 +3,45 @@ import {group,pi,tau,sin,cos,vec} from './armor-forge.mjs';
 const bump=(x,w)=>Math.exp(-(x*x)/(w*w));
 const square=x=>x*(1+.246*(1-x*x));
 
+// Archers wear thin splints. Cut back each corner along a straight
+// bevel and turn the lip into the hide in the same strip as the face.
+function splint(parent,at,from,to,width,F,{metal=F.armor,pin,rise,knuckle,sweep=0,broad}){
+  const paint=[];
+  const along=[0,.021,.05,.077,.276,.542,.718,.923,.95,.979,1];
+  const across=[-1,-.948,-.879,-.813,-.581,0,.581,.813,.879,.948,1];
+  const face=(t,v,lift)=>{
+    const w=Math.abs(v),cut=Math.max(0,w-.688);
+    const heel=.058*w+.342*cut;
+    const point=(knuckle?.139:F.solar?.118:.083)*w+.281*cut;
+    const end=heel+(1-heel-point)*t+sweep*v;
+    const flare=broad?1:.919+(knuckle?.11:.037)*bump(t-.28,.21)-.232*t+.091*t**6;
+    return at(from+(to-from)*end,width*v*flare,lift);
+  };
+  const rows=along.map(t=>across.map(v=>{
+    const d=Math.min(t,1-t,(1-Math.abs(v))*.41);
+    const rim=bump(d-.05,.016),groove=bump(d-.077,.011);
+    const edge=Math.min(1,d/.05),facet=Math.max(0,1-1.44*Math.abs(v));
+    const ridge=(F.solar?.41:.299)*facet+.13*v*v;
+    const crown=knuckle?.23*bump(t-.318,.226):0;
+    const height=rise*(edge*(.839+ridge+crown+.139*rim-.046*groove)-.182);
+    const light=.108+.614*edge+.18*facet-.521*groove+.694*rim;
+    paint.push(light,light*(1-.471*rim),light*(1-.789*rim));
+    return face(.041+.914*t,v*(broad?.931:.879),height);
+  }));
+  const plate=F.strip(parent,metal,rows);
+  plate.geometry.setAttribute('color',new globalThis.THREE.Float32BufferAttribute(paint,3));
+  plate.userData.band=across.length;
+  plate.userData.rims=[26,106,240,48,151,124,153,49,240,107,26];
+  if(pin)F.stud(parent,F.gold,face(.301,.482,rise),.005);
+}
+
 // Flare the shoulder over the joint, then pinch in before the next
 // hinge. The swept lip casts its own shadow on the recessed iron return.
-function lame(parent,at,from,to,width,F,{metal=F.armor,pin=false,rise=.014,knuckle=false,sweep=0,broad=false}={}){
+function lame(parent,at,from,to,width,F,options){
+  if(F.type===13)return splint(parent,at,from,to,width,F,options);
+  const {metal=F.armor,pin,rise,knuckle,sweep=0,broad}=options;
   const face=(t,v,lift)=>{
-    const tip=knuckle?(F.solar?.159:.109):.078;
+    const tip=knuckle?.109:.078;
     const end=t+(.041*(1-t)-tip*t)*v*v+.086*(1-2*t)*v**6+sweep*v;
     const flare=broad?1:knuckle?.921+.129*bump(t-.35,.342)-.085*t:.972-.084*t+.051*sin(pi*t);
     return at(from+(to-from)*end,width*v*flare,lift);
@@ -26,7 +60,7 @@ function lame(parent,at,from,to,width,F,{metal=F.armor,pin=false,rise=.014,knuck
     const groove=bump(d-.121,.037);
     const crown=bump(t-.326,.353)*(1-v**4);
     const edge=bump(d-.05,.028);
-    const keel=(1-Math.abs(v))*(1+(F.solar&&broad?.97:.57)*bump(v,.176));
+    const keel=(1-Math.abs(v))*(1+.57*bump(v,.176));
     // A knuckle bears on two rounded shoulders. Roll the rim down to the
     // iron return while keeping the bone between joints comparatively flat.
     const shoulder=knuckle?.26*bump(Math.abs(v)-.46,.222)*crown:0;
@@ -49,15 +83,17 @@ function lame(parent,at,from,to,width,F,{metal=F.armor,pin=false,rise=.014,knuck
 export function palmShell(parent,open,draw,bare,F,bore=0){
   const h=open?group(parent,undefined,[0,0,-pi/2]):parent;
   const middle=draw?-.062:open?0:-.006;
+  const fit=F.type===13?(draw?.911:.82):1;
+  const bow=F.type===13&&bore>0;
   const crease=(t,u)=>t-.417+.144*u+.083*u*u;
   const point=(t,a,lift=0)=>{
     const u=sin(a),v=cos(a);
     const end=2*t-1,edge=u**4;
     const taper=1-.389*Math.abs(end)**9;
     const pad=bump(u-.582,.377)+.71*bump(u+.639,.389);
-    const width=((draw?.259:.239)-.028*end*end+.009*t)*taper;
-    const depth=((open?.105:.12)+.03*bump(t-.415,.21)-.039*t**5)*taper;
-    const back=open?.018:.036+(draw?.113:.129)*t;
+    const width=((draw?.259:.239)-.028*end*end+.009*t)*taper*fit;
+    const depth=((open?.105:.12)+.03*bump(t-.415,.21)-.039*t**5)*taper*fit;
+    const back=open?.018:.036+(draw?.113:.129*fit*fit)*t;
     const tendon=.009*bump(t-.676,.266)*cos(11.89*u+.9*t);
     const line=crease(t,u);
     const folds=.012*bump(line-.065,.045)-.009*bump(line,.042)+.007*bump(line+.081,.046);
@@ -69,17 +105,18 @@ export function palmShell(parent,open,draw,bare,F,bore=0){
     const arch=v<0?cup+folds+gather:.006+tendon+(lift===0?gather:0);
     // The roots of curled fingers emerge from the distal palm. Recess
     // their leather bed to keep it below the moving proximal scales.
-    const bed=(bore||draw)&&!bare&&v>0&&lift===0?.031*bump(t-.848,.192):0;
+    const bed=(bore||draw)&&!bare&&v>0&&lift===0?
+      (bow?.047*bump(t-.671,.264):.031*bump(t-.848,.192)):0;
     const x=back+(depth+arch+lift-bed)*square(v);
     // Reach forward only on the outer web. The nock slides past the palm
     // on its inside, leaving the two string fingers free to peel apart.
     const web=draw?.047*bump(u-.027,.448)*Math.max(0,v)*t**1.89:0;
     const valley=draw?.029*bump(u-.293,.269)*t**4:0;
-    const z=(open?-.216:-.268)+(open?.403:draw?.251:.344)*t-.042*edge*t+.013*u*t+web-valley;
+    const z=((open?-.216:-.268)+(open?.403:draw?.251:.344)*t-.042*edge*t+.013*u*t+web-valley)*fit;
     const contact=bore-.004;
     const inner=bore&&Math.abs(z)<contact?Math.sqrt(contact*contact-z*z):x;
     // The base of the short finger seats in the hypothenar pad.
-    const heel=draw?.044*bump(u+.988,.268)*bump(t-.726,.233):0;
+    const heel=draw?(.044+.25*(1-fit))*bump(u+.988,.268)*bump(t-.726,.233):0;
     return [Math.max(x,inner),middle+(width+lift)*square(u)-heel,z];
   };
   const rows=F.range(bare?21:19,(_,t)=>F.range(36,j=>point(t,j*tau/36)));
@@ -100,9 +137,9 @@ export function palmShell(parent,open,draw,bare,F,bore=0){
   }
   const metal=open?F.iron:F.armor;
   lame(h,point,.003,.482,1.127,F,{metal,rise:.024,broad:true});
-  // Each metacarpal has a separate tongue sliding under the wrist plate.
-  // The heel of the little finger recedes towards the cuff.
-  const knuckles=draw?[-.97,-.536,-.151,.458]:[-.769,-.255,.178,.658];
+  // The long splints on the bow hand already cover the knuckle row.
+  // Elsewhere each metacarpal slides under its own wrist plate.
+  const knuckles=bow?[]:draw?[-.97,-.536,-.151,.458]:[-.769,-.255,.178,.658];
   for(const [i,angle] of knuckles.entries()){
     const width=(knuckles[i+1]??1.266)-(knuckles[i-1]??-1.507);
     const cap=(t,a,lift)=>{
@@ -129,6 +166,7 @@ export function palmShell(parent,open,draw,bare,F,bore=0){
 export function phalanx(node,r,length,k,roll,F,draw=false){
   const h=roll?group(node,undefined,[0,0,roll]):node;
   const tip=k===2;
+  const fitted=F.type===13;
   // Fold the hide on each side of the hinge. The forward ridges nest
   // beneath the next bone as it closes, with the string seat left smooth.
   const pleat=(u,a)=>{
@@ -147,9 +185,11 @@ export function phalanx(node,r,length,k,roll,F,draw=false){
     const waist=draw&&hide?.031*bump(u-.568,.246):0;
     const w=r*cap*(1-.114*Math.max(0,u)-.083*fold+(hide?.106:.059)*bump(u,.17)-waist+.082*wrinkle);
     const edge=hide?bump(u-.117+.07*s,.046)+.73*bump(u-.772+.049*s,.056):0;
-    const depth=w*(v<0?1.077-.116*fold:.97)+lift+(draw&&tip?0:.004*edge*s*s);
-    const web=draw&&!k?.011*bump(u-.427,.517):0;
-    return [depth*square(v)-.006*u*u,(w*.935+lift+web)*square(s),z];
+    // Keep the bearing side at the radius used by the string solver.
+    const depth=w*(v<0?1.077-.116*fold:fitted?.871:.97)+lift+(draw&&tip?0:.004*edge*s*s);
+    const web=draw&&!k?(fitted?.007:.011)*bump(u-.427,.517):0;
+    const width=fitted&&!(draw&&tip)?.872:.935;
+    return [depth*square(v)-.006*u*u,(w*width+lift+web)*square(s),z];
   };
   const crease=draw&&!tip?[.628,.711,.796,.879,.94]:[.676,.776,.86,.927];
   const steps=[-.999,-.986,-.946,-.812,-.582,-.294,0,.116,.22,.502,...crease,.976,.999];
@@ -169,10 +209,10 @@ export function phalanx(node,r,length,k,roll,F,draw=false){
   const shell=(u,a,lift)=>{
     const flare=bump(u+.22,.382);
     const wrap=draw?(tip?1.291:1.116)-.031*u:1.035;
-    const p=point(u,a*(wrap+.081*flare),lift+.005*flare);
+    const p=point(u,a*(wrap+.081*flare),lift+(fitted?.003:.005)*flare);
     // Flare the first lame laterally over the leather web. The underside
     // at the string stays open so the arrow can pass between the pads.
-    if(draw&&!k)p[1]*=1+.112*bump(u-.57,.42);
+    if(draw&&!k&&!fitted)p[1]*=1+.112*bump(u-.57,.42);
     if(draw&&k===1)p[1]*=1+.063*bump(u+.076,.493)*Math.max(0,cos(a));
     return p;
   };
@@ -184,13 +224,16 @@ export function phalanx(node,r,length,k,roll,F,draw=false){
     // The soft closing side takes the load. Keep the hinge pins off it.
     for(const side of [-1,1]){
       const stud=group(h,point(.103,side*1.309,.001),[side<0?pi/2:-pi/2,0,0]);
-      F.orb(stud,F.brass,[0,0,0],.014,.014,.007,5);
+      const size=fitted?.009:.014;
+      F.orb(stud,F.brass,[0,0,0],size,size,.007,5);
     }
   }
 }
 
 export function opposedThumb(parent,open,draw,F){
-  const start=open?[-.115,.004,-.104]:draw?[-.021,.109,-.291]:[-.041,.165,-.172];
+  const fitted=F.type===13,fit=fitted?.821:1;
+  const start=open?[-.115,.004,-.104]:draw?
+    (fitted?[-.021,.096,-.275]:[-.021,.109,-.291]):[-.041,.165,-.172];
   const h=group(parent,start,undefined,true);
   h.name=draw?'Draw thumb':'Thumb';
   const root=open?[-.13,.051,.067]:draw?[-.046,.047,.063]:[-.093,.032,.062];
@@ -200,10 +243,10 @@ export function opposedThumb(parent,open,draw,F){
     const a=group(h,sections[i]);
     const axis=vec(sections[i+1]).sub(vec(sections[i]));
     a.quaternion.setFromUnitVectors(vec([0,0,1]),axis.clone().normalize());
-    phalanx(a,i===0?.083:.071,axis.length(),i,open?-2.48:pi,F);
+    phalanx(a,fit*(i===0?.083:.071),axis.length(),i,open?-2.48:pi,F);
   }
   const end=group(h,joint,undefined,true);
-  phalanx(end,.064,draw?.133:.146,2,draw?1.958:pi,F);
+  phalanx(end,.064*fit,draw?.133:.146,2,draw?1.958:pi,F);
   return (amount,load,settle=0)=>{
     // Seat the thumb against the base of the index, behind the cord.
     // The tip lags the heel as the wrist carries past the ear.
@@ -236,14 +279,22 @@ function guide(rows){
 // knuckles are proud, the little finger sweeps in towards the heel.
 function flexed(parent,i,bore,bare,F){
   const thumb=i===4;
-  const y=[.168,.042,-.079,-.188,.142][i],radius=[.066,.069,.066,.055,bare?.084:.072][i];
+  const fitted=F.type===13;
+  const y=[.168,.042,-.079,-.188,.142][i]*(fitted?.817:1);
+  const radius=[.066,.069,.066,.055,bare?.084:.072][i]*(fitted?.782:1);
   const front=bore+radius+[.003,.007,.001,-.004,0][i],b=bore/.116;
   const knuckle=[.142,.163,.153,.119,0][i]*b;
-  const reach=[.051,.073,.066,.03,0][i]*b;
-  const skew=[-.022,-.014,-.003,.014,0][i];
-  // x, y, z, dorsal angle, half-width and depth in radii. A thumb
-  // passes outside the index and bears directly against the second pad.
-  const path=guide(thumb?[
+  const reach=[.051,.073,.066,.03,0][i]*b*(fitted?.805:1);
+  const skew=[-.022,-.014,-.003,.014,0][i]*(fitted?.501:1);
+  // x, y, z, dorsal angle, half-width and depth in radii. On the bow
+  // the thumb bears along the index, just below the arrow shelf.
+  const path=guide(thumb&&fitted?[
+    [.008,.148,-.136,-.48,1.39,1.27],[-.061,.151,-.124,-.33,1.28,1.17],
+    [-.121,.165,-.078,-.113,1.134,.99],[-.141,.179,.001,.061,1.08,.943],
+    [-.159,.184,.067,.129,.943,.951],[-.16,.184,.121,.253,1.042,1.063],
+    [-.146,.157,.162,.668,.907,.882],[-.117,.133,.19,1.011,.903,.852],
+    [-.087,.121,.195,1.424,.852,.793],
+  ]:thumb?[
     [.014,.112,-.153,-.48,1.39,1.27],[-.116*b,.172,-.134,-.33,1.28,1.17],
     [-.185*b,.197,-.059,-.113,1.134,.99],[-.209*b,.211,.057,.119,1.08,.943],
     [-.213*b,.189,front-.049,.312,.943,.951],[-.194*b,.144,front+.023,.699,1.042,1.063],
@@ -347,12 +398,15 @@ function flexed(parent,i,bore,bare,F){
     // The proximal shell crowns the large joint. Leave a narrow strip
     // of pleated hide over each flexure and cap the nail independently.
     const sections=thumb?[[.39,2.67],[2.53,4.174],[4.03,5.571],[5.51,7.634]]:
+      fitted?[[.893,2.947],[2.724,5.074],[4.976,6.563],[6.473,7.642]]:
       [[.38,2.586],[2.414,3.838],[3.664,5.014],[5.031,6.403],[6.29,7.66]];
     for(const [index,[from,to]] of sections.entries()){
       const knuckle=index===1||thumb&&index===2;
       const end=index===sections.length-1;
       const width=knuckle?.913:end?.912:1.008;
-      lame(index>=3?tip:h,sample,from,to,width,F,{knuckle,pin:index===1||thumb&&end,
+      // Mount the plate on the bone under its center, even if its lip
+      // overlaps the hinge while the hand is closed.
+      lame((from+to)/2>hinge?tip:h,sample,from,to,width,F,{knuckle,pin:index===1||thumb&&end,
         sweep:(thumb?-.054:(i-1.5)*.034)*(index%2?1:-1),rise:knuckle?.012:end?.008:.01});
     }
   }
@@ -390,7 +444,7 @@ export function powerGrip(palm,s,F){
       distal.rotation.y=lift[i]*release+.051*(1-press);
     }
     const {pivot,distal}=joints[4];
-    pivot.rotation.set(-.084*amount+.071*load,-.123*amount+.098*load,.025*load);
+    pivot.rotation.set(-.084*amount+(F.type===13?.171:.071)*load,-.123*amount+.098*load,.025*load);
     distal.rotation.set(-.117*amount,.14*load-.129*amount,.096*amount-.093*load);
   };
 }

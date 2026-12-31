@@ -6,6 +6,7 @@ import {hipGuard} from './armor-drapery.mjs';
 import {legPlates} from './armor-livery.mjs';
 import {boot} from './armor-limb-boots.mjs';
 import {armPlates,shinPlates,cuisse} from './armor-guards.mjs';
+import {armlet} from './armor-frame.mjs';
 import {upperArm,fingers} from './armor-anatomy.mjs';
 const T=globalThis.THREE;
 
@@ -46,9 +47,9 @@ export function leg(root,s,F){
   foot.userData.sole=true;
   const thigh=group(upper,[0,0,0],[0,s*.093,0]);
   const greave=group(lower,[0,0,0],[0,s*.043,0]);
-  const thick=F.device?1+.91*(F.bulk-1):heavy?1.197:shade?.902:1.044;
+  const thick=F.type===13?.875*F.bulk:F.device?1+.91*(F.bulk-1):heavy?1.197:shade?.902:1.044;
   thigh.scale.x=thigh.scale.z=greave.scale.x=greave.scale.z=thick;
-  shell(thigh,dark,[[-1.843,.248,.237],[-1.382,.315,.341],[-.942,.397,.42,-.043],
+  if(!high||F.type!==13)shell(thigh,dark,[[-1.843,.248,.237],[-1.382,.315,.341],[-.942,.397,.42,-.043],
     [-.516,.447,.472,-.041],[-.211,.442,.411],[.059,.366,.34]],F.n(24,10,6),([x,y,z],u,v)=>{
     const outer=u*s, quad=Math.exp(-(((y+.964-.276*outer)/.491)**2));
     const belly=.029*quad+.05*Math.max(0,-outer)*Math.exp(-(((y+1.431)/.219)**2));
@@ -64,6 +65,7 @@ export function leg(root,s,F){
   else hipGuard(thigh,F,s);
   if(guard)guard.scale.x=guard.scale.z=thick;
   shinPlates(greave,s,F,guard);
+  if(F.type===13)foot.scale.x=.863;
   const instep=boot(foot,s,F);
   const hip=vec([s*(heavy?.504:.453),0,0]), front=vec([s*(F.archer?.83:.594),0,1]);
   return (height,phase,move,attack,offset=null,step=0,fall=0,cast=0,motion)=>{
@@ -138,10 +140,17 @@ export function arm(body,s,open,F){
   // Rotate the bracer's ridge outwards, away from the inside of the elbow.
   const biceps=group(upper,[0,0,0],[0,-.473*s,0]);
   biceps.scale.x=biceps.scale.z=girth;
-  const contract=bare?upperArm(biceps,s,F):null;
+  let contract;
+  if(type===13){
+    // The close upper arms share the shoulder mesh. On rigid far rigs
+    // the join lies beneath the edge of the pauldron.
+    if(!high)F.shell(upper,F.skin,[[-1.343,.159,.163],[-1.168,.201,.217],
+      [-.832,.243,.279],[-.541,.223,.237],[-.22,.303,.318],[.161,.24,.226]]);
+    armlet(upper,s,F);
+  }else if(bare)contract=upperArm(biceps,s,F);
   const vambrace=group(lower,[0,0,0],[0,-.609*s,0]);
-  vambrace.scale.x=vambrace.scale.z=1+.534*(girth-1);
-  if(guard)guard.scale.x=guard.scale.z=1+.733*(girth-1);
+  vambrace.scale.x=vambrace.scale.z=type===13?.827*girth:1+.534*(girth-1);
+  if(guard)guard.scale.x=guard.scale.z=type===13?.841*girth:1+.733*(girth-1);
   armPlates(biceps,vambrace,lower,s,bare,F,guard);
   return {hand,pose,vambrace,biceps,flex,contract,upper,lower};
 }

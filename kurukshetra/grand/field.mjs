@@ -92,7 +92,7 @@ export class GrandField {
     this.sky = horizon(scene, size, renderer, sky, clay);
     this.fill = new T.DirectionalLight(0xd3e2ff, 0);
     scene.add(this.fill, this.fill.target);
-    this.heroes = new HeroRigs(scene);
+    this.heroes = new HeroRigs(scene, cinema);
     this.effects = new BattleEffects(scene);
     this.powers = new DivinePowers(scene);
     this.ranks = new Ranks(scene, this.capacity, this.effects, renderer);
@@ -101,18 +101,19 @@ export class GrandField {
     const horse = this.rigs.find((r) => r?.unit.id === 'K04')?.ranks[4].body;
     this.heroEffects = new HeroEffects(scene, horse, this.sky.noiseMap);
     this.ranks.dust = this.heroEffects;
-    // Three r147 compiles custom depth passes and binds their vertex
-    // buffers only on draw. Stage the two light rigs at one pixel before
-    // play. The first live frame then supplies all visible instance counts.
+    // Three r147 skips GPU draws at zero instances. Issue a single instance
+    // of each pipeline during the hidden pass, including the shadow index.
+    // The first live draw replaces these counts before presenting the scene.
     this.pose(0, 0, 0.5);
-    for (const { body } of [...this.ranks.batches, this.ranks.contacts]) {
+    for (const { body, depth } of this.ranks.batches) {
       body.visible = body.castShadow = true;
-      body.geometry.instanceCount = 0;
+      body.geometry.instanceCount = depth.instanceCount = 1;
     }
-    this.ranks.contacts.body.castShadow = false;
-    this.ranks.map.body.geometry.setDrawRange(0, 0);
-    this.effects.streaks.mesh.geometry.instanceCount = 0;
-    this.effects.sparks.mesh.geometry.setDrawRange(0, 0);
+    this.ranks.contacts.body.geometry.instanceCount = 1;
+    this.ranks.map.body.geometry.setDrawRange(0, 1);
+    for (const { mesh } of [...this.heroEffects.layers, this.effects.streaks])
+      mesh.geometry.instanceCount = 1;
+    this.effects.sparks.mesh.geometry.setDrawRange(0, 1);
     this.powers.blue.root.visible = this.powers.red.root.visible = true;
     renderer.setScissor(0, 0, 1, 1);
     renderer.setScissorTest(true);

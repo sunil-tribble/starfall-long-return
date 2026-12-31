@@ -1,5 +1,6 @@
 import {sin,cos,pi,tau,sides,group,vec} from './armor-forge.mjs';
 import {plateSurface} from './armor-guards.mjs';
+import {archerBoot} from './armor-limb-sabaton.mjs';
 
 const bell=x=>Math.exp(-x*x);
 
@@ -7,11 +8,12 @@ const bell=x=>Math.exp(-x*x);
 // Both support radii here are also the pivot distances in footwork.mjs.
 export function boot(g,s,F){
   const {n,high,mid,strip,range,shell,thread,leather,iron,dark,brass,gold,armor,accent}=F;
-  const lean=F.shade?.9:F.heavy?1.054:1;
+  const fitted=high&&F.type===13;
+  const lean=fitted?.915:F.shade?.9:F.heavy?1.054:1;
   const centre=z=>s*(.022*bell((z-.13)/.251)-.049*bell((z-.739)/.214));
   const width=(a,v)=>lean*a*(.224+.087*bell((v-.411)/.42)+.05*bell((v+.703)/.312)
     +s*a*.017*bell((v+.125)/.441));
-  const shape=v=>Math.max(0,1-v*v)**.338;
+  const shape=v=>Math.max(0,1-v*v)**(fitted?.422:.338);
   const rise=v=>.062*bell((v+.105)/.286);
   const sections=n(36,16,8);
   const outline=(height,radius,offset,scale,arch)=>range(sections,i=>{
@@ -26,6 +28,10 @@ export function boot(g,s,F){
     const seam=outline(-.177,.633,.186,1.024,.623);
     thread(g,brass,[...seam,seam[0]],.008,36);
   }
+  if(fitted)return hinge(g,archerBoot(g,F,s,z=>{
+    const v=(z-.186)/.637,r=shape(v);
+    return [centre(z),width(r,v),width(-r,v)];
+  }));
 
   // The vamp climbs from an offset big toe to the ankle flexion crease.
   // Transverse sections flatten on the sole and round over the tendons.
@@ -125,6 +131,10 @@ export function boot(g,s,F){
     F.stud(pin,gold,[0,0,.038],.039);
     thread(instep,brass,range(11,(_,t)=>arch(side*(.119+.66*t),.139+.581*t,.008)),.01,10);
   }
+  return hinge(g,instep);
+}
+
+function hinge(g,instep){
   const up=vec([0,1,0]),inverse=g.quaternion.clone();
   return shin=>{
     up.set(0,1,0).applyQuaternion(shin.quaternion).applyQuaternion(inverse.copy(g.quaternion).invert());

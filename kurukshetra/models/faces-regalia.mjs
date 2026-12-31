@@ -128,6 +128,48 @@ function suspension(head,pair,length) {
     }
   };
 }
+// Form the dies in the plane of the earlobe. The recessed valleys
+// self-shade even when the sun faces the polished face of the pendant.
+function archerPendant(h,metal,stone,at,ring) {
+  const solar=h.id==='K13';
+  const link=(y,r,tone)=>ring(y,r,.0032,tone);
+  const center=solar?-.137:-.091;
+  if(!solar){
+    link(-.053,.011,bronze);
+    jewelDrop(-.089,.018,.026);
+    for(const side of sides)jewelDrop(-.117,.008,.011,.013*side);
+    jewelDrop(-.127,.01,.016);
+    return;
+  }
+
+  function jewelDrop(y,r,hgt,x=0){
+    h.grid(metal,0xac631b,12,9,(u,v)=>{
+      const a=tau*u,t=(v-.5)*PI;
+      const w=r*cos(t)*(1-.26*sin(t))*(.88+.12*cos(6*a));
+      return [...at(x+w*sin(a),y+hgt*sin(t),.02+w*cos(a)),.71+.27*cos(6*a)];
+    });
+    h.jewel(stone,0xc7802e,at(x,y,.02+r*.84),r*.48,hgt*.43,r*.43,9,5);
+  }
+
+  // The pin hangs from a loose eye. The outer die cuts twenty-four
+  // notches and a second, broader row of rays radiates from the boss.
+  link(-.052,.014,bronze);
+  const rows=[[.001,-.009],[.067,-.007],[.075,-.003],[.075,.014],
+    [.073,.019],[.07,.015],[.067,.014],[.065,.018],[.063,.019],
+    [.06,.015],[.055,.013],[.051,.017],[.049,.017],[.047,.014],
+    [.038,.016],[.028,.02],[.025,.023],[.022,.025],[.018,.024],[.001,.029]];
+  h.grid(metal,0xc17a28,96,rows.length-1,(u,v,j,i)=>{
+    const [r,z]=rows[rows.length-i-1],a=tau*u;
+    const ray=.5+.5*cos((r>.05?24:12)*a);
+    const carved=(r>.026&&r<.049)||(r>.051&&r<.061);
+    const light=carved?.32+.82*ray:.69+.27*cos(a);
+    return [...at(r*sin(a),center+r*cos(a),z+(carved?.005*ray:0)),light];
+  });
+  link(center,.0735,0xdf9d44);
+  link(center,.051,0xdda34f);
+  link(center,.023,0xe6ae53);
+  h.jewel(stone,0xeaa449,at(0,center,.028),.014,.014,.005,16,7);
+}
 function earrings(h) {
   const {id,n,high,mid,sweep,jewel,brow}=h;
   if(id==='K15'||id==='K16'||id==='K18'||id==='K23')return;
@@ -141,8 +183,17 @@ function earrings(h) {
       const count=n(18,9,4);
       sweep(metal,tone,Array.from({length:count+1},(_,i)=>at(r*sin(i*tau/count),y+r*cos(i*tau/count),.016)),width,count,n(5,3,3));
     };
-    if(mid)ring(-.011,.029,.008,gold);
-    jewel(metal,sun,at(0,-.032,.029),.022,.022,.022,n(7,5,4),n(4,3,2));
+    const archer=high&&(id==='P13'||id==='K13');
+    if(archer){
+      // The post penetrates the lobe. Its fluted face sits just clear of it.
+      sweep(metal,bronze,[at(0,-.01,-.006),at(0,-.01,.022)],.007,1,8);
+      ring(-.011,.021,.005,0xcb832d);
+      jewel(metal,0xad661d,at(0,-.011,.018),.02,.02,.019,12,8);
+      jewel(stone,0xd6973b,at(0,-.011,.035),.009,.009,.007,10,6);
+    }else{
+      if(mid)ring(-.011,.029,.008,gold);
+      jewel(metal,sun,at(0,-.032,.029),.022,.022,.022,n(7,5,4),n(4,3,2));
+    }
     if(high){
       const mount=new T.Group();
       mount.name=id+(side<0?' left pendant':' right pendant');
@@ -157,12 +208,16 @@ function earrings(h) {
       metal.material.userData.craft=1;
       stone.material.userData.craft=5;
       metal.mount=stone.mount=mount;
-      const end=sunDisc?-.047:broad?-.069:bell?-.058:lotus?-.046:-.067;
+      const end=archer?-.052:sunDisc?-.047:broad?-.069:bell?-.058:lotus?-.046:-.067;
       const path=Array.from({length:17},(_,i)=>{
         const a=i*tau/16;
         return at(0,-.031+(end+.031)*(.5-.5*cos(a)),.024+.012*sin(a));
       });
       sweep(metal,gold,path,.0034,16,5);
+      if(archer){
+        archerPendant(h,metal,stone,at,ring);
+        continue;
+      }
     }
     if(sunDisc||broad) {
       const r=sunDisc?.091:.064;

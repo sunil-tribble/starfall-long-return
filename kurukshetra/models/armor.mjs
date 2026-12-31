@@ -27,7 +27,7 @@ export function build(id,detail=2){
   const head=joint(body,[0,2.806,.112]);
   const trunk=group(chest);
   trunk.scale.set(bulk,1,bulk);
-  const neck=cuirass(trunk,F);
+  const fitBody=cuirass(trunk,F);
   if(type===5||id==='K16')backRig(trunk,F);
   const face=hero?heroHead(id,detail):soldierHead(id,detail);
   head.add(face);
@@ -214,7 +214,6 @@ export function build(id,detail=2){
     // reach constraint and bow shelf identical to the final visible solve.
     const aimOnly=sighting&&drawn;
     if(!aimOnly){
-      neck?.(head,chest,t,cast,motion,hip);
       crest?.(t,move,attack);
       face.userData.animate?.(time,move,attack,seed,cast,motion,boast);
       const step=(F.type===16&&F.K===false?0:weight)*ease(.094,.285,cast)*ease(.936,.796,cast);
@@ -287,6 +286,12 @@ export function build(id,detail=2){
         const twist=s>0?-.137*set-.171*loose+.228*guard:.248*set-.361*loose-.176*guard;
         lower.rotateY(twist*(1-fall));
       }
+      // The fitted archers' cuffs derive both rotation and position
+      // directly from the solved upper arm.
+      if(type===13&&articulate){
+        articulate(chest,upper,lower);
+        continue;
+      }
       shoulder.quaternion.copy(chest.quaternion);
       // The pauldron rides up on the deltoid and turns toward the elbow.
       // Offset only the plate after solving the arm, never the IK socket.
@@ -319,7 +324,8 @@ export function build(id,detail=2){
       right.flex?.(opening);
       left.flex?.(opening*.878);
     }
-    // Drape only after both the leg and elbow constraints are final.
+    // The shoulder girdle and silks share the final elbow positions.
+    fitBody?.(head,chest,t,cast,motion,hip,arms,pressure*(1-fall));
     silks(t,move,attack,cast,fall,motion);
   }
   root.userData.animate=animate;

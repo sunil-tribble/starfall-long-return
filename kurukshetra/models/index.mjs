@@ -169,11 +169,12 @@ export function model(id, detail = 1, side = 0) {
     // Preserve the skin shader on exposed surfaces. Keep tiny static
     // details such as fingertips inside the existing joint batches.
     if (o.material.isSkinMaterial && o.geometry.attributes.position.count > 160) {
-      // Skin pigment stays in rest space as the throat turns under the jaw.
-      // Static limbs and rider necks can share their position buffer.
+      // Freeze the projection weights with their coordinates. Using the
+      // moving normal would crossfade between pore patterns as an arm turns.
       if (o.material.region === 'body') {
-        const rest = o.geometry.attributes.position;
-        o.geometry.setAttribute('dermis', o.userData.joint ? rest.clone() : rest);
+        const { position, normal } = o.geometry.attributes;
+        o.geometry.setAttribute('dermis', o.userData.joint ? position.clone() : position);
+        o.geometry.setAttribute('dermalAxis', o.userData.joint ? normal.clone() : normal);
       }
       return;
     }

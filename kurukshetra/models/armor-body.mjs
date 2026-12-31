@@ -10,12 +10,22 @@ import {medallion,palmTree,quiverFire,warPlate} from './armor-insignia.mjs';
 import {torso} from './armor-torso.mjs';
 
 export function cuirass(t,F){
-  const {id,type,K,hero,heavy,elder,solar,shade,mid,high,gold,hem,archer,orb,leaf,lotus,seal}=F;
   const waist=torso(t,F);
   const neck=neckline(t,F);
+  if(F.type===13){
+    if(!F.solar)quiver(t,F);
+  }else insignia(t,F);
+  return (head,chest,t,cast,motion,hip,arms,pressure)=>{
+    neck?.(head,chest,t,cast,motion,arms,pressure);
+    waist?.(chest,hip);
+  };
+}
+
+function insignia(t,F){
+  const {id,type,K,hero,heavy,elder,shade,mid,high,gold,hem,archer,orb,leaf,lotus,seal}=F;
   coatDetail(t,F);
   if(!hero&&(high||type===2))badge(t,F);
-  else if(solar||elder)seal(t,[0,1.894,.808],solar?.352:.23,'sun');
+  else if(elder)seal(t,[0,1.894,.808],.23,'sun');
   else if(F.device)heraldry(t,F);
   else if(heavy&&!K){
     if(mid){
@@ -29,13 +39,11 @@ export function cuirass(t,F){
   else if(shade){
     for(const s of sides)leaf(t,gold,[0,1.416,.747],.649,.039,s*.652,-.052);
   }else lotus(t,[0,1.626,.79],.526);
-  if(mid&&(solar||id==='K16'||id==='P16'))medallion(t,F);
+  if(mid&&(id==='K16'||id==='P16'))medallion(t,F);
   const spine=group(t,[0,0,0],[0,pi,0]);
   if(id==='P16'||(id==='P15'&&mid))seal(spine,[0,1.787,.785],.326,'wheel');
-  else if(solar)seal(spine,[0,1.984,.771],.366,'sun');
   else if(archer)quiver(t,F);
   else if(type!==5&&mid)seal(spine,[0,2.011,.687],.231);
-  if(solar)quiver(t,F);
   if(hero&&mid){
     const robed=type===15||id==='K14'||id==='P25'||id==='K21'||id==='K18';
     for(const s of sides){
@@ -60,11 +68,6 @@ export function cuirass(t,F){
       seal(sash,[0,.015,.197],.145,elder?'sun':'gem');
     }
   }
-  if(!waist)return neck;
-  return (head,chest,t,cast,motion,hip)=>{
-    neck?.(head,chest,t,cast,motion);
-    waist(chest,hip);
-  };
 }
 
 function lion(h,F){
@@ -127,12 +130,10 @@ function elephant(h,F){
 export function pauldron(g,s,F){
   const {id,type,K,heavy,shade,elder,high,mid,ivory,gold,leaf}=F;
   g.name='Pauldron';
-  // The solar suit follows the slope of the clavicle. Its broad gold
-  // crown seats lower over the arm as the drawing shoulder rises.
-  const h=group(g,[0,F.solar?-.008:.057,0],[0,0,(F.solar?.081:.236)*s]);
+  if(type===13)return shoulder(g,s,F);
+  const h=group(g,[0,.057,0],[0,0,.236*s]);
   h.scale.setScalar(F.device?.866*F.bulk:heavy?1.071:shade?.738:type===5?.856:.904);
   const articulate=shoulder(h,s,F);
-  if(F.solar)return articulate;
   const face=group(h,[0,0,0],[0,s*.824,0]);
   if(F.device||elder){
     // The tall enamel crest needs clearance over the rounded shoulder at

@@ -367,6 +367,11 @@ function shoulderFold(chest,F,s,cloth){
   fitted(chest,F,cloth,'shoulder fold',F.n(28,10),F.n(21,7),(u,v)=>{
     const y=sin(pi*u),z=cos(pi*u);
     const fold=.042*sin(18*v+1.86*u)+.017*sin(31*v-2.23*u);
+    if(F.type===13){
+      const width=.178+.149*y+.208*u;
+      const x=.569+.083*u+(v-.5)*width;
+      return [s*F.bulk*x,2.416+.235*y+.042*v+.034*z+fold*.42,F.bulk*(.474*z+fold-.034)];
+    }
     const breadth=.17+.15*y+.148*u;
     const x=.683+.092*y+.041*u+(v-.5)*breadth;
     const height=2.39+y*(.089+fold*.52)+.115*z+.017*sin(pi*v);
@@ -382,14 +387,34 @@ function chestScarf(chest,F,cloth){
   const full=F.type===13;
   const panel=fitted(chest,F,cloth,'shoulder scarf',rows,cols,(u,v)=>{
     const hang=sin(pi*u);
-    const width=(full?.297-.155*(1-u)**16:.225)+hang*(full?.286:.228);
     const lift=1.18*(1-(1-u)**11)*(1-u)**2;
-    const x=.684+(full?.222:.193)*hang+(solar?.118:.067)*lift-.139*u+(v-.5)*width;
     const ridge=.063*sin(v*16.3+u*2.7+.73*sin(u*9.1))+.029*sin(v*27.6-u*3.3)+.014*sin(v*42+u*5.41);
-    const support=.627+.125*hang+.237*lift-.045*u-.354*(x-.674)-(full?.092*(1-u)**23:0);
+    if(full){
+      // Gather under the buckle, pass over the high point of the ribs,
+      // then roll around the obliques and tuck back under the belt.
+      const width=.187+.246*hang+.041*lift;
+      const x=.594+.201*hang+.026*lift-.025*u+(v-.5)*width-.042*u**18;
+      const over=1.23*(1-(1-u)**15)*(1-u)**2.45;
+      const support=.411+.394*over+.094*hang-.582*(x-.674)+.169*u**5-.312*u**27;
+      const z=support+ridge*(.243+.406*hang)+.032*sin(pi*v);
+      return [-x*bulk,2.416-2.419*u-.039*hang*cos(v*5)-.116*u**25,z*bulk];
+    }
+    const width=.225+hang*.228;
+    const x=.684+.193*hang+.067*lift-.139*u+(v-.5)*width;
+    const support=.627+.125*hang+.237*lift-.045*u-.354*(x-.674);
     const z=support+ridge*(.392+.608*hang)+.044*sin(pi*v);
     return [-x*bulk,2.549-2.557*u-.058*hang*cos(v*5),z*bulk];
   });
+  if(full){
+    // Both ends of the folded sash pass behind a gilt clasp on the yoke.
+    const clamp=(u,v,d)=>[bulk*(-.761+.329*u),2.331+.095*v+.027*(1-u),
+      bulk*(.565+.14*u+.029*sin(pi*u)+d)];
+    const band=(material,v0,v1,d)=>F.strip(chest,material,[[v0,-.068],[v0,d],[v1,d],[v1,-.068]].map(
+      ([v,z])=>F.range(F.n(12,6),(_,u)=>clamp(u,v,z))));
+    band(F.brass,0,1,0);
+    band(F.gold,.095,.91,.012);
+    if(high)for(const u of [.119,.883])F.stud(chest,F.light,clamp(u,.507,.013),.019);
+  }
   panel.userData.joint=true;
   panel.geometry.computeBoundingSphere();
   panel.geometry.boundingSphere.radius+=.29;
@@ -423,9 +448,10 @@ function chestScarf(chest,F,cloth){
         const f=j/cols-.5;
         const x=start[k*3]-spread;
         const z=start[k*3+2]+.38*spread+pleat*(j/cols)**2;
-        p.array[k*3]=x+tension*(-bulk*((solar?.463:.422)+.217*f+.046*u)-x);
+        const gather=tension*(-bulk*((solar?.527:.492)+.202*f+.046*u)-x);
+        p.array[k*3]=x+gather;
         p.array[k*3+1]=start[k*3+1]+.23*spread-.123*tension*f;
-        p.array[k*3+2]=z+tension*(.053+.024*f);
+        p.array[k*3+2]=z+.488*gather+tension*(.054+.019*f);
       }
     }
     p.needsUpdate=true;
