@@ -2,8 +2,11 @@ import { DT } from '../src/mission/state.mjs';
 import { departure, heroBearing, heroHeight } from './field-heroes.mjs';
 import { champions, count } from './champions.mjs';
 import { clamp, mix, smooth } from './field-astra-math.mjs';
-import { powerState } from './power-rules.mjs';
+import { powerSpec, powerState, ticks } from './power-rules.mjs';
 import { impact } from './field-power-impact.mjs';
+
+// Automatic orders take effect on the step following the scheduled time.
+const opening = ticks(powerSpec(0, 0).at) + 1;
 
 // Allow a sustained view of the damage until the cut to the next hero.
 const aftermath = { P13: 3, K13: 2.5, P15: 2.5 };
@@ -84,6 +87,9 @@ function invocation(hero, bearing, u, pos) {
 export function powerCamera(s, tick, aspect, feed, field) {
   const snapshot = feed?.get(Math.floor(tick));
   const state = snapshot?.powers && snapshot.abilities ? snapshot : s;
+  // The live feed publishes step n on snapshot n + 1. Expiring the prior
+  // shot by snapshot number inserts a one-tick escort shot between casts.
+  const step = snapshot ? tick - 1 : tick;
   // Cuts follow simulation time, including pause, slow motion and late entry.
   // Keep the shock front on screen through the handoff to the reserve ranks.
   const reserves = s.heroes[0][4]?.hp > 0;
@@ -95,13 +101,13 @@ export function powerCamera(s, tick, aspect, feed, field) {
         cast &&
         !cast.cancelled &&
         tick >= cast.start &&
-        (tick - cast.end) * DT < (cast.kind === 'K17' && reserves ? 2.5 : (aftermath[cast.kind] ?? 2)) &&
+        (step - cast.end) * DT < (cast.kind === 'K17' && reserves ? 2.5 : (aftermath[cast.kind] ?? 2)) &&
         (!p || p.start <= cast.start)
       )
         p = cast;
     }
-  if (!p && tick * DT < 2.55) {
-    const t = clamp((tick * DT) / 2.55);
+  if (!p && step < opening) {
+    const t = clamp(tick / (opening + 1));
     const sweep = smooth(-0.23, 1.21, t);
     return {
       x: s.size / 2,

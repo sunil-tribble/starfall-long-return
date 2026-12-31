@@ -1,248 +1,108 @@
 import {group,pi,sin,cos,sides} from './armor-forge.mjs';
-import {archerPauldron} from './armor-torso-bowguard.mjs';
+import {archerPauldron,sleeve} from './armor-torso-bowguard.mjs';
 import {plate,border} from './armor-torso-sheet.mjs';
+import {pattern} from './armor-torso-patterns.mjs';
 
-const {abs,exp}=Math;
-const bump=x=>exp(-x*x);
+const {abs}=Math;
 
-// Shoulder patterns in joint space. The arch spans from the collar over
-// the head of the humerus. Its lower courses follow the front and back
-// of the deltoid independently, so neither edge is a latitude circle.
+// The top shell seats on the deltoid. Its inboard end slopes into the
+// yoke, while the two plates below are free to follow the elbow.
 export function shoulder(h,s,F){
   if(F.type===13)return archerPauldron(h,s,F);
-  const {id,type,hero,K,shade,device,n,elder,heavy,high,mid,
-    armor,accent,leather,brass,gold,light,steel,stud}=F;
-  const g=group(h);g.scale.x=s;
-  const arched=device==='wing'||device==='swan'||elder;
-  const spade=id==='K02'||id==='K16'||device==='scorpion'||device==='fire';
-  const wide=heavy||device==='bull'||device==='tiger';
-  const flared=spade||id==='P02'||id==='P03'||device==='arrow'||device==='spokes';
-  const round=id==='P05'||device==='dice'||device==='beads';
-  const fork=type===3||device==='fire'||device==='scorpion'||device==='spokes';
-  const rise=id==='P05'?.57:round?.714:wide?.591:spade?.637:arched?.573:.511;
-  const reach=id==='P05'?.566:round?.72:spade?1.046:flared?.969:wide?.866:arched?.871:.772;
-  const width=round?.734:wide?.769:shade?.572:.686;
-  const arch=(u,v,d)=>{
-    const a=(v-.5)*pi,k=abs(sin(a)),hh=cos(a),crown=sin(pi*u);
-    const root=-.563+.227*k*k;
-    const tip=reach*(1-.411*k**2.4);
-    const x=root+(tip-root)*u;
-    const peak=spade?.348:flared?.127:round?-.056:0;
-    const outside=u**3,inside=(1-u)**3;
-    const fall=archFall(u,round);
-    const depth=width*(.826+.161*crown-.204*outside+.036*bump((u-.56)*7));
-    const z=-(depth+d)*sin(a)*(1-.013*k**8);
-    const cusp=spade?.158:fork?.079:.032;
-    const y=rise*hh+peak*outside-.142*inside-.32*outside
-      -.103*k*k-fall*k*k+.022*crown+d*hh-cusp*bump((u-.48)*6)*k**4;
-    return [x+d*(u-.432)*1.37,y,z];
-  };
-  const base=(u,v,d)=>arch(.037+.886*u,.5+(v-.5)*1.183,d-.117);
-  plate(g,F,leather,base,n(17,6,4),n(22,9,5),.137,.068);
-
-  // The lower guard flares over the upper arm. A pointed armpit is cut
-  // into both plies to keep the archer's string side clear on release.
+  const {n,mid,high,K,heavy,archer,shade,device,id,armor,gold,brass,accent,iron,steel,light}=F;
+  const {cut,span,flare}=pattern(F);
+  const round=cut==='shell',wide=cut==='hide',fork=cut==='barb';
+  const sweep=cut==='wing'||cut==='petal';
+  const size=Math.max(.92,F.bulk);
+  const g=group(h);g.scale.set(s*size,size,size);
   const cuff=mid?group(g,undefined,undefined,true):g;
   const slide=high?group(g,undefined,undefined,true):g;
-  const lower=(u,v,d)=>{
-    const a=(u-.5)*4.127, c=cos(a),z=sin(a),t=abs(z);
-    const r=.893+.108*v+.054*sin(v*pi)-(mid?.133*v*v:0);
-    const hem=wide?-.786:shade?-.561:-.681;
-    const y=hem+.181*t-.117*bump((t-.457)*5)+.654*v-.148*c*v;
-    const rad=(wide?.694:shade?.532:.628)*r+d;
-    return [.046+c*(rad+.049),y,-z*rad];
-  };
-  plate(cuff,F,wide?armor:accent,lower,n(23,9,6),n(8,4,2),.126,.032);
-  if(mid){
-    border(cuff,F,gold,lower,n(37,13),.069,.021);
-    const inset=(u,v,d)=>lower(.028+.944*u,.128+.682*v,d+.028+.023*sin(v*pi));
-    plate(cuff,F,armor,inset,n(21,7),n(6,3),.058,.037);
-    if(high){
-      border(cuff,F,brass,inset,38,.051,.009);
-      for(let j=0;j<9;j++){
-        const t=.071+.107*j;
-        stud(cuff,light,lower(t,.114,.017),.017);
-      }
-    }
-  }
-
-  // Close the outside of the arch over the deltoid. Stitch the top edge
-  // to the turned rim, and tuck the bottom edge against the sliding cuff.
-  const gusset=(u,v,d)=>{
-    const a=4.127*(u-.5);
-    const lo=lower(u,.412,-.044);
-    const hi=arch(.919,.049+.902*u,-.039);
-    const curve=sin(v*pi),flare=(wide?.131:.109)*curve+d;
-    const x=lo[0]+v*(hi[0]-lo[0])+flare*cos(a);
-    const y=lo[1]+v*(hi[1]-lo[1])+.051*curve;
-    const z=lo[2]+v*(hi[2]-lo[2])-flare*sin(a);
+  const crown=(u,v,d)=>{
+    const a=(v-.5)*(round?3.819:3.314);
+    const w=abs(sin(a)),c=cos(a),outer=u**3;
+    const base=-.602+.319*w*w;
+    const tip=span-(fork?.34:round?.224:.159)*w*w;
+    const x=base+(tip-base)*u+(u-.5)*d;
+    const camber=(wide?.531:round?.507:.459)+.053*sin(pi*u)-.146*(1-u)**3;
+    const ridge=fork?.046*(1-w):sweep?.033*c*c:0;
+    const y=(camber+flare*outer+ridge+d)*c-.029-.079*w*w*outer;
+    const z=-(camber+.063+d+.027*outer)*sin(a);
     return [x,y,z];
   };
-  plate(slide,F,F.iron,gusset,n(21,9,5),n(8,5,3),.069,.036);
-  if(mid&&id!=='P05'){
-    const cap=(u,v,d)=>{
-      const notch=abs(2*u-1),crest=.068*(1-notch);
-      const r=.506+(.77-.391*v)*(.5-u);
-      return gusset(1-r,.062+.149*notch+v*(.815-.261*notch),d+.033+crest);
-    };
-    plate(slide,F,K?armor:accent,cap,n(17,7),n(9,4),.066,.041);
-    border(slide,F,gold,cap,n(27,9),.071,.019);
-    if(high){
-      for(const sign of sides){
-        const flange=(t,v,d)=>cap(sign===1?1-v:v,sign===1?t:1-t,d);
-        border(slide,F,brass,flange,15,.049,.019);
-        const rise=(t,v,d)=>cap(.5+sign*(.423*t-.03),.18+t*.36+v,d);
-        border(slide,F,gold,rise,16,.045,.013);
-      }
-      const plateCentre=group(slide,cap(.504,.387,.008),[0,1.57,0]);
-      F.seal(plateCentre,[0,0,0],.085);
-    }
-  }
-
-  if(high){
-    // A dark rolling rail shows between the chased arch and the cuff.
-    // The collars slide under the cap, while their pins travel with the hem.
-    for(const sign of sides){
-      const track=t=>lower(.5+sign*(.348-.086*t),.043+.864*t,.031-.091*t*t);
-      const path=F.range(11,(_,t)=>track(t));
-      F.thread(cuff,F.iron,path,.055,14);
-      for(const t of [.116,.51,.781]){
-        F.rod(cuff,brass,track(t),track(t+.113),.063,.063,10);
-        F.rod(cuff,gold,track(t+.023),track(t+.061),.066,.066,10);
-      }
-      const pin=group(cuff,track(.081),[0,sign<0?.157:pi-.157,0]);
-      F.rod(pin,F.iron,[0,0,-.083],[0,0,.046],.102,.089,12);
-      F.ring(pin,gold,[0,0,.044],.074,.014,undefined,16);
-      F.rod(pin,steel,[0,0,.037],[0,0,.067],.054,.041,6);
-      F.stud(pin,light,[0,0,.068],.021);
-    }
-  }
-  const field=shade&&K||wide&&!K||id==='P16'||id==='P15'?accent:armor;
-  plate(g,F,field,arch,n(22,11,7),n(36,13,7),.151,.021);
-  if(high){
-    const outside=(u,v,d)=>arch(1-v,u,d);
-    const inside=(u,v,d)=>arch(v,1-u,d);
-    border(g,F,gold,outside,41,.044,.021);
-    border(g,F,brass,inside,41,.056,.021);
-    border(g,F,steel,(u,v,d)=>outside(u,v+.066,d),36,.014,.008);
-    border(g,F,gold,(u,v,d)=>inside(u,v+.079,d),36,.012,.009);
-  }
-
-  // A broad raised ridge turns into a swept wing on the Kaurava plates.
-  // The shape of the tip is independent of the depth of the front apron.
-  const ridge=(u,v,d)=>{
-    const a=abs(2*v-1),w=1-a;
-    const keel=.061*(1-a)+.048*bump(a*6);
-    const p=arch(.039+.904*u,.154+.692*v,.044+keel+d);
-    p[0]+=u**4*w*(spade?.229:flared?.088:0);
-    p[1]+=u**3*w*(spade?.204:flared?.076:0);
-    return p;
+  const lamina=(u,v,d)=>{
+    const a=(u-.5)*(wide?3.977:3.727),c=cos(a),w=abs(sin(a));
+    const length=shade?.346:wide?.504:archer?.384:.463;
+    const hem=round?.052*c*c:fork?-.081*(1-w):.058*sin(2*pi*w);
+    const radius=.354+.057*v+.018*sin(pi*v)+(wide?.036:.009)+d;
+    const y=-length+.149*w+(length+.182-.134*w)*v+hem*(1-v);
+    return [c*radius,y,-sin(a)*(radius+.013)];
   };
-  const saddle=wide||K&&!hero||arched||round?armor:accent;
-  plate(g,F,saddle,ridge,n(19,7,5),n(25,9,5),.076,.024);
+  plate(cuff,F,armor,lamina,n(23,9,6),n(7,4,3),.062);
   if(mid){
-    border(g,F,gold,(u,v,d)=>ridge(1-v,u,d),n(44,13),.061,.022);
+    border(cuff,F,gold,lamina,n(25,8),.094,.013);
+    const backing=(u,v,d)=>lamina(.035+.93*u,.046+.927*v,d-.041);
+    plate(cuff,F,iron,backing,n(14,6),n(5,3),.039);
     if(high){
-      border(g,F,brass,(u,v,d)=>ridge(.038+.016*sin(pi*u)**2+v,1-u,d),43,.024,.011);
-      for(let j=1;j<14;j++)stud(g,j%2?gold:light,ridge(.931,j/14,.011),.017);
-    }
-  }
-
-  for(const sign of sides){
-    if(high){
-      // Alternating deep and shallow channels fan out from the collar.
-      // The major leaf has a raised, inlaid spine on the crown. Side
-      // motifs run tangent to the borders even on the horned cuirasses.
-      const face=(u,v,d)=>sign===1?ridge(u,v,d):ridge(1-u,1-v,d);
-      const flow=(t,v,d)=>{
-        const w=sign===1?t:1-t;
-        return face(.058+.847*t,.371-.286*w*w+v,d);
+      const skirt=(u,v,d)=>{
+        const lift=.038*abs(2*u-1)+.036*sin(pi*u);
+        return lamina(.014+.972*u,.211+.72*v+lift,d+.049-.054*v*v);
       };
-      border(g,F,gold,flow,26,.019,.01);
-      border(g,F,brass,(t,v,d)=>flow(t,v+.059,d),26,.009,.009);
-      const fillet=(u,v,d)=>{
-        const t=sign===1?u:1-u,leaf=sin(pi*(.01+.976*t));
-        return flow(.059+.893*u,.018-(.099+.157*(1-v))*leaf,.016*leaf*sin(pi*v)+d);
-      };
-      plate(g,F,arched||wide?accent:gold,fillet,13,4,.022,.048);
-      border(g,F,gold,fillet,21,.112,.013);
-      border(g,F,brass,(t,v,d)=>fillet(1-t,1-v,d),21,.091,.012);
-      const spine=(t,v,d)=>fillet(t,.549+.182*sin(pi*t)+v,d);
-      border(g,F,light,spine,24,.052,.008);
-    }
-    const lip=(t,v,d)=>sign===1?arch(t,v,d):arch(1-t,1-v,d);
-    if(high){
-      border(g,F,brass,lip,31,.052,.023);
-      border(g,F,gold,(t,v,d)=>lip(t,.053+v,d),31,.014,.013);
-      const stripe=(t,v,d)=>lip(t,.081+v+.039*sin(pi*t),d);
-      border(g,F,field===accent?gold:accent,stripe,33,.043,.013);
-      for(let j=0;j<=8;j++)stud(g,light,stripe(.079+.105*j,.021,.016),.015);
-    }
-    if(!mid||round)continue;
-    // A curled blade wrapping from the armhole over the shoulder.
-    const blade=(u,v,d)=>{
-      const t=sign===1?u:1-u;
-      const b=sin(pi*t);
-      const turn=.013+.055*t+.016*b;
-      const flare=.127+.104*b-.024*t;
-      const y=turn+flare*v;
-      const p=arch(.164+.794*t,sign===1?y:1-y,.071+.032*b+.035*sin(pi*v)+d);
-      p[0]+=t**3*(spade?.188:flared?.135:.048);
-      p[1]+=(spade?.136:arched?.069:0)*t**3;
-      return p;
-    };
-    const edge=sign===1?blade:(u,v,d)=>blade(1-u,v,d);
-    // The v direction runs down the rear face. Reverse the meridian
-    // for winding consistency there.
-    plate(g,F,wide?accent:spade||shade?armor:arched?accent:armor,blade,n(19,6),n(9,4),.085,.041);
-    border(g,F,gold,blade,n(31,11),.119,.014);
-    if(!high)continue;
-    border(g,F,brass,(t,v,d)=>blade(1-t,1-v,d),33,.064,.011);
-    const cut=(u,v,d)=>{
-      const width=sin(u*pi);
-      const height=.44+.137*u;
-      return blade(.086+.839*u,height+width*(v-.5)*.631,d+.007+.012*width);
-    };
-    const chased=(u,v,d)=>cut(.018+.964*u,v,d);
-    plate(g,F,flared||wide?gold:steel,chased,20,5,.014,.041);
-    for(let j=0;j<3;j++){
-      const etch=(t,v,d)=>edge(.224+t*.464+j*.098,.331+.541*t-.138*j+v,d+.034);
-      border(g,F,brass,etch,17,.031,.006);
+      plate(slide,F,iron,skirt,21,8,.06);
+      const blade=(u,v,d)=>skirt(.027+.946*u,.073+.732*v,d+.021+.035*sin(pi*v));
+      plate(slide,F,sweep?accent:armor,blade,21,7,.041);
+      border(slide,F,gold,blade,29,.081,.011);
+      border(slide,F,brass,(u,v,d)=>blade(u,.124+v,d),27,.035,.006);
+      for(const sign of sides){
+        const at=t=>lamina(.5+.392*sign,.073+.683*t,.009);
+        F.rod(cuff,iron,at(0),at(1),.028,.031,9);
+        for(const t of [.068,.316,.771])F.rod(cuff,brass,at(t),at(t+.086),.035,.035,9);
+        F.stud(cuff,light,at(.025),.03);
+      }
     }
   }
-  if(mid&&(!hero&&id!=='P05'&&id!=='P08'||id==='P15'||id==='P16')){
-    // Anchor the pins directly on the raised cap through a shoulder roll.
-    const med=group(g,ridge(.456,.218,-.012),[-.768,.208,-.418]);
-    F.lotus(med,[0,-.132,0],.276,gold,5);
-    if(high)F.seal(med,[0,-.083,.052],.047);
-  }
+  const lining=(u,v,d)=>crown(.055+.882*u,.5+(v-.5)*1.097,d-.065);
+  plate(g,F,F.dark,lining,n(12,6,4),n(16,7,5),.069);
+  const metal=id==='P14'||id==='P16'||id==='P15'||shade?accent:armor;
+  plate(g,F,metal,crown,n(19,8,6),n(24,11,7),.067);
   if(!mid)return;
-  cuff.name='Deltoid cuff';
-  if(high)slide.name='Shoulder slide';
-  const T=globalThis.THREE,inv=new T.Quaternion(),dir=new T.Vector3(),socket=dir.clone();
-  // The projecting animal masks leave less travel beneath the jaw.
-  const clearance=heavy?.459:.798;
-  return (chest,upper,elbow)=>{
-    // Solve in the mirrored cap frame. Only the humerus direction matters,
-    // so the wrist and forearm can roll without twisting the shoulder.
-    inv.multiplyQuaternions(h.parent.quaternion,h.quaternion).invert();
-    dir.subVectors(elbow.position,upper.position).normalize().applyQuaternion(inv);
-    socket.copy(upper.position).applyQuaternion(inv.copy(chest.quaternion).invert());
-    const pull=Math.tanh(-socket.z*2.8);
-    const lift=.5+.5*dir.y;
-    const flare=(.493*s*dir.x+.159*lift)*clearance;
-    cuff.rotation.set(-.475*dir.z*clearance,(.13*pull-.214*dir.z)*clearance,flare,'YXZ');
-    cuff.position.set(.043*s*dir.x,.114*lift-.031,.096*dir.z-.068*pull).multiplyScalar(clearance);
-    if(high){
-      // Keep the open side of the socket covered at full extension.
-      slide.quaternion.identity().slerp(cuff.quaternion,.472);
-      slide.position.copy(cuff.position).multiplyScalar(.472);
-    }
+  const rim=(u,v,d)=>crown(1-v,u,d);
+  border(g,F,gold,rim,n(31,12),.073,.014);
+  const ridge=(u,v,d)=>{
+    const cusp=abs(2*v-1),crest=.042*(1-cusp)+.017*sin(pi*u);
+    const cut=fork?.258*cusp:sweep?.119*cusp:.041*cusp;
+    return crown(.046+.891*u-cut*u,.09+.82*v,d+.018+crest);
   };
-}
-
-function archFall(t,round){
-  return (round?.17:.116)*sin(pi*t)**2+.064*bump((.761-t)*6);
+  plate(g,F,round||sweep?armor:metal,ridge,n(16,6),n(22,8),.055);
+  if(high){
+    border(g,F,brass,(u,v,d)=>rim(u,.087+v,d),29,.019,.011);
+    border(g,F,light,(u,v,d)=>rim(u,.021+v,d+.014),27,.015,.008);
+    border(g,F,gold,(u,v,d)=>ridge(1-v,u,d),25,.031,.009);
+    for(const sign of sides){
+      const seam=(u,v,d)=>sign===1?crown(u,v,d):crown(1-u,1-v,d);
+      border(g,F,gold,seam,26,.061,.017);
+      border(g,F,brass,(u,v,d)=>seam(u,.079+v,d),26,.016,.006);
+      const inlay=(u,v,d)=>{
+        const t=sign===1?u:1-u;
+        const foot=.115+.092*t+.077*sin(t*pi);
+        const rise=(wide?.321:sweep?.196:.152)*sin(pi*t)+.028;
+        return seam(.073+.819*u,foot+rise*v,d+.065+.032*sin(pi*v));
+      };
+      plate(g,F,wide?metal:sweep?accent:armor,inlay,14,6,.074);
+      border(g,F,gold,inlay,19,.107,.011);
+      border(g,F,steel,(u,v,d)=>inlay(1-u,1-v,d),19,.077,.005);
+      for(let j=0;j<9;j++){
+        const t=.072+.099*j;
+        F.thread(g,brass,[seam(t,.023,.019),seam(t+.052,.04,.019),seam(t+.086,.022,.018)],.005,4);
+      }
+      if(device==='star'||id==='P16'||id==='P15'||!F.hero){
+        const feather=(u,v,d)=>inlay(.091+.821*u,.29+v*(.04+.422*sin(pi*u)),d);
+        border(g,F,K?brass:gold,feather,24,1,.013);
+      }
+    }
+  }
+  // Masks and horns remain legible from the front as the hands cross
+  // a two-handed haft. An archer needs more travel along the shaft.
+  return sleeve(h,s,cuff,high&&slide,heavy?.319:archer?.862:.541);
 }
 
 // Conch guard. The spiral is pressed into the entire face of the metal.

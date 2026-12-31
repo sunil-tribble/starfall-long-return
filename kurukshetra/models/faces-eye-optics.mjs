@@ -21,17 +21,25 @@ const reflection=`
     // The curved cap gathers light on the side of the iris opposite
     // the source. The pupil and sclera have no radial fibres to light.
     float focus=saturate(dot(lamp.direction,eyeAxis-dome));
-    sum.directDiffuse+=m.diffuseColor*lamp.color*(1.47*stroma*focus*focus*facing);
+    sum.directDiffuse+=m.diffuseColor*lamp.color*(1.88*stroma*focus*focus*facing);
 
     // The camera fill covers a much wider solid angle than the key.
     // Filter a finite source over the projected pixel area at distance.
-    float key=1.-smoothstep(.67,.985,dot(lamp.direction,g.viewDir));
-    float source=mix(.081,.053,key);
-    float area=source*source;
-    float filterArea=area+.33*eyeFootprint*eyeFootprint;
+    float key=1.-smoothstep(.71,.992,dot(lamp.direction,g.viewDir));
+    float filterArea=.27*eyeFootprint*eyeFootprint;
     vec3 delta=dome-normalize(lamp.direction+g.viewDir);
-    float glint=exp(-1.61*dot(delta,delta)/filterArea)*area/filterArea;
-    sum.directSpecular+=lamp.color*glint*mix(.137,.47,key)*facing*filmExposure;
+    // A fine bright core resolves inside a much broader reflection.
+    // Stretch the latter along the horizon and conserve its area when
+    // the camera pulls back. The broad fill fades at oblique angles.
+    float d2=dot(delta,delta);
+    float dy=dot(delta,viewMatrix[1].xyz);
+    float halo=.0069+filterArea;
+    float spot=.00176+filterArea;
+    float ribbon=exp(-(d2+2.76*dy*dy)/halo)*.0069/halo;
+    float core=exp(-d2/spot)*.00176/spot;
+    float front=smoothstep(.26,.86,dot(eyeAxis,g.viewDir));
+    float glint=mix(.034+.061*front,.148,key)*ribbon+(.49*key+.13*front)*core;
+    sum.directSpecular+=lamp.color*glint*facing*filmExposure;
   }
   #undef RE_Direct
   #define RE_Direct lightEye
@@ -103,7 +111,7 @@ export class CorneaMaterial extends T.MeshPhysicalMaterial {
         vec2 sampleAt=mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*vUv;
         vec4 tissue=texture2D(map,.5+sampleAt*(1.+stretch)/vec2(8.,4.));
         vec3 white=texture2D(map,.5+vUv/vec2(8.,4.)).rgb;
-        float limbus=smoothstep(.937,1.089,radius);
+        float limbus=smoothstep(.899,1.125,radius);
         stroma=tissue.a;
         vec3 pigment=tissue.rgb*mix(vec3(1.),(.271+.247*irisTone.r)*irisTone.rgb,stroma);
         white*=mix(vec3(1.),vec3(.979,.923,.859),irisTone.a);
@@ -121,54 +129,66 @@ export class CorneaMaterial extends T.MeshPhysicalMaterial {
         float below=aperture.y-lidBase;
         float blink=1.-smoothstep(.34,.929,closure.x);
         float lashes=(.019*sin(67.*x+4.*above)+.011*cos(119.*x))*(1.-smoothstep(.032,.153,eyeFootprint));
-        float shadow=smoothstep(.043,.548,above+lashes);
-        float margin=smoothstep(.027,.246,below);
-        float opening=(.218+.782*shadow)*(.656+.344*margin)*blink;
+        float shadow=smoothstep(-.004,.523,above+lashes);
+        float margin=smoothstep(.013,.211,below);
+        float opening=(.255+.745*shadow)*(.641+.359*margin)*blink;
         float corner=smoothstep(.382,.956,abs(x));
-        float lidScreen=smoothstep(.022,.165,above)*smoothstep(.018,.127,below);
-        filmExposure=lidScreen*(1.-.78*corner)*(1.-.74*limbus)*blink;
+        float lidScreen=smoothstep(.006,.106,above+lashes)*smoothstep(.013,.114,below);
+        filmExposure=lidScreen*(1.-.71*corner)*(1.-.62*limbus)*blink;
         // The warm caruncle and the translucent crescent next to it
         // sit on the nasal side, fixed to the lids as the eye turns.
         float offset=aperture.y-.369;
         float edge=x+.814*offset*offset;
-        float tear=1.-smoothstep(-.798,-.674,edge);
-        float ridge=1.-smoothstep(.016,.087,abs(edge+.704));
-        diffuseColor.rgb*=mix(vec3(1.),vec3(.832,.482,.415),corner);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.243,.078,.069),tear);
-        diffuseColor.rgb*=1.-.284*ridge;
+        float tear=1.-smoothstep(-.833,-.631,edge);
+        float ridge=1.-smoothstep(.012,.084,abs(edge+.704));
+        diffuseColor.rgb*=mix(vec3(1.),vec3(.914,.594,.54),corner);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.359,.129,.113),tear);
+        diffuseColor.rgb*=1.-.212*ridge;
       `)
       .replace('#include <normal_fragment_maps>',`
         #include <normal_fragment_maps>
-        normal=normalize(mix(normal,dome,.34));
+        normal=normalize(mix(normal,dome,.413));
       `)
       .replace('#include <transmission_fragment>',`
         // Fresnel reflection of the studio or sky probe. The moving
         // upper lid masks both the source and its reflection in the tear film.
         float grazing=1.-saturate(dot(geometry.viewDir,dome));
-        float fresnel=.053+.166*pow(grazing,5.);
+        float fresnel=.034+.33*pow(grazing,5.);
+        float profile=1.-smoothstep(.17,.84,dot(eyeAxis,geometry.viewDir));
         #ifdef USE_ENVMAP
-          vec3 sky=getIBLRadiance(geometry.viewDir,dome,.104+.184*limbus);
-          totalSpecular+=sky*fresnel*filmExposure;
+          vec3 sky=getIBLRadiance(geometry.viewDir,dome,.066+.197*limbus);
+          // The lower cornea mirrors the ground. The brow cuts into
+          // the reflection of the sky as the upper margin descends.
+          float horizon=dot(reflect(-geometry.viewDir,dome),viewMatrix[1].xyz);
+          float skyBand=smoothstep(-.108,.22,horizon)*(1.-smoothstep(.45,.92,horizon));
+          // At a grazing angle even a narrow sliver of cornea reflects
+          // the surrounding sky. Keep the source tied to world space.
+          float strip=1.-smoothstep(.009,.092+eyeFootprint,abs(horizon-.211));
+          vec3 glancing=irradiance*(.009+.149*strip)*profile*(1.-limbus);
+          totalSpecular+=filmExposure*(sky*fresnel*(.47+1.52*skyBand)+glancing);
           float bead=exp(-514.*offset*offset-239.*(x+.832)*(x+.832));
-          totalSpecular+=bead*.056*sky*lidScreen;
+          totalSpecular+=bead*.142*sky*lidScreen;
         #endif
         // Brighten only the translucent fibres beneath the pupil.
         float crescent=stroma*smoothstep(.071,.739,-vUv.y);
-        totalDiffuse+=reflectedLight.indirectDiffuse*crescent*vec3(.86,.63,.32);
+        totalDiffuse+=reflectedLight.indirectDiffuse*crescent*vec3(1.13,.88,.67);
         // Compress incident light before the eyelid shadow. Otherwise
         // bright shots flatten the shadow and expose a white cutout.
-        totalDiffuse/=1.+(.57+(1.24+1.24*socketShade)*limbus)*max3(totalDiffuse);
-        float flank=smoothstep(1.04,2.08,radius);
-        vec3 socket=mix(vec3(1.),vec3(.687,.589,.546),socketShade);
-        totalDiffuse*=mix(vec3(1.),socket*(1.-.41*flank),limbus);
-        totalDiffuse*=opening*(1.-.32*corner)*(1.-.31*limbus*(1.-shadow));
+        totalDiffuse/=1.+(.57+(1.49+1.1*socketShade)*limbus)*max3(totalDiffuse);
+        float flank=smoothstep(1.04,2.04,radius);
+        vec3 socket=mix(vec3(.94,.876,.802),vec3(.681,.537,.493),socketShade);
+        totalDiffuse*=mix(vec3(1.),socket*(1.-.328*flank),limbus);
+        totalDiffuse*=opening*(1.-.302*corner)*(1.-.27*limbus*(1.-shadow));
         // In profile the temple shields the far end of the sclera from
         // skylight. The cap can still reflect light near the limbus.
-        float profile=1.-smoothstep(.17,.84,dot(eyeAxis,geometry.viewDir));
         float shield=smoothstep(.046,.798,x);
-        totalDiffuse*=1.-profile*(.18+.61*shield*limbus);
-        float visible=smoothstep(.034,.521,dot(geometry.viewDir,dome));
-        totalSpecular*=blink*visible*(.66+.34*opening)*mix(1.,.29,limbus)/(1.+.78*max3(totalSpecular));
+        totalDiffuse*=1.-profile*(.097+.31*shield*limbus);
+        // A little light transmitted by the folded lid warms the
+        // corner and breaks up the hard border under the lash roots.
+        vec3 scatter=irradiance*vec3(.054,.024,.017)*blink;
+        totalDiffuse+=scatter*(.59*corner+.17*(1.-shadow)+.26*(1.-margin));
+        float visible=smoothstep(.015,.379,dot(geometry.viewDir,dome));
+        totalSpecular*=blink*visible*(.733+.267*opening)*mix(1.,.445,limbus)/(1.+.84*max3(totalSpecular));
         #include <transmission_fragment>
       `);
   }
@@ -203,11 +223,11 @@ export class LidMaterial extends SkinMaterial {
         // The crease splays at the outer corner, then relaxes over the pupil
         // as the lid slides down. Keep the occlusion on the mobile plate.
         float lidX=marginUV.x;
-        float sulcus=marginUV.y+.493-.117*lidX*lidX+.064*lidX+.054*(pores.a-.5);
-        float groove=exp(-217.*sulcus*sulcus)*(1.-.66*lidClosure);
+        float sulcus=marginUV.y+.479-.137*lidX*lidX+.057*lidX+.063*(pores.a-.5);
+        float groove=exp(-184.*sulcus*sulcus)*(1.-.78*lidClosure);
         float upper=smoothstep(.019,.577,-marginUV.y);
         float templeLight=smoothstep(.263,.807,lidX);
-        diffuseColor.rgb*=1.-.51*groove-upper*templeLight*(.217+.041*lidClosure);
+        diffuseColor.rgb*=1.-.372*groove-upper*templeLight*(.22+.041*lidClosure);
         roughnessFactor=mix(roughnessFactor+.227*cover*(pores.g-.314),.171,lidFilm);
         diffuseColor.rgb*=mix(vec3(1.),vec3(1.11,.746,.697),lidFilm);
       `)
@@ -216,15 +236,15 @@ export class LidMaterial extends SkinMaterial {
         // reflection breaks up along the rim and vanishes during closure.
         float f=marginUV.y;
         float x=marginUV.x;
-        float pixel=max(.003,length(fwidth(marginUV)));
+        float pixel=max(.003,fwidth(f));
         float pool=lidFilm*lidFilm;
         float roll=f-.031+.011*sin(13.*x)+.008*sin(26.*x+1.71);
-        float radius=.014+.36*pixel;
-        float bead=exp(-(roll*roll)/(radius*radius))*.016/radius;
+        float radius=.026+.38*pixel;
+        float bead=exp(-(roll*roll)/(radius*radius))*.026/radius;
         // Use the filtered probe already evaluated for the wet margin.
         // It changes colour with the sky and disappears in the dark.
-        totalSpecular*=.472+.528*max(lidFilm,smoothstep(.12,.639,max3(vColor.rgb)));
-        totalSpecular+=radiance*pool*(.019+.094*bead);
+        totalSpecular*=.27+.73*max(lidFilm,smoothstep(.105,.62,max3(vColor.rgb)));
+        totalSpecular+=pool*(radiance*(.021+.152*bead)+irradiance*(.007+.062*bead));
         #include <transmission_fragment>
       `);
   }

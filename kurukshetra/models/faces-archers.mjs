@@ -10,7 +10,7 @@ const {sin,cos,abs,PI}=Math;
 // even where the lock is viewed end-on.
 function curl(h,path,width,steps,count,spread=width,loose=false){
   const {hair,high,rand,n}=h;
-  const hairTone=h.id==='P13'?0x171418:0x1b1416;
+  const hairTone=h.id==='P13'?0x1c1617:0x211718;
   if(width){
     const w=high?width:width*1.4;
     const taper=loose?[.024,.61,.93,1,.79,.54,.32,.091,.006]:[.03,.34,.89,1,.89,.77,.71,.49,.063];
@@ -139,10 +139,16 @@ function temple(h,side){
       [.314+.097*q+delta,height-.033-.043*roll,-.412],
     ];
     if(sun){
-      path.push([.332+.147*q,.319*q+.181+turn,-.67],[.47+.159*q,.545*q-.114+turn,-.932]);
+      const phase=2.4*i+side;
+      for(let j=1;j<=6;j++){
+        const v=j/6,twist=phase+7*v;
+        const x=.314+.097*q+(.156+.062*q)*v+.071*sin(twist);
+        const y=height-.033+(.545*q-.081+turn-height)*v+.081*cos(twist);
+        path.push([x,y,-.412-(.52+.102*sin(phase))*v]);
+      }
     }else path.push([.207+.061*q,.55+.122*q,-.443],[.118+.02*q,.817,-.37]);
     const w=.043+.014*h.rand();
-    curl(h,path.map(([x,y,z])=>[side*x,y,z]),w,26,3,.048);
+    curl(h,path.map(([x,y,z])=>[side*x,y,z]),sun?w*.79:w,sun?32:26,3,.048,sun);
   }
 }
 
@@ -166,7 +172,7 @@ function nape(h){
       const z=-.231-.117*cos(a)-reach*(sun?v*(.427+.573*v):v*v)+.099*arc+offset*sin(roll+.96);
       return [x,y,z];
     });
-    curl(h,path,width,25,3,.061,true);
+    curl(h,path,sun?width*.84:width,25,3,.061,true);
   }
 }
 
@@ -193,10 +199,10 @@ function gust(h){
       for(let j=1;j<=14;j++){
         const v=j/14,t=roll+(10.412+1.17*sin(phase))*v;
         const r=(.078+.017*sin(1.7*phase))*(.39+.647*sin(PI*v)+.56*v);
-        path.push([.412+.073*q+(side>0?.415:.188)*v+.42*r*cos(t),
+        path.push([.412+.073*q+(side>0?.415:.18)*v+.42*r*cos(t),
           height+fall*v+r*sin(t),.138-.064*q-reach*v+.19*r*cos(t)]);
       }
-      curl(h,path.map(([x,y,z])=>[side*x,y,z]),.009+.011*h.rand(),51,5,.048,true);
+      curl(h,path.map(([x,y,z])=>[side*x,y,z]),.008+.009*h.rand(),51,5,.052,true);
     }
   }
 }
@@ -231,10 +237,10 @@ function stray(h,side){
     const fall=sun&&side<0;
     const height=(fall?.924:.961)-.087*q;
     const path=fall?[
-      [x*side,y,z],[.191,.832,.334],[.276,height,.287],[.353,height-.073,.224],
-      [.403,.733,.178],[.415,.604,.175],[.384,.536,.197],[.431,.462,.156],
-      [.541,.464,.084],[.55,.523,-.085],[.474,.442,-.189],
-      [.488,.338,-.293],[.586,.212,-.423],[.627,.16,-.689],
+      [x*side,y,z],[.186,.843,.321],[.247,height,.303],[.327,height-.053,.247],
+      [.394,.783,.181],[.421,.681,.153],[.417,.602,.166],[.379,.514,.197],
+      [.411,.442,.173],[.487,.391,.092],[.515,.365,-.021],[.497,.348,-.167],
+      [.463,.256,-.281],[.536,.148,-.412],[.643,.105,-.673],
     ]:[
       [x*side,y,z],[.159+.071*q,.862,.341-.047*q],[.259+.063*q,height,.291-.041*q],
       [.326+.072*q,height-.031,.178],[.364+.056*q,height-.094,.103],
@@ -244,18 +250,18 @@ function stray(h,side){
       [.499+.092*q,height-.428,-.521],[.541+.086*q,height-.563,-.674],
     ];
     curl(h,path.map(([x,y,z],j)=>{
-      const r=(fall?.087:.059)*sin(PI*j/(path.length-1));
-      return [side*(x+r*cos(.974*j+twist)),y+r*sin(1.174*j+twist),z+r*cos(j+twist)];
-    }),i===2?.011:.006,44,4,.026,true);
+      const r=(fall?.073:.056)*sin(PI*j/(path.length-1));
+      return [side*(x+r*cos(.797*j+twist)),y+r*sin(.833*j+twist),z+.56*r*cos(.718*j+twist)];
+    }),i===2?.011:.006,47,4,.027,true);
   }
   if(!sun)for(let i=0;i<3;i++){
     const q=i/2,tilt=.077*sin(i*2.63-side);
     const path=[[.061,.756,.273],[.145,.914,.329],[.222,.97+tilt,.316],
       [.331,.906+tilt,.247],[.361,.749+.153*q,.192],[.351,.637+.107*q,.152],
-      [.405,.569+.152*q,.071],[.471,.623+.172*q,.009],[.476,.664+.172*q,-.096],
+      [.409,.594+.159*q,.071],[.459,.622+.174*q,.009],[.462,.661+.163*q,-.096],
       [.427,.667+.179*q,-.218],[.406,.544+.169*q,-.294],[.504,.391+.093*q,-.371],
       [.588,.221+.153*q,-.449],[.647,.182+.109*q,-.63]];
-    curl(h,path.map(([x,y,z],j)=>[side*x+.028*cos(j*1.16+i),y+.039*sin(j*.957+i),z+.026*sin(j*1.24+side)]),.014,39,4,.034,true);
+    curl(h,path.map(([x,y,z],j)=>[side*x+.019*cos(j*.82+i),y+.033*sin(j*.791+i),z+.016*sin(j*.894+side)]),.012,44,4,.032,true);
   }
   for(let i=0;i<3;i++){
     const t=i/3,high=1.067+.026*sin(4*i+side);
@@ -270,14 +276,18 @@ function forelock(h){
   if(h.id==='P13'){
     // One tendril turns under the corner of the eye. Its longer fork
     // follows the outside of the cheek and drops toward the jaw.
-    const start=[plant(h,-.461),[-.181,.78,.337],[-.205,.733,.332],
-      [-.187,.644,.33],[-.186,.553,.331],[-.217,.498,.324]];
-    curl(h,[...start,[-.265,.443,.291],[-.26,.387,.301],[-.224,.315,.339],
-      [-.236,.235,.332],[-.287,.192,.307]],.0068,38,5,.013,true);
-    curl(h,[...start,[-.236,.452,.313],[-.191,.416,.333],[-.132,.391,.355],
-      [-.111,.343,.374],[-.136,.296,.376]],0,35,3,.006,true);
-    curl(h,[plant(h,.41),[.177,.802,.339],[.201,.719,.324],[.206,.656,.335],
-      [.185,.598,.334],[.214,.548,.313],[.256,.524,.286]],.005,27,4,.018,true);
+    const start=[plant(h,-.474),[-.193,.766,.351],[-.212,.71,.355],
+      [-.18,.63,.345],[-.183,.555,.36],[-.234,.493,.344]];
+    curl(h,[...start,[-.275,.449,.317],[-.274,.388,.308],[-.233,.327,.343],
+      [-.235,.262,.338],[-.271,.206,.32],[-.303,.18,.292]],.012,42,5,.011);
+    curl(h,[...start,[-.25,.462,.342],[-.22,.421,.351],[-.157,.393,.367],
+      [-.114,.365,.382],[-.102,.322,.386],[-.118,.294,.382]],.0064,42,4,.006);
+    curl(h,[plant(h,-.57),[-.237,.78,.332],[-.232,.69,.34],[-.196,.62,.35],
+      [-.204,.54,.348],[-.287,.465,.29],[-.299,.37,.253],[-.257,.275,.30],
+      [-.264,.2,.306]],.0068,37,4,.006);
+    curl(h,[plant(h,.41),[.177,.802,.339],[.214,.719,.324],[.206,.656,.335],
+      [.181,.598,.35],[.214,.548,.341],[.28,.494,.274],[.29,.43,.227],
+      [.265,.381,.242]],.008,32,4,.011);
   }else{
     const temple=[plant(h,.379),[.139,.843,.357],[.193,.806,.362],
       [.21,.693,.337],[.199,.597,.351],[.214,.528,.342]];
@@ -289,6 +299,8 @@ function forelock(h){
 }
 
 export function archerLocks(h){
+  // Warm reflected light along the oiled lengths and crest.
+  if(h.high)h.hair.material.hairSheen=1;
   const part=archerPart(h.id);
   nape(h);
   if(!h.mid)return;
@@ -329,13 +341,13 @@ export function ponytail(h){
   const n=h.n(16,7,4);
   for(let i=0;i<n;i++){
     const a=tau*i/n,phase=i*2.399;
-    const reach=1.03+.179*sin(1.33*phase);
+    const reach=1.03+.219*sin(1.33*phase);
     const path=Array.from({length:15},(_,j)=>{
       const t=j/14;
       const w=phase+(7.2+1.24*sin(a*3))*t;
       const s=sin(PI*t),r=.071+.15*s+.142*t*t;
       const x=r*sin(a+1.33*t)-.155*s-.31*t*t+.093*t*cos(w);
-      const y=1.084+.243*s-.657*t*t+r*.66*cos(a+.93*t)+.108*t*sin(w);
+      const y=1.084+.221*s-.638*t*t+r*.66*cos(a+.93*t)+.124*t*sin(w);
       return [x,y,-.367-reach*t*(.72+.28*t)+.059*s*cos(w)];
     });
     curl(h,path,h.n(.046+.015*h.rand(),.063,.084),31,4,.069,true);

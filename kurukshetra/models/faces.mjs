@@ -60,19 +60,16 @@ function nostril(width,u,y,asym){
   return (dx/(.005+.241*width))**2+(dy/.0097)**2;
 }
 function headSurface(id,high) {
-  const [jaw,brow,bridge]=cranium(id);
+  const [,,bridge]=cranium(id);
   const [bone,masseter,width,reach,lip,chin,recess]=planes[sitter(id)];
   const [span,turn,skew,dorsum,drop,,age]=expression(id);
   const arjuna=id==='P13',karna=id==='K13';
-  const wide=arjuna?0:karna?1:smooth((jaw-.89)*2.95);
-  const model=sculpt(wide);
+  const model=sculpt(sitter(id));
   const duelist=arjuna||karna;
   const smile=id==='P14';
   return (a,y)=>{
     const s=sin(a),side=abs(s),az=abs(a);
-    const scale=duelist?1:brow+(jaw-brow)*bell(y,.12,.21);
-    const [lateral,depth]=model(a,y);
-    let x=lateral*scale,z=depth,dy=0;
+    let [x,z]=model(a,y),dy=0;
     const asym=skew*sin(3*a+.38);
     if(duelist){
       // The mandible turns behind the masseter. Carry the corners of
@@ -193,7 +190,7 @@ function headSurface(id,high) {
     // first ring as far as the jaw angle leaves a notch at the pole.
     const jawRise=bell(y,.101,.101)*pow(side,2.47)*smooth(y/.081);
     const throat=bell(z,.046,.147)*bell(y,.048,.069)*smooth(y/.031);
-    const gonion=duelist?.036*bell(az,1.968,.36)*bell(y,.185,.082)*smooth(y/.149):0;
+    const gonion=(duelist?.036:.026)*bell(az,1.968,.36)*bell(y,.185,.082)*smooth(y/.149);
     const rise=.018*throat+(duelist?.011:.018)*jawRise-gonion;
     if(y<.004){
       // Round the mental eminence into the underside of the jaw. The

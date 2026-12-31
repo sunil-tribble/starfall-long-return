@@ -41,7 +41,7 @@ export function ram(h,F,halves){
         rib.userData.rims=[27,185,167,106,31];
       }
       if(!j||j===2||high&&j<count-2){
-        strip(half,j<3?gold:brass,[slice(.051,.99),slice(.12,1.026),slice(j<3?.384:.197,1.039)],true);
+        strip(half,j<3?brass:F.steel,[slice(.051,.99),slice(.12,1.026),slice(j<3?.384:.197,1.039)],true);
       }
     }
     const flare=[[.052,.679,.498],[.278,.739,.398],[.513,.857,.113],[.788,1.04,.071],
@@ -160,7 +160,7 @@ export function guard(h,F,halves){
   crest.userData.rankRole='plume';
   // Compensate for the socket tilt once, at the pin. All locks then swing
   // as a single batch in the same pivot as the formation's baked motion.
-  mane(group(crest,undefined,[.346,0,0]),F);
+  mane(group(crest,undefined,[.346,.453,0]),F);
   for(const half of halves){
     const gilded=group(half,[0,.753,.499],[-.335,0,0]);
     const outline=[[0,0,0],[.161,.173,.006],[.167,.342,.018],[.077,.547,.028],[0,.728,.038]];
@@ -189,7 +189,7 @@ export function guard(h,F,halves){
   F.leaf(h,blue,[0,.813,.483],.365,.061,0,-.044,high);
   F.seal(h,[0,.813,.524],.092);
   return (time,move,attack)=>{
-    crest.rotation.x=.079*cos(3.63*time)+.136*move*sin(9.58*time-.71)+.186*attack;
+    crest.rotation.x=.079*cos(3.63*time)+.136*move*sin(9.58*time-.71)-.027*attack;
     crest.rotation.y=.084*sin(2.36*time)+.088*move*cos(9.58*time)-.153*attack;
     crest.rotation.z=.035*sin(4.16*time)-.087*attack;
   };
@@ -198,27 +198,31 @@ export function guard(h,F,halves){
 export function archer(h,F,halves){
   const {n,mid,high,panel,gold,ivory,brass,blue,thread}=F;
   for(const half of halves){
-    const wing=group(half,[.377,.662,.093],[0,1.214,-.263]);
+    const wing=group(half,[.377,.662,.093],[0,1.096,-.139]);
     // The primary flight feathers break upwards while the last sweeps
     // below the ear. Their inset flutes follow the length of the vanes.
     for(let j=0;j<n(5,4,3);j++){
-      const length=1.062-.086*j;
-      const quill=group(wing,[.012*j,.022*j,.056-j*.032],[0,0,-.539-j*n(.358,.478,.713)]);
-      const edge=[[0,0],[-.111,.196],[-.122,.436],[-.076,.661*length],[-.031,length],
-        [.077,.65*length],[.132,.469],[.125,.242]].map(([x,y])=>[x,y,-.077*y*y]);
+      const length=[1.18,1.339,1.149,.976,.814][j];
+      const quill=group(wing,[.012*j,.022*j,.067-j*.029],[0,0,-.562-j*n(.344,.459,.688)]);
+      const edge=[[0,0],[-.111,.196],[-.112,.436],[-.06,.661*length],[.038,length],
+        [.115,.65*length],[.122,.469],[.125,.242]].map(([x,y])=>[x,y,-.077*y*y]);
       const pigment=j===0?blue:ivory;
       panel(quill,pigment,edge,.061,.043);
       if(!mid)continue;
       thread(quill,gold,edge.slice(0,5),.011,n(12,5));
       if(!high)continue;
-      const spine=[[0,.125,.034],[.009,.364,.059],[-.02,.63*length,.016],edge[4]];
-      thread(quill,brass,spine,.007,9);
+      const spine=[[0,.125,.034],[.009,.364,.059],[.018,.63*length,.041],edge[4]];
+      thread(quill,brass,spine,.008,12);
+      for(let i=0;i<3;i++){
+        const y=length*(.274+.097*i);
+        thread(quill,F.steel,[[.009,y,.069],[.064,y+.041,.049],[.094,y+.109,.026]],.004,4);
+      }
       thread(quill,gold,[edge[4],edge[5],edge[6]],.006,6);
     }
     F.seal(wing,[0,.027,.091],.091);
   }
-  const peak=group(h,[0,.661,.51],[-.474,0,0]);
-  const edge=[[0,0],[.172,.274],[.117,.452],[0,.785],[-.117,.452],[-.172,.274]];
+  const peak=group(h,[0,.661,.51],[-.65,0,0]);
+  const edge=[[0,0],[.172,.274],[.117,.452],[0,.934],[-.117,.452],[-.172,.274]];
   panel(peak,gold,edge,.055,.066);
   if(mid){
     F.leaf(peak,blue,[0,.047,.046],.604,.112,0,-.029,true);
@@ -236,14 +240,30 @@ export function conch(h,F,halves){
     if(mid){
       orb(spiral,ivory,[0,0,.036],.155,.165,.061,n(16,8));
       thread(spiral,gold,range(n(44,17),(_,u)=>[.147*u*cos(13*u),.159*u*sin(13*u),.104-.041*u*u]),.011,n(44,17));
-      if(high)F.rosette(spiral,[0,0,.104],.042);
+      if(high){
+        F.rosette(spiral,[0,0,.104],.042);
+        F.ring(spiral,brass,[0,0,.035],.171,.013,undefined,27);
+        for(let i=0;i<16;i++){
+          const a=i*pi/8;
+          F.stud(spiral,i%2?gold:F.energy,[.169*cos(a),.169*sin(a),.051],.012);
+        }
+      }
       thread(half,gold,[[.023,.778,.486],[.233,.883,.352],[.337,.823,.232],[.433,.586,.153]],.016,n(15,6));
       for(let i=0;i<n(5,2);i++){
-        F.horn(half,i%2?F.dark:F.iron,[[.122,.449,-.347],[.166+.031*i,.301,-.395],
-          [.249-.038*i,.064,-.43],[.305-.068*i,-.635,-.689-.038*i]],[.102,.083,.068,.001],n(11,5),n(7,4));
+        const path=[[.161,.442,-.238],[.174+.043*i,.27,-.319],
+          [.348-.058*i,.033,-.421],[.368-.073*i,-.507-.111*sin(i),-.68-.064*i]];
+        F.horn(half,i%2?F.dark:F.iron,path,[.101,.079,.058,.016],n(15,5),n(8,4));
+        if(high){
+          const cable=new T.CatmullRomCurve3(path.map(vec));
+          for(let j=0;j<7;j++){
+            const t=.21+.089*j+.04*sin(i);
+            const r=.082-.054*t;
+            rod(half,j===3?brass:F.steel,cable.getPoint(t).toArray(),cable.getPoint(t+.021).toArray(),r,r,8);
+          }
+        }
       }
     }
-    const arch=[[.063,.808,.452],[.189,1.083,.233],[.212,1.16,-.189],[.317,1.091,-.511],[.373,.781,-.816]];
+    const arch=[[.063,.808,.452],[.196,1.051,.216],[.235,1.156,-.189],[.298,1.049,-.644],[.373,.781,-.816]];
     const rail=(w,t)=>[arch[t][0]+w*(t?1:.41),arch[t][1]-(t?0:.013),arch[t][2]];
     const end=arch.at(-1);
     thread(half,gold,arch,.027,n(24,11,5));

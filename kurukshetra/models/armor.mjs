@@ -48,7 +48,7 @@ export function build(id,detail=2){
   const wheels=[];
   const castPose=hero?performanceFor(F):null;
   const rankPose=hero?null:troopMotion(F,body,hip,chest,head,right,left);
-  const axis=new T.Vector3(), delta=new T.Vector3();
+  const axis=new T.Vector3(), delta=new T.Vector3(), inverse=new T.Quaternion();
   const sockets={right:R,left:L,head,chest:group(chest,[0,1.945,.761]),weapon:R,tip:R};
   sockets.rightShoulder=right.upper;
   sockets.rightElbow=right.lower;
@@ -149,6 +149,16 @@ export function build(id,detail=2){
     if(rankPose){
       rankPose(t,phase,move,attack,seed,motion?.prepare,motion?.rankStyle);
       support?.(L,attack);
+      // The clavicle advances with a reaching hand and rises as the
+      // elbow lifts. Return to the authored grip at the contact key.
+      inverse.copy(chest.quaternion).invert();
+      const free=ease(1,.72,attack);
+      for(const {s,hand,socket} of arms){
+        delta.copy(hand.position).applyQuaternion(inverse);
+        const reach=free*(ease(.131,2.43,delta.z)-.44);
+        const raise=free*(ease(1.124,2.768,delta.y)-.346);
+        socket.set(s*(1.082*bulk-.043*reach),2.326+.114*raise,.168*reach);
+      }
     }else if(drawn){
       const dip=.696*move+.064*rest;
       L.position.set(-.674+.264*sway,2.657-dip+.121*attack,3.47+.154*attack-.477*move);
@@ -242,7 +252,7 @@ export function build(id,detail=2){
       left.flex?.(ease(.294,.64,cast)*ease(.976,.738,cast));
     }else if(id==='P23')left.flex?.(.7-.4*attack-.418*weight);
     const pressure=Math.max(attack,motion?.block??0,ease(.246,.531,cast)*ease(.765,.613,cast));
-    for(const {s,shoulder,guide,hand,pose,upper,lower,contract,flex,articulate} of arms){
+    for(const {s,shoulder,guide,hand,pose,upper,lower,flex,articulate} of arms){
       if(flex&&!drawn&&!conjurer&&!reins&&!(s>0&&(staff||id==='P23'))){
         // A relaxed grip retains the haft. Middle/ring fingers tighten
         // first, then the index and thumb clamp as the stroke accelerates.
@@ -276,7 +286,6 @@ export function build(id,detail=2){
         guide.set(s*1.679,-1.31+1.437*reach,(id==='P14'?.04:-.638)-.216*reach);
       }else guide.set(s*1.24,-1,-.871);
       pose(shoulder.position,hand.position,guide);
-      contract?.(shoulder.position.distanceToSquared(hand.position),pressure*(1-fall));
       if(hero&&drawn){
         // Pronation rolls the forearm guard about the radius. Rotation
         // around the local bone axis leaves both elbow and wrist fixed.
@@ -286,26 +295,13 @@ export function build(id,detail=2){
         const twist=s>0?-.137*set-.171*loose+.228*guard:.248*set-.361*loose-.176*guard;
         lower.rotateY(twist*(1-fall));
       }
-      // The fitted archers' cuffs derive both rotation and position
-      // directly from the solved upper arm.
-      if(type===13&&articulate){
-        articulate(chest,upper,lower);
-        continue;
+      // The shoulder plate follows the solved deltoid. Only the distant
+      // field palette keeps a single rigid cap in chest space.
+      if(articulate)articulate(chest,upper,lower);
+      else{
+        shoulder.quaternion.copy(chest.quaternion);
+        shoulder.rotateZ(s*((drawn?.224:heavy?.149:.083)+.088*attack));
       }
-      shoulder.quaternion.copy(chest.quaternion);
-      // The pauldron rides up on the deltoid and turns toward the elbow.
-      // Offset only the plate after solving the arm, never the IK socket.
-      let lift=0;
-      if(detail===2){
-        delta.subVectors(lower.position,shoulder.position);
-        lift=ease(-.998,.684,delta.y);
-        shoulder.position.addScaledVector(delta,.118*lift);
-        shoulder.position.y+=.129*lift;
-        const turn=axis.set(0,0,1).applyQuaternion(chest.quaternion).dot(delta);
-        shoulder.rotateX(-.228*turn*lift);
-      }
-      shoulder.rotateZ(s*((drawn?.224:heavy?.149:.083)+.088*attack+.283*lift));
-      articulate?.(chest,upper,lower);
     }
     if(drawn){
       bowPose.loose(attack,cast,fall||victor,motion?.duel,motion?.victory??0,aimOnly);

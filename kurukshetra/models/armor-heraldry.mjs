@@ -260,27 +260,32 @@ export function shoulderGuard(h,s,F){
   const split=device==='arrow'||device==='scorpion'||device==='fire'||device==='spokes';
   const tusks=device==='tusk'||device==='wolf'||device==='bull'||device==='tiger';
   if(device==='beads'||device==='dice'){
-    const temple=group(g,[.427,.008,.452],[-.261,.706,0]);
+    const temple=group(g,[.397,.039,.506],[-.221,.561,0]);
     const r=device==='beads'?.519:.401;
     orb(temple,brass,[0,0,0],r,r,r*.288,n(25,13,6));
     orb(temple,accent,[0,0,.083],r*.836,r*.836,r*.259,n(23,11,6));
     ring(temple,gold,[0,0,.126],r*.797,.033);
-    seal(temple,[0,0,.244],.129);
+    seal(temple,[0,0,.083+.247*r],.129);
     if(mid){
       for(let i=0;i<n(15,9);i++){
         const a=i*2*pi/n(15,9);
         const item=group(temple,undefined,[0,0,a]);
-        leaf(item,i%2?gold:ivory,[0,.153,.165],r*.421,.059,0,-.01);
+        leaf(item,i%2?gold:ivory,[0,.289*r,.083+.251*r],r*.397,.049,0,-.112*r);
       }
-      const cord=range(n(24,13),(_,u)=>[-.426+.948*u,.384-.77*sin(u*pi),.101+.051*sin(u*pi)]);
-      beads(temple,F,cord,.068,leather);
+      // Both necklaces follow the dome of the roundel, including
+      // the smaller setting worn by Shakuni. End each at the gold rim.
+      const cord=range(n(21,13),(_,u)=>{
+        const a=(u-.5)*pi*1.427;
+        return [.741*r*sin(a),-.741*r*cos(a),.104+.122*r];
+      });
+      beads(temple,F,cord,.089*r,leather);
       if(high){
-        const path=range(34,(_,u)=>[.465*sin(u*pi*2),.465*cos(u*pi*2),.081]);
-        beads(temple,F,path,.045,gold);
+        const path=range(32,i=>[.921*r*sin(i*pi/16),.921*r*cos(i*pi/16),.101*r]);
+        beads(temple,F,path,.087*r,gold);
         for(let j=0;j<3;j++){
           const x=.083*j-.078;
-          horn(temple,accent,[[x,-.358,.173],[x,-.514,.169],[x+.057,-.756,.159]],[.026,.06,.013],12,7);
-          orb(temple,gold,[x,-.439,.169],.053);
+          horn(temple,accent,[[x,-.727*r,.134],[x,-r,.106],[x+.057,-r-.213,.098]],[.026,.06,.013],12,7);
+          orb(temple,gold,[x,-.859*r,.117],.045);
         }
       }
     }
@@ -308,7 +313,8 @@ export function shoulderGuard(h,s,F){
     const plume=device==='plume',count=n(plume?5:7,4,3);
     for(let j=count-1;j>=0;j--){
       const t=j/(count-1),l=.982-.297*t;
-      const feather=group(g,[.193+.281*t,.244-t*.141,.498-.152*t],[-.337,.638,-.514-t*1.151]);
+      const feather=group(g,[.173+.158*t,.162-t*.141,.612-.081*t],
+        device==='swan'?[-.081,.157,-.572-t*1.103]:[-.221,.269,-.572-t*1.103]);
       if(high){
         // The quill and the branching barbs are pressed into the curved
         // vane. Use the same bent surface for all three so the fine tips
@@ -317,7 +323,7 @@ export function shoulderGuard(h,s,F){
           const r=sin(pi*v)**.772;
           return [sin(a)*(.002+.128*r),l*v,-.153*v*v+(.009+.064*r)*cos(a)+d];
         };
-        F.strip(feather,gold,range(16,(_,v)=>range(12,i=>vane(i*pi/6,v))),true,true);
+        F.strip(feather,gold,range(13,(_,v)=>range(10,i=>vane(i*pi/5,v))),true,true);
         F.strip(feather,plume?armor:ivory,range(17,(_,v)=>
           range(9,(_,u)=>vane((u-.5)*2.132,.061+.864*v,.005))));
         for(const sign of sides){

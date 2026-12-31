@@ -1,7 +1,11 @@
-// The close archers share a continuous sternum, shoulder girdle and upper
-// arms. Fit the same surface to two physiques in the shooting rig's units.
+// A continuous sternum, shoulder girdle and upper arms fitted to the
+// same sockets as the armor, weapon grips and animation.
 import {vertices,influence,quads} from './armor-frame-template.mjs';
 import {group,sides,sin,cos,pi,tau} from './armor-forge.mjs';
+
+export function armSize(F){
+  return F.device?F.bulk:F.heavy?1.229:F.shade?.897:1;
+}
 
 const T=globalThis.THREE;
 const bell=x=>Math.exp(-x*x);
@@ -59,11 +63,39 @@ function humerus(s,bulk){
   return {pose,draw};
 }
 
-export function archerFrame(trunk,F){
+// Area-weighted normals for the moving, indexed skin. Work in the
+// packed buffers because every vertex is shared across several faces.
+function skinNormals(geometry){
+  const {position,normal}=geometry.attributes;
+  const p=position.array,n=normal.array,tri=geometry.index.array;
+  n.fill(0);
+  for(let i=0;i<tri.length;i+=3){
+    const a=3*tri[i],b=3*tri[i+1],c=3*tri[i+2];
+    const ux=p[b]-p[a],uy=p[b+1]-p[a+1],uz=p[b+2]-p[a+2];
+    const vx=p[c]-p[a],vy=p[c+1]-p[a+1],vz=p[c+2]-p[a+2];
+    const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;
+    n[a]+=x;n[a+1]+=y;n[a+2]+=z;
+    n[b]+=x;n[b+1]+=y;n[b+2]+=z;
+    n[c]+=x;n[c+1]+=y;n[c+2]+=z;
+  }
+  for(let i=0;i<n.length;i+=3){
+    const x=n[i],y=n[i+1],z=n[i+2];
+    const length=Math.sqrt(x*x+y*y+z*z)||1;
+    n[i]=x/length;n[i+1]=y/length;n[i+2]=z/length;
+  }
+  normal.needsUpdate=true;
+}
+
+export function shoulderFrame(trunk,F){
   const {points,weights,mirror,count,half,index}=topology();
   const rest=new Float32Array(count*3),colors=new Float32Array(rest.length);
   const grip=new Float32Array(half),neck=new Float32Array(half),breath=new Float32Array(half);
-  const {bulk,solar}=F;
+  const {bulk,solar,heavy,elder,hero}=F;
+  const girth=F.type===13?1:armSize(F);
+  // Mace fighters carry weight in the rear deltoid and triceps. The
+  // smaller scouts and the elder have a leaner shoulder and longer tendon.
+  const muscle=heavy?(F.K?.88:1):F.shade?-.64:elder?-.8:(girth-1)*1.3;
+  const trapezius=heavy?.056:F.shade||elder?-.021:.066*(girth-1);
   const bind=sides.map(s=>humerus(s,bulk));
   for(let i=0;i<half;i++){
     const u=points[3*i]/8192, y=points[3*i+1]/8192, v=points[3*i+2]/8192;
@@ -77,7 +109,7 @@ export function archerFrame(trunk,F){
     const belly=bell((along-.831)/.184)*bell((side-.017)/.17);
     const biceps=smooth(.008,.206,v)*belly;
     const crease=bell((along-1.084)/.104)*smooth(.024,.221,v);
-    grip[i]=arm*(.054*biceps-.016*crease-.011*smooth(-.016,-.216,v)*belly);
+    grip[i]=arm*girth*((.054+.009*muscle)*biceps-.016*crease-.011*smooth(-.016,-.216,v)*belly);
     const jaw=smooth(2.671,2.997,y+.29*v)*height;
     const notch=bell((y-2.458)/.079)*bell(u/.12)*smooth(.09,.267,v);
     const tendon=bell((u-.15)/.048)*bell((y-2.713)/.106)*smooth(.072,.28,v);
@@ -87,11 +119,25 @@ export function archerFrame(trunk,F){
     const shade=.864-.478*jaw-.17*notch+.039*tendon-.295*band
       -.138*arm*smooth(1.033,1.217,along)-.12*bell((u-.891)/.247)*bell((y-2.323)/.321);
     const tint=solar?.946:1;
-    const x=u+(bulk-1)*((1-height)*u+arm*(1.082-u));
-    const z=v*(1+(bulk-1)*(1-height));
+    // Size the cross-section in the oblique bind frame. Scaling the
+    // whole A-pose would lengthen the humerus and unseat the elbow.
+    const trap=trapezius*bell((u-.48)/.31)*bell((y-2.561)/.146)*smooth(.32,-.15,v);
+    const fullness=muscle*(.089*bell((along-.803)/.2)*smooth(-.02,-.19,v)
+      +.062*bell((along-.183)/.21));
+    const width=girth-1+fullness*smooth(.07,.165,Math.abs(along-.533));
+    const transverse=side*arm*width;
+    const x=u+(bulk-1)*((1-height)*u+arm*(1.082-u))+.7513*transverse;
+    const depth=(bulk-1)*(1-height);
+    const z=v*(1+depth+(F.type===13?0:arm*(width-depth)));
+    // The closed infantry suits show a padded lining from the helmet
+    // down to the sleeves. Gather the fabric on the moving neck itself.
+    const lining=hero?0:bell((y-2.603)/.22)*smooth(.88,.24,u);
+    const seam=sin(57*y-8*v-5*u)*lining;
+    const padding=1+.056*lining+.031*seam;
     for(const k of [i,mirror[i]]){
-      rest.set([i===k?x:-x,y,z],3*k);
-      colors.set([(shade+.027-.108*vessel)*tint,shade-.033*vessel,shade-.018],3*k);
+      rest.set([(i===k?x:-x)*padding,y+.66*transverse+trap,z*padding],3*k);
+      if(hero)colors.set([(shade+.027-.108*vessel)*tint,shade-.033*vessel,shade-.018],3*k);
+      else colors.fill(1.37*shade+.27*seam,3*k,3*k+3);
     }
   }
   const geo=new T.BufferGeometry();
@@ -100,7 +146,7 @@ export function archerFrame(trunk,F){
   geo.setAttribute('normal',new T.BufferAttribute(new Float32Array(rest.length),3).setUsage(T.DynamicDrawUsage));
   geo.setAttribute('color',new T.BufferAttribute(colors,3));
   geo.boundingSphere=new T.Sphere(new T.Vector3(0,2,0),3.12);
-  const mesh=F.mesh(trunk,F.skinDetail,geo);
+  const mesh=F.mesh(trunk,hero?F.skinDetail:F.dark,geo);
   mesh.userData.joint=true;
   mesh.name=F.id+' shoulder girdle';
   // Coordinates include the suit width already. Undo its nonuniform
@@ -135,7 +181,7 @@ export function archerFrame(trunk,F){
       }
     }
     position.needsUpdate=true;
-    mesh.geometry.computeVertexNormals();
+    skinNormals(mesh.geometry);
   };
 }
 
@@ -143,7 +189,8 @@ export function archerFrame(trunk,F){
 // deltoid. The two raised edges carry the polished wear of a sliding cuff.
 export function armlet(parent,s,F){
   const {range,n,strip,thread,gold,brass,accent,light}=F;
-  const ring=(a,y,r=0)=>[(.233+r)*sin(a),y,(.254+r)*cos(a)];
+  const girth=F.type===13?1:armSize(F);
+  const ring=(a,y,r=0)=>[(.233+r)*girth*sin(a),y,(.254+r)*girth*cos(a)];
   const course=[[-.607,-.027],[-.598,.011],[-.588,.023],[-.565,.022],[-.509,.02],
     [-.487,.022],[-.473,.012],[-.461,-.02]];
   const m=n(42,16,8);

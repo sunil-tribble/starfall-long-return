@@ -1,4 +1,7 @@
-// Hand-built half sections of the two heads. Distances are millimetres.
+import { sections } from './faces-profiles.mjs';
+import { cranium } from './faces-likeness.mjs';
+
+// Hand-built half sections of the two archers. Distances are millimetres.
 // Height, breadth from the midline, depths at the meridians below, nape.
 // Depth zero passes through the canthi, positive toward the viewer.
 // The other half reflects across the sagittal plane before expression.
@@ -67,12 +70,12 @@ const vault=[
   [.94,42,-39,-82,-126],[.98,25,-60,-83,-108],[.994,14,-71,-83,-97],
   [.998,8,-76,-83,-91],[.9996,3,-80,-83,-86],[1,0,-83,-83,-83],
 ];
-function expand(rows){
+function expand(rows,scale){
   return rows.map(([y,r,...z])=>{
     const back=z.pop(),side=z.at(-1);
     for(const a of [2,2.4,Math.PI])z.push(side+(side-back)*Math.cos(a));
     return [y,r,...z];
-  }).concat(vault.map(([y,r,front,side,back])=>[y,r,...meridians.map(a=>
+  }).concat(vault.map(([y,r,front,side,back])=>[y,r*scale,...meridians.map(a=>
     side+Math.cos(a)*(a<=Math.PI/2?front-side:side-back))]));
 }
 
@@ -130,14 +133,20 @@ function prepare(rows){
   }
   return [radii,...smooth];
 }
-const lunar=prepare(expand(arjuna)),solar=prepare(expand(karna));
+const profiles=new Map();
 function along(p,j,u){
   const b=p[j],c=p[j+1];
   const a=j?p[j-1]:2*b-c,d=j+2<=up?p[j+2]:2*c-b;
   return b+.5*u*(c-a+u*(2*a-5*b+4*c-d+u*(3*(b-c)+d-a)));
 }
-export function sculpt(weight){
-  const p=weight===0?lunar:weight===1?solar:lunar.map((col,i)=>col.map((x,j)=>x+(solar[i][j]-x)*weight));
+export function sculpt(id){
+  let p=profiles.get(id);
+  if(!p){
+    const scale=id==='P13'||id==='K13'?1:cranium(id)[1];
+    const rows=id==='P13'?arjuna:id==='K13'?karna:sections(id,scale*72,meridians);
+    p=prepare(expand(rows,scale));
+    profiles.set(id,p);
+  }
   return (angle,height)=>{
     const t=Math.min(around,Math.abs(angle)*around/Math.PI);
     const y=Math.min(up,Math.max(0,height*250-1));

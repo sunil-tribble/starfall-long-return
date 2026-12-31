@@ -27,17 +27,20 @@ function iris(bytes,i,r,x,y){
   // margins have flecks of warm pigment, most visible opposite the key.
   const tissue=sin(18*x+3*cos(12*y))+.69*sin(32*y-2*cos(42*x))+.54*sin(79*x+57*y);
   const pocket=smooth((tissue-1.24)*1.56)*smooth((d-.41)*13);
-  const stroma=.588+.61*spoke+.185*collar-.298*crypt+.186*fleck-.19*pocket+.079*tissue
-    -rings*smooth(.53+.77*cos(6*a+.41))+.044*sin(a*3);
-  const limbus=1-.588*smooth((d-.756)/.218);
-  const pigment=stroma*limbus*(.624+.368*smooth((r-.357)/.237));
-  const gold=.437*collar+.282*fleck+.15*(1-outer)+.155*smooth(tissue-.51);
-  const blend=smooth((r-.914+.006*cos(21*a)+.005*sin(37*a))/.194);
-  const pupil=smooth((r-.318-.005*sin(36*a)-.008*cos(11*a))/.076);
+  // Broad bundles survive mip filtering in battle. In close-up they
+  // split into individual fibres with different pigment densities.
+  const fan=cos(11*angle+.42*cos(7*a))+.62*sin(24*angle+2.37*r);
+  const stroma=.582+.56*spoke+.221*collar-.249*crypt+.198*fleck-.184*pocket+.064*tissue
+    -rings*smooth(.53+.77*cos(6*a+.41))+.033*sin(a*3)+.077*fan;
+  const limbus=1-.499*smooth((d-.766)/.215);
+  const pigment=stroma*limbus*(.53+.472*smooth((r-.337)/.224));
+  const gold=.434*collar+.306*fleck+.14*(1-outer)+.167*smooth(tissue-.51);
+  const blend=smooth((r-.877+.007*cos(21*a)+.005*sin(37*a)+.006*fan)/.256);
+  const pupil=smooth((r-.297-.005*sin(36*a)-.008*cos(11*a))/.068);
   const fibers=pupil*(1-blend);
   bytes[i]=bytes[i]*blend+6*(1-blend)+fibers*(108*pigment+11+29*gold);
-  bytes[i+1]=bytes[i+1]*blend+4*(1-blend)+fibers*(57*pigment+11+21*gold);
-  bytes[i+2]=bytes[i+2]*blend+5*(1-blend)+fibers*(24*pigment+11+9*gold);
+  bytes[i+1]=bytes[i+1]*blend+4*(1-blend)+fibers*(61*pigment+11+22*gold);
+  bytes[i+2]=bytes[i+2]*blend+5*(1-blend)+fibers*(31*pigment+10+11*gold);
   // Store the tissue coverage alongside its colour. Pupil contraction
   // and mip filtering must move the pigment and transmitted light together.
   bytes[i+3]=255*fibers;
@@ -50,7 +53,7 @@ function build(){
     const k=(j*width+i)*4,r=hypot(x,y);
     // A few tapering branches approach the limbus from the canthi.
     // The red tint between them diffuses more widely than the vessels.
-    if(r>.901){
+    if(r>.856){
       const edge=clamp((abs(x)-.97)/1.04);
       const wave=sin(7*x)+.278*cos(24*x+4*y)+.162*sin(43*x)+.088*sin(69*x);
       const branch=.134*wave+.18*sin(x*5.73)-.101*y;
@@ -58,12 +61,12 @@ function build(){
         +.79*bell(y-.329-.41*branch,.013)+.77*bell(y+.346-.17*sin(3*x)-.052*wave,.011)
         +.57*bell(y+branch+.451*(x-1.648),.009));
       const haze=.92*edge+.39*edge*sin(x*5.1+y*8.1)+.113*wave;
-      const value=1-.151*edge-.041*abs(y)-.171*bell(r-1.054,.159);
-      bytes[k]=198*value-10*capillary;
-      bytes[k+1]=193*value-22*haze-72*capillary;
-      bytes[k+2]=192*value-29*haze-82*capillary;
+      const value=1-.176*edge-.044*abs(y)-.212*bell(r-1.064,.201);
+      bytes[k]=199*value-11*capillary;
+      bytes[k+1]=194*value-24*haze-79*capillary;
+      bytes[k+2]=190*value-29*haze-88*capillary;
     }
-    if(r<1.12)iris(bytes,k,r,x,y);
+    if(r<1.16)iris(bytes,k,r,x,y);
   }
   const map=new T.DataTexture(new Uint8Array(bytes.buffer),width,height);
   map.generateMipmaps=true;

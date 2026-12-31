@@ -46,15 +46,15 @@ function strandMap() {
     const streak=.5+.5*sin(7.126*cluster+1.37);
     const sheen=45+68*streak+108*random();
     const shift=127+57*sin(cluster*5.713)+94*(random()-.5),hue=48+random()*176;
-    const start=.002+random()**2*.181,end=1-.31*random()**2;
+    const start=.002+random()**2*.233,end=1-.389*random()**2;
     const edge=Math.abs(2*u-1);
-    const width=(.829+random()*.956)*(1-.59*edge**3);
+    const width=(.932+random()*.983)*(1-.66*edge**3);
     for(let j=Math.floor(start*h);j<end*h;j++){
       const v=j/h;
       const curl=cos(pitch*v+phase);
-      const wind=sin(PI*v)*(12*sin(8*v+9*u)+12*curl+5*sin(17*v+cluster));
+      const wind=sin(PI*v)*(8*sin(8*v+9*u)+9*curl+8*sin(17*v+cluster));
       const x=half+half*(.5+(u-.5)*(.806+.12*sin(PI*v)))+wind+lean*v*v;
-      const fade=clamp((v-start)*12)*clamp((end-v)*9);
+      const fade=clamp((v-start)*9)*clamp((end-v)*6.9);
       const r=width*fade*(1+.137*curl);
       // Vary the exposed length even within a single clump. A fixed
       // gloss for a whole fiber draws a continuous line in rim light.
@@ -106,7 +106,7 @@ const lighting=`
     float back=max(0.,.32-.68*view);
     // Transmission follows the fiber. The side of a wave that
     // turns away from the light falls back into the body of the lock.
-    float through=back*back*fiberTransmission*(.32+2.03*scatter*scatter);
+    float through=back*back*fiberTransmission*(.24+1.69*scatter*scatter);
     #ifdef PORTRAIT_HAIR
       // At the skin a strand sees half the sky. Flying lengths clear
       // the shadow of the head and can glow on either side of it.
@@ -141,7 +141,7 @@ const sample=`
   vec3 deformed=tangent*(handedness<0.?-1.:1.)*inversesqrt(max(dot(tangent,tangent),1.e-24));
   strandTangent=mix(vShaft,deformed,.23);
   strandTangent*=inversesqrt(max(dot(strandTangent,strandTangent),1.e-11));
-  float tone=.28+.97*fibers.b*fibers.b+.38*fibers.r;
+  float tone=.34+.91*fibers.b*fibers.b+.32*fibers.r;
   diffuseColor.rgb*=tone*mix(vec3(.79,.94,1.05),vec3(1.08,1.13,.87),fibers.b);
   float covered=clamp(vStroke.y+.5-abs(vStroke.x),0.,1.);
   covered=min(covered,2.*vStroke.y);
@@ -155,14 +155,14 @@ const sample=`
   sharpness=29.+52.*resolved;
   float polish=fibers.r*fibers.r;
   float exposure=vStroke.w;
-  gloss=(.0026+.053*polish)*(.49+.51*resolved)*(.51+.49*exposure);
-  pigmentScatter=(.009+.043*fibers.b)*(.43+1.08*fibers.r)*(.41+.59*exposure);
-  fiberTransmission=(.018+.054*fringe+.037*fringe*vUv.y)*(.14+1.91*polish)*(.057+1.18*exposure);
+  gloss=(.0017+.043*polish)*(.34+.66*resolved)*(.54+.46*exposure);
+  pigmentScatter=(.006+.031*fibers.b)*(.34+1.1*fibers.r)*(.38+.62*exposure);
+  fiberTransmission=(.014+.038*fringe+.019*fringe*vUv.y)*(.137+1.86*polish)*(.057+.99*exposure);
   float margin=.5-abs(vUv.x*2.-1.5);
   float body=smoothstep(.063,.813,shafts.a);
   if(vStroke.z>.5){
-    float span=smoothstep(0.,.81,margin*cardWidth);
-    float tip=1.-smoothstep(.748,.982,vUv.y);
+    float span=smoothstep(0.,1.2,margin*cardWidth);
+    float tip=1.-smoothstep(.723,.994,vUv.y);
     body*=span*tip*(1.-.24*vUv.y);
   }
   // Avoid a comb of ink-black cut ends at the forehead. Above the root
@@ -206,10 +206,12 @@ const widen=`
 `;
 class HairMaterial extends T.MeshStandardMaterial {
   viewport=new T.Vector4();
+  hairSheen=0;
   // The volume bake clones each material. r147 resets standard defines
   // during copy, so carry the head shadow through that clone as well.
   copy(source) {
     super.copy(source);
+    this.hairSheen=source.hairSheen??0;
     if(source.defines.PORTRAIT_HAIR)this.defines.PORTRAIT_HAIR=1;
     return this;
   }
@@ -218,6 +220,7 @@ class HairMaterial extends T.MeshStandardMaterial {
   }
   onBeforeCompile(shader) {
     shader.uniforms.hairViewport={value:this.viewport};
+    shader.uniforms.hairSheen={value:this.hairSheen};
     shader.vertexShader='uniform vec4 hairViewport; varying vec4 vStroke; attribute vec3 shaft; varying vec3 vShaft;\n'+shader.vertexShader
       .replace('#include <project_vertex>',widen)
       .replace('#include <begin_vertex>', `
@@ -225,7 +228,7 @@ class HairMaterial extends T.MeshStandardMaterial {
         vShaft=normalMatrix*shaft;
         vShaft*=inversesqrt(max(dot(vShaft,vShaft),1.e-11));
       `);
-    shader.fragmentShader='varying vec4 vStroke; varying vec3 vShaft;\n'+shader.fragmentShader
+    shader.fragmentShader='uniform float hairSheen; varying vec4 vStroke; varying vec3 vShaft;\n'+shader.fragmentShader
       // Very faint tips otherwise stamp full-resolution background pixels
       // into the foreground depth used by the battle camera.
       .replace('#include <alphatest_fragment>', 'if(diffuseColor.a<.077)discard;')
@@ -242,15 +245,22 @@ class HairMaterial extends T.MeshStandardMaterial {
       .replace('#include <map_fragment>',sample)
       .replace('#include <color_fragment>',`
         #include <color_fragment>
-        tint=sqrt(max(diffuseColor.rgb,vec3(.00001)))*vec3(1.84,.99,.53);
+        // The warm secondary reflection weakens as the hair loses
+        // pigment. A silver beard transmits nearly the color of the sky.
+        float grey=smoothstep(.036,.216,diffuseColor.r);
+        gloss*=1.+.43*hairSheen;
+        pigmentScatter*=1.+.52*hairSheen;
+        fiberTransmission*=1.+1.04*hairSheen;
+        tint=sqrt(max(diffuseColor.rgb,vec3(.00001)))*
+          mix(mix(vec3(1.31,1.02,.94),vec3(1.84,.99,.53),hairSheen),vec3(.74,.83,.94),grey);
       `)
       .replace('#include <transmission_fragment>',`
         float silver=smoothstep(.047,.331,diffuseColor.r);
         float luminance=dot(diffuseColor.rgb,vec3(.31,.61,.08));
-        totalDiffuse*=(1.-silver*.47)*(.82+.18*vStroke.w);
+        totalDiffuse*=(1.-silver*.36)*(.77+.23*vStroke.w);
         totalDiffuse+=vec3(.125,.137,.162)*luminance*(1.-silver);
         // Light through separated fibers also picks up the local sky.
-        totalDiffuse+=irradiance*tint*fiberTransmission*(.51-.44*silver);
+        totalDiffuse+=irradiance*tint*fiberTransmission*(.43-.38*silver);
         totalSpecular-=.9*reflectedLight.indirectSpecular;
         #include <transmission_fragment>
       `);

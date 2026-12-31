@@ -2,6 +2,7 @@ import {group,sides,pi,tau,sin,cos} from './armor-forge.mjs';
 import {cranium} from './faces-likeness.mjs';
 import {ram,guard,archer,conch} from './armor-helmet-crests.mjs';
 import {cowl,serpent,lotus} from './armor-helmet-cowls.mjs';
+import {visor} from './armor-helmet-visors.mjs';
 
 // The visor follows the painted brow, rising clear of the outside corner of
 // each eye. The archer and infiltrator have a deeper V than the infantry.
@@ -31,7 +32,29 @@ export function helmet(g,F){
     cheek(half,F,base);
     return half;
   });
-  return device(h,F,halves);
+  if(F.high&&device!==cowl&&device!==lotus)throat(h,F,device===serpent);
+  const crest=device(h,F,halves), mask=visor(h,F,base);
+  return (time,move,attack)=>{
+    crest?.(time,move,attack);
+    mask(move,attack);
+  };
+}
+
+// Three overlapping steel rings protect the exposed throat. The collar
+// flares under the jaw where the cloth lining meets the breastplate.
+function throat(h,F,cobra){
+  const {range,strip,brass,iron,steel}=F;
+  for(let k=0;k<3;k++){
+    const row=(v,d)=>range(18,i=>{
+      const a=tau*i/18,t=(k+v)/3;
+      const r=(cobra?.476-.097*t:.463-.119*t)+d;
+      const y=cobra?-.201+.292*t-.102*cos(a):-.251+.295*t-.061*cos(a);
+      return [r*sin(a),y,r*cos(a)-(cobra?0:.08)];
+    });
+    const lip=row(.178,.012);
+    strip(h,cobra||k===2?brass:steel,[row(0,0),lip],true);
+    strip(h,cobra&&k!==1?F.armor:iron,[lip,row(.34,.009),row(.93,0),row(1.12,-.018)],true);
+  }
 }
 
 function bowl(h,F,base,dip){
@@ -65,7 +88,7 @@ function bowl(h,F,base,dip){
   strip(h,dark,[arc(1,-.03,-.019),arc(1,.001,-.014),arc(2,.001)]);
   strip(h,K?brass:gold,[arc(2,.001),arc(3,.004),arc(3,.001,.006)]);
   strip(h,F.energy,[arc(2,-.006,-.019),arc(2,.004,-.006)]);
-  if(high){
+  if(high&&!shade){
     thread(h,K?gold:brass,arc(4,.004),.006,front);
     // Sample both edge tracks so the chased scroll follows the bowl.
     for(const s of sides){
@@ -79,7 +102,7 @@ function bowl(h,F,base,dip){
     }
     const edge=rim(loops[0]);
     thread(h,leather,[...edge,edge[0]],.021,count);
-    if(!shade&&F.type!==5)for(const s of sides){
+    if(F.type!==5)for(const s of sides){
       const points=loops.slice(4,-1).map(p=>section(s*.808,...p));
       thread(h,K?brass:gold,points,.012,14);
       const rear=loops.slice(4,-1).map(p=>section(s*2.26,...p));
@@ -127,7 +150,8 @@ function cheek(h,F,base){
   thread(mount,trim,[[-.215,tip+.086,.021],[-.089,-.124,.042],[-.013,-.081,.051]],.007,7);
   for(let i=0;i<3;i++)F.stud(mount,F.light,[-.168+.038*i,.178,.065],.01);
   thread(h,leather,cover[0],.018,17);
-  // Lamellar neck guard with the rows overlapping downwards.
+  // The red cowls sit over the liner in place of the lamellar skirt.
+  if(id==='K03'||id==='K05')return;
   for(let k=0;k<3;k++){
     const point=(u,v)=>{
       const t=(k+v)/3,a=pi-(pi-1.54-.047*sin(v*pi))*(1-u);

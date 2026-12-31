@@ -1,13 +1,17 @@
 import {cos,group,pi,sides,sin} from './armor-forge.mjs';
 import {plateSurface} from './armor-guards.mjs';
+import {cut} from './armor-leg.mjs';
 
 const {abs,exp,max}=Math;
 const bell=x=>exp(-x*x);
 
 // Sections on the same asymmetric last as the welt. Roll the end of the
 // toe down to meet the sole, keeping the highest point over the big toe.
-export function archerBoot(g,F,s,last){
+export function sabaton(g,F,s,last){
   const {range,gold,light,iron,brass,leather,armor,accent,solar,thread,shell}=F;
+  const {drop,style}=cut(F);
+  const sweep=F.type===13?.096:.91*drop;
+  const horn=style==='horn', plume=style==='fan'||style==='quill';
   const vamp=(x,z,d=0)=>{
     const [center,outside,inside]=last(z);
     const u=sin(1.57*x),c=max(0,cos(1.57*x));
@@ -17,8 +21,8 @@ export function archerBoot(g,F,s,last){
     const ridge=.019*bell(x/.157);
     return [center+u*(abs(u<0?inside:outside)*.907+d*(.141+.859*c)),-.19+c**.77*(h+d+ridge),z];
   };
-  F.strip(g,leather,[.795,.758,.656,.551,.439,.321,.211,.104,0,-.121]
-    .map(z=>range(13,(_,u)=>vamp(2*u-1,z,-.109*max(0,1-z/.107)**.5))));
+  F.strip(g,leather,[.795,.716,.551,.439,.321,.211,.104,0,-.121]
+    .map(z=>range(11,(_,u)=>vamp(2*u-1,z,-.109*max(0,1-z/.107)**.5))));
   shell(g,leather,[[-.192,.199,.207,-.204],[-.056,.202,.21,-.159],[.086,.191,.216,-.095],
     [.152,.186,.207,-.053],[.186,.15,.194,-.023]],18);
 
@@ -33,7 +37,7 @@ export function archerBoot(g,F,s,last){
       range(17,(_,u)=>at(1.966*u-.983,t+w*v,d))));
   }
   const toe=(x,t,d=0)=>{
-    const z=.811-(.245+.096*x*x)*t;
+    const z=.811-(.245+sweep*x*x)*t;
     const p=vamp(x,z,.017+.018*t+d);
     p[1]+=.009*(1-x*x)*sin(pi*t);
     return p;
@@ -43,19 +47,21 @@ export function archerBoot(g,F,s,last){
   trim(g,gold,toe,.828,.108);
   for(const side of sides){
     const feather=range(11,(_,t)=>{
-      const x=.035+.526*t,w=.103*sin(pi*t);
+      const curve=horn?-.087:plume?.123:0;
+      const x=.035+.526*t+curve*sin(pi*t),w=(F.heavy?.157:.103)*sin(pi*t);
       return [-1,0,1].map(q=>toe(side*x+q*w,.214+.566*t,.005+(1-abs(q))*w*.122));
     });
-    F.strip(g,solar?brass:accent,feather);
+    F.strip(g,solar?brass:horn?F.ivory:accent,feather);
     thread(g,light,feather.map(row=>row[1]),.004,10);
     F.stud(g,gold,toe(.746*side,.726,.002),.012);
   }
   for(let i=0;i<3;i++){
     const lame=(x,t,d=0)=>{
-      const z=.607-.111*i-.145*t-.097*x*x-.022*abs(x);
+      const z=.607-.111*i-.145*t-(sweep+.001)*x*x-.022*abs(x);
       return vamp(x*.955,z,.037+.009*i+.016*(1-t)+d);
     };
-    shellPlate(g,armor,lame);
+    const inset=F.heavy&&i>0||F.shade&&i===1;
+    shellPlate(g,inset?accent:armor,lame);
     trim(g,i===1?brass:gold,lame,.063,.105);
     for(const side of sides)F.stud(g,brass,lame(.863*side,.33,.005),.013);
   }
@@ -85,7 +91,7 @@ export function archerBoot(g,F,s,last){
     const r=.056+(.305-.046*t+.023*bell(x/.21)+d)*c;
     return [(.261-.023*t+d)*sin(a),r*sin(b)-.032*x*x,r*cos(b)];
   };
-  shellPlate(instep,armor,saddle,21);
+  shellPlate(instep,F.heavy?iron:armor,saddle,21);
   trim(instep,gold,saddle,.061,.101);
   for(const side of sides){
     const pin=group(g,[side*.247,-.012,.031],[0,side*pi/2,0]);

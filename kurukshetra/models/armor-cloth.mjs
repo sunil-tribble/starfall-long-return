@@ -327,9 +327,9 @@ function fitted(parent,F,cloth,name,rows,cols,point){
 }
 
 // A soft bias fold follows the hard edge of the gorget. The two ends tuck
-// under the back plate, leaving the torc and the throat free to turn.
+// under the back plate, leaving the throat free to turn.
 export function collar(chest,F){
-  const fabric=F.hero?silk(F,true):regiment(F,(F.K?F.cloak:F.blue).color.getHex(T.SRGBColorSpace),true);
+  const fabric=regiment(F,(F.K?F.cloak:F.blue).color.getHex(T.SRGBColorSpace),true);
   const side=F.K?-1:1;
   const collar=fitted(chest,F,fabric,'collar',66,22,(u,v)=>{
     const a=(u-.5)*pi*1.46,x=sin(a),z=cos(a);
@@ -343,9 +343,8 @@ export function collar(chest,F){
     const y=2.73-.081*z-v*(.181+.168*z)+run-.024*crease*sin(pi*v)-.562*tuck;
     // The chevrons and inlaid steel project past the simple elliptical
     // throat section. Draw the lower folds over that convex chest profile.
-    const sun=F.solar?.117*max(0,1-2.1*across*across):0;
     const edge=max(0,abs(across)-.353);
-    const support=.883+sun-.22*across*across-.536*(y-2.22)-.61*max(0,y-2.49)+.098*edge;
+    const support=.883-.22*across*across-.536*(y-2.22)-.61*max(0,y-2.49)+.098*edge;
     const front=z*depth;
     const delta=support+.039*crease-front;
     const lift=.5*(delta+sqrt(delta*delta+.0016))*min(1,max(0,(z-.016)*4.55));
@@ -367,15 +366,9 @@ function shoulderFold(chest,F,s,cloth){
   fitted(chest,F,cloth,'shoulder fold',F.n(28,10),F.n(21,7),(u,v)=>{
     const y=sin(pi*u),z=cos(pi*u);
     const fold=.042*sin(18*v+1.86*u)+.017*sin(31*v-2.23*u);
-    if(F.type===13){
-      const width=.178+.149*y+.208*u;
-      const x=.569+.083*u+(v-.5)*width;
-      return [s*F.bulk*x,2.416+.235*y+.042*v+.034*z+fold*.42,F.bulk*(.474*z+fold-.034)];
-    }
-    const breadth=.17+.15*y+.148*u;
-    const x=.683+.092*y+.041*u+(v-.5)*breadth;
-    const height=2.39+y*(.089+fold*.52)+.115*z+.017*sin(pi*v);
-    return [s*x*F.bulk,height,F.bulk*(.082+z*(.541+fold*.618)-.212*(x-.69)*z)];
+    const width=.178+.149*y+.208*u;
+    const x=.569+.083*u+(v-.5)*width;
+    return [s*F.bulk*x,2.416+.235*y+.042*v+.034*z+fold*.42,F.bulk*(.474*z+fold-.034)];
   });
 }
 
@@ -400,10 +393,10 @@ function chestScarf(chest,F,cloth){
       return [-x*bulk,2.416-2.419*u-.039*hang*cos(v*5)-.116*u**25,z*bulk];
     }
     const width=.225+hang*.228;
-    const x=.684+.193*hang+.067*lift-.139*u+(v-.5)*width;
-    const support=.627+.125*hang+.237*lift-.045*u-.354*(x-.674);
+    const x=.608+.136*hang+.076*lift-.083*u+(v-.5)*width;
+    const support=.593+.13*hang+.357*lift-.039*u-.48*(x-.644)-.206*u**22;
     const z=support+ridge*(.392+.608*hang)+.044*sin(pi*v);
-    return [-x*bulk,2.549-2.557*u-.058*hang*cos(v*5),z*bulk];
+    return [-x*bulk,2.437-2.516*u-.058*hang*cos(v*5),z*bulk];
   });
   if(full){
     // Both ends of the folded sash pass behind a gilt clasp on the yoke.

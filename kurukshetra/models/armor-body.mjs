@@ -5,18 +5,18 @@ import {coatDetail} from './armor-etching.mjs';
 import {heraldry,shoulderGuard} from './armor-heraldry.mjs';
 import {stole} from './armor-cloth.mjs';
 import {quiver} from './armor-weapons.mjs';
-import {neckline} from './armor-anatomy.mjs';
+import {bodyFrame} from './armor-anatomy.mjs';
 import {medallion,palmTree,quiverFire,warPlate} from './armor-insignia.mjs';
 import {torso} from './armor-torso.mjs';
 
 export function cuirass(t,F){
   const waist=torso(t,F);
-  const neck=neckline(t,F);
+  const frame=bodyFrame(t,F);
   if(F.type===13){
     if(!F.solar)quiver(t,F);
   }else insignia(t,F);
   return (head,chest,t,cast,motion,hip,arms,pressure)=>{
-    neck?.(head,chest,t,cast,motion,arms,pressure);
+    frame?.(head,chest,t,cast,motion,arms,pressure);
     waist?.(chest,hip);
   };
 }
@@ -29,12 +29,12 @@ function insignia(t,F){
   else if(F.device)heraldry(t,F);
   else if(heavy&&!K){
     if(mid){
-      const crest=group(t,[0,1.939,.176]);
-      crest.scale.set(.853,.805,.918);
+      const crest=group(t,[0,1.91,.202]);
+      crest.scale.set(.804,.779,.859);
       lion(crest,F);
     }else seal(t,[0,1.931,.806],.216);
   }
-  else if(id==='P16'||id==='K16'||id==='K05'||(id==='P15'&&!mid))seal(t,[0,1.936,.801],.329);
+  else if(id==='P16'||id==='K16'||id==='K05'||(id==='P15'&&!mid))seal(t,[0,1.936,.801],id==='P16'?.291:.309);
   else if(id==='P15')medallion(t,F);
   else if(shade){
     for(const s of sides)leaf(t,gold,[0,1.416,.747],.649,.039,s*.652,-.052);
@@ -45,14 +45,20 @@ function insignia(t,F){
   else if(archer)quiver(t,F);
   else if(type!==5&&mid)seal(spine,[0,2.011,.687],.231);
   if(hero&&mid){
-    const robed=type===15||id==='K14'||id==='P25'||id==='K21'||id==='K18';
+    const robed=type===15||id==='P25'||id==='K21'||id==='K18';
     for(const s of sides){
       if(s!==-1&&!robed)continue;
-      const sash=group(t,[.64*s,2.529,.442],[0,.24*s,.012]);
-      if(robed){
-        const at=(u,v)=>[s*(-.13*u+.48*(v-.5)),.074-2.548*u-.09*sin(pi*v),.156+.156*sin(u*pi*1.27)+.029*sin(v*pi*5)+.093*sin(pi*u)**2-.131*(v-.5)];
+      const sash=group(t,[.602*s,2.443,.422],[0,.209*s,.014]);
+      if(robed||id==='K14'){
+        const at=(u,v)=>{
+          const hang=sin(pi*u);
+          const x=.071*hang-.053*u+(v-.5)*(.308+.107*hang);
+          const swell=(1-(1-u)**11)*(1-u)**2.84;
+          return [s*x,.042-2.546*u-.042*hang*sin(pi*v)-.139*u**18,.211+.419*swell+.086*hang
+            +.024*sin(v*pi*5+.73*hang)-.391*x-.072*u-.174*u**18];
+        };
         stole(sash,F,at);
-        if(high){
+        if(high&&robed){
           // Small rosettes lie on the slope of the cloth.
           for(let i=0;i<4;i++){
             const u=.274+i*.153;
@@ -65,7 +71,7 @@ function insignia(t,F){
           }
         }
       }
-      seal(sash,[0,.015,.197],.145,elder?'sun':'gem');
+      seal(sash,[0,.015,.302],.145,elder?'sun':'gem');
     }
   }
 }
@@ -131,20 +137,20 @@ export function pauldron(g,s,F){
   const {id,type,K,heavy,shade,elder,high,mid,ivory,gold,leaf}=F;
   g.name='Pauldron';
   if(type===13)return shoulder(g,s,F);
-  const h=group(g,[0,.057,0],[0,0,.236*s]);
-  h.scale.setScalar(F.device?.866*F.bulk:heavy?1.071:shade?.738:type===5?.856:.904);
-  const articulate=shoulder(h,s,F);
-  const face=group(h,[0,0,0],[0,s*.824,0]);
+  const articulate=shoulder(g,s,F);
+  const h=group(g,[0,-.017,.043],[0,0,-s*.127]);
+  h.scale.setScalar(Math.max(.92,F.bulk)*(F.device?.794:heavy?.759:shade?.718:type===5?.704:.795));
+  const face=group(h,[.052*s,.026,0],[0,s*.539,0]);
   if(F.device||elder){
     // The tall enamel crest needs clearance over the rounded shoulder at
     // its inner corner. Turn it out around its rivet at the outer tip.
-    const tall=['lotus','wing','swan'].includes(F.device)||elder;
-    const fitted=tall?group(h,[-.064*s,0,.117],[0,s*.122,0]):h;
+    const tall=['wing','swan'].includes(F.device)||elder;
+    const fitted=tall?group(h,[-.043*s,.109,.111],[0,s*.091,0]):group(h,[-.017*s,.079,.061]);
     shoulderGuard(fitted,s,F);
     if(mid&&elder)palmTree(group(fitted,[.251*s,.178,.769],[-.261,.32*s,0]),F);
   }else if(heavy){
     // Project the jaws beyond the moving lower rim of the pauldron.
-    if(mid)face.translateZ(.151);
+    if(mid)face.translateZ(.113);
     if(K)elephant(face,F); else lion(face,F);
   }else if(id==='P05'){
     conch(face,s,F);

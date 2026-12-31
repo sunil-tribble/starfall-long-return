@@ -267,8 +267,10 @@ export function performance(h,look) {
     // Let the jaw release before the long exhalation. A tired fighter
     // needs more air and takes longer to regain a resting mouth.
     const gasp=vent**4,unclench=(1-focus)*(1-anchor);
-    const rest=(.0003+.014*gasp+(.046+.067*inhale)*move+(.033+.084*gasp)*fatigue)*unclench+
-      (bhima?(.349-.061*focus+.393*grin)*(1-.92*shock):0);
+    // Bhima almost closes his lips on the inhale. Lead the jaw with
+    // the cheeks on the next laugh, then let it hang as he exhales.
+    const smile=bhima?(.135+.088*vent-.067*focus+.57*grin)*(1-.92*shock):0;
+    const rest=(.0003+.014*gasp+(.046+.067*inhale)*move+(.033+.084*gasp)*fatigue)*unclench+smile;
     const air=((solar?.182:.132)+.084*fatigue)*smooth((exhale-.23)/.77)+.057*breath+
       .116*restAfter+.107*recovery+(archer?.083+.086*windup:.083)*alert;
     // The masseter resists the initial blow, then the jaw drops as
@@ -292,7 +294,9 @@ export function performance(h,look) {
       features.morphTargetInfluences[0]=open;
       // The archers breathe through a narrow slit. Even a rim light
       // reaches very little enamel until the lips part on a gasp.
-      if(!bhima){
+      if(bhima){
+        features.material.color.setScalar(.38+.62*smooth((open-.11)/.56));
+      }else{
         const exposure=duelist?(.64*open+.36*wince-.36)/.49:open*1.25;
         features.material.color.setScalar(.058+(archer?.54:.76)*smooth(exposure));
       }

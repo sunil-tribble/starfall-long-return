@@ -185,11 +185,28 @@ function turban(h){
     return [sin(a)*r+(purple?.051:-.025)*v,rise+twist,(r+.035)*cos(a)-.066-.039*v];
   };
   if(!saffron)jewel(cloth,tone,[0,.89,-.069],width*.964,purple?.362:.272,width*1.023,n(36,14,9),n(17,7,5));
-  const layers=n(purple?8:5,4,3);
+  const layers=n(purple?8:5,4,3),across=n(58,19,10),span=saffron?.625:.344;
+  const hem=(a,j,d)=>point(a,j/(layers-1)-span*.482,d,layers-j);
+  // The lowest turn folds back against the temple. Without this return
+  // the far edge of the wrap is visible from below the brow.
+  grid(cloth,tone,across,2,(u,v)=>{
+    const p=hem(tau*u,0,.026-(purple?.19:.122)*(1-v));
+    p[1]+=.059*(1-v)**2;
+    return [...p,.27+.28*v];
+  });
   for(let j=0;j<layers;j++){
     const t=j/(layers-1),lifted=layers-j;
-    const at=(a,v,d=0)=>point(a,t+(saffron?.625:.344)*(v-.482),.031*sin(PI*v)+.027+.008*t+d,lifted);
-    grid(cloth,tone,n(58,19,10),n(9,4,2),(u,v)=>{
+    const at=(a,v,d=0)=>{
+      const p=point(a,t+span*(v-.482),.031*sin(PI*v)+.027+.008*t+d,lifted);
+      // The turns tilt in different directions. Carry the upper selvage
+      // behind the next hem wherever the two folds would pull apart.
+      if(j+1<layers){
+        const gap=hem(a,j+1,0)[1]+.046-point(a,t+span*.518,0,lifted)[1];
+        p[1]+=max(0,gap)*v*v;
+      }
+      return p;
+    };
+    grid(cloth,tone,across,n(9,4,2),(u,v)=>{
       const a=u*tau;
       const pleat=sin(16*v+2*sin(a*3+j)+.7*sin(14*a));
       return [...at(a,v,.006*pleat),.59+.287*sin(PI*v)+.087*pleat];

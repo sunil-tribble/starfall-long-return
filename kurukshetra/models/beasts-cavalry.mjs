@@ -1,4 +1,4 @@
-import {cuirass,limb as riderLimb,visor} from './beasts-riders.mjs'
+import {cuirass,limb as riderLimb,visor,lanceStroke} from './beasts-riders.mjs'
 import {torso,horseBreast} from './beasts-anatomy.mjs'
 import {PI,tau,sin,cos,abs,sides,X,Y,Z,O,mul,mix,sub,offset,node,joint,frame,span,cat,crewFace} from './beasts-forge.mjs'
 import {locks,barding,banner} from './beasts-textiles.mjs'
@@ -367,24 +367,13 @@ function helm(k,g){
     loft(g,m.old,[[.637,.141,.118],[.658,.129,.107,.012],[.675,.095,.083,.022]],pick(22,8))
     loft(g,m.gold,[[.662,.12,.103,.016],[.673,.113,.095,.019],[.682,.094,.084,.022]],pick(22,8))
   }
-  if(full){
-    const clasp=node(g,[0,.651,.122],[-.214,0,0])
-    k.hub(clasp,[0,0,0],Z,.029,p)
-    for(const s of sides){
-      wire(g,m.trim,[[s*.004,.637,.132],[s*.091,.648,.115],[s*.133,.651,.068]],.004)
-      for(let i=0;i<4;i++){
-        const a=(i+.77)*.227
-        rivet(g,[s*.117*sin(a),.657,.115*cos(a)+.012],Z,.006)
-      }
-    }
-  }
   loft(h,m.black,[[-.119,.065,.039,-.048],[-.079,.091,.075,-.049],[.013,.108,.088,-.047],[.09,.117,.115,-.025]],pick(16,8,6),.806)
   loft(h,m.shell,[[.063,.131,.168],[.074,.152,.18],[.121,.132,.151],[.181,.071,.088],[.186,.031,.038]],pick(18,9,6),.837)
   for(const s of sides) {
     const side=frame(h,[s*.085,0,0],[0,0,-s],Y)
     relief(side,m.plate,[[.112*s,.046],[-.119*s,.042],[-.119*s,-.041],[-.014*s,-.113],[.124*s,-.045]],.032,.092)
     if(full){
-      k.hub(side,[.036*s,-.016,.041],Z,.034,p)
+      k.hub(side,[.004*s,.009,.052],Z,.037,p)
       wire(side,m.gold,[[s*-.091,-.054,.036],[s*-.014,-.092,.036],[.092*s,-.046,.036]],.005)
       const strap=span(15,u=>cat([[s*.099,-.033,.052],[s*.074,-.076,.065],[s*.048,-.108,.069],[s*.024,-.115,.072],[0,-.116,.073]],u))
       sweep(h,m.hide,strap.map(pt=>[...pt,.006,.008]),7,Z,true)
@@ -394,7 +383,7 @@ function helm(k,g){
         [-.049*s,-.031,.031,.011,.024],[.057*s,.01+j*.027,.017,.019,.022],[(.194-.026*j)*s,.047+j*.036,.002,.001,.001]
       ],6)
     }
-    const points=[[0,.079,.164],[s*.081,.085,.151],[s*.156,.047,.069],[s*.137,.03,-.034]]
+    const points=[[0,.079,.164],[s*.081,.085,.151],[s*.156,.047,.069],[s*.129,.055,-.034]]
     sweep(h,m.gold,points.map((pt,i)=>[...pt,i===3?.008:.019]),pick(7,4,3))
     sweep(h,m.glass,[[0,.061,.164,.003],[s*.088,.055,.151,.004],[s*.137,.039,.086,.003]],pick(8,4,3))
     if(mid){
@@ -407,7 +396,7 @@ function helm(k,g){
           [s*.084,-.061,.078],[s*.061,-.093,.061],[s*.042,-.105,.067]],t)),.003)
         for(let i=0;i<4;i++)rivet(h,[s*(.099-.003*i),.012-.017*i,.096-i*.002],Z,.003)
       }
-      sweep(h,p?m.shell:m.dark,[[s*.129,.066,.027,.037],[s*.132,.134,-.083,.037],[s*.113,.183,-.229,.003]])
+      sweep(h,p?m.shell:m.dark,[[s*.142,.073,.008,.029],[s*.157,.143,-.099,.037],[s*.113,.183,-.229,.003]])
       if(full) for(let i=0;i<4;i++)rivet(side,[s*(i*.049-.071),.021,.035],Z,.007)
     }
   }
@@ -420,7 +409,7 @@ function helm(k,g){
       relief(brow,p?m.cloth:m.shell,[[0,-.016],[.018,.018],[0,.081],[-.018,.018]],.014,.187)
       oval(brow,m.light,[0,.017,.017],[.009,.012,.005],8)
       for(const s of sides){
-        const cheek=frame(h,[.101*s,-.016,.079],[.577,0,-.817*s],Y)
+        const cheek=frame(h,[.103*s,-.016,.054],[.577,0,-.817*s],Y)
         relief(cheek,m.shell,[[s*-.032,.043],[s*.051,.053],[s*.064,-.036],[s*-.019,-.085],[s*-.031,-.046]],.014,.139)
         for(let j=0;j<3;j++){
           const y=-j*.015,x=(-.024+j*.006)*s
@@ -546,7 +535,7 @@ function reins(k,seat,rider,skull,grip){
   }
 }
 function rider(k,skull){
-  const {p,m,pick,body,mid,full,loft,oval,wire,relief,lotus,rivet,motion}=k
+  const {p,m,pick,body,mid,full,loft,oval,wire,relief,rivet,motion}=k
   // The lance hand rotates about the haft. The other closes around the
   // origin of the two reins, so the straps emerge between the fingers.
   function glove(base,s){
@@ -642,17 +631,13 @@ function rider(k,skull){
           k.shell(shoe,p?m.plate:m.shell,[[.066+t,.081-.12*t,.096-.241*t,-.031],[.113+t,.077-.106*t,.082-.191*t,-.033],[.127+t,.067-.133*t,.071-.142*t,-.036]],10,.787)
           wire(shoe,m.gold,span(8,u=>[(.077-.106*t)*cos(PI*u),-.027+(.084-.177*t)*sin(PI*u),.113+t]),.004)
         }
-        const flank=frame(seat,[s*.433,-.206,.178],[0,0,-s],Y)
-        relief(flank,p?m.shell:m.dark,[[-.08,.062],[.056,.105],[.093,.036],[.043,-.068],[-.07,-.102]],.038,.111)
-        k.disk(flank,m.gold,[0,.015,.039],Z,.032,.011,8)
-        k.disk(flank,m.cloth,[0,.015,.045],Z,.024,.009,8)
       }
     }
   }
   for(const s of sides){
-    const a=[s*.22,.563,0]
-    const b=s===1?[.321,.309,.154]:p?[-.321,.342,-.157]:[-.418,.656,-.246]
-    const c=s===1?grip:p?[-.461,.319,.121]:[-.482,.952,-.334]
+    const a=[s*.228,.556,0]
+    const b=s===1?[.321,.309,.18]:offset(a,-.192,-.256,0)
+    const c=s===1?grip:offset(b,0,0,.352)
     const limb=s===1?g:joint(g,a,'Lance arm')
     const part=s===1?g:node(limb,mul(a,-1))
     const hinge=joint(part,b,s===1?'Rein elbow':'Lance elbow')
@@ -670,59 +655,11 @@ function rider(k,skull){
         grasp.copy(wrist.position).applyQuaternion(hinge.quaternion).add(hinge.position)
       })
     }
-    const shoulder=node(part,[s*.222,.569,0])
-    shoulder.scale.set(.843,.903,.894)
-    loft(shoulder,m.shell,[[-.092,.123,.16,0,s*.034],[-.012,.136,.181,0,s*.039],
-      [.044,.119,.152,0,s*.034],[.085,.091,.121,0,s*.016],[.108,.032,.063,0,-s*.019]],pick(19,8,5),.863)
-    if(mid){
-      const epaulet=frame(shoulder,[.121*s,.006,0],[0,0,-s],Y)
-      relief(epaulet,p?m.shell:m.plate,[[-.134,-.046],[-.117,.042],[0,.088],[.117,.042],[.134,-.046],[0,-.094]],.034,.119)
-      if(full)lotus(epaulet,[0,.001,.041],.058)
-      loft(shoulder,m.gold,[[-.09,.129,.161,0,s*.034],[-.064,.133,.171,0,s*.035]],pick(19,7),.859,false,false)
-      if(full){
-        loft(shoulder,m.old,[[-.092,.133,.162,0,s*.034],[-.084,.133,.168,0,s*.034]],19,.857,false,false)
-        for(const d of sides){
-          const roll=span(14,u=>cat([[s*.181,-.036,d*.045],[s*.163,.021,d*.078],
-            [s*.121,.065,d*.091],[s*.063,.092,d*.082],[-s*.003,.103,d*.069]],u))
-          wire(shoulder,m.old,roll,.006)
-          wire(shoulder,m.gold,roll.map(pt=>offset(pt,0,.002,d*.004)),.003)
-          for(let i=0;i<4;i++){
-            const a=(i+.36)*.294
-            rivet(shoulder,[s*(.034+.131*sin(a)),-.074,d*.168*cos(a)],[s*sin(a),0,d*cos(a)],.007,m.old)
-          }
-        }
-      }
-      if(full)for(const side of sides){
-        wire(epaulet,m.old,[[0,-.073,.036],[.091*side,-.042,.034],[.091*side,.024,.036],[.043*side,.058,.035]],.004)
-        for(let i=0;i<3;i++)rivet(epaulet,[.105*side,-.029+i*.028,.036],Z,.007)
-      }
-    }
     if(s===-1) {
       const weapon=joint(fore,c,p?'Sun lance':'Hook')
-      const inverse=new T.Quaternion()
       if(full)glove(weapon,s)
       spear(k,weapon)
-      motion.push(({breath,phase,move,attack,style,brace,recoil})=>{
-        // Upright on the parade line, couched on the charge. Roll the
-        // shaft outward so the pommel stays clear of the saddle.
-        const carry=(style===1?-.988:style===2?.235:style===3?-.474:0)*(1-attack)**2*(1-.49*move)
-        const after=sin(PI*attack)*attack,ride=move*sin(phase*tau+.174)
-        // Extend the elbow through the strike. Set the point in the
-        // rider's frame, then counter-rotate at the wrist to preserve
-        // aim as the two arm segments swing under the shaft.
-        const tilt=(p?-1.342:2.538)*attack+(p?.093:.187)*after+.057*ride
-        limb.rotation.x=tilt-.21*carry+(p?.153:-.277)*brace-.108*recoil
-        limb.rotation.y=-.097*attack-.139*after+.033*cos(.841*breath)
-        limb.rotation.z=.191*carry+.047*ride+(p?.042:-.153)*after
-        hinge.rotation.x=(p?1.066:-.261)*attack-.091*brace-.046*ride+.038*cos(breath)-.161*recoil
-        hinge.rotation.y=-.134*attack-.097*brace+.061*ride
-        weapon.rotation.set(carry+(p?-.371:-.229)+.024*cos(breath)-move*(.156+.048*sin(phase*tau))+
-          (p?.055:-.037)*attack+.081*after-.115*brace-.199*recoil,
-          -.062-.081*carry+.263*attack+.027*cos(breath),
-          -.29*carry+.069*ride+(p?.129:-.263)*after,'YXZ')
-        weapon.quaternion.premultiply(inverse.copy(limb.quaternion).invert())
-        weapon.quaternion.premultiply(inverse.copy(hinge.quaternion).invert())
-      })
+      motion.push(lanceStroke(p,limb,hinge,weapon))
     }
   }
   helm(k,g)

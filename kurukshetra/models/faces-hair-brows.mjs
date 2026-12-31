@@ -14,45 +14,50 @@ export function eyebrows(h){
   const high=id==='P14'||id==='K14'||id==='K19'||id==='K22';
   const arjuna=id==='P13',karna=id==='K13',archer=arjuna||karna;
   const stern=archer||id==='K16';
-  const fullness=elder?1.31:fine?.79:arjuna?.89:karna?1.1:h.soldier?.88:1;
-  const thickness=arjuna?.693:karna?.816:fine?.9:elder?1.09:h.soldier?1.29:1.1;
-  const lean=archer?.77:1.12;
+  const soft=id==='P05'||id==='K08'||id==='P03'||id==='P21';
+  const grey=elder||id==='K23'||id==='P25'||id==='K20'||id==='K09'||id==='P08';
+  const fullness=elder?1.25:fine||soft?.79:arjuna?.89:karna?1.1:h.soldier?.96:high?1.22:1;
+  const thickness=arjuna?.693:karna?.816:fine||soft?.77:elder?1.03:h.soldier?1.04:.938;
+  const lean=archer?.77:elder?.642:.871;
   const start=hair.position.length;
   const length=arjuna?.746:high||id==='P16'?.731:elder?.708:stern?.668:.677;
-  const count=archer?249:h.soldier?77:elder?182:fine?113:high||stern||id==='P16'?184:155;
+  const count=archer?249:h.soldier?98:elder?219:fine?149:high||stern||id==='P16'?207:177;
   for(const side of sides){
-    const loft=(archer?.004:.008)*(rand()-.5);
+    const loft=(archer?.004:.006)*(rand()-.5);
     // Arjuna's low brow sweeps nearly straight out to the temple.
     // Karna's thicker arch rises earlier, then turns over the socket.
     const arch=u=>{
       if(arjuna)return .495+.039*u+.008*bell(u,.786,.265)-.143*Math.max(0,u-.897)**2;
       if(karna)return .507+.014*u+.021*bell(u,.676,.321)-.135*Math.max(0,u-.804)**2;
-      return (h.soldier?.511:.504)+(h.soldier?.014:high?.041:stern?.028:.026)*u+
-        (stern?.012:.008)*bell(u,.753,.219)-.293*Math.max(0,u-.802)**2;
+      if(elder)return .513+.026*u+.008*bell(u,.419,.234)-.121*Math.max(0,u-.698)**2;
+      if(fine||soft)return .514+.021*u+.015*bell(u,.694,.221)-.169*Math.max(0,u-.736)**2;
+      if(high)return .504+.036*u+.014*bell(u,.642,.23)-.259*Math.max(0,u-.75)**2;
+      return (h.soldier?.511:.505)+(h.soldier?.017:stern?.032:.023)*u+
+        (stern?.009:.011)*bell(u,.692,.237)-.174*Math.max(0,u-.721)**2;
     };
     for(let i=0;i<count;i++){
       const t=(i+rand())/count;
       // Pack short, upright hairs along the inside edge. Stagger both
       // the starts and the turn into the longer, flatter outer row.
-      const u=archer?t*(.76+.24*t):t;
-      const base=archer?.073+.078*rand():.084+.044*rand();
+      const u=t*(.76+.24*t);
+      const base=(fine?.096:high?.062:.073)+.078*rand();
       const bush=(.0177-.005*u)*fullness*(1-.39*u**5);
       const row=(rand()*2-.914)*bush;
-      const inner=archer?bell(u,.023,.163):0;
+      const inner=bell(u,.023,.163);
       const tuft=sin(u*49+side)*.0024+.0017*cos(u*27-2*side);
-      const lengthwise=(.455+.779*rand())*(elder?1.18:1);
-      const extent=archer?.041+.089*Math.min(u*3.65,1):.049+.142*Math.min(u*2.9,1);
+      const lengthwise=(.455+.779*rand())*(elder?1.26:soft?.86:1);
+      const extent=.041+(archer?.089:.106)*Math.min(u*3.65,1);
       const run=extent*lengthwise*(1-.54*u**5);
-      const curl=(archer?.013*inner:.023*bell(u,.05,.216))
+      const curl=(archer?.013*inner:.018*bell(u,.047,.174))
         -(arjuna?.003:.009)*bell(u,1,.286)+(elder?.03:archer?.017:.018)*(rand()-.46);
       const tilt=(.003+.006*rand())*(archer?.72:1);
       // At the nasal root the hairs start upright then lie down over
       // one another. Break up their parting in small converging tufts.
-      const turn=archer?.53*inner+.165*cos(37*u+side):0;
+      const turn=.53*inner+.165*cos(37*u+side);
       const w=(.00043+.00051*rand())*thickness*(1-.32*u**7-.17*inner);
-      const silver=elder&&rand()>.53;
-      const color=elder?(silver?0xd3c4b0:0x735e50):
-        i%5===0?0x46312a:hairTone>0x5e554b?0x473531:hairTone;
+      const silver=grey&&rand()>(elder?.48:.84);
+      const color=silver?0xd3c8bc:elder?0x685953:i%5===0?0x46312a:
+        hairTone>0x5e554b?0x473531:hairTone;
       let x,y,z,dx,dy,dz;
       grid(hair,color,1,h.soldier?3:4,(s,v,j)=>{
         if(!j){
@@ -61,7 +66,7 @@ export function eyebrows(h){
           const rise=row*(1-lean*v)+curl*v+.66*tilt*sin(PI*v);
           const height=arch(u+run*arc/length)+loft+tuft+rise;
           [x,y,z]=surface(angle,height);
-          const r=(archer?.0029:.0041)*v+.72*tilt*sin(PI*v)-.00024;
+          const r=(elder?.0054:.0029)*v+.72*tilt*sin(PI*v)-.00024;
           x+=r*sin(angle); z+=r*cos(angle);
           const tangent=run*(1-turn*(1-2*v));
           const a=Math.atan2(curl-lean*row+.023*tangent+.66*tilt*PI*cos(PI*v),.303*tangent);

@@ -97,8 +97,11 @@ function write4(batch, x, y, z, w) {
 }
 
 function submit({ body, rows, count }, stride) {
-  body.visible = count > 0;
-  if (!count) return;
+  body.visible = count > 0 || body.castShadow;
+  if (!count) {
+    if (body.castShadow) body.geometry.instanceCount = 0;
+    return;
+  }
   rows.updateRange.count = count * stride;
   rows.needsUpdate = true;
   if (body.isPoints) body.geometry.setDrawRange(0, count);
@@ -160,6 +163,11 @@ export class Ranks {
     this.batches = [];
     if (renderer?.shadowMap) bindShadows(scene, renderer.shadowMap, this.batches);
     this.envelope = new T.Sphere();
+    this.view = new T.Frustum();
+    this.bounds = new T.Box3();
+    this.transform = new T.Matrix4();
+    this.scale = new T.Vector3();
+    this.angles = new T.Euler(0, 0, 0, 'YXZ');
     this.close = [];
     this.portraits = [];
   }
@@ -210,10 +218,9 @@ export class Ranks {
       if (rig.infantry && rig.unit.kind) rig.interval = STATS[rig.unit.kind].period / DT;
       rig.drives = low.drives;
       rig.full = high;
-      // The rig is normalized to one longest axis. Leave a second span
-      // for the weapon, gait and cloth outside its rest pose.
-      for (const group of rig.ranks) {
-        group.radius = 2 * rig.unit.span;
+      for (const [level, group] of rig.ranks.entries()) {
+        if (level >= 3) group.bounds = (level >= 5 ? high : low).bounds;
+        group.span = rig.unit.span;
         if (!this.renderer?.shadowMap) continue;
         const color = (group.color = group.body.geometry);
         const depth = (group.depth = new T.InstancedBufferGeometry());
@@ -389,16 +396,30 @@ export class Ranks {
     }
   }
 
+  // Match the YXZ basis and individual scale in field-armor's posture().
+  posedBounds({ rows, span, bounds }, i) {
+    const { array, stride } = rows;
+    const k = i * stride;
+    this.angles.set(array[k + 4], array[k + 3], array[k + 5]);
+    const scale = span * (0.956 + 0.088 * array[k + 8]);
+    this.transform.makeRotationFromEuler(this.angles).scale(this.scale.setScalar(scale));
+    this.transform.setPosition(array[k], array[k + 1], array[k + 2]);
+    // Include roundoff in both the Float32 palette and world projection.
+    return this.bounds.copy(bounds).applyMatrix4(this.transform).expandByScalar(0.005);
+  }
+
   casts(group) {
     const { rows, count, depth } = group;
     const { array, stride } = rows;
     const volume = this.light.shadow.getFrustum();
     const sphere = this.envelope;
-    sphere.radius = group.radius;
+    // Leave a second span for weapon, gait and cloth outside the rest pose.
+    sphere.radius = 2 * group.span;
     let kept = 0;
     for (let i = 0; i < count; i++) {
       sphere.center.fromArray(array, i * stride);
       if (!volume.intersectsSphere(sphere)) continue;
+      if (group.bounds && !volume.intersectsBox(this.posedBounds(group, i))) continue;
       if (!depth) return true;
       // Until a hole opens in the caster list, the color stream already
       // contains the correct prefix. Allocate a separate stream only then.
@@ -418,9 +439,30 @@ export class Ranks {
     return true;
   }
 
+  // The broad projection also admits aircraft above a low camera's frame.
+  // Compact only the color stream. An offscreen unit can still cast a shadow.
+  crop(group) {
+    const { rows, count, depth } = group;
+    const { array, stride } = rows;
+    let kept = 0;
+    for (let i = 0; i < count; i++) {
+      if (!this.view.intersectsBox(this.posedBounds(group, i))) {
+        if (group.body.castShadow && !group.casters && i < depth.instanceCount) {
+          group.casters = rankRows(depth, rows.count);
+          group.casters.array.set(array.subarray(0, depth.instanceCount * stride));
+        }
+        continue;
+      }
+      if (kept !== i) rows.copyAt(kept, rows, i);
+      kept++;
+    }
+    group.count = kept;
+  }
+
   // Keep the live rows unique across roles sharing an airframe. Assign
   // them first to the subject and then the largest figures near center.
-  finish(shadows) {
+  finish(shadows, projection) {
+    if (projection) this.view.setFromProjectionMatrix(projection);
     this.close.sort((a, b) => b.score - a.score);
     for (const slot of this.close) {
       this.march(slot.rig, slot, slot.pixels, slot.id, this.n < portraitCount);
@@ -436,8 +478,9 @@ export class Ranks {
     submit(this.map, 4);
     submit(this.contacts, 4);
     for (const b of this.batches) {
-      submit(b, b.rows.stride);
       b.body.castShadow = shadows && b.near && this.casts(b);
+      if (projection && b.bounds && b.count && (b.depth || !b.body.castShadow)) this.crop(b);
+      submit(b, b.rows.stride);
     }
   }
 }

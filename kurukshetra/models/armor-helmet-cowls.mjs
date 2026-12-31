@@ -9,16 +9,18 @@ export function cowl(h,F,halves){
   const weaver=id==='K05';
   const cloth=(u,v,lift=0)=>{
     const a=(v-.5)*4.911,s=sin(a),c=cos(a);
-    const fall=Math.max(0,-c);
-    const pull=(1-u)**2;
-    const ridge=Math.exp(-Math.abs(a)*(weaver?1.96:3.35));
-    const peak=weaver?.047:.179;
-    const fold=.014*cos(10*a+2*u)+.009*cos(16*a-7*u)+.029*sin(14*u+.66*a);
-    const close=1-.998*u**5;
-    const r=close*((weaver?.625:.603)+fold+lift+.055*sin(u*pi));
-    const crown=(weaver?.068:.01)+peak*ridge*pull+.065*sin(u*pi);
-    return [s*r*(1+.262*fall+.143*c*pull+(weaver?.049:0)),.433+.086*sin(pi*u)+c*r+Math.max(0,c)*crown*close-.132*fall,
-      .278+.374*c-1.157*u+.11*pull*ridge+.265*fall+(.036*sin(4*a-4*u)-(weaver?.064:0))*pull];
+    const fall=Math.max(0,-c),pull=(1-u)**3;
+    const ridge=Math.exp(-Math.abs(a)*(weaver?1.87:2.94));
+    const fold=.013*cos(10*a+2*u)+.007*cos(16*a-7*u)+.024*sin(14*u+.66*a);
+    // Gather every meridian into the same point behind the skull. The
+    // overhanging peak can then dip toward the eyes without opening the back.
+    const close=Math.sqrt(1-u**6);
+    const r=(weaver?.652:.624)+fold+lift+.046*sin(u*pi);
+    const crown=weaver?-.12+.058*ridge:-.36+.272*ridge;
+    const height=.401+.14*sin(pi*u);
+    return [s*close*r*(1+.164*fall-(weaver?.073:.124)*pull),
+      height+close*(c*r+Math.max(0,c)*pull*crown-.112*fall),
+      -.821*u+(1-u)*(.394+.31*c+.079*ridge+.267*fall+.039*sin(4*a-4*u))];
   };
   if(high){
     hood(h,F,cloth);
@@ -42,8 +44,15 @@ export function cowl(h,F,halves){
   // A side view otherwise sees straight through the back of the cowl.
   for(const side of [0,1]){
     const seam=range(n(23,8,4),(_,u)=>cloth(u,side));
-    strip(h,F.dark,[seam,seam.map(([x,y,z])=>[x*.61,y*.26+.07,z-.173]),
-      seam.map(([x,,z])=>[x*.37,-.11,z-.231])]);
+    strip(h,F.cloak,[seam,seam.map(([x,y,z])=>[x*.821,y*.32-.041,z-.061]),
+      seam.map(([x,,z])=>[x*.51,-.27,z*.772])]);
+    if(high){
+      const lining=range(17,(_,v)=>range(7,(_,t)=>{
+        const [x,y,z]=cloth(.084,side+(1-2*side)*v*.323);
+        return [x*(1-.576*t),y-.23*t,z-.454*t];
+      }));
+      strip(h,F.dark,lining);
+    }
   }
   const base=weaver?brass:iron;
   for(const half of halves){
@@ -104,7 +113,12 @@ export function lotus(h,F,halves){
       F.panel(half,blue,plate,.053,.042);
       if(!mid)continue;
       thread(half,k?brass:gold,plate.slice(0,3),.008,11);
-      if(high)thread(half,gold,[[.012,.661+lift,.546-.06*k],[.102,.785+lift,.487-.071*k],plate[2]],.005,9);
+      if(high){
+        // Follow the actual flange, including the stepped return at its tip.
+        const [a,b,c]=plate;
+        const vein=range(13,(_,t)=>a.map((v,i)=>v*(1-t)**2+2*b[i]*t*(1-t)+c[i]*t*t));
+        thread(half,brass,vein.map(([x,y,z],i)=>[x,y+.015,z+.016*sin(i*pi/12)]),.004,12);
+      }
     }
   }
   if(high)F.rosette(h,[0,.943,.438],.048);
@@ -182,5 +196,4 @@ export function serpent(h,F,halves){
       F.orb(half,F.lens,[.331,.51,.263],.022,.023,.014,8);
     }
   }
-  F.seal(h,[0,.875,.516],.076);
 }

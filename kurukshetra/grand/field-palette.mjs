@@ -196,6 +196,17 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0, ranks = fa
   }
   geo.setAttribute('joint', new T.BufferAttribute(joint, 1));
   const joints = [...slots.keys()];
+  // Rigid parts stay inside the union of their posed boxes, even between
+  // palette rows. Infantry also deform in the shader and need a wider bound.
+  const boxes = ranks && !landmarks && joints.map(() => new T.Box3());
+  const bounds = boxes && new T.Box3();
+  const box = boxes && new T.Box3();
+  if (boxes) {
+    const point = new T.Vector3();
+    for (let i = 0; i < joint.length; i++) {
+      boxes[joint[i]].expandByPoint(point.fromBufferAttribute(geo.attributes.position, i));
+    }
+  }
   // Read planted boot centers once in normalized model space. Weapons
   // change the center of the hull, particularly on wide bow silhouettes.
   let soles;
@@ -236,6 +247,7 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0, ranks = fa
       // modelGeometry has already transformed each vertex into the rest
       // pose. Undo that transform before applying this sample's joint.
       const m = delta.multiplyMatrices(joints[i].matrixWorld, inverse[i]).elements;
+      if (boxes) bounds.union(box.copy(boxes[i]).applyMatrix4(delta));
       for (let j = 0; j < 3; j++) {
         data[offset++] = m[j];
         data[offset++] = m[j + 4];
@@ -298,6 +310,7 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0, ranks = fa
   // The normalized root never moves. Its hull panels have no animated
   // ancestor and every row, including live portraits, is the identity.
   palette.userData.fixedJoint = slots.get(root) ?? -1;
+  if (bounds) geo.userData.bounds = bounds;
   if (landmarks) palette.userData.landmarks = landmarks;
   if (inlay) {
     geo.setAttribute('inlay', inlay);

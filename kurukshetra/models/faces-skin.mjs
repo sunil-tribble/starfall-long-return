@@ -289,15 +289,17 @@ const body = `
     float line=skinRest.y+.12*skinRest.z+.012*tissue.a+.003*grain.a;
     float collar=line-.24*skinRest.x*skinRest.x+.016*cells.b;
     float ridge=min(abs(collar-2.757),abs(collar-.063*skinRest.x-2.824));
-    float folds=throat*(1.-smoothstep(.0015,.008,ridge));
+    // Small creases break into the grain and fade over the nape.
+    float foldDepth=smoothstep(.308,.652,tissue.g+.31*(cells.a-.5));
+    float folds=throat*foldDepth*smoothstep(-.141,.152,skinRest.z)*(1.-smoothstep(.0015,.01,ridge));
     float shadow=throat*smoothstep(2.74,2.89,line);
     surfaceExposure=1.-.63*shadow;
-    diffuseColor.rgb*=.99-.14*folds+.84*(grain.r-.51)+.64*(cells.r-.51)
+    diffuseColor.rgb*=.99-.067*folds+.84*(grain.r-.51)+.64*(cells.r-.51)
                          -.48*(cells.b-.49)-.35*(grain.b-.49);
     diffuseColor.rgb*=1.-.26*shadow;
     oil=.14+.41*tissue.g+.23*(cells.a-.51);
-    strain=folds*.14;
-    relief=.16*vessel-.30*tanAmount-.41*folds;
+    strain=folds*.088;
+    relief=.16*vessel-.30*tanAmount-.29*folds;
     float flush=.003+.78*(tissue.a-.5);
     translucency=.195;
     thin=0.;

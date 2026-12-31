@@ -191,14 +191,16 @@ export class GrandField {
     if (portrait && distance < 5.5) {
       const u = Math.min(1, (5.5 - distance) / 3.4);
       const t = u * u * (3 - 2 * u), sun = actor.side;
-      mark.set(sun ? .73 : -.65, sun ? .49 : .26, -1).normalize().applyQuaternion(camera.quaternion);
+      mark.set(sun ? .73 : -.65, sun ? .56 : .36, -.87).normalize().applyQuaternion(camera.quaternion);
       rim.position.lerp(mark, t);
       rim.color.setRGB(.39 + (sun ? .61 : .39) * t, .63 + (sun ? .014 : .25) * t, sun ? 1 - .62 * t : 1);
-      rim.intensity += t * (sun ? 1.03 : 1.55);
-      fill.position.lerp(mark.set(sun ? -.83 : .86, .42, .69), t);
+      rim.intensity += t * (sun ? 1.22 : 1.3);
+      // A low bounce clears the brow when the chin drops into the
+      // draw. Retain a little side incidence to model the cheek.
+      fill.position.lerp(mark.set(sun ? -.69 : .78, sun ? .22 : .32, .94), t);
       fill.color.g += ((sun ? .825 : .84) - fill.color.g) * t;
       fill.color.b += ((sun ? .633 : .69) - fill.color.b) * t;
-      fill.intensity += ((sun ? 1.55 : .76) - fill.intensity) * t;
+      fill.intensity += ((sun ? 1.86 : .84) - fill.intensity) * t;
     }
     fill.position.applyQuaternion(camera.quaternion).add(center);
     // A close lens must still resolve the legions beyond the two fighters.
@@ -353,7 +355,7 @@ export class GrandField {
         (dx * dx + dy * dy) / (d * d)
       );
     }
-    ranks.finish(this.key.castShadow);
+    ranks.finish(this.key.castShadow, this.projection);
     this.effects.draw(feed, tick, this);
     this.heroEffects.draw(a, b, tick, focal, this);
     this.sky.update((tick - 1) / 20, camera);

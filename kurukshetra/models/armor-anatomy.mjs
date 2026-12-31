@@ -1,6 +1,6 @@
 import {powerGrip,palmShell,phalanx,opposedThumb} from './armor-gauntlet.mjs';
 import {group,sides,pi,sin,cos} from './armor-forge.mjs';
-import {archerFrame} from './armor-frame.mjs';
+import {shoulderFrame} from './armor-frame.mjs';
 import {cranium} from './faces-likeness.mjs';
 
 const relief=(value,width)=>Math.exp(-(value*value)/(width*width));
@@ -16,22 +16,27 @@ function tint(piece,f){
   }
 }
 
+export function bodyFrame(trunk,F){
+  if(F.high)return shoulderFrame(trunk,F);
+  // The distant palette assigns each vertex to one joint. Return to
+  // head width above the collar regardless of the breadth of the chest.
+  F.shell(trunk,F.hero?F.skinDetail:F.dark,[[1.804,.825,.409],[2.211,.922,.354],[2.423,.791,.32],
+    [2.567,.623,.285],[2.681,.337,.272,.069],[2.841,.237,.227,.083],[3.118,.18,.167,.118]],
+    F.mid?18:10,([x,y,z])=>{
+      const taper=1+(1/F.bulk-1)*Math.min(1,Math.max(0,(y-2.62)/.27));
+      return [x*taper,y,z*taper];
+    });
+}
+
+// The cosmic form has five pairs of arms on a separate shoulder rack.
 export function neckline(chest,F){
-  const {n,high,mid,heavy,skinDetail:skin,brass,gold,light,lens,iron,ivory,shell,orb,thread,range}=F;
-  if(F.type===13){
-    if(high)return archerFrame(chest,F);
-    // A single rigid joint per vertex in the distant field palette.
-    shell(chest,skin,[[1.804,.825,.409],[2.211,.922,.354],[2.423,.791,.32],
-      [2.567,.623,.285],[2.681,.337,.272,.069],[2.841,.237,.227,.083],[3.118,.18,.167,.118]],n(0,18,10));
-    return;
-  }
+  const {n,high,mid,skinDetail:skin,brass,gold,light,lens,iron,ivory,shell,orb,thread,range}=F;
   if(!mid){
     shell(chest,skin,[[2.401,.582,.413],[2.584,.405,.341],[2.834,.245,.244,.021],[3.074,.235,.229,.047]]);
     return;
   }
   // The trapezius fans out toward the shoulder. The paired neck muscles
   // climb from either clavicle around the side of the neck to the ear.
-  const width=heavy?1.078:1;
   const profile=[
     [2.418,.559,.409,-.048],[2.497,.481,.366,-.041],[2.536,.393,.326,-.034],
     [2.581,.352,.293,-.021],[2.631,.315,.272,-.014],[2.689,.277,.249,-.003],
@@ -53,7 +58,7 @@ export function neckline(chest,F){
     // A broad cuirass needn't have a correspondingly broad jaw. Return
     // to the anatomical width of the head above the collar.
     const top=Math.max(0,Math.min(1,(y-2.688)/.202));
-    const fit=width+(1/F.bulk-width)*top*top*(3-2*top);
+    const fit=1+(1/F.bulk-1)*top*top*(3-2*top);
     return [(x+bulge*u)*fit,y,(z+bulge*v)*(1+(1/F.bulk-1)*top)];
   });
   if(high)tint(neck,(x,y,z)=>{
@@ -64,7 +69,7 @@ export function neckline(chest,F){
     return [shade+fiber+.027,shade+fiber,shade+fiber-.014];
   });
   // A close-fitting torc follows the low point at the base of the throat.
-  const loop=(a,dy=0,r=0)=>[width*(.313+r)*sin(a),2.726-.076*cos(a)+dy,(.299+r)*cos(a)-.009];
+  const loop=(a,dy=0,r=0)=>[(.313+r)*sin(a),2.726-.076*cos(a)+dy,(.299+r)*cos(a)-.009];
   thread(chest,gold,range(n(43,19,8),(_,u)=>loop(u*2*pi)),.038,n(48,24,8));
   if(high){
     thread(chest,brass,range(46,(_,u)=>loop(u*2*pi,-.048,.017)),.034,52);
@@ -140,94 +145,15 @@ function throat(mesh,width,jaw){
   };
 }
 
+// Only the rigid field palette uses a separate upper arm. Its outer
+// edges tuck behind the pauldron and the elbow cup.
 export function upperArm(g,s,F){
-  const {n,mid,high,heavy,archer,skinDetail,brass,gold,accent,light,shell,thread,range}=F;
-  // The bend plane of the chain points along +Z. Put the two biceps heads
-  // on the opposite side, crossing under the anterior edge of the deltoid.
-  const mass=heavy?1.21:F.shade?.79:archer?.932:1;
-  const radius=y=>.226+.108*relief(y+.619,.474)+.109*relief(y+.081,.237)
-    -.033*relief(y+.537,.084)-.061*relief(y+1.351,.092)-.084*relief(y-.222,.116);
-  const run=range(n(33,10,7),(_,t)=>{
-    const y=-1.347+t*1.532,r=radius(y);
-    return [y,r,r+.012,-.019*relief(y+.718,.381)];
-  });
-  const vessel=(a,y)=>relief(a-1.908-.422*(y+.873)-.052*sin(17*y+s),.078)*relief(y+.879,.247);
-  const muscle=shell(g,skinDetail,run,n(44,12,7),([x,y,z],u,v)=>{
-    const a=Math.atan2(s*u,v),twist=.468*(y+.796);
-    const along=(centre,width)=>Math.exp((cos(a-centre)-1)/(width*width));
-    const long=along(2.684+twist,.381)*relief(y+.817,.257);
-    const short=along(-2.71+twist,.457)*relief(y+.751,.302);
-    const lateral=along(.871-twist,.381)*relief(y+.832,.273);
-    const triceps=along(-.211+twist,.576)*relief(y+.652,.426);
-    const brachialis=along(1.967+twist,.31)*relief(y+.958,.203);
-    const deltoid=along(1.339,.818)*relief(y+.238-.228*(v-.2)**2,.257);
-    const tendon=along(2.943,.298)*relief(y+1.143,.172);
-    const groove=along(1.543+twist,.141)*relief(y+.871,.281);
-    const crest=.069*long+.054*short+.04*lateral+.054*triceps+.04*brachialis
-      +.05*deltoid+.018*tendon-.023*groove;
-    const inset=relief(y+.52-.021*s*u,.112);
-    const shape=mass*crest*(1-.78*inset)+(high?.008*vessel(a,y):0);
-    return [x+u*shape,y,z+v*shape];
-  });
-  if(high)tint(muscle,(x,y,z)=>{
-    const a=Math.atan2(x*s,z),vein=vessel(a,y);
-    const occlusion=.974-.239*relief(y+1.302,.115)-.362*relief(y+.529-.021*sin(a),.123)
-      -.067*relief(a-1.544-.468*(y+.796),.152)*relief(y+.871,.267);
-    return [occlusion-.144*vein,occlusion-.05*vein,occlusion-.017*vein];
-  });
-  const at=(a,y,d=0)=>[(.361+d)*sin(a),y+.021*s*sin(a),(.371+d)*cos(a)-.018];
-  if(!high){
-    shell(g,gold,[[-.612,.366,.385,-.016],[-.441,.352,.368,-.016]],n(24,10,6));
-    if(mid)shell(g,brass,[[-.629,.341,.36,-.012],[-.585,.372,.397,-.018]]);
-    return;
-  }
-  // A chased armband bears against the compressed waist of the muscle.
-  // Raised beads and the boss sit on that same elliptical course.
-  const course=[[-.621,-.042],[-.609,.009],[-.58,.018],[-.542,.019],[-.47,.015],[-.451,.002],[-.436,-.048]];
-  F.strip(g,F.solar?brass:accent,course.map(([y,d])=>range(32,i=>at(i*pi/16,y,d))),true);
-  for(const sign of sides)thread(g,gold,range(33,(_,t)=>at(t*2*pi,-.531+.065*sign,.016)),.014,32);
-  for(let i=0;i<20;i++){
-    const a=pi*i*.1;
-    const bead=group(g,at(a,-.531,.02),[0,a,0]);
-    if(i%5===0&&F.device==='beads')F.orb(bead,light,[0,0,0],.049,.051,.033,7);
-    else F.stud(bead,i%2?gold:brass,[0,0,0],.033);
-  }
-  const yaw=1.316*s, clasp=group(g,at(yaw,-.54,.03),[0,yaw,0]);
-  F.ring(clasp,brass,[0,0,0],.106,.022,undefined,16);
-  F.ring(clasp,light,[0,0,.017],.082,.009,undefined,16);
-  F.rosette(clasp,[0,0,.019],.075);
-  return contraction(muscle,s);
-}
-
-// Derive a contracted shape once. The brass band never scales with the
-// muscle, and the tendon narrows as the two heads shorten towards it.
-function contraction(mesh,s){
-  const {position,normal}=mesh.geometry.attributes;
-  const rest=position.array.slice(),normals=normal.array.slice();
-  mesh.userData.joint=true;
-  for(let i=0;i<position.count;i++){
-    const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
-    const span=relief(y+.807,.148),crease=relief(y+1.109,.098);
-    const biceps=relief(x*s-.036,.259)*Math.max(0,-z);
-    const triceps=relief(x*s-.031,.244)*Math.max(0,z);
-    position.setXYZ(i,x*(1+.082*span-.048*crease),y+.073*span*biceps,
-      z-(.237*span-.108*crease)*biceps-.044*span*triceps);
-  }
-  mesh.geometry.computeVertexNormals();
-  const delta=position.array.map((v,i)=>v-rest[i]),slope=normal.array.map((v,i)=>v-normals[i]);
-  let last=-1;
-  return (lengthSq,load)=>{
-    // Squared shoulder-wrist distance varies linearly with elbow cosine.
-    const f=Math.min(1,.68*Math.max(0,(7.065-lengthSq)/5.95)+.32*load);
-    if(f===last)return;
-    last=f;
-    const {position:p,normal:n}=mesh.geometry.attributes;
-    for(let i=0;i<rest.length;i++){
-      p.array[i]=rest[i]+f*delta[i];
-      n.array[i]=normals[i]+f*slope[i];
-    }
-    p.needsUpdate=n.needsUpdate=true;
-  };
+  const {mid,skinDetail,brass,gold,shell}=F;
+  shell(g,F.hero?skinDetail:F.armor,[[-1.347,.179,.196],[-1.142,.239,.265],[-.906,.298,.334,-.021],
+    [-.736,.323,.353,-.021],[-.537,.309,.331,-.015],[-.303,.337,.354],[-.118,.366,.371],
+    [.102,.283,.298],[.193,.191,.209]],mid?12:7);
+  shell(g,gold,[[-.612,.366,.385,-.016],[-.441,.352,.368,-.016]],mid?10:6);
+  if(mid)shell(g,brass,[[-.629,.341,.36,-.012],[-.585,.372,.397,-.018]]);
 }
 
 // The wrist and nock share an origin. The free hand opens from the

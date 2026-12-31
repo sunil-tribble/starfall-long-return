@@ -23,15 +23,21 @@ export function comb(path,steps){
     d.copy(a).multiplyScalar(-w*w).addScaledVector(b,3*v*v-4*v)
       .addScaledVector(c,4*w-3*w*w).addScaledVector(e,v*v).normalize();
   }
-  // Spend more of the existing rows where the tangent turns quickly.
-  // Keep the guide parameter for the taper, atlas and wind phase.
+  // The error of a straight chord grows with both its length and
+  // the turn it spans. Share rows between tight roots and long tips
+  // using this estimate, retaining the path parameter for tapering.
   if(steps<12)return (t,p,d)=>{sample(t,p,d);return t;};
   const n=last*5,cost=[0],prev=new T.Vector3(),dir=new T.Vector3();
-  sample(0,null,prev);
+  const p=new T.Vector3(),q=new T.Vector3();
+  let length=0;
+  for(let j=1;j<=last;j++)length+=points[j].distanceTo(points[j+1]);
+  const scale=n/max(.0001,length);
+  sample(0,q,prev);
   for(let j=1;j<=n;j++){
-    sample(j/n,null,dir);
-    cost.push(cost[j-1]+.085+prev.distanceTo(dir));
-    prev.copy(dir);
+    sample(j/n,p,dir);
+    const arc=q.distanceTo(p)*scale,turn=prev.distanceTo(dir);
+    cost.push(cost[j-1]+.051+.57*turn+Math.sqrt((turn+.021)*arc));
+    prev.copy(dir);q.copy(p);
   }
   // Both mesh builders visit rows in root-to-tip order.
   let i=0;
@@ -69,9 +75,9 @@ function sections(path,steps,scale){
 function layer(h,tone,points,angle,spread,depth,twist,flatten,phase,core=false){
   // The buried cross only needs a pair of flat strips. Spend those
   // vertices resolving the bends of the visible, tapering strands.
-  const rows=points.length-1,columns=!core&&spread>.76&&points[rows>>1].r>.021?2:1;
+  const rows=points.length-1,columns=!core&&spread>.76&&points[rows>>1].r>.049?2:1;
   const offset=.5+.5*cos(phase*4.752);
-  const light=(core?.55:.79)+.41*offset;
+  const light=(core?.57:.74)+.426*offset;
   const start=h.hair.position.length;
   let a,b,margin,acrossShift,bow,shade;
   h.grid(h.hair,tone,columns,rows,(u,_,j,i)=>{
@@ -81,23 +87,28 @@ function layer(h,tone,points,angle,spread,depth,twist,flatten,phase,core=false){
       const swirl=angle+twist*(v-.54)+.256*sin(arc+phase)+.124*cos(arc*1.61-phase);
       a=cos(swirl);b=sin(swirl);
       const ripple=sin(arc*1.87+phase)+.416*sin(arc*3.36-phase);
-      acrossShift=(core?.12:.45)*ripple*f;
-      margin=depth*(.76+.24*f+.24*cos(arc*1.265+phase)+.157*sin(arc*2.44-phase));
+      acrossShift=(core?.114:.482)*ripple*f;
+      margin=depth*(.803+.241*f+.29*cos(arc*1.19+phase)+.173*sin(arc*2.02-phase));
       bow=columns===1?0:(.181+.067*sin(arc+phase))*spread;
       shade=light*(.61+.39*min(1,v*4.8))*(.916+.084*cos(phase+v*8));
     }
     const q=u*2-1;
-    const envelope=1+.137*sin(10*v+phase)+.062*cos(19*v-phase);
+    const envelope=(.916+.124*sin(10*v+phase)+.092*cos(17*v-phase))*(1-.27*v*v*offset);
     const du=q*spread*envelope+acrossShift,dv=margin-bow*q*q;
     const dx=r*(a*du-b*dv),dy=flatten*r*(b*du+a*dv);
     const s=offset<.5?u:1-u;
     // Negative U goes to the perforated half of the atlas at bake time.
-    const uv=core?-.087-.161*offset-.65*s:-.009-.982*s;
-    const travel=v*(.924+.069*offset)+.023*(1-offset);
+    const uv=core?-.091-.243*offset-.61*s:-.009-.982*s;
+    // Stagger the visible ends without shortening the shared
+    // spline. A card and its crossing layer separate in the last bend.
+    const travel=v*(.937+.063*offset)+.052*(1-offset)*(1-v)
+      +.047*sin(v*8+phase)*sin(PI*v)**2;
     return [x+dx*across.x+dy*normal.x,y+dx*across.y+dy*normal.y,
       z+dx*across.z+dy*normal.z,shade,uv,travel];
   },false);
-  h.streams.push([start,h.hair.position.length,phase,core?.16:.38+.69*offset]);
+  // All layers of one lock share its physical path and clock.
+  // The atlas can slide along each sheet independently of the wind.
+  h.streams.push([start,h.hair.position.length,phase,core?.16:.38+.69*offset,3*(columns+1),points]);
 }
 
 function lock(h,tone,path,scale,segments,flatten){
@@ -108,17 +119,43 @@ function lock(h,tone,path,scale,segments,flatten){
   const steps=max(8,Math.ceil(segments*(crest?.76:thick?.96:1.04)));
   const at=sections(path,steps,scale);
   const turn=(h.rand()-.5)*1.97,phase=h.rand()*tau;
+  at.phase=phase;
   const spread=.93+.19*h.rand(),depth=.67+.27*flatten;
   if(thick){
     layer(h,tone,at,.1,1.09,0,turn*.38,depth,phase,true);
     layer(h,tone,at,1.58,.92,.05,-turn*.35,depth,phase+1.8,true);
     for(let k=0;k<4;k+=crest?2:1){
-      layer(h,tone,at,k*PI*.5+.37*turn,spread*(k%2?.57:.834),.879,turn,depth,phase+2.366*k);
+      layer(h,tone,at,k*PI*.5+.37*turn,spread*(k%2?.683:.889),.847,turn,depth,phase+2.366*k);
     }
   }else{
     layer(h,tone,at,.12*turn,1.19,.32,turn,depth,phase);
     if(width>.006)layer(h,tone,at,1.49,.962,.061,-turn,depth,phase+1.77);
     if(width>.013)layer(h,tone,at,2.69,.68,.762,.67*turn,depth,phase+4.074);
+  }
+}
+
+// White hair transmits more light than dark hair. Estimate how much
+// of the sky each tuft sees from the local density of neighbouring
+// guides, then bake it into the shared vertex colors once per groom.
+function silverShade({position:p,color,uv}){
+  const n=48,plane=n*n,cells=new Float32Array(plane*n);
+  const axis=x=>min(n-2,max(0,x*17+24));
+  for(let i=0;i<p.length;i+=3){
+    const x=axis(p[i])|0,y=axis(p[i+1]-.28)|0,z=axis(p[i+2])|0;
+    const u=uv[2*i/3];
+    cells[x+n*y+plane*z]+=u>1?.09:u>.5?.69:1;
+  }
+  for(let i=0;i<p.length;i+=3){
+    const x=axis(p[i]-.0294),y=axis(p[i+1]-.3094),z=axis(p[i+2]-.0294);
+    const k=(x|0)+n*(y|0)+plane*(z|0);
+    const u=x%1,v=y%1,w=z%1;
+    const front=(cells[k]*(1-u)+cells[k+1]*u)*(1-v)
+      +(cells[k+n]*(1-u)+cells[k+n+1]*u)*v;
+    const back=(cells[k+plane]*(1-u)+cells[k+plane+1]*u)*(1-v)
+      +(cells[k+plane+n]*(1-u)+cells[k+plane+n+1]*u)*v;
+    const density=front*(1-w)+back*w;
+    const light=.53+.55/(1+.049*density);
+    color[i]*=light;color[i+1]*=light;color[i+2]*=light;
   }
 }
 
@@ -154,6 +191,7 @@ export function groom(h) {
       if(u>1)continue;
       uv[i]=u<0?.5-.5*u:.008+.484*limit(u);
     }
+    if(h.id==='K15'||h.id==='K18')silverShade(h.hair);
   };
 }
 

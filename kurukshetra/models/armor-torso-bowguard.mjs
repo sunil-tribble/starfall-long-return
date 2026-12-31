@@ -86,8 +86,12 @@ export function archerPauldron(h,s,F){
       border(g,F,gold,(u,v,d)=>bevel(1-u,1-v,d),26,.058,.009);
     }
   }
+  return sleeve(h,s,cuff,high&&slide);
+}
+
+export function sleeve(h,s,cuff,slide,travel=1){
   cuff.name='Deltoid cuff';
-  if(high)slide.name='Shoulder slide';
+  if(slide)slide.name='Shoulder slide';
   const T=globalThis.THREE,down=new T.Vector3(0,-1,0),axis=down.clone();
   const local=new T.Quaternion(),turn=new T.Quaternion();
   return (chest,upper,elbow)=>{
@@ -101,14 +105,14 @@ export function archerPauldron(h,s,F){
     const swing=Math.atan2(axis.z,s*axis.x+.079);
     const lift=.118+.998*Math.asin(Math.min(1,Math.max(0,axis.y)));
     h.quaternion.copy(chest.quaternion);
-    h.rotateY(-s*swing*Math.min(1,2.08*(1+axis.y)));
+    h.rotateY(-s*swing*travel*Math.min(1,2.08*(1+axis.y)));
     h.rotateZ(s*lift);
     axis.applyQuaternion(local.multiply(h.quaternion).invert());
     axis.x*=s;
     turn.setFromUnitVectors(down,axis);
     cuff.quaternion.identity().slerp(turn,.986);
     cuff.position.copy(axis).multiplyScalar(.029);
-    if(high){
+    if(slide){
       slide.quaternion.identity().slerp(turn,.864);
       slide.position.copy(axis).multiplyScalar(.013);
     }

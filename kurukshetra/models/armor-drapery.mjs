@@ -27,7 +27,7 @@ export function regalia(hip,chest,F){
     blue,dark,leather,range,shell,panel,seal,lotus,
     thread,cloth}=F;
   const belt=group(hip);
-  if(high&&type!==13&&(hero||type===2||id==='P05'))collar(chest,F);
+  if(high&&!hero&&(type===2||id==='P05'))collar(chest,F);
   if(!high)shell(belt,dark,[[-.711,.519,.395],[-.467,.791,.51],[-.224,.847,.497],[.027,.78,.482],[.19,.715,.465]]);
   shell(belt,K?cloak:leather,[[-.332,.846,.53,0,0,.046],[-.239,.918,.597,0,0,.053],[.13,.799,.545]]);
   shell(belt,armor,[[-.199,.935,.612],[.092,.897,.569],[.175,.791,.531]]);
