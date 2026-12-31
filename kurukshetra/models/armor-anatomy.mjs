@@ -244,7 +244,7 @@ export function fingers(g,s,open,F){
   const inv=palm.quaternion.clone(),plane=inv.clone();
   const palmPlane=palm.rotation.clone();
   const axis=palm.position.clone(),point=axis.clone(),travel=axis.clone();
-  const extension=F.solar?[.892,.783,.662,.171]:[.951,.873,.758,.578];
+  const extension=F.solar?[.985,.876,.602,.159]:[1,.915,.714,.486];
   palmShell(palm,open,draw,false,F);
   for(let i=0;i<4;i++){
     // Oppose the index above the nock. Keep an empty channel to the
@@ -275,13 +275,13 @@ export function fingers(g,s,open,F){
     // first while the middle joint stays bent below the departing shaft.
     const recoil=[.301,.339,.33][i],arc=[-1.017,-1.085,-.831][i],tip=[-.327,-.392,-.226,hook][i];
     const lag=[-.91,.92,.26][i];
-    const pinch=[-.034,.009,.024][i];
+    const pinch=[.007,.009,.024][i];
     const rollIn=[-.121,.155,.011][i];
     const closeRow=[-.036,.061,.038,.027][i];
-    const relax=[.416,.546,.643,.651][i]*(F.solar?1.14:1);
+    const relax=[.271,.461,.591,.664][i]*(F.solar?1.14:1);
     const pressure=[.082,.109,.071,0][i];
-    const gather=[.027,.014,-.041,-.073][i];
-    const start=[0,.206,.381,.533][i],peak=[.372,.715,.978,1][i];
+    const gather=[-.031,-.128,.079,.159][i];
+    const start=[0,.158,.458,.599][i],peak=[.353,.718,.997,1][i];
     moves.push((amount,load,strings,peel,bearing,slipOff,settle,cup)=>{
       if(draw){
         // Stagger the outward stroke only. On return the whole hand
@@ -291,23 +291,29 @@ export function fingers(g,s,open,F){
         // The string straightens the tip first. After the hand has
         // passed the ear the knuckles droop back into a loose hook.
         const free=t*t*(3-2*t),spread=free*extension[i];
-        const drift=relax*spread*settle*(1+.32*f*(1-settle));
+        // The little finger recoils first. The index follows after the
+        // wrist has cleared the cheek, with the middle pair between.
+        const recover=settle*(1+.52*f*(1-settle));
+        const drift=relax*spread*recover;
         const hold=(1-free)*load,slip=1-(1-spread)**2;
         const curl=(rake+(i===0?.066:i===1?-.049:0)*hold)*(1-spread);
         const roll=(i===1?-.194:i===2?-.096:i===3?-.117:.023)*(1-spread);
         // The departing string has already straightened the last joint.
         // Carry that angle into the free arc instead of hooking it twice.
         const pitch=gather*spread+curl;
-        const knuckle=i===3?base:base+(.109-base)*peel;
-        a.rotation.set(pitch,knuckle*(1-spread)+.032*spread-.032*hold-.62*drift,roll,'XYZ');
-        b.rotation.set(.011*f*spread,hinge*(1-spread)-.244*spread-.071*hold-drift,0);
-        c.rotation.y=(hook+(tip-hook)*peel)*(1-slip)-.095*slip-.092*hold-.64*drift*settle;
+        const knuckle=i===3?base:base+(.132-base)*peel;
+        a.rotation.set(pitch,knuckle*(1-spread)+.032*spread-.032*hold-.496*drift,roll,'XYZ');
+        b.rotation.set(.043*f*spread,hinge*(1-spread)-.184*spread-.071*hold-drift,0);
+        c.rotation.y=(hook+(tip-hook)*peel)*(1-slip)-.095*slip-.092*hold-.64*drift*recover;
         const squeeze=load*(1-peel)**2;
         // The index unloads before the other pads. Use the compressed
         // radius in the contact solve below without shortening any bone.
         const flatten=pressure*load*(1-peel)**(2.3-.54*i)*bearing;
         c.scale.set(1-flatten,1+.57*flatten,1);
-        a.position.y=y[i]+closeRow*(squeeze*bearing+cup);
+        // Keep the knuckle row gathered as the pad unloads. Only
+        // the tips need to separate to let the vanes pass.
+        const pinchOff=(i===0?.215:.516)*load*peel*(1-cup)*bearing;
+        a.position.y=y[i]+closeRow*(squeeze*bearing+cup*(1-.115*spread)+pinchOff);
         if(i===3||!bearing)return;
 
         // Work in the plane of the finger. Tilt the hinge row so the

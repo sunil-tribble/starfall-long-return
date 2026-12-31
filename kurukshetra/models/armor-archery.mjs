@@ -252,7 +252,7 @@ export function bowRig(body,left,right,F,sockets){
       h.quaternion.setFromUnitVectors(i===0?down:up,v.normalize());
     }
     if(right.flex){
-      const loose=ease(cut-.006,release+.037,cast)*ease(.865,.774,cast);
+      const loose=ease(cut-.006,release+.037,cast)*ease(.871,.745,cast);
       const load=F.hero?ease(.16,.53,cast)*ease(.631,cut,cast)*(1-fall):rankPull;
       // Keep a channel only while the nock is present. The knuckles
       // gather on the bare string and close a little further on impact.
@@ -262,12 +262,15 @@ export function bowRig(body,left,right,F,sockets){
         +empty*(1.129+.127*clench))*(1-fall);
       const salute=ease(.231,.543,victory)*ease(.886,.747,victory);
       const relax=victory?.419+(F.solar?-.387:.526)*salute:.753;
-      const peel=ease(cut-.012,cut+.001,cast)*ease(.733,.674,cast);
-      const bearing=tight?(ease(release+.012,cut+.005,cast)+ease(.784,.866,cast))*held:
+      const peel=ease(cut-.012,cut+.001,cast)*ease(.801,.733,cast);
+      const bearing=tight?(ease(release+.012,cut+.005,cast)+ease(.803,.865,cast))*held:
         F.hero?ease(.178,.351,cast)*ease(release+.012,cut+.005,cast)*(1-fall):rankPull;
-      const relaxHand=ease(release+.005,F.solar?.762:.784,cast);
-      const settle=relaxHand*(2-relaxHand)*ease(.866,.78,cast)*(1-fall);
-      right.flex(Math.min(1,loose+strike+relax*ease(.125,.768,fall)),load,strings,peel,bearing,settle,cup);
+      const relaxHand=ease(release+.004,F.solar?.716:.728,cast);
+      // Reach back toward the serving with the index extended. Begin
+      // wrapping the lower fingers before the thumb seats on the string.
+      const catchCord=ease(.739,.802,cast)*ease(.879,.833,cast);
+      const settle=relaxHand*(2-relaxHand)*ease(.807,.735,cast)*(1-fall);
+      right.flex(Math.min(1,loose+.52*catchCord+strike+relax*ease(.125,.768,fall)),load,strings,peel,bearing,settle,cup);
       // The bow presses into the thumb through the kick. Its weight
       // catches in the curled fingers as the riser drops back to guard.
       const kick=ease(release,.644,cast)*ease(.699,.644,cast);

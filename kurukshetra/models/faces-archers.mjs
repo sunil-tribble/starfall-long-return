@@ -265,19 +265,21 @@ export function ponytail(h){
   const count=n(19,7,4);
   for(let i=0;i<count;i++){
     const a=i*2*PI/count;
-    const r=n(i%3?.038:.017,.078,.113)*(.87+rand()*.31);
+    // The inner lengths overlap as they turn away from the tie.
+    // Keep a dense core behind the fine shafts against the bright sky.
+    const r=n(i%3?.054:.026,.078,.113)*(.87+rand()*.31);
     const length=.998+.196*sin(2*a)+.137*rand();
     const path=Array.from({length:15},(_,j)=>{
       const t=j/14;
       const wind=(8.82+1.97*sin(3*a))*t+1.23*t*t+2*a;
       const wave=(high?.093:.075)*sin(wind+a)*t;
-      const spread=.059+.121*sin(PI*t)+.128*t;
+      const spread=.059+(high?.086:.121)*sin(PI*t)+.128*t;
       const x=spread*sin(a+.74*t)-.235*t*t+wave;
       const y=1.055+.162*sin(PI*t)-.579*t*t+spread*cos(a)*.794+(high?.121:.117)*t*cos(wind);
       const z=-.386-length*t+.023*cos(a*4+t*7);
       return [x,y,z];
     });
-    sweep(hair,hairTone,path,[.009,r,.99*r,r*.79,r*.52,r*.27,.0001],n(26,8,4),n(6,4,3),.88,true);
+    sweep(hair,hairTone,path,[.009,r,.99*r,r*.96,r*.75,r*.34,.0001],n(26,8,4),n(6,4,3),.88,true);
     if(!high)continue;
     for(let k=0;k<3;k++){
       const phase=k+rand();

@@ -85,7 +85,12 @@ export class CinemaLens {
       title?.alpha ?? 0,
     );
     renderer.setRenderTarget(this.target);
+    // r147 allocates the complete chain on bind and refreshes it at
+    // the end of render. Below the .31 blur threshold, with near blur
+    // off, the lens only samples level zero. The halo keeps its own chain.
+    this.target.texture.generateMipmaps = this.uniforms.lens.value.w > .30 || focus < 2.5;
     renderer.render(scene, camera);
+    this.target.texture.generateMipmaps = true;
     this.present(renderer);
   }
   present(renderer) {
@@ -145,7 +150,7 @@ float cavity(float z) {
   return result * .2;
 }
 void main() {
-  vec3 rgb = texture2D(frame, v).rgb;
+  vec3 rgb = textureLod(frame, v, 0.).rgb;
   // The depth discontinuity at an archer's profile must stay sharp. Reject
   // taps from in front of the focal plane when diffusing the distant army.
   float focus = lens.z;
