@@ -32,7 +32,7 @@ let lens;
 // draw-hand side unless a shield or crested pauldron fills that view.
 const portraitView = {
   P03: -.492, K03: .379, P04: .62, K04: .62, P09: -.999, K09: -.999,
-  P13: -.43, K13: -.43, K15: -.88, P18: -.68, P22: -.91, P24: -.57,
+  P13: -.49, K13: -.56, K15: -.88, P18: -.68, P22: -.91, P24: -.57,
   K18: .36, K23: -.86, K25: -.86,
 };
 let grand = query.get("roster") === "grand" || !catalog[selected];
