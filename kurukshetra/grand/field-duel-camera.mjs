@@ -238,8 +238,8 @@ export function duelCamera(s, tick, aspect, feed, field) {
       const look = portrait(
         side,
         side ? 0.65 + 0.17 * k : 0.92 - 0.27 * between(2, 2.43) + 0.18 * between(2.64, 3),
-        0.318 - 0.145 * k,
-        side ? -0.098 : 0.05 - 0.04 * k + .106 * between(2.49, 2.7),
+        0.318 - 0.185 * k,
+        side ? -0.098 : 0.05 - 0.04 * k + .106 * between(2.42, 2.64),
         0.74 + 0.26 * k,
       );
       // Give the archer a beat to regain his sight through the recoil.
@@ -310,12 +310,16 @@ export function duelCamera(s, tick, aspect, feed, field) {
         const k = ease(u / .5);
         // Rise with the chin as the near shoulder recoils. Holding
         // the low attack angle here hides the eyes behind the cheek.
-        const closeup = portrait(target, .58 + .19 * k, .218 - .074 * k,
-          target ? .024 + .094 * k : .092, 1);
+        const closeup = portrait(target, .51 + .059 * k, .144 - .089 * k,
+          target ? .024 + .057 * k : .092, 1);
         closeup.pace = .68 + .32 * (1 - ease(u / .42));
         return closeup;
       }
-      const shot = portrait(shooter, .18 + .6 * u, .15 + .35 * u, shooter ? -.09 : .104, .95 - .55 * u, .245);
+      // Match the eyes across the reverse cut. Hold until the string
+      // comes taut, then open the frame to reveal the release.
+      const open = ease((u - .567) / .433);
+      const shot = portrait(shooter, .411 + .32 * open, .055 + .457 * open,
+        shooter ? -.09 : .091 + .064 * open, 1 - .6 * open, .245);
       shot.pace = .68 + .32 * ease((u - .52) / .48);
       return shot;
     }

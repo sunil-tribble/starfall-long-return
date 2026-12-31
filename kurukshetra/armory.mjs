@@ -41,7 +41,8 @@ const choices = { grand: byId[selected]?.slot ?? 0, skirmish: catalog[selected] 
 const roster = () => grand ? champions[side] : skirmish[side];
 const mode = () => grand ? "grand" : "skirmish";
 
-let current, unit, pose = 0, ang, el, dist, air, auto = true, closeup = query.get("portrait") === "1";
+let current, unit, pose = 0, ang, el, dist, air, auto = true;
+let closeup = ["1", "2"].indexOf(query.get("portrait")) + 1;
 let prev = 0, started = 0;
 function pressed(button, active) {
   button.classList.toggle("selected", active);
@@ -84,6 +85,10 @@ function describe(u) {
 }
 
 function frame() {
+  pressed($("portrait"), closeup === 1);
+  $("portrait").textContent = closeup ? "Full view" : "Portrait";
+  $("eyes").hidden = !closeup || !byId[unit.id];
+  pressed($("eyes"), closeup === 2);
   const width = innerWidth, height = innerHeight;
   const sidebar = width > 850 && height > 620;
   const left = sidebar ? width * .33 : height <= 485 ? width * .18 : 0;
@@ -93,15 +98,27 @@ function frame() {
   const bottom = $("bar").getBoundingClientRect().top;
   const focal = .5 * height / Math.tan(T.MathUtils.degToRad(camera.fov) / 2);
   const fit = (w, h) => focal * Math.max(w / (width - left), h / (bottom - top));
+  // Keep the lens between the eyes and the bow even on a narrow phone.
+  // Change the field of view to fit both eyes without backing into the weapon.
+  const eyeDistance = 1.9;
+  camera.zoom = closeup === 2 ? eyeDistance / fit(.58, .36) : 1;
   camera.setViewOffset(width, height, -left / 2, (height - top - bottom) / 2, width, height);
   const bow = byId[unit.id]?.weapon === "bow";
   if (closeup) {
     // Weapon reach changes the normalized size of the whole figure. Use the
     // same chin joint and head-length scale as the Grand Battle portraits.
     const head = current.userData.sockets.head;
-    dist = fit(1.61, 2.55) * head.getWorldScale(scale).y;
-    ang = portraitView[unit.id] ?? -.36;
-    el = unit.id.endsWith("04") ? .129 : unit.id.endsWith("09") ? .065 : unit.id.endsWith("03") ? .052 : bow ? .021 : -.095;
+    head.getWorldScale(scale);
+    if (closeup === 2) {
+      dist = eyeDistance * scale.y;
+      // Clear the luminous string across Bhishma’s idle stance.
+      ang = unit.id === "K15" ? .41 : 0;
+      el = 0;
+    } else {
+      dist = fit(1.61, 2.55) * scale.y;
+      ang = portraitView[unit.id] ?? -.36;
+      el = unit.id.endsWith("04") ? .129 : unit.id.endsWith("09") ? .065 : unit.id.endsWith("03") ? .052 : bow ? .021 : -.095;
+    }
   } else {
     const v = current.userData.size;
     ang = bow || [3, 4, 15].includes(+unit.id.slice(1)) ? -.88 : .54;
@@ -110,9 +127,7 @@ function frame() {
     dist = fit(span, Math.max(.57, v.y + .16 * v.z) * 1.1);
   }
   auto = !closeup;
-  pressed($("portrait"), closeup);
-  $("portrait").textContent = closeup ? "Full view" : "Portrait";
-  const search = "?unit=" + unit.id + (grand ? "&roster=grand" : "") + (closeup ? "&portrait=1" : "");
+  const search = "?unit=" + unit.id + (grand ? "&roster=grand" : "") + (closeup ? "&portrait=" + closeup : "");
   if (location.search !== search) history.replaceState(null, "", search);
 }
 function inspect(index) {
@@ -136,7 +151,8 @@ function inspect(index) {
     $("tris").textContent = Math.round(tris).toLocaleString("en-US") + " triangles";
   }
   const hero = !!byId[unit.id], portrait = !!current.userData.sockets?.head;
-  if (!portrait) closeup = false;
+  if (!portrait) closeup = 0;
+  else if (!hero && closeup === 2) closeup = 1;
   $("cast").hidden = !hero;
   $("portrait").hidden = !portrait;
   perform(pose === 3 && !hero ? 0 : pose);
@@ -171,10 +187,11 @@ $("details").onclick = () => details(!$("armory").classList.contains("open"));
 $("pose").onclick = (e) => {
   details(false);
   if (e.target.dataset.pose) return perform(+e.target.dataset.pose);
-  if (e.target.id === "portrait" || e.target.id === "reset") {
-    closeup = e.target.id === "portrait" && !closeup;
-    frame();
-  }
+  if (e.target.id === "eyes") closeup = closeup === 2 ? 1 : 2;
+  else if (e.target.id === "portrait") closeup = closeup ? 0 : 1;
+  else if (e.target.id === "reset") closeup = 0;
+  else return;
+  frame();
 };
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") details(false);
@@ -196,7 +213,7 @@ function zoom(factor) {
   auto = false;
   // A deck sentry is much smaller than an infantryman after the entire
   // model is normalized. Keep portrait zoom relative to the head as well.
-  const nearest = closeup ? Math.max(.028, scale.y * 2.18) : .3;
+  const nearest = closeup ? Math.max(.028, scale.y * (closeup === 2 ? 1.1 : 2.18)) : .3;
   dist = Math.min(9, Math.max(nearest, dist * factor));
 }
 canvas.onpointerdown = (e) => {
@@ -247,13 +264,19 @@ renderer.setAnimationLoop((ms) => {
   current.userData.animate(t, pose === 1 ? 1 : 0, attack,
     0, cast, motion);
   current.position.y = air + (air ? Math.sin(2 * t) * .023 : 0);
-  if (closeup) current.userData.sockets.head.localToWorld(center.set(0, .28, .12));
+  const head = closeup && current.userData.sockets.head;
+  if (closeup === 2) head.localToWorld(center.set(0, .466, .294));
+  else if (closeup) head.localToWorld(center.set(0, .28, .12));
   else center.set(0, .5 * current.userData.size.y + air, 0);
   camera.position.set(
     dist * Math.sin(ang) * Math.cos(el),
     dist * Math.sin(el),
     dist * Math.cos(ang) * Math.cos(el),
-  ).add(center);
+  );
+  // Track the head through the draw and release, preserving the viewer's
+  // orbit relative to the eyes as the hero turns toward the target.
+  if (closeup === 2) camera.position.transformDirection(head.matrixWorld).multiplyScalar(dist);
+  camera.position.add(center);
   camera.lookAt(center);
   fill.intensity = closeup ? .55 : .29;
   floor.visible = !closeup;
@@ -266,7 +289,6 @@ renderer.setAnimationLoop((ms) => {
   }
   // Keep the near eye in focus as the actor draws or the viewer orbits.
   // Deck crew and heroes use the same local facial landmarks at different scales.
-  const head = current.userData.sockets.head;
   camera.updateMatrixWorld();
   head.worldToLocal(eye.copy(camera.position));
   eye.set(eye.x < 0 ? -.144 : .144, .466, .294)

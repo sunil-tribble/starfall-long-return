@@ -82,15 +82,15 @@ export function articulate(h,skin){
       const rim=bell(q,0,1.16)*bell(v,.181,.047);
       const wing=bell(q,.436,.337)*bell(v,.202,.032);
       const stretch=bell(q,.86,.694)*bell(v,.191,.055);
-      const pull=.86+.22*bias;
+      const pull=.93+.29*bias;
       // The zygomatic pad compresses against the cheekbone. Its inner
       // edge rolls over a narrow fold while the outer cheek draws in.
-      const malar=duelist?.68*cheek+.14*bell(u,.126+.74*(y-.268),.055)*bell(y,.309,.074):cheek;
-      const crease=duelist?.67*fold-.41*bell(u,.107+.44*(.284-y),.024)*bell(y,.263,.053):fold;
-      morph[k]+=(focused?.069:solar?.017:.052)*x*stretch;
-      morph[k+1]+=pull*(.011*malar+.0014*wing)+.0024*smooth((.177-v)/.014)*lip
-        +(solar?.001+.003*bias:focused?-.0007-.0012*bias:-.0045-.0026*bias)*corner+.003*pad;
-      morph[k+2]+=pull*(.006*malar-.003*crease)-.004*buccal
+      const malar=duelist?.78*cheek+.21*bell(u,.126+.74*(y-.268),.055)*bell(y,.309,.074):cheek;
+      const crease=duelist?.94*fold-.49*bell(u,.107+.44*(.284-y),.024)*bell(y,.263,.053):fold;
+      morph[k]+=(focused?.088:solar?.009:.052)*x*stretch;
+      morph[k+1]+=pull*(.012*malar+.0014*wing)+.0024*smooth((.177-v)/.014)*lip
+        +(solar?.001+.006*bias:focused?-.002-.002*bias:-.0045-.0026*bias)*corner+.003*pad;
+      morph[k+2]+=pull*(.006*malar-.0035*crease)-.004*buccal
         +(solar?.001:-.0034)*lip+(solar?.008:.003)*pad;
       // The lip uncurls and the cheek bunches before the jaw yields.
       // The alar attachment and the outer lip lift as one oblique band.
@@ -150,19 +150,19 @@ export function articulate(h,skin){
       // Pull both cheeks outward and upward. The upper lip clears the
       // incisal arc while the lower lip follows the laughing jaw.
       jaw[k]+=.033*x*bell(q,.54,1.14)*bell(v,.186,.076);
-      jaw[k+1]+=.008*rim*(1-lower)+.014*dimple+.007*cheek;
+      jaw[k+1]+=.009*rim*(1-lower)+.009*dimple+.007*cheek;
       // Lift the mouth corners and the malar pad together. The exposed
       // canines round out the smile as the cheeks press into the eyes.
       const malar=bell(u,.184,.073)*bell(y,.344,.077)*smooth((.414-v)/.067);
       lift[k]+=.068*x*bell(q,.91,.74)*bell(v,.207,.087);
-      lift[k+1]+=.016*cheek+.009*wing+.024*dimple+.021*malar;
-      lift[k+2]+=.005*cheek-.004*fold+.009*malar;
+      lift[k+1]+=.016*cheek+.005*wing+.013*dimple+.017*malar+.004*rim;
+      lift[k+2]+=.005*cheek-.004*fold+.007*malar+.003*roll-.003*hollow;
       wince[k+1]-=.017*dimple+.006*wing;
     }else if(king){
-      // A single raised corner under the curled moustache, with the
-      // chin carried forward and the opposite corner held firm.
-      lift[k+1]+=(.005-.021*side)*dimple+.006*wing*(1-side)+.006*rim;
-      lift[k+2]+=.015*pad-.003*mental+.005*rim;
+      // Draw the raised corner back under the curled moustache as
+      // the chin moves forward. The opposite corner stays firm.
+      lift[k+1]+=(.003-.014*side)*dimple+.004*wing*(1-side)+.005*rim;
+      lift[k+2]+=.013*pad-.003*mental-.003*rim-.004*(1-side)*dimple;
     }
     return shadow-.119*age*dimple;
   };
@@ -193,7 +193,7 @@ function teeth(h,lower,setback){
       const cant=sin(61*center+skew*167+side*1.36);
       const edge=(lower?.1745:.1706)+(i===1?.0014:canine?-.0013:0)*direction+.00071*cant;
       const face=setback-(lower?.019:0)+.0012*cant;
-      const brightness=(lower?.279:exposed?.755:.365)*(1-.151*age)*(1-(exposed?.144:.229)*i)*(1+.074*cant);
+      const brightness=(lower?.279:exposed?.686:.365)*(1-.151*age)*(1-(exposed?.204:.229)*i)*(1+.074*cant);
       grid(features,color,h.soldier?12:18,crown.length-1,(u,v,j,row)=>{
         const [rise,scale,depth]=crown[lower?crown.length-1-row:row];
         const s=sin(tau*u),c=cos(tau*u);
@@ -205,7 +205,7 @@ function teeth(h,lower,setback){
         // The lip overhang shades the crown. Only the laughing mouth
         // uncovers the full arch. Keep the incisal edges in the same
         // soft shade or two bright incisors appear to float at a gasp.
-        const shade=exposed?1-.47*smooth((rise-.27)/.51):
+        const shade=exposed?(1-.58*smooth((rise-.16)/.56))*(1-.18*l*l):
           (.5-.29*smooth((rise-.05)/.36))*(1-.18*l*l);
         const tone=brightness*(.28+.72*smooth((c+.12)/.94))*
           (.71+.29*bell(rise,.26,.299))*shade;
@@ -225,12 +225,14 @@ export function details(h){
   teeth(h,false,setback);
   const lower=features.position.length;
   teeth(h,true,setback);
+  const tongue=features.position.length;
   // The dorsum rises behind the incisors. Leave the deep center of
   // the oral cavity in shadow between the tongue and the palate.
-  h.grid(features,0x562128,16,9,(u,v)=>{
+  h.grid(features,0x542327,16,9,(u,v)=>{
     const t=tau*u,a=(v-.5)*Math.PI,x=cos(a)*sin(t),y=sin(a);
-    return [x*span*.648,.153+y*(.024-.003*bell(x,0,.18)),setback-.04+.012*cos(a)*cos(t),
-      .37+.31*y];
+    const groove=bell(x,.02,.131);
+    return [x*span*.62,.157+y*(.026-.002*groove),setback-.041+.012*cos(a)*cos(t),
+      (.31+.17*y)*(1-.31*groove-.54*x*x)];
   });
   const inside=features.position.length;
   h.grid(features,0x502223,16,5,(u,v)=>{
@@ -242,7 +244,9 @@ export function details(h){
   const p=features.position;
   const pose=features.morph=Float32Array.from(p);
   for(let i=lower;i<p.length;i+=3){
-    const follow=i<inside?1:smooth((.192-p[i+1])/.04);
+    // The tongue stays high behind the parting incisors. Pinning it
+    // to the teeth buries its upper surface under the lower lip lining.
+    const follow=i<tongue?1:i<inside?.69:smooth((.192-p[i+1])/.04);
     pose.set(mandible(p[i],p[i+1],p[i+2],angle,follow),i);
   }
   features.relight=true;

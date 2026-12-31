@@ -189,7 +189,7 @@ function duelArchery(F,time,u,m,body,hip,chest,head,R,L){
   // Keep Arjuna sighting up under his brow even on a charged shot.
   // Only Karna lifts his chin higher with the charge. The gaze solver
   // compensates for both gestures at the end of the pose.
-  const sight=(sun?-.091-.058*charged:.184)*anchor;
+  const sight=(sun?-.077-.028*charged:.184)*anchor;
   head.rotation.x+=unhurt*(sight+.43*lean+.064*seek-.051*draw+.024*strain+
     .012*watch-.042*late+.078*nod+.061*fatigue*(1-anchor));
   head.rotation.y+=unhurt*(.119*lift+.046*variation*seek+.061*late-.056*nod);
@@ -228,7 +228,10 @@ export function reaction(F,body,chest,hip,head,R,L,motion,cast,time,tip,offset){
     head.rotation.y*=1-.822*sight;
   }
   const track=ease(.094,.374,cast)*ease(.881,.689,cast);
-  head.rotation.x+=.119*guard-.133*recoil-.383*hit+.116*shock+.163*stagger-.82*(aim??0)*track+.057*watch;
+  // A drawn bow braces the chin against the hand. Let the torso react
+  // to the opposing draw without tipping the pupil past the upper lid.
+  const nod=F.archer?watch*(1-.86*track):watch;
+  head.rotation.x+=.119*guard-.133*recoil-.383*hit+.116*shock+.163*stagger-.82*(aim??0)*track+.057*nod;
   head.rotation.y+=.145*dodge+(.361*hit-.176*shock)*sign-.074*guard;
   head.rotation.z-=.229*dodge-(.19*hit+.089*stagger)*sign+.133*recoil;
   if(F.heavy||F.weapon==='sword'){
@@ -280,15 +283,15 @@ export function reaction(F,body,chest,hip,head,R,L,motion,cast,time,tip,offset){
     brace(L,.634,2.019,1.657,-.127,.126,-.178);
   }
   if(F.type===13&&motion.duel)duelArchery(F,time,cast,motion,body,hip,chest,head,R,L);
-  // Follow the opponent's face, compensating for the head turn and bank.
-  offset.set(0,2.781,.154).applyQuaternion(chest.quaternion).add(body.position);
-  const range=Math.max(1,(motion.separation>0?motion.separation/F.meters:20)-offset.z);
-  const high=motion.targetHeight>0?.84*motion.targetHeight/F.meters:offset.y+.415;
-  const azimuth=Math.atan2(-offset.x,range)-head.rotation.y;
-  const elevation=Math.atan2(high-offset.y-.415,Math.hypot(range,offset.x))+head.rotation.x;
-  const c=cos(head.rotation.z),s=sin(head.rotation.z),focus=1-.69*hit;
-  motion.gazeX=focus*Math.max(-.36,Math.min(.36,c*azimuth+s*elevation));
-  motion.gazeY=focus*Math.max(-.31,Math.min(.31,c*elevation-s*azimuth));
+}
+
+// The two axes feed separate tangent offsets in the iris projection.
+// Take both bearings in the final head frame, including neck roll.
+export function sightline(motion,point){
+  const focus=1-.69*(motion.hit??0);
+  const z=point.z-.294;
+  motion.gazeX=focus*Math.max(-.36,Math.min(.36,Math.atan2(point.x,z)));
+  motion.gazeY=focus*Math.max(-.31,Math.min(.31,Math.atan2(point.y-.4627,z)));
 }
 
 // The hips move first. Knees absorb the initial drop, then the torso turns

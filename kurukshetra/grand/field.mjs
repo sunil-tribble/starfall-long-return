@@ -218,7 +218,10 @@ export class GrandField {
       rim.intensity += t * (sun ? 1.22 : 1.3);
       // A low bounce clears the brow when the chin drops into the
       // draw. Retain a little side incidence to model the cheek.
-      fill.position.lerp(mark.set(sun ? -.69 : .78, sun ? .22 : .32, .94), t);
+      // Lower the bounce for the final exchange as Karna bows his
+      // head. The upper lid would otherwise mask the sky entirely.
+      const insert = sun ? clamp((9 - camera.fov) / 5, 0, 1) : 0;
+      fill.position.lerp(mark.set(sun ? -.69 + .36 * insert : .78, sun ? .22 - .29 * insert : .32, .94), t);
       fill.color.g += ((sun ? .825 : .84) - fill.color.g) * t;
       fill.color.b += ((sun ? .633 : .69) - fill.color.b) * t;
       fill.intensity += ((sun ? 1.86 : .84) - fill.intensity) * t;
@@ -272,7 +275,11 @@ export class GrandField {
     this.focus = this.distance;
     if (this.face && subject?.posed) {
       const head = subject.hero.userData.sockets.head;
-      this.mark.set(0, .368, .461).applyMatrix4(head.matrixWorld);
+      // As the frame tightens below one face height, move the center
+      // from the nose to the eye line. Use the actual crop on a phone.
+      const height = 2 * this.distance / camera.projectionMatrix.elements[5];
+      const eyes = clamp((.183 - height) / .101, 0, 1);
+      this.mark.set(0, .368 + .095 * eyes, .461 - .127 * eyes).applyMatrix4(head.matrixWorld);
       this.mark.sub(this.center).multiplyScalar(this.face);
       this.center.add(this.mark);
       camera.position.add(this.mark);
@@ -316,65 +323,67 @@ export class GrandField {
     this.frame++;
     ranks.begin(focal, this.distance, this.key, b.endpoints, tick, live);
     this.effects.begin(feed, tick, actors);
-    for (let i = 0; i < live.size; i++) {
-      if (!blocks[Math.floor(i / blockSize)]) {
-        i += blockSize - 1;
-        continue;
+    // The culler marks whole blocks. Visit each surviving block in roster
+    // order and stop at the live count, even after losses split the last one.
+    for (let start = 0; start < live.size; start += blockSize) {
+      if (!blocks[start / blockSize]) continue;
+      const end = Math.min(start + blockSize, live.size);
+      for (let i = start; i < end; i++) {
+        const id = live.details[4 * i],
+          rig = actors[id],
+          k = id * 12;
+        const f = to[k + 9] < 0 ? 0 : alpha;
+        const x = from[k] + f * (to[k] - from[k]),
+          z = from[k + 1] + f * (to[k + 1] - from[k + 1]);
+        const { span, high } = rig.unit,
+          y = 0.2 + rig.lift + high * 0.62;
+        const d = p[3] * x + p[7] * y + p[11] * z + p[15];
+        const margin = camera.projectionMatrix.elements[5] * span;
+        if (d <= 0 || d > far) continue;
+        // Don't allow an aircraft passing through a low tracking shot to
+        // eclipse the entire caster. Keep everything beyond the lens clear.
+        if (d < nearLens && id !== this.focalActor && id !== this.focalTarget) continue;
+        const dx = p[0] * x + p[4] * y + p[8] * z + p[12];
+        const dy = p[1] * x + p[5] * y + p[9] * z + p[13];
+        if (Math.abs(dx) > d + margin || Math.abs(dy) > d + margin) continue;
+        // Leave a clear corridor to both fighters even for a reverse angle.
+        if (spectator && d < clearDepth + span * 0.6 && id !== duel.ids[0] && id !== duel.ids[1]) continue;
+        if (
+          !spectator &&
+          portrait &&
+          id !== this.focalActor &&
+          d < (rig.lift ? this.distance * 2.4 : this.distance) &&
+          Math.abs(dx) < 0.34 * d + margin * 0.5
+        )
+          continue;
+        visible[id] = this.frame;
+        const j = id * 3;
+        projected[j] = dx;
+        projected[j + 1] = dy;
+        projected[j + 2] = d;
+        if (id === transformed) continue;
+        const pixels = (span * focal) / d;
+        if (pixels < 6.5 && !(rig.duelist && this.filming)) {
+          ranks.dot(rig, x, y, z, pixels);
+          continue;
+        }
+        const pose = rig.pose ?? rankPose(from, to, id, alpha, rig, floor, cursor);
+        if (!rig.hero && pixels > 14 && this.heroes.waves.length) this.heroes.recoil(pose, rig, id);
+        const offset = pose.base - 0.2 - rig.lift;
+        projected[j] += p[4] * offset;
+        projected[j + 1] += p[5] * offset;
+        projected[j + 2] += p[7] * offset;
+        ranks.add(
+          rig,
+          id,
+          pose,
+          pose.ground,
+          pixels,
+          tick,
+          id === this.focalActor || id === this.focalTarget,
+          (dx * dx + dy * dy) / (d * d)
+        );
       }
-      const id = live.details[4 * i],
-        rig = actors[id],
-        k = id * 12;
-      const f = to[k + 9] < 0 ? 0 : alpha;
-      const x = from[k] + f * (to[k] - from[k]),
-        z = from[k + 1] + f * (to[k + 1] - from[k + 1]);
-      const { span, high } = rig.unit,
-        y = 0.2 + rig.lift + high * 0.62;
-      const d = p[3] * x + p[7] * y + p[11] * z + p[15];
-      const margin = camera.projectionMatrix.elements[5] * span;
-      if (d <= 0 || d > far) continue;
-      // Don't allow an aircraft passing through a low tracking shot to
-      // eclipse the entire caster. Keep everything beyond the lens clear.
-      if (d < nearLens && id !== this.focalActor && id !== this.focalTarget) continue;
-      const dx = p[0] * x + p[4] * y + p[8] * z + p[12];
-      const dy = p[1] * x + p[5] * y + p[9] * z + p[13];
-      if (Math.abs(dx) > d + margin || Math.abs(dy) > d + margin) continue;
-      // Leave a clear corridor to both fighters even for a reverse angle.
-      if (spectator && d < clearDepth + span * 0.6 && id !== duel.ids[0] && id !== duel.ids[1]) continue;
-      if (
-        !spectator &&
-        portrait &&
-        id !== this.focalActor &&
-        d < (rig.lift ? this.distance * 2.4 : this.distance) &&
-        Math.abs(dx) < 0.34 * d + margin * 0.5
-      )
-        continue;
-      visible[id] = this.frame;
-      const j = id * 3;
-      projected[j] = dx;
-      projected[j + 1] = dy;
-      projected[j + 2] = d;
-      if (id === transformed) continue;
-      const pixels = (span * focal) / d;
-      if (pixels < 6.5 && !(rig.duelist && this.filming)) {
-        ranks.dot(rig, x, y, z, pixels);
-        continue;
-      }
-      const pose = rig.pose ?? rankPose(from, to, id, alpha, rig, floor, cursor);
-      if (!rig.hero && pixels > 14 && this.heroes.waves.length) this.heroes.recoil(pose, rig, id);
-      const offset = pose.base - 0.2 - rig.lift;
-      projected[j] += p[4] * offset;
-      projected[j + 1] += p[5] * offset;
-      projected[j + 2] += p[7] * offset;
-      ranks.add(
-        rig,
-        id,
-        pose,
-        pose.ground,
-        pixels,
-        tick,
-        id === this.focalActor || id === this.focalTarget,
-        (dx * dx + dy * dy) / (d * d)
-      );
     }
     ranks.finish(this.key.castShadow, this.projection);
     this.effects.draw(feed, tick, this);

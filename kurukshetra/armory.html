@@ -165,6 +165,9 @@
         padding-inline: clamp(18px, 2vw, 34px);
         background: transparent;
       }
+      body:has(#eyes.selected) #rosters {
+        background: #0b0b0da6;
+      }
       #rosters button.selected {
         background: linear-gradient(transparent, #bc925a28);
       }
@@ -176,7 +179,7 @@
         color: white;
       }
       @media (min-width: 851px) and (min-height: 621px) {
-        body:has(#portrait.selected)::after {
+        body:has(#portrait.selected, #eyes.selected)::after {
           background:
             linear-gradient(90deg, #07070bf0, #07070baa 31%, transparent 52%),
             linear-gradient(transparent 69%, #060609ed);
@@ -291,6 +294,22 @@
           overflow-wrap: anywhere;
         }
       }
+      @media (max-width: 460px) {
+        #pose:has(#eyes:not([hidden])) {
+          display: grid;
+          width: 100%;
+          grid-template-columns: repeat(12, 1fr);
+        }
+        #pose button {
+          grid-column: span 4;
+        }
+        #pose [data-pose] {
+          grid-column: span 3;
+        }
+        body:has(#eyes:not([hidden])) #armory {
+          max-height: calc(100dvh - 270px);
+        }
+      }
       @media (max-width: 385px) {
         #pose button {
           padding-inline: 5px;
@@ -327,6 +346,7 @@
           <button data-pose="2" aria-pressed="false">Attack</button>
           <button data-pose="3" aria-pressed="false" id="cast" title="Preview a casting stance">Cast</button>
           <button id="portrait" aria-pressed="false">Portrait</button>
+          <button id="eyes" aria-pressed="false" aria-controls="view" title="Toggle eye close-up" hidden>Eyes</button>
           <button id="reset">Reset</button>
         </div>
       </div>

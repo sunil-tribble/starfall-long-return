@@ -19,10 +19,15 @@ function iris(bytes,i,r,x,y){
   const spoke=.109*sin(47*angle+9*outer)+.084*cos(109*angle+.31)
     +.053*sin(209*angle-.8)+.037*cos(313*angle+1.5)
     +.075*cos(15*a+.73*sin(r*22))+.051*cos(a*77-4.12*outer);
-  const crypt=bell(ridge-.101,.083)*smooth(.4+.77*cos(27*angle-.6));
-  const fleck=bell(ridge-.041,.121)*smooth(2.13*cos(16*angle)+cos(9*angle)-1.78);
-  const rings=.069*bell(d-.732,.016)+.087*bell(d-.811,.017)+.065*bell(d-.866,.022);
-  const collar=bell(ridge,.029)*(.64+.36*cos(74*angle));
+  // Branching fibres cross at the rim of each crypt. A second set
+  // fans out beyond it rather than continuing straight to the limbus.
+  const knot=sin(23*a+4*r)+.78*cos(41*angle-.6)+.57*sin(17*a-14*r);
+  const crypt=bell(ridge-.076,.076)*smooth((knot-.37)*1.24);
+  const fleck=bell(ridge-.041,.107)*smooth(2.13*cos(16*angle)+cos(9*angle)-1.78);
+  const rings=.142*bell(d-.732,.014)+.137*bell(d-.811,.016)+.13*bell(d-.866,.018);
+  const collar=bell(ridge+.008*knot,.022)*(.64+.36*cos(74*angle));
+  const filament=cos(164*angle+1.69*sin(a*22)+3*outer-5*r)*cos(36*angle-4*r)
+    +.67*sin(109*a+.56*cos(5*a)+r*28)+.39*cos(297*a-17*r);
   // Pockets of dense melanin interrupt the radial bundles. Their
   // margins have flecks of warm pigment, most visible opposite the key.
   const tissue=sin(18*x+3*cos(12*y))+.69*sin(32*y-2*cos(42*x))+.54*sin(79*x+57*y);
@@ -30,17 +35,17 @@ function iris(bytes,i,r,x,y){
   // Broad bundles survive mip filtering in battle. In close-up they
   // split into individual fibres with different pigment densities.
   const fan=cos(11*angle+.42*cos(7*a))+.62*sin(24*angle+2.37*r);
-  const stroma=.582+.56*spoke+.221*collar-.249*crypt+.198*fleck-.184*pocket+.064*tissue
-    -rings*smooth(.53+.77*cos(6*a+.41))+.033*sin(a*3)+.077*fan;
-  const limbus=1-.499*smooth((d-.766)/.215);
-  const pigment=stroma*limbus*(.53+.472*smooth((r-.337)/.224));
-  const gold=.434*collar+.306*fleck+.14*(1-outer)+.167*smooth(tissue-.51);
-  const blend=smooth((r-.877+.007*cos(21*a)+.005*sin(37*a)+.006*fan)/.256);
-  const pupil=smooth((r-.297-.005*sin(36*a)-.008*cos(11*a))/.068);
+  const stroma=.583+.49*spoke+.242*collar-.293*crypt+.163*fleck-.227*pocket+.057*tissue
+    -rings*smooth(.43+.79*cos(6*a+.41)+.27*knot)+.027*sin(a*3)+.069*fan+.086*filament;
+  const limbus=1-.58*smooth((d-.759)/.214);
+  const pigment=max(0,stroma)*limbus*(.51+.49*smooth((r-.337)/.224));
+  const gold=.536*collar+.329*fleck+.134*(1-outer)+.143*smooth(tissue-.51);
+  const blend=smooth((r-.914+.007*cos(21*a)+.005*sin(37*a)+.006*fan)/.198);
+  const pupil=smooth((r-.303-.004*sin(36*a)-.006*cos(11*a))/.052);
   const fibers=pupil*(1-blend);
-  bytes[i]=bytes[i]*blend+6*(1-blend)+fibers*(108*pigment+11+29*gold);
-  bytes[i+1]=bytes[i+1]*blend+4*(1-blend)+fibers*(61*pigment+11+22*gold);
-  bytes[i+2]=bytes[i+2]*blend+5*(1-blend)+fibers*(31*pigment+10+11*gold);
+  bytes[i]=bytes[i]*blend+6*(1-blend)+fibers*(111*pigment+11+29*gold);
+  bytes[i+1]=bytes[i+1]*blend+4*(1-blend)+fibers*(62*pigment+11+24*gold);
+  bytes[i+2]=bytes[i+2]*blend+5*(1-blend)+fibers*(32*pigment+10+12*gold);
   // Store the tissue coverage alongside its colour. Pupil contraction
   // and mip filtering must move the pigment and transmitted light together.
   bytes[i+3]=255*fibers;
@@ -54,20 +59,21 @@ function build(){
     // A few tapering branches approach the limbus from the canthi.
     // The red tint between them diffuses more widely than the vessels.
     if(r>.856){
-      const edge=clamp((abs(x)-.97)/1.04);
+      const edge=clamp((abs(x)-1.04)/1.04);
       const wave=sin(7*x)+.278*cos(24*x+4*y)+.162*sin(43*x)+.088*sin(69*x);
       const branch=.134*wave+.18*sin(x*5.73)-.101*y;
       // The fork loses colour before the main vessel. Vary depth along
       // each branch to break up its silhouette beneath the conjunctiva.
-      const depth=.57+.19*cos(4*x+6*y)+.094*sin(26*x-19*y);
-      const capillary=Math.sqrt(edge)*depth*(bell(y+branch,.006+.007*edge)
+      const depth=.47+.17*cos(4*x+6*y)+.108*sin(26*x-19*y);
+      const capillary=Math.sqrt(edge)*depth*(bell(y+branch,.005+.006*edge)
         +.72*bell(y-.329-.41*branch,.012)+.68*bell(y+.346-.17*sin(3*x)-.052*wave,.01)
         +.59*bell(y+branch+.451*(x-1.648),.008)*bell(x-1.598,.341));
       const haze=.92*edge+.39*edge*sin(x*5.1+y*8.1)+.113*wave;
-      const value=1-.176*edge-.044*abs(y)-.212*bell(r-1.064,.201);
-      bytes[k]=199*value-11*capillary;
-      bytes[k+1]=194*value-21*haze-58*capillary;
-      bytes[k+2]=190*value-26*haze-64*capillary;
+      const grain=.013*sin(68*x+51*y+wave*2)+.011*cos(107*y-41*x+branch*33);
+      const value=1-.158*edge-.044*abs(y)-.232*bell(r-1.064,.201)+grain;
+      bytes[k]=194*value-11*capillary;
+      bytes[k+1]=196*value-18*haze-58*capillary;
+      bytes[k+2]=198*value-24*haze-64*capillary;
     }
     if(r<1.16)iris(bytes,k,r,x,y);
   }

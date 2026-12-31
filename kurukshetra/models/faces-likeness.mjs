@@ -205,7 +205,7 @@ export const expression=id=>movement[sitter(id)];
 // Azimuth of the outer corner in paintings with a wider palpebral
 // fissure than the moving lid. Sample the sclera only behind the globe.
 export const outerCanthus={
-  P13:.795,P15:.86,P16:1.075,P22:.792,P23:.789,P25:.826,
+  P13:.795,P14:.81,P15:.86,P16:1.075,P22:.792,P23:.789,P25:.826,
   K15:.893,K16:1.073,K18:.802,K23:.973,K25:.817,
   P02:.803,K03:.816,K05:.846,K08:.793,K09:.842,
 };

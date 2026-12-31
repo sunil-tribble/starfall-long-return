@@ -1,6 +1,7 @@
 import { rankPose } from '../src/field/formation-render.mjs';
 import { DT } from '../src/mission/state.mjs';
 import { release, strikeWeight } from '../models/armor-casts.mjs';
+import { sightline } from '../models/armor-duel.mjs';
 import { strideLength } from '../models/footwork.mjs';
 import { model } from '../models/index.mjs';
 import { departure, heroBearing } from './field-heroes.mjs';
@@ -48,6 +49,9 @@ export class HeroRigs {
     this.floor = scene.userData.surfaceHeight;
     this.heroes = [];
     this.waves = [];
+    this.eye = new T.Vector3();
+    this.toLocal = new T.Matrix4();
+    this.faceCues = [{}, {}];
   }
 
   prepare(rig) {
@@ -128,14 +132,31 @@ export class HeroRigs {
       if (field.filming && field.focalActor === id && Number.isFinite(field.heroYaw))
         pose.yaw = field.heroYaw;
     }
+    // Both head matrices must describe this tick before either face acts.
+    // Leaving the victory and collapse poses unpaired preserves their eyelines.
+    const paired = duel && !duel.end && duel.ids.every(id => field.actors[id].duelist);
     for (const rig of this.heroes) {
       if (!rig.duelist && !(rig.cast && a.live.has(rig.actorId))) continue;
       if (rig.pose.x == null) continue;
       const phase = rig.duelist
         ? duelPose(rig, field.actors[duel.ids[1 - rig.side]], duel, tick, floor, feed)
         : sequence(rig.cast, tick);
+      if (paired && rig.duelist) rig.motion.faceCue = this.faceCues[rig.side];
       this.animate(rig, tick, phase);
       if (rig.fallen) this.show(rig, tick);
+    }
+    if (paired) {
+      for (let side = 0; side < 2; side++) {
+        const { hero, motion } = field.actors[duel.ids[side]];
+        const other = field.actors[duel.ids[1-side]].hero.userData.sockets.head;
+        const point = this.eye.set(0,.4627,.294).applyMatrix4(other.matrixWorld)
+          .applyMatrix4(this.toLocal.copy(hero.userData.sockets.head.matrixWorld).invert());
+        sightline(motion, point);
+        const cue = motion.faceCue;
+        motion.faceCue = null;
+        cue.face.userData.animate(cue.time, cue.move, cue.attack, cue.seed, cue.cast, motion, cue.boast);
+        cue.face.updateMatrixWorld(true);
+      }
     }
   }
 

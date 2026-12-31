@@ -1,4 +1,4 @@
-import {ready,reaction,fallPose,recover} from './armor-duel.mjs';
+import {ready,reaction,fallPose,recover,sightline} from './armor-duel.mjs';
 import {heroHead,soldierHead} from './faces.mjs';
 import {maceGesture} from './faces-expression.mjs';
 import {bowRig} from './armor-archery.mjs';
@@ -212,20 +212,37 @@ export function build(id,detail=2){
     }
     if(hero&&motion)reaction(F,body,chest,hip,head,R,L,motion,cast,t,sockets.tip,delta);
     if(hero)for(const {s,socket} of arms)clavicle(F,s,socket,cast,motion);
+    alignHead(F,head,chest,cast,motion);
     if(drawn){
-      alignHead(F,head,chest,cast,motion);
       left.shoulder.position.copy(left.socket).applyQuaternion(chest.quaternion);
       bowPose.aim(head,t,move,attack,cast,motion);
     }
+    // Solo previews and the end of a duel have no paired face solve.
+    // Start from the posed anchor before applying the scripted fall or nod.
+    if(hero&&motion&&!motion.faceCue&&!sighting){
+      const high=motion.targetHeight>0?.84*motion.targetHeight/F.meters:body.position.y+head.position.y+.4627;
+      delta.set(0,high,motion.separation>0?motion.separation/F.meters:20)
+        .sub(body.position).sub(head.position).applyQuaternion(inverse.copy(head.quaternion).invert());
+      sightline(motion,delta);
+    }
     const victor=motion?.victory?recover(F,motion.victory,body,hip,chest,head,R,L,motion):0;
     if(fall)fallPose(F,fall,body,hip,chest,head,R,L,motion);
-    if(!drawn||victor||fall)alignHead(F,head,chest,cast,motion);
+    if(victor||fall)alignHead(F,head,chest,cast,motion);
     // Ballistic pitch iterations sample only the arrowhead. Keep the hand
     // reach constraint and bow shelf identical to the final visible solve.
     const aimOnly=sighting&&drawn;
     if(!aimOnly){
       crest?.(t,move,attack);
-      face.userData.animate?.(time,move,attack,seed,cast,motion,boast);
+      const cue=motion?.faceCue;
+      if(cue){
+        cue.face=face;
+        cue.time=time;
+        cue.move=move;
+        cue.attack=attack;
+        cue.seed=seed;
+        cue.cast=cast;
+        cue.boast=boast;
+      }else face.userData.animate?.(time,move,attack,seed,cast,motion,boast);
       const step=(F.type===16&&F.K===false?0:weight)*ease(.094,.285,cast)*ease(.936,.796,cast);
       for(const pose of legs)pose(body.position.y,phase,move,attack,body.position,step,fall,cast,motion);
     }
