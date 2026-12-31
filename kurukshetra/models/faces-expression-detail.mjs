@@ -10,8 +10,10 @@ const {sin,cos,abs,sign,max}=Math;
 export function articulate(h,skin){
   const [span,,skew,,,angle,age]=expression(h.id);
   const {morph,jaw,wince,lift}=skin;
-  const solar=h.id==='K13',archer=shoots(h.id);
+  const solar=h.id==='K13',focused=h.id==='P13',archer=shoots(h.id);
   const bhima=h.id==='P14',king=h.id==='K14';
+  const support=archer?(solar?.276:focused?.251:.264):bhima?.039:.124;
+  const cheekBias=solar?1:focused?-1:-skew*138;
   return ([x,y,z],v,front)=>{
     const k=jaw.length-3;
     // The contracting masseter runs over the angle of the mandible,
@@ -36,9 +38,10 @@ export function articulate(h,skin){
     // keeping the return to the gum clear of the incisal edge.
     const seal=(h.high?lipDepth(q):smooth((1-q)/.45))*
       (h.high?smooth((abs(v-.181)-.0016)/.0018):.664);
-    const support=archer?(solar?.286:.277):bhima?.039:.124;
     const close=seal*bell(v,.181,.037)*support*angle*(1+.25*q*q);
-    jaw[k+1]+=close*(lower-.224);
+    // As the jaw drops, let the central lip roll up over the incisors.
+    // The compensation fades toward the sides with the lip seal.
+    jaw[k+1]+=close*(lower-(archer?.103:.224));
     jaw[k+2]+=.137*close*(lower-.29);
     if(!h.high)return 1;
     const lip=bell(q,0,.84)*bell(v,.181,.031);
@@ -58,15 +61,36 @@ export function articulate(h,skin){
       +.0025*bow-(.004-.002*side)*corner;
     lift[k+1]+=(.002-.0012*side)*corner;
     const shadow=1-.106*corner-.059*bell(y,.134,.018)*bell(q,0,.681)-.39*lip*bell(v,.181,.0057);
+    // Opening the jaw lengthens the lower cheek and draws in the
+    // buccal pad. Keep the skin fixed where it meets the lower lid.
+    const buccal=bell(u,.17+.42*(y-.251),.055)*bell(y,.241,.078)*smooth((.414-v)/.067);
+    jaw[k+1]-=.009*buccal;
+    jaw[k+2]-=.006*buccal;
     if(archer){
-      // The lower lip rises into the seal under pressure. Carry the
-      // cheek diagonally up toward the orbit along the nasolabial fold.
-      const cheek=bell(u,.15+.4*(y-.29),.056)*bell(y,.283,.087)*smooth((.414-v)/.067);
-      const fold=bell(u,.087+.44*(.284-y),.014)*bell(y,.247,.058);
-      morph[k+1]+=.0066*cheek+.0024*smooth((.177-v)/.014)*lip-.0021*corner;
-      morph[k+2]+=.004*cheek-.0021*fold-.0028*lip+.0023*pad;
-      wince[k+1]+=.0071*cheek;
-      wince[k+2]+=.005*cheek-.003*fold;
+      // The draw stretches Arjuna's lip flat against the teeth. Karna
+      // pushes his chin forward and gathers one corner into the cheek.
+      const bias=side*cheekBias;
+      const cheek=bell(u,.15+.4*(y-.29),.057)*bell(y,.283,.087)*smooth((.414-v)/.067);
+      const fold=bell(u,.087+.44*(.284-y),.016)*bell(y,.247,.058);
+      const rim=bell(q,0,1.16)*bell(v,.181,.047);
+      const wing=bell(q,.436,.337)*bell(v,.202,.032);
+      const stretch=bell(q,.86,.694)*bell(v,.191,.055);
+      const pull=.86+.22*bias;
+      morph[k]+=(focused?.089:solar?.011:.052)*x*stretch;
+      morph[k+1]+=pull*(.011*cheek+.0014*wing)+.0024*smooth((.177-v)/.014)*lip
+        +(solar?.001+.0045*bias:-.0045-.0026*bias)*corner+.003*pad;
+      morph[k+2]+=pull*(.006*cheek-.003*fold)-.004*buccal
+        +(solar?.001:-.0034)*lip+(solar?.008:.003)*pad;
+      // The lip uncurls and the cheek bunches before the jaw yields.
+      // The alar attachment and the outer lip lift as one oblique band.
+      const band=bell(u,.063+.26*(.289-v),.041)*bell(v,.241,.067);
+      wince[k+1]+=pull*(.011*cheek+.006*band+.003*wing)
+        +(.004*bias-.002)*corner+.005*rim*(1-lower)-.002*wing*lower;
+      wince[k+2]+=pull*(.007*cheek-.004*fold+.003*band)+.003*wing;
+      jaw[k+1]-=(solar?.003:.005)*corner;
+      jaw[k+2]+=(solar?.006:.002)*rim;
+      lift[k+1]+=(.003-.003*bias)*corner-.003*cheek;
+      lift[k+2]+=.003*rim;
       return shadow;
     }
     const dimple=bell(q,.972,.3)*bell(v,.174,.034);
@@ -136,7 +160,7 @@ export function articulate(h,skin){
 // Height above the incisal edge, transverse scale and labial depth.
 // Several short sections round off the edge where the enamel thins.
 const crown=[
-  [0,.69,.31],[.024,.87,.54],[.066,.965,.79],[.167,1,.922],
+  [0,.793,.31],[.024,.929,.54],[.066,.979,.79],[.167,1,.922],
   [.42,1,1],[.75,.942,.93],[1,.752,.68],
 ];
 const upperArch=[.281,.221,.194,.166],lowerArch=[.203,.211,.207,.182];
@@ -156,7 +180,7 @@ function teeth(h,lower,setback){
       // A small cant and a shorter lateral incisor interrupt the line of
       // the central pair. The lower arch nests inside the upper.
       const cant=sin(61*center+skew*167+side*1.36);
-      const edge=(lower?.1745:.1706)+(i===1?.0021:canine?-.0013:0)*direction+.00087*cant;
+      const edge=(lower?.1745:.1706)+(i===1?.0014:canine?-.0013:0)*direction+.00071*cant;
       const face=setback-(lower?.019:0)+.0012*cant;
       const brightness=(lower?.279:exposed?.755:.365)*(1-.151*age)*(1-(exposed?.144:.229)*i)*(1+.074*cant);
       grid(features,color,h.soldier?12:18,crown.length-1,(u,v,j,row)=>{
@@ -167,9 +191,13 @@ function teeth(h,lower,setback){
         const cusp=(canine?.0048:.0016)*abs(l)**(canine?1.6:4.2)+.00032*cos(9*l)*(1-age);
         const y=edge+(lower?-.016:.004)*x*x+.00086*l*cant+direction*(.036*rise+cusp*(1-rise));
         const z=face-.071*x*x+.0092*c*depth+.0014*(1-l*l)+.0016*rise*cant;
-        // The gum line, gaps and back faces receive very little light.
-        const tone=brightness*(.21+.79*smooth((c+.12)/.94))*
-          (.71+.29*bell(rise,.26,.299))*(exposed?1-.47*smooth((rise-.27)/.51):1);
+        // The lip overhang shades the crown. Only the laughing mouth
+        // uncovers the full arch. Keep the incisal edges in the same
+        // soft shade or two bright incisors appear to float at a gasp.
+        const shade=exposed?1-.47*smooth((rise-.27)/.51):
+          (.5-.29*smooth((rise-.05)/.36))*(1-.18*l*l);
+        const tone=brightness*(.28+.72*smooth((c+.12)/.94))*
+          (.71+.29*bell(rise,.26,.299))*shade;
         return [x*width,y,z,tone];
       },true,true);
       along+=widths[i];
@@ -208,5 +236,5 @@ export function details(h){
   }
   features.relight=true;
   features.material.envMapIntensity=.034;
-  features.material.roughness=.624;
+  features.material.roughness=.719;
 }

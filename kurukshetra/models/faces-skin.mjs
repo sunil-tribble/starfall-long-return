@@ -143,7 +143,7 @@ const face = `
   // Recover the alar pigment here. Only the moving recess occludes light.
   float cavity=0.;
   diffuseColor.rgb+=skinPigment.rgb*dark*
-    (.364*socket+brow*(.132+.28*(grain.r-.51))+smoothstep(.089,.651,wing)*vec3(.475,.437,.425));
+    (.377*socket+brow*(.143+.28*(grain.r-.51))+smoothstep(.089,.651,wing)*vec3(.475,.437,.425));
   vec3 templeSkin=mix(broad,skinPigment.rgb,.17)*mix(1.,gain,.57);
   float lift=1.-smoothstep(.04,1.,value/(.015+avg));
   diffuseColor.rgb=mix(diffuseColor.rgb,templeSkin,.84*temple*lift);
@@ -154,10 +154,28 @@ const face = `
   // pigment before applying the moving lip's own occlusion.
   vec2 lips=vec2(skinRest.x/skinShape.x,(skinRest.y-.181)*37.);
   float lip=(1.-smoothstep(.45,1.09,dot(lips,lips)))*smoothstep(.26,.33,skinRest.z);
+  // Use final displacement because Three can reorder active morph slots.
+  // A rising cheek bunches along the nose, fading below the mouth.
+  float front=smoothstep(.213,.30,skinRest.z);
+  float cheek=saturate(109.*skinTravel.y+48.*skinTravel.z)*front;
+  float descent=saturate((.293-skinRest.y)*7.8);
+  float arc=mix(skinShape.y*1.17,skinShape.x*1.17,descent*(1.71-.71*descent));
+  float cheekSide=abs(skinRest.x)-arc+.0021*(cells.b-.5);
+  float span=smoothstep(.146,.204,skinRest.y)*(1.-smoothstep(.261,.312,skinRest.y));
+  float fluting=exp(-9216.*cheekSide*cheekSide);
+  float cheekRoll=exp(-1521.*(cheekSide-.024)*(cheekSide-.024));
+  float raised=span*cheek*(.59+.41*skinStress.x);
+  relief+=raised*(.25*cheekRoll-.54*fluting);
+  float press=lip*saturate(-skinTravel.z*208.+skinTravel.y*152.);
+  float parted=lip*saturate(-skinTravel.y*56.);
   float shave=skinShape.w*(1.-smoothstep(.176,.364,skinRest.y-.117*contour.x))*(1.-wing);
   vec3 base=mix(skinPigment.rgb,broad*gain,.38);
   base*=mix(vec3(.811,.893,.979),vec3(.45,.376,.536),lip);
   diffuseColor.rgb=mix(diffuseColor.rgb,base,shave);
+  // The compressed pad loses colour. The everted lower lip exposes
+  // a wetter, darker inside edge on the breath after release.
+  diffuseColor.rgb*=1.+press*vec3(.024,.104,.092)-parted*vec3(.01,.102,.063)
+                   +raised*(.067*cheekRoll-.19*fluting);
   relief*=1.-.43*shave;
   #ifdef USE_COLOR
     vec3 occlusion=max(vColor.rgb,vec3(0.));
@@ -179,7 +197,8 @@ const face = `
   vec4 grooves=texture2D(skinGrain,vec2(lipU*1.36,skinRest.y*.19)+offset);
   float rib=clamp(1.74*(grooves.r-.51)+.54*(grooves.g-.32),-.31,.18);
   float crest=lip*(1.-smoothstep(.05,.42,abs(lips.y+.358)))*smoothstep(-.19,.09,rib);
-  surfaceExposure*=1.-.41*lip+.69*crest;
+  surfaceExposure*=1.-.41*lip+(.69+.59*parted)*crest-.138*press;
+  surfaceExposure*=1.-.36*fluting*raised;
   float tension=smoothstep(.404,.558,contour.y);
   float strain=anatomy.r*(.095+.96*skinPigment.w*skinPigment.w+mix(.23,.47,tension)*skinStress.x);
   // The survey's three channels encode local curvature, roughness and
@@ -205,9 +224,16 @@ const face = `
   float damp=smoothstep(.32,.53,.61*cells.g+.39*grain.g+.073*skinStress.x);
   float oil=anatomy.g*(.26+1.45*damp)*(1.-.49*stubble)+.19*nasal;
   float flush=anatomy.b-.45+.10*skinStress.x*anatomy.g-.21*socket;
+  // The lower eyelid presses against the cheekbone in a flinch.
+  float dxEye=abs(skinRest.x)-.134;
+  float lower=skinRest.y-.346-.123*abs(skinRest.x)-1.46*dxEye*dxEye;
+  float malar=smoothstep(.061,.131,abs(skinRest.x))*(1.-smoothstep(.203,.252,abs(skinRest.x)));
+  float crease=cheek*malar*(1.-smoothstep(.001,.012,abs(lower)));
+  strain+=.185*raised*fluting+.121*crease;
+  flush+=.17*raised*cheekRoll+.13*cheek*malar;
   strain+=max(0.,measured.r)*(.13+.10*skinStress.x);
   relief-=.43*measured.r;
-  oil=clamp(oil-.37*measured.g-.23*measured.r+.14*strain+.46*crest,0.,1.);
+  oil=clamp(oil-.37*measured.g-.23*measured.r+.14*strain+.46*crest+.214*parted-.112*press,0.,1.);
   // Where the painted nostril runs out of texels, the pore field
   // also supplies the small pigment changes on the alar rim.
   diffuseColor.rgb*=1.+.059*measured.r-measured.b*vec3(.128,.174,.187)
@@ -384,7 +410,8 @@ export class SkinMaterial extends T.MeshStandardMaterial {
       bindSurvey(shader.uniforms,this.tile);
     }
     const limb=this.region==='body';
-    shader.vertexShader=(limb?'attribute vec3 dermis;\n':'')+varyings+shader.vertexShader.replace('#include <begin_vertex>',`
+    const skinVaryings=portrait?varyings+'varying vec3 skinTravel;\n':varyings;
+    shader.vertexShader=(limb?'attribute vec3 dermis;\n':'')+skinVaryings+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       skinUnit=length(modelMatrix[0].xyz);
       // r147 maps the orthographic key's depth linearly into [0,1].
@@ -396,9 +423,13 @@ export class SkinMaterial extends T.MeshStandardMaterial {
       skinRest=${limb?'dermis':'position'};
       skinAxes=normal;
     `);
+    if(portrait)shader.vertexShader=shader.vertexShader.replace('#include <morphtarget_vertex>',`
+      #include <morphtarget_vertex>
+      skinTravel=transformed-position;
+    `);
     const define=this.region==='ear'?'#define SKIN_EAR\n':'';
     const surface='vec2 offset=vec2(skinStress.y,skinStress.y*.637);\n'+(portrait?face:body)+micro;
-    shader.fragmentShader=define+varyings+shader.fragmentShader
+    shader.fragmentShader=define+skinVaryings+shader.fragmentShader
       .replace('#include <lights_physical_pars_fragment>','#include <lights_physical_pars_fragment>\n'+scatter)
       .replace('#include <lights_fragment_begin>',lights)
       .replace('#include <color_fragment>','')

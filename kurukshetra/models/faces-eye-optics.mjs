@@ -138,7 +138,7 @@ export class CorneaMaterial extends T.MeshPhysicalMaterial {
         // A translucent pink fold occupies the medial corner. The plica
         // cups the darker inner edge where the two eyelids meet.
         float plica=1.-smoothstep(.034,.126,abs(caruncle+.682));
-        diffuseColor.rgb*=mix(vec3(1.),vec3(.832,.549,.503),corner);
+        diffuseColor.rgb*=mix(vec3(1.),vec3(.739,.528,.462),corner);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.103,.036,.028),tear);
         diffuseColor.rgb*=opening*(1.-.316*plica);
       `)
@@ -183,8 +183,12 @@ export class CorneaMaterial extends T.MeshPhysicalMaterial {
         // Sun and projectile light can overlap. Roll off bright sclera
         // before applying the moving lid shadow so it retains contrast
         // in sunlight without dimming the reflected source on the iris.
-        totalDiffuse/=1.+(.38+3.48*limbus)*max3(totalDiffuse);
-        totalDiffuse*=1.-.381*limbus*(1.-shade);
+        totalDiffuse/=1.+(.38+4.71*limbus)*max3(totalDiffuse);
+        // At oblique views the temporal lid screens the sclera from
+        // the sky. The covered area follows the rotating optical axis.
+        float sideShade=limbus*smoothstep(.025,.75,x)*
+          (1.-smoothstep(.08,.72,dot(eyeAxis,geometry.viewDir)));
+        totalDiffuse*=(1.-limbus*(.16+.37*(1.-shade)))*(1.-.84*sideShade);
         totalSpecular*=mix(.58*blinkShadow+.42*opening,.293*opening,limbus)*(1.-.39*corner);
         totalEmissiveRadiance*=opening;
         totalSpecular/=1.+(.433+.421*limbus)*max3(totalSpecular);

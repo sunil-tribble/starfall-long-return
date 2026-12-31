@@ -105,9 +105,10 @@ export function bowRig(body,left,right,F,sockets){
     grip.position.lerp(v,weight);
   }
 
-  let rankPull=0;
+  let rankPull=0,clench=0;
   const sight=vec([0,0,1]);
   function aim(head,time,move,attack,cast,motion){
+    clench=Math.max(motion?.shock??0,motion?.brace??0,.69*(motion?.hit??0),.28*(motion?.watch??0));
     if(!F.hero){
       // Ranks share one attack curve in the Armory and the field atlas.
       // Keep the travelling guard and the actual launch key unchanged.
@@ -251,17 +252,27 @@ export function bowRig(body,left,right,F,sockets){
       h.quaternion.setFromUnitVectors(i===0?down:up,v.normalize());
     }
     if(right.flex){
-      const loose=ease(cut-.006,release+.015,cast)*ease(.867,.711,cast);
+      const loose=ease(cut-.006,release+.037,cast)*ease(.865,.774,cast);
       const load=F.hero?ease(.16,.53,cast)*ease(.631,cut,cast)*(1-fall):rankPull;
-      const catchCord=ease(.744,.798,cast)*ease(.895,.835,cast);
+      // Keep a channel only while the nock is present. The knuckles
+      // gather on the bare string and close a little further on impact.
+      const empty=duel?ease(.138,.053,cast)+ease(.768,.856,cast):0;
+      const ready=tight?.49*ease(.422,.163,cast)*(1-empty):0;
+      const cup=(ready+1.14*ease(cut+.003,.63,cast)*ease(.856,.768,cast)
+        +empty*(1.129+.127*clench))*(1-fall);
       const salute=ease(.231,.543,victory)*ease(.886,.747,victory);
       const relax=victory?.419+(F.solar?-.387:.526)*salute:.753;
-      const peel=ease(cut-.012,cut+.001,cast)*ease(.844,.733,cast);
-      const bearing=tight?(ease(release+.012,cut+.005,cast)+ease(.824,.866,cast))*held:
+      const peel=ease(cut-.012,cut+.001,cast)*ease(.733,.674,cast);
+      const bearing=tight?(ease(release+.012,cut+.005,cast)+ease(.784,.866,cast))*held:
         F.hero?ease(.178,.351,cast)*ease(release+.012,cut+.005,cast)*(1-fall):rankPull;
-      const settle=ease(release+.013,.709,cast)*ease(.821,.729,cast)*(1-fall);
-      right.flex(Math.min(1,loose+.39*catchCord+strike+relax*ease(.125,.768,fall)),load,strings,peel,bearing,settle);
-      left.flex?.(ease(release,.674,cast)*ease(.824,.713,cast),load);
+      const relaxHand=ease(release+.005,F.solar?.762:.784,cast);
+      const settle=relaxHand*(2-relaxHand)*ease(.866,.78,cast)*(1-fall);
+      right.flex(Math.min(1,loose+strike+relax*ease(.125,.768,fall)),load,strings,peel,bearing,settle,cup);
+      // The bow presses into the thumb through the kick. Its weight
+      // catches in the curled fingers as the riser drops back to guard.
+      const kick=ease(release,.644,cast)*ease(.699,.644,cast);
+      const gripLoad=Math.max(load,.53*kick,.86*clench*(1-fall));
+      left.flex?.(ease(release,.691,cast)*ease(.844,.709,cast)*(1-clench),gripLoad);
     }
   }
   function elbow(guide,cast,motion){

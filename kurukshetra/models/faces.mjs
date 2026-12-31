@@ -37,8 +37,8 @@ const skull=[
   [.994,.059,-.001,-.115],[.998,.034,-.025,-.092],[.9996,.015,-.043,-.074],[1,.0001,-.0584,-.0586],
 ];
 const nose=[
-  [0,0],[.242,0],[.26,.01],[.277,.024],[.295,.067],[.313,.094],
-  [.325,.097],[.352,.081],[.39,.062],[.431,.045],[.469,.03],[.512,.016],[.558,0],[1,0],
+  [0,0],[.242,0],[.26,.01],[.277,.024],[.295,.064],[.313,.085],
+  [.325,.086],[.352,.077],[.39,.062],[.431,.045],[.469,.03],[.512,.016],[.558,0],[1,0],
 ];
 function section(table,y,column) {
   let i=1;
@@ -118,6 +118,10 @@ function headSurface(id,high) {
   const [bone,masseter,width,reach,lip,chin,recess]=planes[sitter(id)];
   const [span,turn,skew,dorsum,drop,,age]=expression(id);
   const length=bridge*reach;
+  const arjuna=id==='P13',karna=id==='K13';
+  const advance=karna?.016:arjuna?.014:.006;
+  const angle=arjuna?.008:.006;
+  const vault=karna?.025:arjuna?.023:.022;
   const smile=id==='P14';
   // The soft cheek bridges a narrower jaw to the zygoma. Scaling all
   // of it with the bone creates a hollow just below the cheekbone.
@@ -139,7 +143,7 @@ function headSurface(id,high) {
     const ramus=bell(z,.028,.124)*bell(y,.172,.093);
     const asym=skew*sin(3*a+.38);
     x+=s*masseter*(.147*jawline+.186*ramus)*smooth((f+.617)/.861)
-      +.0126*s*bell(side,.923,.182)*(bell(y,.377,.077)-.61*bell(y,.531,.091))*smooth((f+.41)/.791);
+      +(arjuna?.008:karna?.012:.009)*s*bell(side,.923,.182)*(bell(y,.377,.077)-.61*bell(y,.531,.091))*smooth((f+.41)/.791);
     x+=(.0014+asym+jowl)*bell(y,.194,.136)*s;
     // Seat the conchal bowl in the temporal bone. A flush cranium
     // projects through the floor of the ear canal on broader faces.
@@ -160,10 +164,10 @@ function headSurface(id,high) {
       const cheek=bell(y,.367+.19*(u-.192)+asym,.079)*bell(u,.198,.113);
       const pad=bell(y,.295+.317*(u-.134),.087)*bell(u,.132,.069);
       const lid=bell(u,.147,.071);
-      const browLine=.532-.038*bell(u,.046,.059);
+      const browLine=.53-.026*bell(u,.046,.059);
       const ala=bell(u,width+.0014,.027)*bell(y,.295+asym,.025);
       const tip=bell(y,.314,.048);
-      const noseWidth=.043+.224*width*tip+.011*bell(y,.458,.061);
+      const noseWidth=.044+.323*width*tip+.011*bell(y,.458,.061);
       const flared=bell(y,.289,.036)*bell(u,width+.024,.013);
       const crease=width+.019+.534*(.285-y)+.009*sin((y-.168)*28)+asym;
       const fold=bell(y,.255,.053)*bell(u,crease,.022+.005*(1-age));
@@ -174,19 +178,19 @@ function headSurface(id,high) {
       const r=(u-.137)/.066;
       const orbit=smooth((1.88-abs(r))/.98)*bell(y,eyeLine,.05);
       const lipEdge=bell(u,span,.016)*bell(y,.179,.019);
-      z+=.565*bone*cheek-(.249+.22*age)*recess*bell(u,.229,.082)*bell(y,.251,.088)
+      z+=(arjuna?.47:karna?.61:.565)*bone*cheek-(.249+.22*age)*recess*bell(u,.229,.082)*bell(y,.251,.088)
         +(.006-.003*age)*pad+.003*jawline+.63*asym*cheek
         -.007*bell(u,.274,.043)*bell(y,.49,.076)
-        +.008*bell(y,.533,.052)*bell(u,.041,.037)
+        +.002*bell(y,.533,.052)*bell(u,.041,.037)
         +.005*bell(u,.245,.05)*bell(y,.407,.039)
-        +.026*bell(y,browLine,.034)*bell(u,.144,.115)
+        +vault*bell(y,browLine,.041)*bell(u,.144,.115)
         -.039*bell(y,.465,.054)*bell(u,.137,.097)
-        +orbit*(.005+.029*r-.004*r*r)
+        +orbit*(.005+.027*r-.004*r*r)
         +.017*lid*bell(y,eyeLine,.032)-.006*lid*bell(y,eyeLine+.033-d*.083,.011)
         +.0065*lid*bell(y,eyeLine-.036,.023)
         +(length+(1-length)*.53*tip)*section(nose,y,1)*bell(x,.21*skew*tip,noseWidth)
         +dorsum*bell(y,.391,.045)*bell(u,0,.039)
-        +.032*ala-.0057*flared+.007*bell(y,.306,.027)*bell(x,.002,.035)
+        +.031*ala-.0057*flared+.004*bell(y,.306,.027)*bell(x,.002,.035)
         -.011*bell(u,width*.706,.016)*bell(y,.281+.156*(u-width*.71),.009)
         +.008*bell(y,.273,.02)*bell(u,0,.021)
         -.0045*bell(y,.326,.035)*bell(u,width+.022,.019)
@@ -195,7 +199,7 @@ function headSurface(id,high) {
         +.0027*bell(u,.018+.181*(.236-y)+asym*.54,.015)*bell(y,.232,.028)
         -.0019*bell(x,.35*asym,.017)*bell(y,.229,.023)
         +.008*bell(u,.038,.073)*bell(y,.203,.056);
-      dy-=(drop*.71+.001)*tip*bell(u,.006,.043)+.001*ala;
+      dy-=(drop*.71+(karna?-.004:.001))*tip*bell(u,.006,.043)+.001*ala;
       const q=u/span;
       if(high&&y<.424){
         // The cheek has two planes. The malar fat pad sits forward of
@@ -224,10 +228,10 @@ function headSurface(id,high) {
           const dorsumWidth=.033+.25*width;
           const boneEdge=bell(abs(axis),dorsumWidth,.012)*bell(y,.376,.032);
           const start=smooth((y-.218)/.021)*blend;
-          z+=start*(.0061*cartilage-.0018*nasal*bell(axis,0,.008)
-            -.0029*bell(y,.348,.014)*bell(axis,0,.029)
+          z+=start*(.0042*cartilage-.0007*nasal*bell(axis,0,.008)
+            -.001*bell(y,.348,.014)*bell(axis,0,.029)
             +.0022*boneEdge+.002*bell(y,.39,.021)*bell(axis,0,.026)
-            +.0082*alar-.0038*groove-.0031*arch+.0039*septum
+            +.0082*alar-.0038*groove-.0031*arch+.0057*septum
             +.0018*rim-.0079*cavity);
           dy+=start*(.0063*cavity-.0011*rim-.0031*alar-.0031*septum+.0017*cartilage);
         }
@@ -287,6 +291,31 @@ function headSurface(id,high) {
         -.006*bell(y,.615-.009*cos(11*x),.007));
     }
     z=conform(x,y,z,f);
+    // Fit the symphysis after registration. The scan supplies common
+    // tissue depths, but has a single chin and jaw angle for all sitters.
+    if(y<.29){
+      const corner=bell(z,.025,.112)*bell(y,.12,.079)*smooth(y/.074);
+      x+=s*angle*(.51*corner+.42*bell(z,.258,.12)*bell(y,.087,.064));
+      dy-=(karna?.018:angle)*corner;
+      const pad=bell(y,.068,.067)*smooth(y/.031)*smooth((.151-y)/.041);
+      z+=pad*smooth(f/.49)*(advance*bell(x,0,karna?.159:.127)
+        +.011*bell(abs(x),.081,.046));
+      if(arjuna||karna){
+        const mouth=bell(y,.187,.056)*bell(x,0,.127)*smooth(f/.61);
+        z-=(arjuna?.005:.004)*mouth;
+        dy+=.005*mouth;
+      }
+    }
+    if(f>.6&&y>.242&&y<.5){
+      // The paired domes project past the wings. Keep the alar sill
+      // behind the tip even as the nostril flares under tension.
+      z-=.016*bell(abs(x),width,.026)*bell(y,.303,.024);
+      z+=.009*bell(abs(x),width+.009,.019)*bell(y,.286,.023);
+      const root=bell(x,0,.042)*smooth((f-.6)/.24);
+      z+=root*((arjuna?.002:karna?-.007:0)*bell(y,.392,.045)
+         -(karna?.001:arjuna?.002:0)*bell(y,.322,.03)
+         +.004*bell(y,.292,.016));
+    }
     // Blend across the underside of the chin. Raising the sides of the
     // first ring as far as the jaw angle leaves a notch at the pole.
     const jawRise=bell(y,.101,.101)*pow(side,2.47)*smooth(y/.081);

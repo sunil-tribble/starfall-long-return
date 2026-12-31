@@ -12,31 +12,40 @@ export function eyebrows(h){
   const elder=id==='K15'||id==='K18';
   const fine=id==='P18'||id==='P24'||id==='P20';
   const high=id==='P14'||id==='K14'||id==='K19'||id==='K22';
-  const stern=id==='P13'||id==='K13'||id==='K16';
-  const arjuna=id==='P13',karna=id==='K13';
+  const arjuna=id==='P13',karna=id==='K13',archer=arjuna||karna;
+  const stern=archer||id==='K16';
+  const fullness=elder?1.31:fine?.79:arjuna?.95:karna?1.18:h.soldier?.88:1;
+  const thickness=arjuna?.95:karna?1.08:fine?.9:elder?1.09:h.soldier?1.29:1.1;
+  const lean=archer?.66:1.12;
   const start=hair.position.length;
-  const length=high||id==='P16'?.731:elder?.708:stern?.668:.677;
+  const length=arjuna?.746:high||id==='P16'?.731:elder?.708:stern?.668:.677;
   const count=h.soldier?77:elder?182:fine?113:high||stern||id==='P16'?184:155;
   for(const side of sides){
     const loft=.008*(rand()-.5);
-    // Keep the inner growth low over the nasal bridge on Arjuna.
-    // Karna's fuller outer arch turns down toward the temple sooner.
-    const arch=u=>(h.soldier?.511:arjuna?.491:karna?.499:.504)+
-      (h.soldier?.014:high?.041:arjuna?.036:stern?.028:.026)*u+
-      (karna?.019:stern?.012:.008)*bell(u,karna?.679:.753,.219)+loft
-      -.293*Math.max(0,u-.802)**2;
+    // Arjuna's low brow sweeps nearly straight out to the temple.
+    // Karna's thicker arch rises earlier, then turns over the socket.
+    const arch=u=>{
+      if(arjuna)return .497+.033*u+.009*bell(u,.746,.265)-.048*Math.max(0,u-.942)**2;
+      if(karna)return .506+.017*u+.019*bell(u,.678,.298)-.109*Math.max(0,u-.831)**2;
+      return (h.soldier?.511:.504)+(h.soldier?.014:high?.041:stern?.028:.026)*u+
+        (stern?.012:.008)*bell(u,.753,.219)-.293*Math.max(0,u-.802)**2;
+    };
     for(let i=0;i<count;i++){
-      const u=(i+rand())/count;
-      const base=.084+.044*rand();
-      const bush=(.0177-.005*u)*(elder?1.31:fine?.79:karna?1.19:h.soldier?.88:1)*(1-.39*u**5);
+      const t=(i+rand())/count;
+      // Pack short, upright hairs along the inside edge. Stagger both
+      // the starts and the turn into the longer, flatter outer row.
+      const u=archer?t*(.64+.36*t):t;
+      const base=archer?.082+.052*rand():.084+.044*rand();
+      const bush=(.0177-.005*u)*fullness*(1-.39*u**5);
       const row=(rand()*2-.914)*bush;
       const tuft=sin(u*49+side)*.0024+.0017*cos(u*27-2*side);
       const lengthwise=(.455+.779*rand())*(elder?1.18:1);
-      const run=(.049+.142*Math.min(u*2.9,1))*lengthwise*(1-.54*u**5);
-      const curl=(.023*bell(u,.05,.216)-.009*bell(u,1,.286))+
-        (elder?.03:.018)*(rand()-.46);
-      const tilt=.003+.006*rand();
-      const w=(.00043+.00051*rand())*(fine?.9:elder?1.09:h.soldier?1.29:1.1)*(1-.32*u**7);
+      const extent=archer?.037+.127*Math.min(u*3.4,1):.049+.142*Math.min(u*2.9,1);
+      const run=extent*lengthwise*(1-.54*u**5);
+      const curl=(archer?.02*bell(u,.037,.155):.023*bell(u,.05,.216))
+        -(arjuna?.002:.009)*bell(u,1,.286)+(elder?.03:archer?.019:.018)*(rand()-.46);
+      const tilt=(.003+.006*rand())*(archer?.87:1);
+      const w=(.00043+.00051*rand())*thickness*(1-.32*u**7);
       const silver=elder&&rand()>.53;
       const color=elder?(silver?0xd3c4b0:0x735e50):
         i%5===0?0x46312a:hairTone>0x5e554b?0x473531:hairTone;
@@ -44,12 +53,12 @@ export function eyebrows(h){
       grid(hair,color,1,h.soldier?3:4,(s,v,j)=>{
         if(!j){
           const angle=side*(base+u*length+run*v);
-          const rise=row*(1-1.12*v)+curl*v+.66*tilt*sin(PI*v);
-          const height=arch(u+run*v/length)+tuft+rise;
+          const rise=row*(1-lean*v)+curl*v+.66*tilt*sin(PI*v);
+          const height=arch(u+run*v/length)+loft+tuft+rise;
           [x,y,z]=surface(angle,height);
           const r=.0041*v+.72*tilt*sin(PI*v)-.00024;
           x+=r*sin(angle); z+=r*cos(angle);
-          const a=Math.atan2(curl-1.12*row+.023*run+.66*tilt*PI*cos(PI*v),.303*run);
+          const a=Math.atan2(curl-lean*row+.023*run+.66*tilt*PI*cos(PI*v),.303*run);
           dx=-side*sin(a)*cos(angle); dy=cos(a); dz=sin(a)*sin(angle);
         }
         const signed=(2*s-1)*w*(.64+.56*sin(PI*v))*Math.max(.016,1-v*v),radius=.018*signed;
@@ -60,17 +69,28 @@ export function eyebrows(h){
   h.eyebrows=[start,hair.position.length];
 }
 
-// Furrow the hairs on the same corrugator as the skin. Keep this region
-// independent of the jaw and of every wind response.
+// The fold over the nasal root pushes skin forward at full draw.
+// Carry the same displacement into the hairs or they disappear in it.
+export function corrugator(x,y,high){
+  // A sign step would invert the central columns at full effort.
+  const u=Math.abs(x),t=Math.min(1,u/.024),side=Math.sign(x)*t*t*(3-2*t);
+  const fore=bell(u,.082,.087)*bell(y,.548,.042);
+  const ridge=.023+.005*side+.079*(y-.555);
+  const line=bell(y,.558,.053)*(bell(u,ridge,.012)-.39*bell(u,ridge+.015,.009));
+  const root=high&&u<.102&&y>.445&&y<.602
+    ?bell(u,.019,.039)*bell(y,.505+.18*u,.031):0;
+  return [-side*.009*fore,-(.024-.002*side)*fore-.008*root,.009*fore-.008*line+.006*root,root,side];
+}
+
+// Keep the brows independent of the jaw and of every wind response.
 export function browMotion(h){
   const p=h.hair.position;
   const shape=h.hair.brow=Float32Array.from(p);
   const [start,end]=h.eyebrows;
   for(let i=start;i<end;i+=3){
-    const x=p[i],y=p[i+1],side=Math.sign(x);
-    const fore=bell(Math.abs(x),.082,.087)*bell(y,.548,.042);
-    shape[i]-=side*.009*fore;
-    shape[i+1]-=(.024-.002*side)*fore;
-    shape[i+2]+=.009*fore;
+    const [dx,dy,dz]=corrugator(p[i],p[i+1],h.high);
+    shape[i]+=dx;
+    shape[i+1]+=dy;
+    shape[i+2]+=dz;
   }
 }

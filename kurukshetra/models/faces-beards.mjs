@@ -113,16 +113,21 @@ function jaw(h,form,length,reach,rise,drift) {
     const turn=high?.011*sin(26*u+phase)+.007*cos(43*u+2*phase):0;
     const base=.042+.086*d*d+turn;
     const bend=(long?.32:.525)+turn*3.17;
-    const f=limit(t/bend);
+    // Round the change from growth along the jaw to free fall. The
+    // slope on either side of the bend must meet at the same tangent.
+    const dT=t-bend,round=.12;
+    const drop=dT<-round?0:dT>round?dT:(dT+round)**2/(4*round);
+    const f=(t-drop)/bend;
     const v=rootLine(u)*(1-f)+base*f;
     const [x,y,z]=surface(a,v);
-    const r=limit((t-bend)/(1-bend));
+    const r=limit(drop/(1-bend));
     const depth=(long?.052:id==='P15'?.019:.031)*(.85+.15*sin(19*u))*sin(f*PI*.57);
     const offset=depth-(chin?.005:.012)*(1-f)+relief;
     const strand=split?.069*Math.sign(u):binding?.071*Math.round(2*u):0;
     const gather=pointed?.96:split?.893:binding?.923:form==='king'?.31:elder?(id==='K15'?.581:.771):.179;
     const taper=(1-r*gather);
-    const wave=(elder?.049:.023)*sin(7*r+u*8+phase)*sin(PI*r);
+    const roll=elder?.051*sin(7*r+u*8+phase)+.035*sin(6*r+1.7):.023*sin(7*r+u*8+phase);
+    const wave=roll*sin(PI*r);
     const curl=sin(PI*t)*(.008*sin(8*t+phase+u*21)+.007*cos(13*u));
     const comb=u*r*(elder?.058:.027)*sin(t*3.42+phase);
     const lift=(.007+.014*long)*sin(u*17+phase);
@@ -155,9 +160,9 @@ function jaw(h,form,length,reach,rise,drift) {
   const locks=n(pointed?23:41,pointed?7:11,pointed?4:7);
   for(let i=0;i<locks;i++){
     const u=(i+.23*sin(4*i))*2/(locks-1)-1;
-    const phase=.63*sin(12*u)+1.12*rand();
+    const phase=.63*sin(12*u)+1.12*rand()+(high?.62*sin(2.4*i):0);
     const r=n(id==='P15'?.011:.015,long?.043:.031,long?.072:.055)*width*(.81+.31*rand());
-    const extent=.806+.242*rand();
+    const extent=high?.774+.298*rand():.806+.242*rand();
     const path=Array.from({length:10},(_,j)=>{
       const t=j/9;
       const p=guide(u,t*extent,.003,phase);
@@ -171,11 +176,14 @@ function jaw(h,form,length,reach,rise,drift) {
     for(let j=0;j<4;j++) {
       const phase=rand()*tau,fuzz=.004+rand()*.014;
       const line=path.map(([x,y,z],k)=>{
-        const t=k/9,lift=(long?.024:.015)*sin(PI*t*.843);
+        // At the edge, shorter curls leave the comb and cross the
+        // tips beneath them instead of tracing each broad guide.
+        const t=k/9,lift=(long?.028:.017)*sin(PI*t*.843);
+        const curl=phase+k*(1.28+.42*sin(phase));
         const fork=(long?.031:.013)*sin(phase)*t*t;
-        return [x+fuzz*cos(k*1.01+phase)+sin(reach*u)*lift+fork,
-          y+.013*sin(phase+k*.831)-t*t*rand()*.021,
-          z+lift*cos(reach*u)+.009*cos(k*1.22+phase)+.53*fork];
+        return [x+fuzz*cos(curl)+sin(reach*u)*lift+fork,
+          y+.013*sin(curl)-t*t*rand()*(long?.043:.021),
+          z+lift*cos(reach*u)+.013*cos(curl+.93)+.53*fork];
       });
       line[0]=surface(reach*u,min(.143+.24*max(0,abs(reach*u)-.52),rootLine(u)));
       h.fiber(line,.00068+.0011*rand(),long?17:11,j%3?undefined:tone,.0047);
@@ -216,8 +224,8 @@ function jaw(h,form,length,reach,rise,drift) {
       p[2]+=(.055+.049*cos(8*t+phase))*t;
       return p;
     });
-    const width=.008+.011*rand();
-    sweep(hair,i%5?hairTone:0x907566,path,[.001,width,width*.86,width*.53,.0004],22,4,.87,true);
+    const width=.0054+.0074*rand();
+    sweep(hair,i%5?hairTone:0xa59386,path,[.001,width,width*.86,width*.38,.0004],22,4,.87,true);
     for(let j=0;j<3;j++){
       const curl=path.map(([x,y,z],k)=>[
         x+.019*cos(k+j+phase),y+.024*sin(k*.614+phase+j),z+.023*sin(.84*k+j)]);

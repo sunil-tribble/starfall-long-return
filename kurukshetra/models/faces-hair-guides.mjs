@@ -9,24 +9,47 @@ const T=globalThis.THREE;
 const {cos,sin,abs,max,min,PI}=Math;
 const limit=x=>max(0,min(1,x));
 
-// A curl has a shared central guide. Fair the inner control points before
-// sampling the spline so a change in curl direction never makes a hard kink.
-export function comb(path,tension=.21){
-  const points=path.map(([x,y,z])=>new T.Vector3(x,y,z));
-  return new T.CatmullRomCurve3(points.map((p,i)=>{
-    if(!i||i===points.length-1)return p;
-    return p.clone().lerp(points[i-1].clone().add(points[i+1]).multiplyScalar(.5),tension);
-  }),false,'centripetal');
+// Uniform cubic B-splines turn continuously through the knots. Reflect
+// the end controls so the root stays planted and the full tip survives.
+export function comb(path,steps){
+  const last=path.length-1,points=path.map(([x,y,z])=>new T.Vector3(x,y,z));
+  points.push(points[last].clone().multiplyScalar(2).sub(points[last-1]));
+  points.unshift(points[0].clone().multiplyScalar(2).sub(points[1]));
+  function sample(t,p,d){
+    const u=t*last,i=min(last-1,Math.floor(u)),v=u-i,w=1-v;
+    const a=points[i],b=points[i+1],c=points[i+2],e=points[i+3];
+    if(p)p.copy(a).multiplyScalar(w*w*w).addScaledVector(b,4-6*v*v+3*v*v*v)
+      .addScaledVector(c,4-6*w*w+3*w*w*w).addScaledVector(e,v*v*v).multiplyScalar(1/6);
+    d.copy(a).multiplyScalar(-w*w).addScaledVector(b,3*v*v-4*v)
+      .addScaledVector(c,4*w-3*w*w).addScaledVector(e,v*v).normalize();
+  }
+  // Spend more of the existing rows where the tangent turns quickly.
+  // Keep the guide parameter for the taper, atlas and wind phase.
+  if(steps<12)return (t,p,d)=>{sample(t,p,d);return t;};
+  const n=last*5,cost=[0],prev=new T.Vector3(),dir=new T.Vector3();
+  sample(0,null,prev);
+  for(let j=1;j<=n;j++){
+    sample(j/n,null,dir);
+    cost.push(cost[j-1]+.085+prev.distanceTo(dir));
+    prev.copy(dir);
+  }
+  // Both mesh builders visit rows in root-to-tip order.
+  let i=0;
+  return (t,p,d)=>{
+    const target=cost[n]*t;
+    while(cost[i+1]<target)i++;
+    const at=(i+(target-cost[i])/(cost[i+1]-cost[i]))/n;
+    sample(at,p,d);
+    return at;
+  };
 }
 
 function sections(path,steps,scale){
-  const curve=comb(path,.44),tangent=new T.Vector3(),p=new T.Vector3();
+  const curve=comb(path,steps),tangent=new T.Vector3(),p=new T.Vector3();
   const normal=new T.Vector3(),across=new T.Vector3();
   const result=[];
   for(let j=0;j<=steps;j++){
-    const t=j/steps;
-    curve.getPoint(t,p);
-    curve.getTangent(t,tangent);
+    const t=curve(j/steps,p,tangent);
     if(!j){
       normal.set(p.x,p.y-.63,p.z+.116).normalize();
       if(abs(normal.dot(tangent))>.91)normal.set(0,0,1);
@@ -35,7 +58,7 @@ function sections(path,steps,scale){
     across.crossVectors(tangent,normal).normalize();
     normal.crossVectors(across,tangent).normalize();
     const u=t*(scale.length-1),i=Math.floor(u),r=scale[i]+((scale[i+1]??scale[i])-scale[i])*(u-i);
-    result.push({x:p.x,y:p.y,z:p.z,across:across.clone(),normal:normal.clone(),r});
+    result.push({t,x:p.x,y:p.y,z:p.z,across:across.clone(),normal:normal.clone(),r});
   }
   return result;
 }
@@ -46,13 +69,13 @@ function sections(path,steps,scale){
 function layer(h,tone,points,angle,spread,depth,twist,flatten,phase,core=false){
   // The buried cross only needs a pair of flat strips. Spend those
   // vertices resolving the bends of the visible, tapering strands.
-  const rows=points.length-1,columns=!core&&spread>.76?2:1;
+  const rows=points.length-1,columns=!core&&spread>.76&&points[rows>>1].r>.021?2:1;
   const offset=.5+.5*cos(phase*4.752);
   const light=(core?.55:.79)+.41*offset;
   const start=h.hair.position.length;
   let a,b,margin,acrossShift,bow,shade;
-  h.grid(h.hair,tone,columns,rows,(u,v,j,i)=>{
-    const {x,y,z,across,normal,r}=points[i];
+  h.grid(h.hair,tone,columns,rows,(u,_,j,i)=>{
+    const {x,y,z,across,normal,r,t:v}=points[i];
     if(!j) {
       const f=sin(PI*v),arc=tau*v;
       const swirl=angle+twist*(v-.54)+.256*sin(arc+phase)+.124*cos(arc*1.61-phase);
@@ -82,7 +105,7 @@ function lock(h,tone,path,scale,segments,flatten){
   // A crest is already a dense fan of overlapping lengths. Two outer
   // sheets per tuft are enough to separate the coloured horsehair tips.
   const crest=!!h.eyebrows;
-  const steps=max(8,Math.ceil(segments*(crest?.76:thick?.96:.855)));
+  const steps=max(8,Math.ceil(segments*(crest?.76:thick?.96:1.04)));
   const at=sections(path,steps,scale);
   const turn=(h.rand()-.5)*1.97,phase=h.rand()*tau;
   const spread=.93+.19*h.rand(),depth=.67+.27*flatten;
@@ -102,7 +125,7 @@ function lock(h,tone,path,scale,segments,flatten){
 // All hair, including free strands and beard, stays in a single draw.
 // Metal cuffs and other ornaments keep the standard solid sweep.
 export function groom(h) {
-  hairMaterial(h.hair);
+  hairMaterial(h.hair,!!h.surface);
   h.streams=[];
   const sweep=h.sweep;
   h.sweep=(batch,tone,path,scale,segments,width,flatten=1,striated=false)=>{

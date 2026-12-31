@@ -244,7 +244,7 @@ export function fingers(g,s,open,F){
   const inv=palm.quaternion.clone(),plane=inv.clone();
   const palmPlane=palm.rotation.clone();
   const axis=palm.position.clone(),point=axis.clone(),travel=axis.clone();
-  const releaseFan=F.solar?[.946,.854,.633,.173]:[1,.91,.764,.537];
+  const extension=F.solar?[.892,.783,.662,.171]:[.951,.873,.758,.578];
   palmShell(palm,open,draw,false,F);
   for(let i=0;i<4;i++){
     // Oppose the index above the nock. Keep an empty channel to the
@@ -273,41 +273,47 @@ export function fingers(g,s,open,F){
     const close=[-2.784,-2.85,-2.268][i],unwind=[.906,1.015,.622][i];
     // The cord clears all three pads in one stroke. The index extends
     // first while the middle joint stays bent below the departing shaft.
-    const recoil=[.301,.339,.33][i],arc=[-1.017,-1.085,-.831][i],tip=[-.327,-.392,-.226][i];
+    const recoil=[.301,.339,.33][i],arc=[-1.017,-1.085,-.831][i],tip=[-.327,-.392,-.226,hook][i];
     const lag=[-.91,.92,.26][i];
     const pinch=[-.034,.009,.024][i];
     const rollIn=[-.121,.155,.011][i];
     const closeRow=[-.036,.061,.038,.027][i];
-    const relax=[.29,.43,.52,.61][i]*(F.solar?1.21:1);
+    const relax=[.416,.546,.643,.651][i]*(F.solar?1.14:1);
     const pressure=[.082,.109,.071,0][i];
-    const gather=[.182,-.126,-.05,0][i];
-    moves.push((amount,load,strings,peel,bearing,slipOff,settle)=>{
+    const gather=[.027,.014,-.041,-.073][i];
+    const start=[0,.206,.381,.533][i],peak=[.372,.715,.978,1][i];
+    moves.push((amount,load,strings,peel,bearing,slipOff,settle,cup)=>{
       if(draw){
-        const t=Math.max(0,Math.min(1,(amount-.097*i)/(1-.097*i)));
+        // Stagger the outward stroke only. On return the whole hand
+        // cups the cord together, without running the ripple backwards.
+        const delay=start*peel;
+        const t=Math.max(0,Math.min(1,(amount-delay)/(1+(peak-1)*peel-delay)));
         // The string straightens the tip first. After the hand has
         // passed the ear the knuckles droop back into a loose hook.
-        const free=t*t*(3-2*t),spread=free*releaseFan[i];
-        const drift=relax*spread*settle;
+        const free=t*t*(3-2*t),spread=free*extension[i];
+        const drift=relax*spread*settle*(1+.32*f*(1-settle));
         const hold=(1-free)*load,slip=1-(1-spread)**2;
         const curl=(rake+(i===0?.066:i===1?-.049:0)*hold)*(1-spread);
         const roll=(i===1?-.194:i===2?-.096:i===3?-.117:.023)*(1-spread);
-        // The space needed by the nock closes once the arrow is gone.
-        const pitch=(f*.107+gather)*spread+curl;
-        a.rotation.set(pitch,base*(1-spread)+.032*spread-.032*hold-.46*drift,roll,'XYZ');
-        b.rotation.set(.039*f*spread,hinge*(1-spread)-.183*spread-.071*hold-drift,0);
-        c.rotation.y=hook*(1-slip)-.095*slip-.092*hold-.64*drift*settle;
+        // The departing string has already straightened the last joint.
+        // Carry that angle into the free arc instead of hooking it twice.
+        const pitch=gather*spread+curl;
+        const knuckle=i===3?base:base+(.109-base)*peel;
+        a.rotation.set(pitch,knuckle*(1-spread)+.032*spread-.032*hold-.62*drift,roll,'XYZ');
+        b.rotation.set(.011*f*spread,hinge*(1-spread)-.244*spread-.071*hold-drift,0);
+        c.rotation.y=(hook+(tip-hook)*peel)*(1-slip)-.095*slip-.092*hold-.64*drift*settle;
         const squeeze=load*(1-peel)**2;
-        // Flatten the pad across the string, leaving the length between
-        // hinges untouched. The IK seat below uses the same loaded radius.
-        const flatten=pressure*squeeze*bearing;
+        // The index unloads before the other pads. Use the compressed
+        // radius in the contact solve below without shortening any bone.
+        const flatten=pressure*load*(1-peel)**(2.3-.54*i)*bearing;
         c.scale.set(1-flatten,1+.57*flatten,1);
-        a.position.y=y[i]+closeRow*(squeeze*bearing+.42*spread*(1-bearing));
+        a.position.y=y[i]+closeRow*(squeeze*bearing+cup);
         if(i===3||!bearing)return;
 
         // Work in the plane of the finger. Tilt the hinge row so the
         // index bears over the nock and the other two pads wrap under it.
         const cord=strings[i===0?1:0];
-        const lift=raise+pinch*squeeze,tilt=cant+rollIn*squeeze;
+        const lift=raise+pinch*squeeze,tilt=cant+rollIn*(squeeze+.63*cup);
         plane.setFromEuler(palmPlane.set(lift,0,tilt,'XZY')).invert();
         axis.set(0,1,0).applyQuaternion(cord.quaternion).applyQuaternion(inv)
           .divide(palm.scale).applyQuaternion(plane);
@@ -316,7 +322,7 @@ export function fingers(g,s,open,F){
         point.addScaledVector(axis,-point.y/across);
         // Offset the distal axis by the compressed leather and half the
         // cord. On an oblique string its tangent runs across the pad.
-        const angle=close+unwind*peel+.272*(1-load)*(1-peel);
+        const angle=close+unwind*peel+.272*(1-load)*(1-peel)-.208*cup;
         const u=sin(angle),v=cos(angle);
         const slope=(axis.x*v-axis.z*u)/across;
         const seat=.86*r*(1-flatten)+.0098+.0028*peel,offset=seat*Math.sqrt(1+slope*slope);
@@ -349,17 +355,19 @@ export function fingers(g,s,open,F){
     });
   }
   const thumb=opposedThumb(palm,open,draw,F);
-  return (amount,load=0,strings,peel=0,bearing=0,settle=0)=>{
+  return (amount,load=0,strings,peel=0,bearing=0,settle=0,cup=0)=>{
     let slipOff=0;
     if(bearing){
       // Only follow the first few millimetres of travel. The string
       // rolls out of the hook well before the shaft reaches brace.
       inv.multiplyQuaternions(g.quaternion,palm.quaternion).invert();
       travel.subVectors(strings[0].position,g.position);
-      slipOff=Math.min(1,Math.max(0,(travel.length()-.008)/.067));
+      // On the return stroke the fingers are already curling inward.
+      // Following the receding string here would replay the release.
+      slipOff=peel?Math.min(1,Math.max(0,(travel.length()-.008)/.067)):0;
       travel.clampLength(0,.016).applyQuaternion(inv).divide(palm.scale);
     }
-    for(const move of moves)move(amount,load,strings,peel,bearing,slipOff,settle);
+    for(const move of moves)move(amount,load,strings,peel,bearing,slipOff,settle,cup);
     thumb(amount,load,settle);
   };
 }

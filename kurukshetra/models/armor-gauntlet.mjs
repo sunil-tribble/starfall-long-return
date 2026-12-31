@@ -7,9 +7,9 @@ const square=x=>x*(1+.246*(1-x*x));
 // hinge. The swept lip casts its own shadow on the recessed iron return.
 function lame(parent,at,from,to,width,F,{metal=F.armor,pin=false,rise=.014,knuckle=false,sweep=0,broad=false}={}){
   const face=(t,v,lift)=>{
-    const tip=knuckle?(F.solar?.234:.164):.119;
-    const end=t+(.078*(1-t)-tip*t)*v*v+.069*(1-2*t)*v**6+sweep*v;
-    const flare=broad?1:1+.033*bump(t-.283,.251)-.096*t-.091*bump(t-.737,.192);
+    const tip=knuckle?(F.solar?.159:.109):.078;
+    const end=t+(.041*(1-t)-tip*t)*v*v+.086*(1-2*t)*v**6+sweep*v;
+    const flare=broad?1:knuckle?.921+.129*bump(t-.35,.342)-.085*t:.972-.084*t+.051*sin(pi*t);
     return at(from+(to-from)*end,width*v*flare,lift);
   };
   const trim=[0,.092,.312,.681,.914,1],along=[0,.049,.12,.317,.631,.872,.951,1];
@@ -24,21 +24,24 @@ function lame(parent,at,from,to,width,F,{metal=F.armor,pin=false,rise=.014,knuck
   const rows=along.map(t=>across.map(v=>{
     const d=Math.min(t,1-t,(1-Math.abs(v))*.57);
     const groove=bump(d-.121,.037);
-    const crown=bump(t-.364,.319)*(1-v*v);
+    const crown=bump(t-.326,.353)*(1-v**4);
     const edge=bump(d-.05,.028);
     const keel=(1-Math.abs(v))*(1+(F.solar&&broad?.97:.57)*bump(v,.176));
-    const height=rise*(.89+.31*keel+(knuckle?.89:.366)*crown+.129*edge-.151*groove)
-      -.009*Math.max(0,1-19*d);
+    // A knuckle bears on two rounded shoulders. Roll the rim down to the
+    // iron return while keeping the bone between joints comparatively flat.
+    const shoulder=knuckle?.26*bump(Math.abs(v)-.46,.222)*crown:0;
+    const height=rise*(.92+.262*keel+(knuckle?.71:.232)*crown+shoulder+.163*edge-.086*groove)
+      -.008*Math.max(0,1-19*d);
     // Rubbed borders catch warm light beside the cut through the glaze.
-    const shade=.881-.311*groove-.638*Math.max(0,1-21*d)+.313*edge;
-    paint.push(shade,shade*(1-.236*edge),shade*(1-.461*edge));
+    const shade=.889-.408*groove-.641*Math.max(0,1-21*d)+.411*edge+.112*shoulder;
+    paint.push(shade,shade*(1-.313*edge),shade*(1-.563*edge));
     return face(.094+.813*t,v*.853,height);
   }));
   const plate=F.strip(parent,metal,rows);
   plate.geometry.setAttribute('color',new globalThis.THREE.Float32BufferAttribute(paint,3));
   plate.userData.band=across.length;
   plate.userData.rims=[44,239,65,140,133,58,237,42];
-  if(pin)F.orb(parent,F.hero?F.gold:F.brass,face(.291,.36,rise*(knuckle?1.78:1.35)),.009,.009,.009,7);
+  if(pin)F.orb(parent,F.hero?F.gold:F.brass,face(.326,.29,rise*(knuckle?2.036:1.353)),.007,.007,.007,6);
 }
 
 // A single arched shell from the heel to the knuckle row. In section the
@@ -46,6 +49,7 @@ function lame(parent,at,from,to,width,F,{metal=F.armor,pin=false,rise=.014,knuck
 export function palmShell(parent,open,draw,bare,F,bore=0){
   const h=open?group(parent,undefined,[0,0,-pi/2]):parent;
   const middle=draw?-.062:open?0:-.006;
+  const crease=(t,u)=>t-.417+.144*u+.083*u*u;
   const point=(t,a,lift=0)=>{
     const u=sin(a),v=cos(a);
     const end=2*t-1,edge=u**4;
@@ -55,19 +59,23 @@ export function palmShell(parent,open,draw,bare,F,bore=0){
     const depth=((open?.105:.12)+.03*bump(t-.415,.21)-.039*t**5)*taper;
     const back=open?.018:.036+(draw?.113:.129)*t;
     const tendon=.009*bump(t-.676,.266)*cos(11.89*u+.9*t);
-    const crease=t-.417+.144*u+.083*u*u;
-    const folds=.009*bump(crease-.058,.037)-.007*bump(crease,.031)+.005*bump(crease+.081,.046);
+    const line=crease(t,u);
+    const folds=.012*bump(line-.065,.045)-.009*bump(line,.042)+.007*bump(line+.081,.046);
     const pinch=t-.813+.073*u+.044*sin(5*u);
     const gather=.007*bump(pinch-.047,.029)-.009*bump(pinch,.036);
-    const arch=v<0?.027*pad+folds:.006+tendon+(lift===0?gather:0);
+    // Hollow the shooting palm between the base of the thumb and the
+    // little finger. Leave the inside web clear of the arrow's path.
+    const cup=draw?.043*pad-.028*bump(u+.087,.332)+.013*sin(6*t)*u:.027*pad;
+    const arch=v<0?cup+folds+gather:.006+tendon+(lift===0?gather:0);
     // The roots of curled fingers emerge from the distal palm. Recess
     // their leather bed to keep it below the moving proximal scales.
-    const bed=bore&&!bare&&v>0&&lift===0?.031*bump(t-.848,.192):0;
+    const bed=(bore||draw)&&!bare&&v>0&&lift===0?.031*bump(t-.848,.192):0;
     const x=back+(depth+arch+lift-bed)*square(v);
     // Reach forward only on the outer web. The nock slides past the palm
     // on its inside, leaving the two string fingers free to peel apart.
     const web=draw?.047*bump(u-.027,.448)*Math.max(0,v)*t**1.89:0;
-    const z=(open?-.216:-.268)+(open?.403:draw?.251:.344)*t-.042*edge*t+.013*u*t+web;
+    const valley=draw?.029*bump(u-.293,.269)*t**4:0;
+    const z=(open?-.216:-.268)+(open?.403:draw?.251:.344)*t-.042*edge*t+.013*u*t+web-valley;
     const contact=bore-.004;
     const inner=bore&&Math.abs(z)<contact?Math.sqrt(contact*contact-z*z):x;
     // The base of the short finger seats in the hypothenar pad.
@@ -84,7 +92,9 @@ export function palmShell(parent,open,draw,bare,F,bore=0){
     for(let j=0;j<row.length;j++){
       const u=sin(tau*j/row.length);
       const pinch=t-.813+.073*u+.044*sin(5*u);
-      const wear=.817-.344*bump(pinch,.044)+.217*bump(pinch-.063,.031)-.52*t**6;
+      const line=crease(t,u);
+      const grain=Math.max(0,-cos(tau*j/row.length))*(.387*bump(line-.064,.05)-.431*bump(line,.041));
+      const wear=.784-.344*bump(pinch,.044)+.217*bump(pinch-.063,.031)-.415*t**6+grain;
       shade.setXYZ(i*row.length+j,wear,wear*.913,wear*.886);
     }
   }
@@ -119,50 +129,62 @@ export function palmShell(parent,open,draw,bare,F,bore=0){
 export function phalanx(node,r,length,k,roll,F,draw=false){
   const h=roll?group(node,undefined,[0,0,roll]):node;
   const tip=k===2;
-  const pleat=u=>draw&&!tip?cos(39*u)*bump(u-.812,.19):0;
+  // Fold the hide on each side of the hinge. The forward ridges nest
+  // beneath the next bone as it closes, with the string seat left smooth.
+  const pleat=(u,a)=>{
+    if(u>=0)return tip?0:cos(39*u)*bump(u-.812,.19);
+    const line=Math.sqrt(1-u*u)*cos(a+.138)-.151;
+    return u**6*(.92*bump(line+.161,.106)-1.29*bump(line,.088)+.82*bump(line-.169,.097));
+  };
   const point=(u,a,lift=0)=>{
     const v=cos(a),s=sin(a);
-    const z=u<0?u*r:u*length;
+    const hide=lift===0;
+    const wrinkle=hide?pleat(u,a):0;
+    if(hide&&(!tip||u<0))u+=.034*s*bump(u+.71,.151)-.058*s*bump(u-.787,.159);
+    const z=u<0?u*r*(1+.054*wrinkle):u*length;
     const cap=u<0?Math.sqrt(1-u*u):tip?Math.sqrt(1-Math.max(0,(u-.683)/.317)**2):1;
-    const fold=bump(u-.221,.069)+.59*bump(u-.758,.055);
-    const waist=draw?.031*bump(u-.568,.246):0;
-    const w=r*cap*(1-.114*Math.max(0,u)-.083*fold+.106*bump(u,.17)-waist+.055*pleat(u));
-    const edge=bump(u-.117+.07*s,.046)+.73*bump(u-.772+.049*s,.056);
+    const fold=hide?bump(u-.221,.069)+.59*bump(u-.758,.055):0;
+    const waist=draw&&hide?.031*bump(u-.568,.246):0;
+    const w=r*cap*(1-.114*Math.max(0,u)-.083*fold+(hide?.106:.059)*bump(u,.17)-waist+.082*wrinkle);
+    const edge=hide?bump(u-.117+.07*s,.046)+.73*bump(u-.772+.049*s,.056):0;
     const depth=w*(v<0?1.077-.116*fold:.97)+lift+(draw&&tip?0:.004*edge*s*s);
     const web=draw&&!k?.011*bump(u-.427,.517):0;
     return [depth*square(v)-.006*u*u,(w*.935+lift+web)*square(s),z];
   };
   const crease=draw&&!tip?[.628,.711,.796,.879,.94]:[.676,.776,.86,.927];
-  const steps=[-.983,-.879,-.644,-.31,0,.116,.22,.321,.502,...crease,.976,.999];
+  const steps=[-.999,-.986,-.946,-.812,-.582,-.294,0,.116,.22,.502,...crease,.976,.999];
   const leather=F.strip(h,F.leather,steps.map(u=>F.range(12,j=>point(u,j*tau/12))),true,true);
   const shade=leather.geometry.attributes.color;
   for(const [row,u] of steps.entries()){
     const fold=bump(u-.22,.055)+.72*bump(u-.776,.053);
-    const wear=1.13-.69*fold-.39*bump(u,.113)+.31*bump(u-.116,.057)+.474*pleat(u);
-    for(let j=0;j<12;j++)shade.setXYZ(row*12+j,wear,wear*.93,wear*.863);
+    const ground=.821-.566*fold-.339*bump(u,.113)+.252*bump(u-.116,.057);
+    for(let j=0;j<12;j++){
+      const wear=ground+.552*pleat(u,j*tau/12);
+      shade.setXYZ(row*12+j,wear,wear*.93,wear*.863);
+    }
   }
   const metal=F.type===5||F.id==='K16'?F.iron:F.armor;
   // Slide the proximal lip back over the exposed ball as the finger
   // folds. Keep the distal pad free to seat against the string.
   const shell=(u,a,lift)=>{
     const flare=bump(u+.22,.382);
-    const wrap=draw?(tip?1.291:1.046)-.073*u:1.035;
-    const p=point(u,a*(wrap+.212*flare),lift+.008*flare);
+    const wrap=draw?(tip?1.291:1.116)-.031*u:1.035;
+    const p=point(u,a*(wrap+.081*flare),lift+.005*flare);
     // Flare the first lame laterally over the leather web. The underside
     // at the string stays open so the arrow can pass between the pads.
     if(draw&&!k)p[1]*=1+.112*bump(u-.57,.42);
     if(draw&&k===1)p[1]*=1+.063*bump(u+.076,.493)*Math.max(0,cos(a));
     return p;
   };
-  const start=k?(draw?-.767:-.882):-.476;
-  const end=tip?.884:draw?.969:1.023;
-  lame(h,shell,start,end,draw?.939:1.048,F,
+  const start=k?-.841:draw?-.298:-.476;
+  const end=tip?.884:draw?.962:1.023;
+  lame(h,shell,start,end,draw?.889:1.048,F,
     {metal,pin:k===0,rise:draw?.011:.014,knuckle:k===1,sweep:(1-k)*.043});
   if(!tip){
     // The soft closing side takes the load. Keep the hinge pins off it.
     for(const side of [-1,1]){
       const stud=group(h,point(.103,side*1.309,.001),[side<0?pi/2:-pi/2,0,0]);
-      F.orb(stud,F.brass,[0,0,0],.016,.016,.008,7);
+      F.orb(stud,F.brass,[0,0,0],.014,.014,.007,5);
     }
   }
 }
@@ -251,11 +273,11 @@ function flexed(parent,i,bore,bare,F){
     const flesh=depth+dorsal*relief;
     const cap=Math.sqrt(1-.993*Math.max(0,(t-7.15)/.85)**2);
     const waist=1-.086*bump(t-3.922,.513)-.122*bump(t-5.911,.386);
-    const pleat=bare?0:cos(28*axis)*bump(axis,.403)+cos(27*crest)*bump(crest,.37);
+    const pleat=bare||!paint?0:cos(28*axis)*bump(axis,.403)+cos(27*crest)*bump(crest,.37);
     const seam=t-2.437+.187*u;
-    const welt=bare?0:.006*bump(seam,.082)+.004*bump(seam-.208,.062);
-    const across=(radius*width*cap*waist+lift)*square(u);
-    const outward=(radius*flesh*cap+lift+.004*pleat*square(u)**2+welt*dorsal)*square(v);
+    const welt=bare||!paint?0:.006*bump(seam,.082)+.004*bump(seam-.208,.062);
+    const across=(radius*width*cap*waist+lift+.003*pleat)*square(u);
+    const outward=(radius*flesh*cap+lift+.006*pleat*square(u)**2+welt*dorsal)*square(v);
     // The opposing thumb travels diagonally across the folded fingers.
     // Turn its short axis too or the nail narrows into a point in profile.
     const tilt=thumb?.596*Math.min(1,Math.max(0,(t-2.72)*.334)):0;
@@ -329,7 +351,7 @@ function flexed(parent,i,bore,bare,F){
     for(const [index,[from,to]] of sections.entries()){
       const knuckle=index===1||thumb&&index===2;
       const end=index===sections.length-1;
-      const width=knuckle?.923:end?.917:1.034;
+      const width=knuckle?.913:end?.912:1.008;
       lame(index>=3?tip:h,sample,from,to,width,F,{knuckle,pin:index===1||thumb&&end,
         sweep:(thumb?-.054:(i-1.5)*.034)*(index%2?1:-1),rise:knuckle?.012:end?.008:.01});
     }
@@ -358,10 +380,11 @@ export function powerGrip(palm,s,F){
     for(let i=0;i<4;i++){
       const {pivot,distal}=joints[i];
       const press=i===1||i===2?load*(2-load):load*load;
-      // Flatten the pads radially under load. Displace the leather
-      // sideways between adjacent fingers without sliding off the shaft.
+      // The pads bulge sideways more than the knuckles as they flatten
+      // against the shaft. Leave room for the plates to slide past each other.
       const squeeze=compression[i]*press;
-      pivot.scale.set(1-squeeze,1+.54*squeeze,1-squeeze);
+      pivot.scale.set(1-squeeze,1+.27*squeeze,1-squeeze);
+      distal.scale.y=1+.67*squeeze;
       pivot.rotation.set((i-1.5)*(.054*amount-.028*press),loosen[i]*amount-curl[i]*press,0);
       const release=i===3?amount*(2-amount):amount*(1+.29*(i-1)*(1-amount));
       distal.rotation.y=lift[i]*release+.051*(1-press);

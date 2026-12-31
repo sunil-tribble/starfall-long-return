@@ -30,20 +30,21 @@ export function strands(h) {
         controls=[ground,...controls.slice(1)];
       }
     }
-    const path=comb(controls,.57),start=hair.position.length;
+    const start=hair.position.length;
     const p=new T.Vector3(),tangent=new T.Vector3(),normal=new T.Vector3(),across=new T.Vector3();
     const shift=rand(),variation=.77+rand()*.37;
     // Strays along the crown silhouette need more samples than stubble.
     const crown=controls[0][1]>.693 && steps>14;
     const sections=steps>6?max(controls.length,Math.ceil((crown?1:.71)*steps)):steps;
+    const path=comb(controls,sections);
+    let t;
     grid(hair,tone,1,sections,(u,v,j)=>{
       if(!j){
-        path.getPoint(v,p);
-        path.getTangent(v,tangent);
+        t=path(v,p,tangent);
         normal.set(p.x,p.y-.63,p.z+.095).normalize();
-        if(abs(normal.dot(tangent))>.94)normal.set(0,0,1);
         across.crossVectors(tangent,normal).normalize();
       }
+      v=t;
       const taper=(.128+1.035*sin(PI*v))*(1-v*v);
       const signed=(u*2-1)*radius*max(.016,taper)*.78,w=.018*signed;
       const wrinkle=.55*arc*sin(v*12+shift*tau)*sin(PI*v);
@@ -152,18 +153,32 @@ export function stubble(h){
   const archer=id==='K13'||id==='P13';
   const elder=id==='K15',full=id==='K14'||id==='P14'||elder||id==='P15';
   if(!full&&!archer&&id!=='K16')return;
-  const count=archer?id==='K13'?312:121:full?90:155;
+  const heavy=id==='K13';
+  const count=heavy?312:archer?121:full?90:155;
   for(const side of sides){
     for(let j=0;j<count;j++){
       const f=(j+rand())/count,a=side*(.025+1.385*f);
-      const upper=archer&&j%4===0;
-      const angle=upper?.361*a:a;
-      const top=upper?.252-.026*f*f:full?.089+.237*f*f:.114+.161*f*f;
-      const y=upper?top-.017*rand():top*(.51+.55*rand());
-      const lean=side*(upper?.019:.006)+.033*(rand()-.5);
-      const size=(full?.031:.006)*(.59+.68*rand());
-      const radius=(full?.0007:.00033)*(.62+.71*rand());
-      bristle(h,hairTone,angle,y,lean,size,.002+size*.53,radius);
+      if(!archer){
+        const top=full?.089+.237*f*f:.114+.161*f*f;
+        const y=top*(.51+.55*rand());
+        const lean=side*.006+.033*(rand()-.5);
+        const size=(full?.031:.006)*(.59+.68*rand());
+        const radius=(full?.0007:.00033)*(.62+.71*rand());
+        bristle(h,hairTone,a,y,lean,size,.002+size*.53,radius);
+        continue;
+      }
+      // The grain fans away from the upper lip, turns under the
+      // chin and runs back toward the ear. Leave the vermilion clear.
+      const upper=j%4===0;
+      const angle=upper?side*(.027+.458*f):a;
+      const top=upper?.251-.021*f*f:.115+.198*f*f;
+      const floor=upper?top-.022:.024+.099*f*f;
+      const y=floor+(top-floor)*rand();
+      const rake=upper?.015+.009*f:.015*sin(5.23*f+.76)+.004;
+      const lean=side*rake+.022*(rand()-.5);
+      const size=(heavy?.0084:.006)*(.49+.88*rand());
+      const radius=(heavy?(upper?.00045:.00055):.00034)*(.61+.79*rand());
+      bristle(h,hairTone,angle,y,lean,size,.0011+size*.39,radius);
     }
   }
   if(!full)chinGrowth(h,id==='P13'?34:70,id==='K13'?.015:.012,.00046);
@@ -178,15 +193,26 @@ export function wind(h) {
   const p=h.hair.position,uv=h.hair.uv;
   const shape=Float32Array.from(p),flutter=Float32Array.from(p),wave=Float32Array.from(p);
   const [start,end]=h.beard||[-1,-1];
+  const [tie,ends]=h.plume||[-1,-1];
+  const sweep=h.id==='K13'?1:h.id==='P13'?-1:0;
+  const poses=[p,shape,flutter,wave];
   const breeze=h.id==='K13'||h.id==='P16'?1.15:.92;
   // Only guided strands bend. The solid cap and jewellery stay fixed.
   // Give each tuft its own small lag over the larger travelling wave.
   for(const [first,last,offset,flex] of h.streams){
     const jaw=first>=start&&first<end;
+    const tied=first>=tie&&first<ends;
     const lag=.941*flex*sin(offset);
+    // Once clear of the head, a curled tip carries its whole length
+    // with it. Sampling exposure at every bend would fold the hair on
+    // itself where a loop turns back toward the ear.
+    const tx=p[last-3],ty=p[last-2],tz=p[last-1];
+    const free=jaw?0:limit((-tz-.46)*3.8);
+    const roll=4.1*ty+2.9*tx+1.8*tz;
     for(let j=first;j<last;j+=3){
       const x=p[j],y=p[j+1],z=p[j+2];
       const v=uv[j/3*2+1];
+      if(v<=.086)continue;
       const fall=limit((.626-y)*1.16)*limit((.17-z)*2.47);
       const plume=h.id==='P13'?limit((-z-.496)*1.16)*limit((y-.31)*1.9):0;
       // High, windblown tips can clear both the shoulder and the ear.
@@ -198,23 +224,25 @@ export function wind(h) {
       const lift=limit((y-.931)*4.47)*limit((-z+.29)*4.1);
       const crest=h.gear?.hair==='crest'||first>=h.eyebrows[1]?limit((y-1)*3.12)*.71:0;
       const temple=limit((abs(x)-.232)*6)*limit((.479-y)*4)*limit((z-.061)*7);
-      const w=jaw?limit(-y*1.81)*.293:max(fall,trail,.53*side,.29*cheek,.213*temple,.31*lift,crest)*breeze;
-      if(!w)continue;
+      const shelter=max(fall,trail,.53*side,.29*cheek,.213*temple,.31*lift,crest);
+      const w=jaw?limit(-y*1.81)*.293:(shelter*(1-free)+free*v)*breeze;
+      if(!w&&!sweep)continue;
       const u=limit((v-.086)*1.42);
       const sway=w*u*u*(3-2*u);
-      const drift=4.1*y+2.9*x+1.8*z;
+      const drift=(4.1*y+2.9*x+1.8*z)*(1-free)+roll*free;
       const curl=sin(8.34*v+offset);
+      const cross=x*(1-free)+tx*free,height=y*(1-free)+ty*free;
       shape[j]+=sway*(.186+.047*sin(drift)+.018*flex*curl);
-      shape[j+1]+=sway*(.072+.026*cos(x*7)+.023*flex*curl);
+      shape[j+1]+=sway*(.072+.026*cos(cross*7)+.023*flex*curl);
       // Keep the wind component tangential as a tendril skims the
       // cheek. Pushing it through skin makes the tip reappear detached.
       const clearance=1-.93*cheek;
-      shape[j+2]-=sway*(.121+.033*cos(7*y-5*x)-.028*flex*curl)*clearance;
+      shape[j+2]-=sway*(.121+.033*cos(7*height-5*cross)-.028*flex*curl)*clearance;
       // The broad wave travels down the lock before the more flexible
       // tips separate. Neighbouring strips share a common rest phase.
-      const phase=drift-3.38*v+.39*lag;
+      const phase=drift-3.38*v+(.39+.37*free)*lag;
       const phase2=phase-3.7*v+offset;
-      const loose=sway*(.69+.49*flex);
+      const loose=sway*(.69+.49*flex)*(1-.18*free);
       const c=cos(phase),s=sin(phase),e=cos(phase2),f=sin(phase2);
       flutter[j]+=loose*(.079*c+.026*f);
       flutter[j+1]+=loose*(.054*s-.038*e);
@@ -222,6 +250,39 @@ export function wind(h) {
       wave[j]+=loose*(.079*s-.026*e);
       wave[j+1]-=loose*(.054*c+.038*f);
       wave[j+2]+=loose*(.042*s+.027*f)*clearance;
+      if(!sweep||jaw)continue;
+      if(tied){
+        // Carry the impulse from the tie to the end in quadrature.
+        // At release the outer plume still trails the bend above it.
+        const a=4.7*v,tip=.245*max(0,v-.09)**1.49;
+        flutter[j+1]+=tip*cos(a);
+        wave[j+1]+=tip*sin(a);
+        flutter[j]-=tip*.66*sin(a);
+        wave[j]+=tip*.66*cos(a);
+      }
+      // The quiver swings behind the nape as the chest turns. Bend
+      // each pose around the swept volume, including the shadow pass.
+      // Below the collar the shorter ends settle onto the pauldron.
+      if(z>-.08)continue;
+      for(const pose of poses){
+        let y=pose[j+1];
+        if(y<-.24)pose[j+1]=y=-.24+.16*Math.tanh((y+.24)/.16);
+        const back=.281-.58*limit(-y)**2;
+        const run=-pose[j+2]-back;
+        if(run<=0)continue;
+        const turn=.139*Math.tanh(run/.139),along=run-turn;
+        if(tied){
+          // Turn the plume across the shafts. Rotate the section too
+          // so strands keep their twist and depth through the bend.
+          const roll=Math.tanh(4*along);
+          pose[j+2]=-back-turn-.043*along-.38*roll*pose[j];
+          pose[j]=pose[j]*(1-.33*roll)-.473*along;
+        }else{
+          pose[j]+=sweep*along*(sweep>0?.5:.32);
+          const clear=limit((sweep*pose[j]-.765-max(0,.69-y)*.71)*3.4);
+          pose[j+2]=-back-turn-.71*along*clear*clear*(3-2*clear);
+        }
+      }
     }
   }
   h.hair.shaft=growth(h.hair);

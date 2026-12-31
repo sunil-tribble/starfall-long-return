@@ -104,14 +104,14 @@ function tail(h,tied) {
   const archer=id==='P13',sun=id==='K13',elder=id==='K15';
   const flowing=sun||id==='P16'||elder||h.gear?.hair==='flowing';
   const bottom=elder?-.818:archer?-.124:tied?-.34:sun&&high?-.365:flowing?-.603:-.49;
-  const wind=sun?(high?.533:.306):id==='P16'?-.238:elder?-.125:archer?(high?-.173:.074):.017;
-  const trail=sun?(high?1.19:.835):id==='P16'?.59:elder?.484:tied?.206:.377;
+  const wind=sun?(high?.395:.306):id==='P16'?-.238:elder?-.125:archer?(high?-.173:.074):.017;
+  const trail=sun?(high?1.052:.835):id==='P16'?.59:elder?.484:tied?.206:.377;
   const angle=tied?1.83:1.42;
   const layers=n(2,1,1);
   // Fill only the nape. The lower visible silhouette comes from separate
   // locks and separated strands, never a single closed mass.
   grid(hair,hairTone,n(26,14,8),n(10,5,3),(u,v)=>{
-    const a=tau*u,t=(1-v)*(high?.486:.843);
+    const a=tau*u,t=(1-v)*(high?sun?.383:.486:.843);
     const width=(high?.616:.77)*pow(sin(v*PI),.57);
     const x=.362*brow*width*sin(a)+wind*t*t;
     const z=-.323+.202*width*cos(a)-trail*t*t;
@@ -124,13 +124,13 @@ function tail(h,tied) {
       const t=(j+.39*rand())/(count-.61);
       const a=angle+(tau-2*angle)*t+.041*sin(j*4);
       const phase=t*13+layer*1.72+rand()*1.68;
-      const r=layer?.009+.016*rand():n(.047+.024*rand(),.116,.149);
+      const r=layer?.009+.016*rand():n((sun?.061:.047)+.024*rand(),.116,.149);
       const length=bottom+.146*sin(phase*3.11)-.112*layer+.134*rand();
       const spread=(tied?.31:.384)*brow;
       const radius=(flowing?.097:.069)*(.79+.42*rand());
       // The lower and upper lengths catch the same gust at different
       // heights. Keep a sheltered layer against the nape beneath it.
-      const sail=high?(layer?1:.57)*(sun?.393:archer?.245:flowing?.153:.086):0;
+      const sail=high?(layer?1:.57)*(sun?.21:archer?.154:flowing?.153:.086):0;
       const path=Array.from({length:13},(_,i)=>{
         const v=i/12,q=sin(v*PI),f=clamp(v*2.8);
         const arc=a+.186*q*sin(v*6+phase)-.103*v;
@@ -153,7 +153,8 @@ function tail(h,tied) {
       }
       sweep(hair,hairTone,path,[.002,r,r,r*.93,r*.723,r*.36,r*.097,.0001],n(26,8,4),n(6,4,3),.83,true);
       if(!high)continue;
-      for(let k=0;k<(layer?3:2);k++){
+      const wisps=layer&&!sun&&!archer?3:2;
+      for(let k=0;k<wisps;k++){
         const d=rand()*.043+.027;
         const curl=path.map(([x,y,z],i)=>{
           const u=i/12,p=phase+.97*k;
@@ -192,11 +193,13 @@ function tail(h,tied) {
 }
 // Close-cut growth wraps in front of the ear. Its front edge recedes
 // over the cheek, then opens up into shorter tips at the zygomatic arch.
-function sideburn({rand,hairTone,surface,fiber,id,gear},side){
+function sideburn({rand,hairTone,surface,fiber,id,gear,sweep,hair},side){
   const beard=gear?.beard||id==='K14'||id==='K15'||id==='P14';
-  for(let i=0;i<86;i++){
-    const u=(i+rand())/86;
-    const angle=1.015+.411*u+.014*sin(i*1.34);
+  const archer=id==='K13'||id==='P13';
+  const count=archer?61:86;
+  for(let i=0;i<count;i++){
+    const u=(i+rand())/count;
+    const angle=1.021+.386*u+.014*sin(i*1.34);
     const length=(beard?.367:.296)-.118*(u-.61)**2-.083*rand();
     const wave=rand()*tau;
     const path=Array.from({length:6},(_,k)=>{
@@ -207,6 +210,11 @@ function sideburn({rand,hairTone,surface,fiber,id,gear},side){
       p[0]+=sin(a)*depth;p[2]+=cos(a)*depth;
       return p;
     });
+    // The short hairs grow in overlapping fans above the ear. Leave a
+    // fringe of single hairs to soften the diagonal cut on the cheek.
+    if(archer&&i%11===6){
+      sweep(hair,hairTone,path,[.002,.012,.014,.012,.005,.0001],9,3,.68,true);
+    }
     fiber(path,.00155+.00173*rand(),8,i%4?hairTone:undefined,.0024);
   }
 }
@@ -238,7 +246,7 @@ function flyaways(h) {
     const side=i%2===0?1:-1;
     const t=i/count,phase=i*.667+rand();
     const lift=.093*sin(phase*3.17);
-    const arc=sun?.143:elder?.123:laugh?.061:.109;
+    const arc=sun?.104:elder?.123:laugh?.061:.109;
     const s=side*(.137+rand()*.152);
     const curve=Array.from({length:9},(_,j)=>{
       const v=j/8, reach=sin(PI*v);
@@ -389,7 +397,11 @@ export function locks(h) {
     if(style!=='cropped'&&style!=='short'&&h.id!=='K18')tail(h,tied);
     if(style==='cropped'||style==='braided')braids(h);
     if(tied)knot(h);
-    if(h.id==='P13')ponytail(h);
+    if(h.id==='P13'){
+      const start=h.hair.position.length;
+      ponytail(h);
+      h.plume=[start,h.hair.position.length];
+    }
     if(h.id==='K18'&&h.mid)temple(h);
     if(h.mid&&(style==='short'||style==='cropped'||h.id==='K18'))nape(h);
     if(h.high){

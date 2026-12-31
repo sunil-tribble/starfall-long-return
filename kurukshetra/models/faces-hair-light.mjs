@@ -28,7 +28,10 @@ function strandMap() {
     const threshold=.017+.031*shaft[(x|0)%half]+.014*sin(x*.519)+.009*cos(x*.227);
     const opacity=clamp((v-threshold)*14);
     const rake=tilt[(x|0)%half]*(1-t)+tilt[(x+1|0)%half]*t;
-    bytes[p]=(51+131*tone+43*sin(x*.147)+28*sin(.41*x+4*v))*opacity;
+    // A bend exposes a short section of a bundle to the sun. Keep its
+    // reflection travelling independently of the dark melanin streaks.
+    const facing=.54+.26*sin(x*.179+18*v)+.2*cos(x*.073-29*v);
+    bytes[p]=min(255,23+98*tone+149*facing*facing)*opacity;
     bytes[p+1]=(62+132*rake+38*cos(.225*x+8*v)+14*sin(.41*x-31*v))*opacity;
     bytes[p+2]=(92+83*tone+44*sin(.099*x+v*1.68))*opacity;
     bytes[p+3]=255*opacity;
@@ -41,7 +44,7 @@ function strandMap() {
     const u=centers[cluster]+(random()-.5)*.082,phase=random()*2*PI;
     const pitch=7+8*random(),lean=(random()-.5)*42;
     const streak=.5+.5*sin(7.126*cluster+1.37);
-    const sheen=24+104*streak+99*random();
+    const sheen=45+68*streak+108*random();
     const shift=127+57*sin(cluster*5.713)+94*(random()-.5),hue=48+random()*176;
     const start=.002+random()**2*.181,end=1-.31*random()**2;
     const edge=Math.abs(2*u-1);
@@ -49,12 +52,16 @@ function strandMap() {
     for(let j=Math.floor(start*h);j<end*h;j++){
       const v=j/h;
       const curl=cos(pitch*v+phase);
-      const wind=sin(PI*v)*(6*sin(8*v+9*u)+5*curl+2*sin(17*v+cluster));
+      const wind=sin(PI*v)*(12*sin(8*v+9*u)+12*curl+5*sin(17*v+cluster));
       const x=half+half*(.5+(u-.5)*(.806+.12*sin(PI*v)))+wind+lean*v*v;
       const fade=clamp((v-start)*12)*clamp((end-v)*9);
       const r=width*fade*(1+.137*curl);
-      const shine=sheen+sin(phase+v*19)*24;
-      const incline=max(0,min(255,shift+21*curl+16*sin(33*v+phase)));
+      // Vary the exposed length even within a single clump. A fixed
+      // gloss for a whole fiber draws a continuous line in rim light.
+      const facing=.52+.29*sin(phase+v*pitch*2.4)+.19*cos(7*cluster-14*v);
+      const shine=min(255,19+sheen*(.28+1.1*facing*facing));
+      const ripple=66*sin(28*v+cluster*.74)+36*cos(51*v+phase);
+      const incline=max(0,min(255,shift+42*curl+ripple));
       for(let k=Math.floor(x-r);k<x+r+1;k++) {
         if(k<half+2||k>w-3)continue;
         const p=4*(j*w+k);
@@ -91,17 +98,23 @@ const lighting=`
     // Face orientation reverses when a curved sheet turns edge on.
     // Weight the broad pigment lobe by the cylinder, not the ribbon.
     float nl=vStroke.z>1.5 ? .68 : .57+.43*cosine;
-    float first=s-.053-tilt, second=s+.143+tilt*.54;
+    float first=s-.053-tilt, second=s+.143+tilt*.92;
     float glint=exp2(-sharpness*first*first)*gloss;
-    float scatter=exp2(-19.*second*second)*pigmentScatter;
+    float scatter=exp2(-18.*second*second);
     float along=dot(light.direction,strandTangent);
     float wrap=sqrt(max(0.,1.-along*along));
-    // A cylinder also passes light from the side through its thin edges.
     float back=max(0.,.32-.68*view);
-    float through=back*back*fiberTransmission;
+    // Transmission follows the fiber. The side of a wave that
+    // turns away from the light falls back into the body of the lock.
+    float through=back*back*fiberTransmission*(.32+2.03*scatter*scatter);
+    #ifdef PORTRAIT_HAIR
+      // At the skin a strand sees half the sky. Flying lengths clear
+      // the shadow of the head and can glow on either side of it.
+      wrap*=mix(smoothstep(-.36,.24,cosine),1.,vStroke.w);
+    #endif
     vec3 radiance=light.color*wrap;
     reflected.directDiffuse+=radiance*m.diffuseColor*(.177*nl);
-    reflected.directSpecular+=radiance*(glint*(nl+.42*back)+tint*(nl*scatter+through));
+    reflected.directSpecular+=radiance*(glint*(nl+.17*back)+tint*(nl*scatter*pigmentScatter+through));
   }
   #undef RE_Direct
   #define RE_Direct illuminateHair
@@ -112,16 +125,21 @@ const sample=`
   // UV values at multisample edges can extrapolate beyond the atlas.
   // Carry the type from the vertex, independent of that extrapolation.
   bool single=vStroke.z>1.5;
-  vec4 shafts=texture2D(map,vec2(vUv.x,single ? .19+.81*vUv.y : vUv.y));
+  // Filter a little beyond the pixel on sheets so a turn of the head
+  // does not flash individual strands. Singles get analytic coverage.
+  vec4 shafts=texture2D(map,vec2(vUv.x,single ? .19+.81*vUv.y : vUv.y),single ? 0. : .64);
   // Density survives mip filtering even after very fine strands
   // become subpixel. Undo the black padding before shading each fiber.
   vec3 fibers=clamp(shafts.rgb/max(shafts.a,.17),0.,1.);
-  float fringe=single ? 1. : 1.-shafts.a;
-  vec2 u=vec2(dFdx(vUv.x),dFdy(vUv.x));
+  float fringe=single ? 1. : 1.-shafts.a*(1.-.39*vStroke.z);
+  // For fine strands only the projected stroke has a transverse
+  // coordinate. Atlas U on a flyaway runs along the centerline.
+  float across=single ? vStroke.x : vUv.x;
+  vec2 u=vec2(dFdx(across),dFdy(across));
   vec3 tangent=u.y*dFdx(vViewPosition)-u.x*dFdy(vViewPosition);
   float handedness=u.x*dFdy(vUv.y)-u.y*dFdx(vUv.y);
   vec3 deformed=tangent*(handedness<0.?-1.:1.)*inversesqrt(max(dot(tangent,tangent),1.e-24));
-  strandTangent=mix(vShaft,deformed,single ? 0. : .16);
+  strandTangent=mix(vShaft,deformed,.23);
   strandTangent*=inversesqrt(max(dot(strandTangent,strandTangent),1.e-11));
   float tone=.28+.97*fibers.b*fibers.b+.38*fibers.r;
   diffuseColor.rgb*=tone*mix(vec3(.79,.94,1.05),vec3(1.08,1.13,.87),fibers.b);
@@ -133,28 +151,42 @@ const sample=`
   float resolved=single ? smoothstep(.11,.77,vStroke.y) : smoothstep(.53,21.,cardWidth);
   // Broaden the cuticle reflection before its footprint disappears.
   // Calculate the lobe properties once for all lights in the shot.
-  tilt=(.16+.19*resolved)*(fibers.g-.5);
-  sharpness=34.+103.*resolved;
-  gloss=(.002+.052*fibers.r*fibers.r)*(.36+.64*resolved);
-  pigmentScatter=.006+.037*fibers.b;
-  fiberTransmission=(.014+.073*fringe+.068*fringe*vUv.y)*(.19+1.87*fibers.r*fibers.r);
+  tilt=(.20+.27*resolved)*(fibers.g-.5);
+  sharpness=27.+49.*resolved;
+  float polish=fibers.r*fibers.r;
+  float exposure=vStroke.w;
+  gloss=(.0034+.074*polish)*(.49+.51*resolved)*(.51+.49*exposure);
+  pigmentScatter=(.012+.054*fibers.b)*(.43+1.08*fibers.r)*(.41+.59*exposure);
+  fiberTransmission=(.018+.054*fringe+.037*fringe*vUv.y)*(.15+2.33*polish)*(.057+1.18*exposure);
   float margin=.5-abs(vUv.x*2.-1.5);
   float body=smoothstep(.063,.813,shafts.a);
   if(vStroke.z>.5){
     float span=smoothstep(0.,.81,margin*cardWidth);
     float tip=1.-smoothstep(.748,.982,vUv.y);
-    body*=span*tip;
+    body*=span*tip*(1.-.24*vUv.y);
   }
   // Avoid a comb of ink-black cut ends at the forehead. Above the root
   // the same strand regains its full pigment before it catches the rim.
-  float pigment=.24+.76*smoothstep(.045,.284,vUv.y);
+  float pigment=.23+.77*smoothstep(.045,.284,vUv.y);
+  pigment*=.71+.29*smoothstep(.03,.66,vStroke.w+.37*resolved);
   diffuseColor.a*=single?covered*pigment:body;
 `;
 // Prefilter the finest hair in screen space. The profile is the overlap
 // of a strand with a pixel footprint, not a cutoff at the pixel center.
 const widen=`
   #include <project_vertex>
-  vStroke=vec3(0.,1.,step(.5,uv.x));
+  float exposure=1.;
+  #ifdef PORTRAIT_HAIR
+    // The skull occludes the backlight near the eyebrows, temples and
+    // roots. Estimate clearance in head space once per posed vertex.
+    vec3 shell=(transformed-vec3(0.,.49,-.015))*vec3(2.83,1.98,2.51);
+    exposure=smoothstep(1.05,1.77,dot(shell,shell));
+    // The chin curves under the jaw. A hanging beard still presents
+    // its front surface to the key light below that turn.
+    shell.y=max(shell.y,-.41);
+    vNormal=normalize(normalMatrix*shell);
+  #endif
+  vStroke=vec4(0.,1.,step(.5,uv.x),exposure);
   if(uv.x>1.){
     float side=sign(uv.x-1.5);
     float radius=(abs(uv.x-1.5)-.001)*.03125;
@@ -164,54 +196,70 @@ const widen=`
     vUv.x=.193+dot(position,vec3(.041,.022,-.018))+.18*color.r/max(.0001,color.r+color.g+color.b);
     float scale=length(modelViewMatrix[1].xyz)*projectionMatrix[1][1]/gl_Position.w;
     // Feather the widest flyaways without thinning the short stubble.
-    float projected=min(radius,.00072+.55*radius)*scale*.5*hairViewport.w;
+    float projected=min(radius,.00041+.39*radius)*scale*.5*hairViewport.w;
     vec2 d=mvPosition.xy*vShaft.z-mvPosition.z*vShaft.xy;
     vec2 crosswise=vec2(-d.y,d.x)*inversesqrt(max(dot(d,d),1.e-16));
     float reach=side*(projected+.54);
     gl_Position.xy+=crosswise*(reach*gl_Position.w*2.)/hairViewport.zw;
-    vStroke=vec3(reach,projected,2.);
+    vStroke=vec4(reach,projected,2.,exposure);
   }
 `;
 class HairMaterial extends T.MeshStandardMaterial {
   viewport=new T.Vector4();
+  // The volume bake clones each material. r147 resets standard defines
+  // during copy, so carry the head shadow through that clone as well.
+  copy(source) {
+    super.copy(source);
+    if(source.defines.PORTRAIT_HAIR)this.defines.PORTRAIT_HAIR=1;
+    return this;
+  }
   onBeforeRender(renderer) {
     renderer.getCurrentViewport(this.viewport);
   }
   onBeforeCompile(shader) {
     shader.uniforms.hairViewport={value:this.viewport};
-    shader.vertexShader='uniform vec4 hairViewport; varying vec3 vStroke; attribute vec3 shaft; varying vec3 vShaft;\n'+shader.vertexShader
+    shader.vertexShader='uniform vec4 hairViewport; varying vec4 vStroke; attribute vec3 shaft; varying vec3 vShaft;\n'+shader.vertexShader
       .replace('#include <project_vertex>',widen)
       .replace('#include <begin_vertex>', `
         #include <begin_vertex>
         vShaft=normalMatrix*shaft;
         vShaft*=inversesqrt(max(dot(vShaft,vShaft),1.e-11));
       `);
-    shader.fragmentShader='varying vec3 vStroke; varying vec3 vShaft;\n'+shader.fragmentShader
+    shader.fragmentShader='varying vec4 vStroke; varying vec3 vShaft;\n'+shader.fragmentShader
       // Very faint tips otherwise stamp full-resolution background pixels
       // into the foreground depth used by the battle camera.
       .replace('#include <alphatest_fragment>', 'if(diffuseColor.a<.077)discard;')
       .replace('#include <output_fragment>', 'gl_FragColor=vec4(outgoingLight,diffuseColor.a);')
       .replace('#include <lights_physical_pars_fragment>','#include <lights_physical_pars_fragment>\n'+lighting)
+      .replace('#include <normal_fragment_begin>',`
+        #include <normal_fragment_begin>
+        #ifdef PORTRAIT_HAIR
+          // The shell normal is always outward, including the reverse
+          // side of a hair card as seen through a moving lock.
+          normal*=faceDirection;
+        #endif
+      `)
       .replace('#include <map_fragment>',sample)
       .replace('#include <color_fragment>',`
         #include <color_fragment>
-        tint=sqrt(max(diffuseColor.rgb,vec3(.00001)))*vec3(1.57,.97,.52);
+        tint=sqrt(max(diffuseColor.rgb,vec3(.00001)))*vec3(1.84,.99,.53);
       `)
       .replace('#include <transmission_fragment>',`
         float silver=smoothstep(.047,.331,diffuseColor.r);
         float luminance=dot(diffuseColor.rgb,vec3(.31,.61,.08));
-        totalDiffuse*=1.-silver*.47;
+        totalDiffuse*=(1.-silver*.47)*(.82+.18*vStroke.w);
         totalDiffuse+=vec3(.125,.137,.162)*luminance*(1.-silver);
         // Light through separated fibers also picks up the local sky.
-        totalDiffuse+=irradiance*tint*fiberTransmission*(.81-.68*silver);
-        totalSpecular-=.78*reflectedLight.indirectSpecular;
+        totalDiffuse+=irradiance*tint*fiberTransmission*(.51-.44*silver);
+        totalSpecular-=.9*reflectedLight.indirectSpecular;
         #include <transmission_fragment>
       `);
   }
 }
 
-export function hairMaterial(batch){
+export function hairMaterial(batch,portrait=false){
   const m=new HairMaterial().copy(batch.material);
+  if(portrait)m.defines.PORTRAIT_HAIR=1;
   m.map=strandMap();
   m.bumpMap=null;
   // Shadow maps need only the body of the lock. Fractional coverage

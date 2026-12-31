@@ -30,7 +30,7 @@ export function eyes(h) {
   // Arjuna sights under his brow. Karna lifts his chin and looks over
   // the lower lid. Preserve this difference even during a held draw.
   const irisY=.462+rise+(arjuna?.0038:karna?.0019:laughing?-.0039:.0003);
-  const diameter=archer?.052:.0505;
+  const diameter=archer?.055:.0505;
   const water=h.water=[],rimCoords=h.rimCoords=[],orbital=h.orbital=[],tarsus=h.tarsus=[];
   // The sun crosses the line of sight at full draw. Keep a small
   // corneal reflection so the iris remains legible at that angle.
@@ -57,7 +57,7 @@ export function eyes(h) {
       // Pack samples into the two rounded corners. A small notch in the
       // inner third of each margin opens onto the lacrimal lake.
       const r=sign*sin((u-.5)*PI);
-      const x=stretch+(archer?.969:.91)*width*r;
+      const x=stretch+(archer?.958:.91)*width*r;
       const arch=max(0,1-r*r)**.669;
       const corner=bell(r+.868,.138);
       const peak=bell(r+.238,.405);
@@ -68,7 +68,7 @@ export function eyes(h) {
       const hood=.093*age+.049*sin(307*width+13*sign);
       const top=base+upperSpan*arch*((arjuna?.954:karna?.999:.976)+.082*peak-.143*r+.013*sign
         -hood*bell(r-.52,.497)-(arjuna?.156:.092)*bell(r+.526,.432))+.00131*corner*arch;
-      const bottom=base-lowerSpan*arch*((archer?1.222:1.044)+.203*r-.221*r*r)-.00119*sin(PI*r)
+      const bottom=base-lowerSpan*arch*((archer?1.17:1.044)+.203*r-.221*r*r)-.00119*sin(PI*r)
         +.00176*arch*bell(r+.674,.168)-.00089*corner*arch;
       const a=sign*Math.asin(x/.312);
       function point(y,lift=0,blend=1){
@@ -126,7 +126,7 @@ export function eyes(h) {
         const roll=.00313*bell(f-.266,.254)-.0037*bell(f-.652,.122)-.00148*lip;
         const meniscus=.00193*bell(f-.094,.076)-.00116*lip-.00071*bell(f-.267,.093)+.00133*bell(f-.499,.197);
         const lift=upper?roll:meniscus*(.893+.117*sin(12*r+sign)+.085*sin(33*r+2.4*sign));
-        const height=(.00189+.00278*arch)*(1-.236*abs(r)**8)+lift*arch;
+        const height=(.00215+.00321*arch+.0027*smooth((r-.21)/.68))*(1-.236*abs(r)**8)+lift*arch;
         // The rolling plate must still cover the cornea at its top
         // edge in a blink. Delay the crease as the margin descends,
         // then bury the stationary seam beyond the brow's full travel.
@@ -151,8 +151,8 @@ export function eyes(h) {
         const crease=tone*(.663+.337*arch);
         const temple=smooth((r-.212)/.726);
         const edge=smooth((f-.446)/.242)+temple*.231;
-        const tint=upper?mix(crease*(laughing?.673:arjuna?.329:.444),(archer?.09:.136)+.37*temple,clamp(edge))
-          :mix(.749*crease,archer?.78:1,smooth((f-.186)/.53));
+        const tint=upper?mix(crease*(laughing?.673:arjuna?.461:.525),(archer?.156:.136)+.37*temple,clamp(edge))
+          :mix(.87*crease,archer?.87:1,smooth((f-.186)/.53));
         return [...at(rim),tint,.5+h.eyeAngle(a,layer)/PI,layer];
       },false);
     }
