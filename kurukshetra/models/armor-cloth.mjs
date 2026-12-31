@@ -1,4 +1,5 @@
 import {pi,sin,cos,sides} from './armor-forge.mjs';
+import {skinNormals} from './armor-frame.mjs';
 import {silk,regiment} from './armor-cloth-weave.mjs';
 import {apronSupport} from './armor-cloth-dhoti.mjs';
 import {dress,cut} from './armor-cloth-cuts.mjs';
@@ -448,7 +449,7 @@ function chestScarf(chest,F,cloth){
       }
     }
     p.needsUpdate=true;
-    g.computeVertexNormals();
+    skinNormals(g);
   };
 }
 

@@ -65,7 +65,7 @@ function humerus(s,bulk){
 
 // Area-weighted normals for the moving, indexed skin. Work in the
 // packed buffers because every vertex is shared across several faces.
-function skinNormals(geometry){
+export function skinNormals(geometry){
   const {position,normal}=geometry.attributes;
   const p=position.array,n=normal.array,tri=geometry.index.array;
   n.fill(0);
@@ -163,21 +163,25 @@ export function shoulderFrame(trunk,F){
     const inhale=.57*sin(t*2.29+cast)+.68*(motion?.strain??0)-.54*(motion?.exhale??0);
     // The contact bake clones every geometry after the initial pose.
     // Reacquire its live attributes, retaining one immutable rest surface.
-    const {position}=mesh.geometry.attributes;
+    const {position}=mesh.geometry.attributes,xyz=position.array;
     for(let i=0;i<half;i++){
       const travel=weights[2*i]/255,swing=weights[2*i+1]/255;
       const w=neck[i];
+      // Rigid sternum vertices retain their rest position in every
+      // clone. The neck and both arms still deform each frame.
+      if(!travel&&!w)continue;
       if(w)q.identity().slerp(turn,w);
       for(let j=0;j<2;j++){
         const k=j?i:mirror[i];
         if(k===i&&!j)continue;
-        p.fromArray(rest,k*3);
+        const at=3*k;
+        p.set(rest[at],rest[at+1],rest[at+2]);
         if(travel)bind[j].draw(p,travel,swing,grip[i]);
         if(w){
           p.z+=inhale*breath[i];
           p.sub(pivot).applyQuaternion(q).add(pivot).addScaledVector(slide,w);
         }
-        p.toArray(position.array,k*3);
+        xyz[at]=p.x;xyz[at+1]=p.y;xyz[at+2]=p.z;
       }
     }
     position.needsUpdate=true;

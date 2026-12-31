@@ -38,6 +38,13 @@ function tier(pixels) {
   for (let i = 0; i < cutoffs.length; i++) if (pixels < cutoffs[i]) return i;
   return cutoffs.length;
 }
+
+// Each affine row reaches its extreme at the corner selected by its signs.
+// Keep Three's x, y, z addition order so a frustum-edge pose never flips.
+function boxEdge(lo, hi, a, b, c) {
+  return a * (a < 0 ? hi.x : lo.x) + b * (b < 0 ? hi.y : lo.y) + c * (c < 0 ? hi.z : lo.z);
+}
+
 const haze = `
   uniform vec3 mist;
   uniform float density;
@@ -458,12 +465,30 @@ export class Ranks {
   posedBounds({ rows, span, bounds }, i) {
     const { array, stride } = rows;
     const k = i * stride;
-    this.angles.set(array[k + 4], array[k + 3], array[k + 5]);
+    const x = array[k], y = array[k + 1], z = array[k + 2];
+    const yaw = array[k + 3], pitch = array[k + 4], roll = array[k + 5];
     const scale = span * (0.956 + 0.088 * array[k + 8]);
-    this.transform.makeRotationFromEuler(this.angles).scale(this.scale.setScalar(scale));
-    this.transform.setPosition(array[k], array[k + 1], array[k + 2]);
+    const { min, max } = bounds, out = this.bounds;
+    if (pitch === 0 && roll === 0) {
+      const c = Math.cos(yaw) * scale, s = Math.sin(yaw) * scale;
+      out.min.set(boxEdge(min, max, c, 0, s) + x, scale * min.y + y, boxEdge(min, max, -s, 0, c) + z);
+      out.max.set(boxEdge(max, min, c, 0, s) + x, scale * max.y + y, boxEdge(max, min, -s, 0, c) + z);
+    } else {
+      this.angles.set(pitch, yaw, roll);
+      const m = this.transform.makeRotationFromEuler(this.angles).scale(this.scale.setScalar(scale)).elements;
+      out.min.set(
+        boxEdge(min, max, m[0], m[4], m[8]) + x,
+        boxEdge(min, max, m[1], m[5], m[9]) + y,
+        boxEdge(min, max, m[2], m[6], m[10]) + z
+      );
+      out.max.set(
+        boxEdge(max, min, m[0], m[4], m[8]) + x,
+        boxEdge(max, min, m[1], m[5], m[9]) + y,
+        boxEdge(max, min, m[2], m[6], m[10]) + z
+      );
+    }
     // Include roundoff in both the Float32 palette and world projection.
-    return this.bounds.copy(bounds).applyMatrix4(this.transform).expandByScalar(0.005);
+    return out.expandByScalar(0.005);
   }
 
   casts(group) {
