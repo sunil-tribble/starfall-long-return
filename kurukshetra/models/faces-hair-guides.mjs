@@ -13,6 +13,17 @@ const limit=x=>max(0,min(1,x));
 // the end controls so the root stays planted and the full tip survives.
 export function comb(path,steps){
   const last=path.length-1,points=path.map(([x,y,z])=>new T.Vector3(x,y,z));
+  // Ease corners in the control polygon before transporting the frame.
+  // A sharp change of tangent flips the inside of a thick lock back
+  // through its centre. Preserve the attachment and exact free end.
+  if(steps>=12){
+    let previous=points[0];
+    for(let i=1;i<last;i++){
+      const p=points[i],next=points[i+1];
+      points[i]=p.clone().multiplyScalar(.72).addScaledVector(previous,.14).addScaledVector(next,.14);
+      previous=p;
+    }
+  }
   points.push(points[last].clone().multiplyScalar(2).sub(points[last-1]));
   points.unshift(points[0].clone().multiplyScalar(2).sub(points[1]));
   function sample(t,p,d){
@@ -73,28 +84,25 @@ function sections(path,steps,scale){
 // individual groups peel away along its full length.
 // Torsion and offset are continuous in the transported section frame.
 function layer(h,tone,points,angle,spread,depth,twist,flatten,phase,core=false){
-  // The buried cross only needs a pair of flat strips. Spend those
-  // vertices resolving the bends of the visible, tapering strands.
-  const rows=points.length-1,columns=!core&&spread>.76&&points[rows>>1].r>.049?2:1;
+  const rows=points.length-1;
   const offset=.5+.5*cos(phase*4.752);
   const light=(core?.57:.74)+.426*offset;
   const start=h.hair.position.length;
-  let a,b,margin,acrossShift,bow,shade;
-  h.grid(h.hair,tone,columns,rows,(u,_,j,i)=>{
+  let a,b,margin,acrossShift,shade;
+  h.grid(h.hair,tone,1,rows,(u,_,j,i)=>{
     const {x,y,z,across,normal,r,t:v}=points[i];
     if(!j) {
       const f=sin(PI*v),arc=tau*v;
-      const swirl=angle+twist*(v-.54)+.256*sin(arc+phase)+.124*cos(arc*1.61-phase);
+      const swirl=angle+twist*(v-.54)+.196*sin(arc+phase)+.071*cos(arc*1.61-phase);
       a=cos(swirl);b=sin(swirl);
       const ripple=sin(arc*1.87+phase)+.416*sin(arc*3.36-phase);
-      acrossShift=(core?.114:.482)*ripple*f;
+      acrossShift=(core?.098:.343)*ripple*f;
       margin=depth*(.803+.241*f+.29*cos(arc*1.19+phase)+.173*sin(arc*2.02-phase));
-      bow=columns===1?0:(.181+.067*sin(arc+phase))*spread;
       shade=light*(.61+.39*min(1,v*4.8))*(.916+.084*cos(phase+v*8));
     }
     const q=u*2-1;
     const envelope=(.916+.124*sin(10*v+phase)+.092*cos(17*v-phase))*(1-.27*v*v*offset);
-    const du=q*spread*envelope+acrossShift,dv=margin-bow*q*q;
+    const du=q*spread*envelope+acrossShift,dv=margin;
     const dx=r*(a*du-b*dv),dy=flatten*r*(b*du+a*dv);
     const s=offset<.5?u:1-u;
     // Negative U goes to the perforated half of the atlas at bake time.
@@ -106,9 +114,21 @@ function layer(h,tone,points,angle,spread,depth,twist,flatten,phase,core=false){
     return [x+dx*across.x+dy*normal.x,y+dx*across.y+dy*normal.y,
       z+dx*across.z+dy*normal.z,shade,uv,travel];
   },false);
+  // Fair the edges in the transported frame. At a bend the inside
+  // edge is shorter and turns faster than the centreline. Smooth both
+  // sides symmetrically and leave the exact root and terminal row fixed.
+  const p=h.hair.position;
+  for(let pass=0;pass<3;pass++)for(let k=start;k<start+6;k++){
+    let previous=p[k];
+    for(let i=k+6;i<p.length-6;i+=6){
+      const current=p[i];
+      p[i]=.5*current+.25*(previous+p[i+6]);
+      previous=current;
+    }
+  }
   // All layers of one lock share its physical path and clock.
   // The atlas can slide along each sheet independently of the wind.
-  h.streams.push([start,h.hair.position.length,phase,core?.16:.38+.69*offset,3*(columns+1),points]);
+  h.streams.push([start,h.hair.position.length,phase,core?.16:.38+.69*offset,6,points]);
 }
 
 function lock(h,tone,path,scale,segments,flatten){
@@ -116,22 +136,25 @@ function lock(h,tone,path,scale,segments,flatten){
   // A crest is already a dense fan of overlapping lengths. Two outer
   // sheets per tuft are enough to separate the coloured horsehair tips.
   const crest=!!h.eyebrows;
-  const steps=max(8,Math.ceil(segments*(crest?.76:thick?.96:1.04)));
+  // Use the former cross-wise rows to resolve more of the silhouette
+  // along each lock, particularly the rolling lengths over the temples.
+  const steps=max(8,Math.ceil(segments*(crest?.76:thick?(segments>16?1.41:1.13):1.04)));
   const at=sections(path,steps,scale);
   const turn=(h.rand()-.5)*1.97,phase=h.rand()*tau;
   at.phase=phase;
   const spread=.93+.19*h.rand(),depth=.67+.27*flatten;
   if(thick){
     layer(h,tone,at,.1,1.09,0,turn*.38,depth,phase,true);
-    layer(h,tone,at,1.58,.92,.05,-turn*.35,depth,phase+1.8,true);
-    for(let k=0;k<4;k+=crest?2:1){
-      layer(h,tone,at,k*PI*.5+.37*turn,spread*(k%2?.683:.889),.847,turn,depth,phase+2.366*k);
+    const count=crest?2:3;
+    for(let k=0;k<count;k++){
+      layer(h,tone,at,k*tau/count+.37*turn,spread*(k%2?.795:.941),.752,turn,depth,phase+2.366*k);
     }
   }else{
     layer(h,tone,at,.12*turn,1.19,.32,turn,depth,phase);
     if(width>.006)layer(h,tone,at,1.49,.962,.061,-turn,depth,phase+1.77);
     if(width>.013)layer(h,tone,at,2.69,.68,.762,.67*turn,depth,phase+4.074);
   }
+  return phase;
 }
 
 // White hair transmits more light than dark hair. Estimate how much
@@ -166,8 +189,8 @@ export function groom(h) {
   h.streams=[];
   const sweep=h.sweep;
   h.sweep=(batch,tone,path,scale,segments,width,flatten=1,striated=false)=>{
-    if(batch===h.hair&&striated)lock(h,tone,path,scale,segments,flatten);
-    else sweep(batch,tone,path,scale,segments,width,flatten,striated);
+    if(batch===h.hair&&striated)return lock(h,tone,path,scale,segments,flatten);
+    sweep(batch,tone,path,scale,segments,width,flatten,striated);
   };
   return ()=>{
     h.sweep=sweep;
@@ -212,10 +235,22 @@ export function growth({position:p,index:ix,uv}) {
       shaft[k]+=value;
     }
   }
-  for(let i=0;i<shaft.length;i+=3){
+  function orient(i,span){
     const x=shaft[i],y=shaft[i+1],z=shaft[i+2];
-    const scale=1/(Math.sqrt(x*x+y*y+z*z)||1);
+    const scale=span/(Math.sqrt(x*x+y*y+z*z)||1);
     shaft[i]=x*scale;shaft[i+1]=y*scale;shaft[i+2]=z*scale;
+  }
+  // The two vertices of a card row share its actual span. Encode it
+  // in the tangent length so the material can undo the triangle seam
+  // in the interpolated grain when a lock tapers or turns.
+  for(let i=0;i<shaft.length;i+=3){
+    const u=uv[i/3*2];
+    if(u>.5&&u<1){
+      const span=max(.0001,Math.hypot(p[i+3]-p[i],p[i+4]-p[i+1],p[i+5]-p[i+2]));
+      orient(i,span);
+      i+=3;
+      orient(i,span);
+    }else orient(i,1);
   }
   return shaft;
 }

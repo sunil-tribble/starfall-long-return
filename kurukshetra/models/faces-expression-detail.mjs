@@ -168,6 +168,26 @@ export function articulate(h,skin){
   };
 }
 
+// A darkened tooth still reflects the full key at a grazing angle in
+// standard GGX. The lip screens both lobes, including between the teeth.
+export class OralMaterial extends globalThis.THREE.MeshStandardMaterial {
+  onBeforeCompile(shader){
+    shader.fragmentShader=shader.fragmentShader.replace('#include <transmission_fragment>',`
+      float opening=diffuse.r;
+      float enamel=smoothstep(.014,.27,vColor.r);
+      totalSpecular*=opening*(.041+.46*enamel)*vColor.r;
+      // The incisal edges and the palate see a little transmitted light
+      // even in the shadow of the upper lip. Modulate it with the sky
+      // and the exposed arch so a closed mouth never shows a bright seam.
+      vec3 lining=mix(vec3(.156,.042,.024),vec3(.29,.158,.088),enamel);
+      totalDiffuse+=lining*sqrt(max(vec3(0.),irradiance*vColor.r))*(.309+.263*smoothstep(.055,.44,opening));
+      totalDiffuse+=reflectedLight.indirectDiffuse*vec3(1.79,1.21,.97)
+        *(.33+.67*enamel)*(1.-opening);
+      #include <transmission_fragment>
+    `);
+  }
+}
+
 // Height above the incisal edge, transverse scale and labial depth.
 // Several short sections round off the edge where the enamel thins.
 const crown=[
@@ -191,9 +211,9 @@ function teeth(h,lower,setback){
       // A small cant and a shorter lateral incisor interrupt the line of
       // the central pair. The lower arch nests inside the upper.
       const cant=sin(61*center+skew*167+side*1.36);
-      const edge=(lower?.1745:.1706)+(i===1?.0014:canine?-.0013:0)*direction+.00071*cant;
+      const edge=(lower?.1745:exposed?.1706:.1751)+(i===1?.0014:canine?-.0013:0)*direction+.00071*cant;
       const face=setback-(lower?.019:0)+.0012*cant;
-      const brightness=(lower?.279:exposed?.686:.365)*(1-.151*age)*(1-(exposed?.204:.229)*i)*(1+.074*cant);
+      const brightness=(lower?.279:exposed?.686:.451)*(1-.151*age)*(1-(exposed?.204:.229)*i)*(1+.074*cant);
       grid(features,color,h.soldier?12:18,crown.length-1,(u,v,j,row)=>{
         const [rise,scale,depth]=crown[lower?crown.length-1-row:row];
         const s=sin(tau*u),c=cos(tau*u);
@@ -206,7 +226,7 @@ function teeth(h,lower,setback){
         // uncovers the full arch. Keep the incisal edges in the same
         // soft shade or two bright incisors appear to float at a gasp.
         const shade=exposed?(1-.58*smooth((rise-.16)/.56))*(1-.18*l*l):
-          (.5-.29*smooth((rise-.05)/.36))*(1-.18*l*l);
+          (.692-.51*smooth((rise-.087)/.425))*(1-.40*l*l);
         const tone=brightness*(.28+.72*smooth((c+.12)/.94))*
           (.71+.29*bell(rise,.26,.299))*shade;
         return [x*width,y,z,tone];

@@ -7,20 +7,28 @@ const ivory=0xe5d7b5,gold=0xf6c971,brass=0x9e5b24,dark=0x3a221c;
 const royal=new Set(['swan','scorpion','stallion','serpent']);
 const radial=(count,f)=>Array.from({length:count+1},(_,i)=>f(i*tau/count,i));
 
-function band(h){
-  const {gear,metal,stone,brow,grid,high,mid,n,sweep,jewel}=h;
-  const {motif,metal:tone,gem,silk}=gear;
+// The same inner ellipse and rise guide the silk lining and the hair
+// beneath it, including the shallower band under a plume.
+export function circlet({gear:{motif},brow}){
   const king=royal.has(motif);
   const hunter=motif==='beads'||motif==='arrow'||motif==='plume';
-  const flame=motif==='flame',wolf=motif==='wolf',tusk=motif==='tusks';
+  const tusk=motif==='tusks';
   const height=hunter?.06:king?.21:tusk?.102:.145;
   const edge=motif==='arrow'?-.026:hunter?.001:king?.026:0;
-  const level=a=>(tusk?.644:hunter?.65:.587)+.077*cos(a)-.052*(1-cos(a))*.5;
+  const level=(tusk?.644:hunter?.65:.587)-.026;
+  return {height,level,radius:.357*brow+edge,king,hunter};
+}
+
+function band(h){
+  const {gear,metal,stone,grid,high,mid,n,sweep,jewel}=h;
+  const {motif,metal:tone,gem,silk}=gear;
+  const flame=motif==='flame',wolf=motif==='wolf';
+  const {height,level,radius,king,hunter}=circlet(h);
   const at=(a,v,r=0)=>{
-    const x=.357*brow+edge+(motif==='arrow'?.012:.031)*sin(.78*v)+r;
+    const x=radius+(motif==='arrow'?.012:.031)*sin(.78*v)+r;
     // The slim sun band passes over the widest part of the occiput.
     const rear=motif==='sun'?.018*max(0,-cos(a))**6:0;
-    return [sin(a)*x,level(a)+v*height,cos(a)*(x+.027+rear)-.049];
+    return [sin(a)*x,level+.103*cos(a)+v*height,cos(a)*(x+.027+rear)-.049];
   };
   const count=n(58,18,10);
   grid(metal,brass,count,2,(u,v)=>at(tau*u,v,-.016+.011*sin(v*PI)));

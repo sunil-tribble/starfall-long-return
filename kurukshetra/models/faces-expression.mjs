@@ -1,6 +1,6 @@
 import {byId} from '../grand/champions.mjs';
 import {mandible} from './faces-mandible.mjs';
-import {expression} from './faces-likeness.mjs';
+import {expression,planes,sitter} from './faces-likeness.mjs';
 import {updateHair} from './faces-strands.mjs';
 import {corrugator} from './faces-hair-brows.mjs';
 
@@ -61,11 +61,14 @@ export function expressions(h,skin) {
   if(!h.mid)return null;
   const {id,high}=h;
   const [span,,skew,,,angle,age]=expression(id);
-  // Archers hold their breath through aim. Leave the corners free
-  // for the individual draw and lip seal in articulate().
+  // Arjuna draws a taut, broad line. Karna sets the opposite
+  // corner and gathers his lips. Both keep the central seal.
   const archer=shoots(id),pull=archer?.24:.56;
-  const lead=id==='P13'?-1:id==='K13'?1:skew*91;
-  const joy=id==='P14'?1:.15;
+  const draw=id==='P13'?1:id==='K13'?-1:0;
+  const lead=draw?-draw:skew*91;
+  const stronger=draw?-draw:Math.sign(skew)*(.54+40*abs(skew));
+  const laugh=id==='P14',joy=laugh?1:.15;
+  const width=planes[sitter(id)][2];
   skin.morph=[];
   skin.jaw=[];
   skin.wince=[];
@@ -100,9 +103,11 @@ export function expressions(h,skin) {
     const crease=high?fan*(.41+age)*(.69*bell(y,.464+turn,.0057)
       +bell(y,.458-turn,.0053)+.47*bell(y,.452-2*turn,.0061)):0;
     const fold=high?pull*bell(u,.088+.389*(.284-y),.014)*bell(y,.222,.068):0;
-    // Flare the sill as well as the outer wing. Center the motion on
-    // the cartilage so the septum stays put as the cheek draws back.
-    const ala=bell(u,.057,.032)*bell(y,.296,.032)*(.9+side*skew*22);
+    // Center the lateral pull on this sitter's own alar cartilage.
+    const ala=bell(u,width,.039)*bell(v,.291,.036)*(.9+side*skew*22);
+    // The septum follows a little of the lift. Raising only the
+    // outer rim would pinch the nostril into a slit on a hard wince.
+    const rim=bell(u,.6*width,.046)*bell(v,.29,.046);
     const nose=pull*bell(u,.061,.051)*bell(y,.264,.066);
     const snarl=pull*bell(u,.071,.059)*bell(y,.221,.029);
     // At field scale the painted eye contracts with the brow. The
@@ -111,14 +116,14 @@ export function expressions(h,skin) {
     const narrow=orbit*(v-.464)*(.254+.048*side);
     // The nasal root gathers under a held draw while the cheek rises.
     skin.morph.push(x+bx+side*.004*ala,
-      y+by-narrow+.007*cheek+.005*cushion+.004*ala-.005*corner,
+      y+by-narrow+.007*cheek+.005*cushion+.0036*rim-.005*corner,
       z+bz-.0034*fold+.007*cheek+.0024*cushion-.0016*roll-.004*corner+.003*ala-.0022*crease);
     if(high){
       // A strike pulls the cheek upward and flares the nostril. An
       // uneven lift of the lip breaks the mirror symmetry of the sneer.
-      const a=.79+.21*side;
+      const a=.74+.26*side*stronger;
       skin.wince.push(x-.24*bx+side*(.006*ala+.0022*corner+.004*cheek),
-        y-.24*by+a*(.011*cheek+.007*nose+.01*snarl)+.003*cushion+.003*ala-.008*corner,
+        y-.24*by+a*(.011*cheek+.007*nose+.01*snarl)+.003*cushion+.0033*rim-.008*corner,
         z-.24*bz+.007*cheek+.002*cushion-.002*roll+.005*ala-.007*corner+.005*snarl-.0053*fold-.0024*crease+.0041*root);
       const proud=corner*(.88-.12*side);
       const frontalis=bell(y,.614-.009*cos(13*x),.008)*bell(u,.083,.097);
@@ -132,8 +137,57 @@ export function expressions(h,skin) {
     }
     const jaw=mandible(x,y,z,high?angle:angle*.771,jawWeight(y,z,lip,v));
     jaw[0]+=side*.0041*ala;
-    jaw[1]+=.003*ala-.008*corner;
+    jaw[1]+=.0027*rim-.008*corner;
     jaw[2]+=(.004+age*.004)*ala;
+    if(high&&v<.413&&u<.296){
+      const k=skin.morph.length-3;
+      const q=u/span,d=v-.181;
+      const bias=lead*side;
+      // Roll the exposed red lip inward, pressing both sides against
+      // the teeth. Keep the two contacting edges together through aim.
+      const mouth=bell(q,0,.89)*bell(d,0,.031);
+      const compression=mouth*smooth((abs(d)-.005)/.018);
+      const knot=bell(q,.93,.353)*bell(d,.001,.039);
+      const chin=bell(q,0,.73)*bell(v,.115,.036);
+      const pinch=bell(q,.38,.357)*bell(d,.001,.03);
+      // The lateral seal sits inside the mouth corner. As the more
+      // active side pulls in, a dimple forms short of the commissure.
+      const pullSide=side*stronger;
+      const tuck=bell(q,.713+.051*pullSide,.205)*bell(d,0,.025);
+      const seal=(.0014*bias+.0012+.0005*draw)*mouth;
+      skin.morph[k]+=(.019*draw+.008)*x*(mouth+.64*knot);
+      skin.morph[k+1]+=seal-(d>0?.0077:-.0103)*compression+.0038*chin+
+        (.0032*bias-.0025-.0016*draw)*knot-(.002+.0018*pullSide)*tuck;
+      skin.morph[k+2]+=.0038*chin-.004*mouth-.003*compression-.0035*knot-(.001+.001*pullSide)*tuck;
+      skin.wince[k+1]+=(.0024*pullSide+.0036)*knot+.0028*mouth-.0011*pinch;
+      skin.wince[k+2]+=.0034*pinch-.0026*knot;
+      // On an outbreath the lip rounds forward and clears the lower
+      // incisors. A laughing mouth spreads instead of pursing.
+      if(!laugh){
+        jaw[0]-=.034*x*(mouth+.72*knot);
+        const lower=smooth(-d/.0037)*bell(q,.14,.523)*bell(d,0,.026);
+        jaw[1]+=.0012*pinch-(.0043+.0026*pullSide)*knot-.0024*lower+.0015*tuck;
+        jaw[2]+=.0062*mouth+.0017*compression;
+      }
+      skin.lift[k+1]+=(.0024-.0022*bias)*knot-.0027*chin+(.002+.0038*pullSide)*tuck;
+      skin.lift[k+2]+=.0034*(1-joy)*mouth+.002*tuck;
+      // Draw the outer cheek in behind a raised, slanting pad. Its
+      // inner edge follows the nasal wing down to the mouth corner.
+      const cheekbone=smooth((.413-v)/.069)*bell(v,.286,.083);
+      const arc=u-.088-.427*(.287-v)-.39*skew*side;
+      const pad=bell(arc,.041,.047)*cheekbone;
+      const furrow=bell(arc,.004,.012)*bell(v,.254,.047);
+      const hollow=bell(u,.181+.56*(v-.255),.047)*bell(v,.244,.063);
+      const tension=(.88+.28*bias)*(.88+.24*age);
+      skin.morph[k]+=side*.0039*pad;
+      skin.morph[k+1]+=tension*(.0079*pad+.0012*rim);
+      skin.morph[k+2]+=tension*(.0052*pad-.0011*furrow-.0057*hollow);
+      skin.wince[k+1]+=(1+.25*pullSide)*(.0065*pad+.0017*rim);
+      skin.wince[k+2]+=.0023*pad-.0011*furrow-.0028*hollow;
+      skin.lift[k]+=.0053*side*ala;
+      skin.lift[k+1]+=.0027*ala-.0044*pad;
+      skin.lift[k+2]+=.0031*ala-.0018*pad;
+    }
     skin.jaw.push(...jaw);
     const seam=1-smooth((abs(v-.181)-.0011)/.0038);
     const interior=high?seam*lip:id==='P14'?0:bell(v,.181,.00116)*lip*.91;
@@ -284,9 +338,13 @@ export function performance(h,look) {
     const recoil=(motion?.recoil??0)*(1-follow);
     const flinch=struck?shock*(1-.63*smooth((contact-.091)/.22)):shock;
     const wince=clamp(intensity*((heavy?.295:.174)*attack+(solar?.185:focused?.215:archer?.28:.366)*release+
-      .80*flinch+.195*brace+.191*recoil+.136*dodge+.087*recovery+.087*fatigue*hold+.034*inhale*(1-anchor)))*(1-fall);
+      .80*flinch+.195*brace+.191*recoil+.136*dodge+.087*recovery+
+      .087*fatigue*hold+.059*inhale*(1-anchor)+.056*fatigue*vent*(1-focus)))*(1-fall);
+    // One side of the upper lip lets go as the chin settles. Keep
+    // this small response out of the archer's held breath.
+    const relax=quiet*.124*vent*(1-inhale);
     const lift=clamp((.064+.041*sin(t*1.13)+.131*shock+.2*victory+.069*closed)*(1-.84*focus)+
-      ease*quiet*(.43+.57*vent)+(.455-.085*braceEye*recovery)*alert+.148*recovery+.066*restAfter+.619*grin+.372*swagger+
+      relax+ease*quiet*(.43+.57*vent)+(.455-.085*braceEye*recovery)*alert+.148*recovery+.066*restAfter+.619*grin+.372*swagger+
       (solar?.124*anchor:0)+exhale*(.579-.268*release)*(1-.732*focus)*(1-.65*follow)*(1-.89*gesture))*(1-fall);
     // Let the jaw release before the long exhalation. A tired fighter
     // needs more air and takes longer to regain a resting mouth.
@@ -295,13 +353,13 @@ export function performance(h,look) {
     // Only the long salute has time for the second breath.
     const laugh=grin&&victory?grin*(.182*bell(victory,.559,.03)+.119*bell(victory,.69,.036)):0;
     const smile=bhima?(.16+.123*vent-.067*focus+.568*grin-laugh)*(1-.92*shock):0;
-    const rest=(.0003+.014*gasp+(bhima?0:.074*quiet*vent**3)+
-      (.046+.067*inhale)*move+(.033+.084*gasp)*fatigue)*unclench+smile;
-    const air=((solar?.182:.132)+.084*fatigue)*smooth((exhale-.23)/.77)+.057*breath+
+    const rest=(.0003+.014*gasp+(bhima?0:.106*quiet*vent**3)+
+      (.046+.067*inhale)*move+(.049+.121*gasp)*fatigue)*unclench+smile;
+    const air=((solar?.245:focused?.22:bhima?.132:.241)+.084*fatigue)*smooth((exhale-.23)/.77)+.057*breath+
       .116*restAfter+.107*recovery+(archer?.083+.086*windup:.083)*alert;
     // The masseter resists the initial blow, then the jaw drops as
     // the chest yields. Let it settle after the eyes have reopened.
-    const recoilBreath=struck?hit*smooth((contact-(solar?.041:focused?.029:.027))/.091):shock**1.28;
+    const recoilBreath=struck?hit*smooth((contact-(solar?.029:focused?.021:.019))/.084):shock**1.28;
     const action=max(shout*attack,(solar?.823:focused?.784:.766)*recoilBreath);
     // The short release flows into the longer exhalation. Switching to
     // the stronger of the two makes the chin drop a second time.

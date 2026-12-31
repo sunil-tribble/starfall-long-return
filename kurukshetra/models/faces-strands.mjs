@@ -16,7 +16,7 @@ export function strands(h) {
   const palette=elder?
     [0xe4d9cd,0xb1a6a3,0xf6f1e9,0x807979,0x9b9392]:
     [0x311f1d,0x21181b,0x342523,0x433730,0x25181a,0x23181a,0x493931];
-  function fiber(controls,radius,steps=12,pigment,arc=0){
+  function fiber(controls,radius,steps=12,pigment,arc=0,phase){
     const tone=pigment??palette[Math.floor(rand()*palette.length)];
     // A fine curl may be combed away from the wider guide by several
     // millimetres. Replant its first sample into the local scalp so
@@ -48,13 +48,16 @@ export function strands(h) {
       v=t;
       // A twisted fiber presents a changing width to the camera.
       // Vary its taper along the guide, so it never pulses with wind.
-      const taper=(.128+1.035*sin(PI*v))*(1-v*v)*(.487+.112*sin(18*v+shift*tau));
+      const taper=(.118+1.065*sin(PI*v))*(1-v*v)*(.481+.105*sin(18*v+shift*tau));
       const signed=(u*2-1)*radius*max(.01,taper),w=.018*signed;
       const wrinkle=.55*arc*sin(v*12+shift*tau)*sin(PI*v);
       return [p.x+w*across.x+normal.x*wrinkle,p.y+w*across.y+normal.y*wrinkle,
         p.z+w*across.z+normal.z*wrinkle,variation*(.64+.47*sin(PI*v)),edge(signed),v];
     },false);
-    if(steps>8)h.streams.push([start,hair.position.length,shift*tau,1.31,6]);
+    if(steps>8){
+      const clock=phase===undefined?shift*tau:phase+.29*(shift-.5);
+      h.streams.push([start,hair.position.length,clock,phase===undefined?1.31:1.08,6]);
+    }
   }
   return fiber;
 }
@@ -221,6 +224,9 @@ export function wind(h) {
   const [braid,cuff]=h.plaits||[-1,-1];
   const quiver=h.id==='P13';
   const poses=[p,shape,flutter,wave];
+  // Ease in and out of the wind shadow. Adjacent regions overlap at
+  // the ear and cheek, where a hard switch creates a corner in a curl.
+  const exposed=t=>{const v=limit(t);return v*v*(3-2*v);};
   const breeze=h.id==='K13'||h.id==='P16'?1.15:.92;
   // Only guided strands bend. The solid cap and jewellery stay fixed.
   // Give each tuft its own small lag over the larger travelling wave.
@@ -247,18 +253,19 @@ export function wind(h) {
       if(j!==first)distance+=Math.sqrt((x-px)**2+(y-py)**2+(z-pz)**2);
       px=x;py=y;pz=z;
       if(v<=.086)continue;
-      const fall=limit((.626-y)*1.16)*limit((.17-z)*2.47);
-      const plume=h.id==='P13'?limit((-z-.496)*1.16)*limit((y-.31)*1.9):0;
+      const fall=exposed((.626-y)*1.16)*exposed((.17-z)*2.47);
+      const plume=h.id==='P13'?exposed((-z-.496)*1.16)*exposed((y-.31)*1.9):0;
       // High, windblown tips can clear both the shoulder and the ear.
       // They still trail the root, including when they curl back up.
-      const flight=limit((abs(x)-.37)*2.86)*limit((.22-z)*3.7);
-      const trail=max(plume,flight,limit((-z-.375)*1.56)*limit((.75-y)*2.23));
-      const side=limit((abs(x)-.326)*4.87)*limit((.896-y)*2.29);
-      const cheek=limit((abs(x)-.129)*9)*limit((.724-y)*3.11)*limit((z-.133)*9);
-      const lift=limit((y-.931)*4.47)*limit((-z+.29)*4.1);
-      const crest=h.gear?.hair==='crest'||first>=h.eyebrows[1]?limit((y-1)*3.12)*.71:0;
-      const temple=limit((abs(x)-.232)*6)*limit((.479-y)*4)*limit((z-.061)*7);
-      const shelter=max(fall,trail,.53*side,.29*cheek,.213*temple,.31*lift,crest);
+      const flight=exposed((abs(x)-.37)*2.86)*exposed((.22-z)*3.7);
+      const trail=max(plume,flight,exposed((-z-.375)*1.56)*exposed((.75-y)*2.23));
+      const side=exposed((abs(x)-.326)*4.87)*exposed((.896-y)*2.29);
+      const cheek=exposed((abs(x)-.129)*9)*exposed((.724-y)*3.11)*exposed((z-.133)*9);
+      const lift=exposed((y-.931)*4.47)*exposed((-z+.29)*4.1);
+      const crest=h.gear?.hair==='crest'||first>=h.eyebrows[1]?exposed((y-1)*3.12)*.71:0;
+      const temple=exposed((abs(x)-.232)*6)*exposed((.479-y)*4)*exposed((z-.061)*7);
+      const shelter=limit(Math.sqrt(Math.hypot(fall*fall,trail*trail,.281*side*side,
+        .084*cheek*cheek,.045*temple*temple,.096*lift*lift,crest*crest)));
       const w=jaw?limit(-y*1.81)*.293:(shelter*(1-free)+free*v)*breeze;
       if(!w&&!quiver)continue;
       const u=limit((v-.086)*1.42);

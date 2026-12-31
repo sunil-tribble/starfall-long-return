@@ -1,7 +1,7 @@
 import {sculpt} from './faces-sculpt.mjs';
 import { prepareSkin } from './faces-skin-texture.mjs';
 import {expressions,performance,beardMotion,smooth,bell,lipDepth} from './faces-expression.mjs';
-import {details,articulate} from './faces-expression-detail.mjs';
+import {details,articulate,OralMaterial} from './faces-expression-detail.mjs';
 import {SkinMaterial,complexionMaterial} from './faces-skin.mjs';
 import {cranium,pigmentSource,sitter,planes,nares,outerCanthus,lipLine,headdresses,expression} from './faces-likeness.mjs';
 import {atelier,sides,tau} from './faces-atelier.mjs';
@@ -78,6 +78,7 @@ function headSurface(id,high) {
   const model=sculpt(sitter(id));
   const duelist=arjuna||karna;
   const smile=id==='P14';
+  const bias=Math.tanh(402*skew);
   return (a,y)=>{
     const s=sin(a),side=abs(s),az=abs(a);
     let [x,z]=model(a,y),dy=0;
@@ -181,13 +182,27 @@ function headSurface(id,high) {
           const mound=bell(q,.357,.253)*bell(y,.166+.008*q,.011);
           const bow=bell(q,.301,.169)*bell(y,.197,.011);
           const corner=bell(q,1.05,.138)*bell(y,.172-.04*(q-1),.009);
-          z+=.0021*mound+.0016*bow-.0026*corner;
-          dy+=.0012*bow-.0008*mound;
+          // The central tubercle interrupts the contact line. The two
+          // lower cushions turn in beneath it and taper out at the corners.
+          const center=bell(x,1.85*skew,.02);
+          const tubercle=center*bell(y,.189,.012);
+          const cleft=center*bell(y,.162,.012);
+          const lean=sin(17*x)*bias;
+          const wing=bell(q,.769,.228)*bell(seal,0,.028);
+          const lowerPad=bell(q,.157,.588)*smooth((-seal-.005)/.011)*bell(seal,-.019,.021);
+          z+=(.0025+.001*lean)*mound+.0019*bow-.0026*corner
+            +.0008*tubercle-.0007*cleft+.0012*lowerPad;
+          // One corner rises first. Let the lower pad unfurl below the
+          // contact line without pulling on its return to the gum.
+          dy+=.00127*bow-.00087*mound-.00073*center*bell(seal,0,.017)
+            +(.00273*lean+.00032)*wing-.00134*lowerPad;
           // The contact edge rolls over in front of the incisors and
           // returns to the gum line. The closed seam is inside the
           // fold, so separating the lips never exposes stretched skin.
           const depth=lipDepth(q), t=abs(seal);
-          const inner=(1-smooth((t-.00412)/.00467))*depth;
+          // The contact line runs farther than the deep lining. Ending
+          // both at the same rate leaves the corners open on a held breath.
+          const inner=(1-smooth((t-.00412)/.00467))*(.84*smooth((.956-q)/.141)+.16*depth);
           const lining=(seal<0?.022:.024)*bell(t,.00159,.00116)*smooth(t/.00103);
           dy+=Math.sign(seal)*lining*depth*depth-seal*.991*inner;
           z-=(.098*bell(t,0,.00208)+.0068*bell(t,.00267,.00181))*depth;
@@ -441,7 +456,7 @@ function head(id,detail,soldier) {
   if(h.high){
     h.skin.separate=true;
     h.earStress=complexionMaterial(h.skin.material,id,'ear');
-    h.features=h.finish('details',0,.74);
+    h.features=h.finish('details',0,.74,null,OralMaterial);
   }
   portrait(h);
   ears(h);

@@ -2,7 +2,7 @@
 // center holds a 256-pixel iris. The white extends far enough on both
 // sides for the eye to track a close adversary at a three-quarter angle.
 const T=globalThis.THREE;
-const {sin,cos,atan2,hypot,exp,abs,min,max}=Math;
+const {sin,cos,atan2,sqrt,exp,abs,min,max}=Math;
 const clamp=t=>max(0,min(1,t));
 const smooth=t=>clamp(t)**2*(3-2*clamp(t));
 const bell=(x,width)=>exp(-((x/width)**2));
@@ -37,15 +37,17 @@ function iris(bytes,i,r,x,y){
   const fan=cos(11*angle+.42*cos(7*a))+.62*sin(24*angle+2.37*r);
   const stroma=.583+.49*spoke+.242*collar-.293*crypt+.163*fleck-.227*pocket+.057*tissue
     -rings*smooth(.43+.79*cos(6*a+.41)+.27*knot)+.027*sin(a*3)+.069*fan+.086*filament;
-  const limbus=1-.58*smooth((d-.759)/.214);
-  const pigment=max(0,stroma)*limbus*(.51+.49*smooth((r-.337)/.224));
-  const gold=.536*collar+.329*fleck+.134*(1-outer)+.143*smooth(tissue-.51);
-  const blend=smooth((r-.914+.007*cos(21*a)+.005*sin(37*a)+.006*fan)/.198);
+  // The outer fibres terminate at uneven depths in a dark limbal ring.
+  // Keep a broken edge even after the fine filaments have mipped away.
+  const limbus=1-.708*smooth((d-.738+.026*fan)/.236);
+  const pigment=max(0,stroma)*limbus*(.45+.55*smooth((r-.337)/.224));
+  const gold=.483*collar+.295*fleck+.121*(1-outer)+.156*smooth(tissue-.51);
+  const blend=smooth((r-.943+.007*cos(21*a)+.005*sin(37*a)+.006*fan)/.138);
   const pupil=smooth((r-.303-.004*sin(36*a)-.006*cos(11*a))/.052);
   const fibers=pupil*(1-blend);
-  bytes[i]=bytes[i]*blend+6*(1-blend)+fibers*(111*pigment+11+29*gold);
-  bytes[i+1]=bytes[i+1]*blend+4*(1-blend)+fibers*(62*pigment+11+24*gold);
-  bytes[i+2]=bytes[i+2]*blend+5*(1-blend)+fibers*(32*pigment+10+12*gold);
+  bytes[i]=bytes[i]*blend+6*(1-blend)+fibers*(108*pigment+11+29*gold);
+  bytes[i+1]=bytes[i+1]*blend+4*(1-blend)+fibers*(63*pigment+11+24*gold);
+  bytes[i+2]=bytes[i+2]*blend+5*(1-blend)+fibers*(35*pigment+10+12*gold);
   // Store the tissue coverage alongside its colour. Pupil contraction
   // and mip filtering must move the pigment and transmitted light together.
   bytes[i+3]=255*fibers;
@@ -55,22 +57,23 @@ function build(){
   const width=1024,height=512,bytes=new Uint8ClampedArray(width*height*4);
   for(let j=0;j<height;j++)for(let i=0;i<width;i++){
     const x=(i+.5-width*.5)/128,y=(j+.5-height*.5)/128;
-    const k=(j*width+i)*4,r=hypot(x,y);
+    const k=(j*width+i)*4,r=sqrt(x*x+y*y);
     // A few tapering branches approach the limbus from the canthi.
     // The red tint between them diffuses more widely than the vessels.
     if(r>.856){
-      const edge=clamp((abs(x)-1.04)/1.04);
+      const distance=abs(x),edge=clamp((distance-1.04)/1.04);
       const wave=sin(7*x)+.278*cos(24*x+4*y)+.162*sin(43*x)+.088*sin(69*x);
       const branch=.134*wave+.18*sin(x*5.73)-.101*y;
       // The fork loses colour before the main vessel. Vary depth along
       // each branch to break up its silhouette beneath the conjunctiva.
       const depth=.47+.17*cos(4*x+6*y)+.108*sin(26*x-19*y);
-      const capillary=Math.sqrt(edge)*depth*(bell(y+branch,.005+.006*edge)
+      const capillary=edge===0?0:sqrt(edge)*depth*(bell(y+branch,.006+.007*edge)
         +.72*bell(y-.329-.41*branch,.012)+.68*bell(y+.346-.17*sin(3*x)-.052*wave,.01)
-        +.59*bell(y+branch+.451*(x-1.648),.008)*bell(x-1.598,.341));
-      const haze=.92*edge+.39*edge*sin(x*5.1+y*8.1)+.113*wave;
-      const grain=.013*sin(68*x+51*y+wave*2)+.011*cos(107*y-41*x+branch*33);
-      const value=1-.158*edge-.044*abs(y)-.232*bell(r-1.064,.201)+grain;
+        +.76*bell(y+branch+.451*(distance-1.648),.008)*bell(distance-1.598,.341)
+        +.58*bell(y-.329-.41*branch-.373*(distance-1.87),.009)*bell(distance-1.68,.286));
+      const haze=.92*edge+.39*edge*sin(x*5.1+y*8.1)+.113*wave+.37*capillary;
+      const grain=.015*sin(68*x+51*y+wave*2)+.014*cos(107*y-41*x+branch*33);
+      const value=1-.146*edge-.058*abs(y)-.187*bell(r-1.048,.155)+grain;
       bytes[k]=194*value-11*capillary;
       bytes[k+1]=196*value-18*haze-58*capillary;
       bytes[k+2]=198*value-24*haze-64*capillary;

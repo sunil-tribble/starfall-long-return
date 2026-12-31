@@ -12,7 +12,7 @@ const optical=`
 // The renderer has already applied each lamp's visibility and shadow map.
 // Place its reflection on the wet surface above the iris.
 const reflection=`
-  float eyeFootprint, filmExposure, stroma;
+  float eyeFootprint, filmExposure, stroma, fringe;
   void lightEye(const in IncidentLight lamp,const in GeometricContext g,
                 const in PhysicalMaterial m,inout ReflectedLight sum) {
     RE_Direct_Physical(lamp,g,m,sum);
@@ -23,21 +23,27 @@ const reflection=`
     float focus=saturate(dot(lamp.direction,eyeAxis-dome));
     sum.directDiffuse+=m.diffuseColor*lamp.color*(1.88*stroma*focus*focus*facing);
 
-    // The camera fill covers a much wider solid angle than the key.
-    // Filter a finite source over the projected pixel area at distance.
-    float key=1.-smoothstep(.71,.992,dot(lamp.direction,g.viewDir));
-    float filterArea=.26*eyeFootprint*eyeFootprint;
+    // Resolve the reflected source against the fringe. Filter its edge
+    // over each pixel so a distant eye retains a steady highlight.
+    float height=dot(lamp.direction,eyeUp);
+    float key=1.-smoothstep(.71,.985,dot(lamp.direction,g.viewDir));
+    key*=.36+.64*smoothstep(-.19,.195,height);
     vec3 delta=dome-normalize(lamp.direction+g.viewDir);
-    // The broad bounce and narrow key share a halo. The lash bed clips
-    // the top of the reflection even when the pupil remains fully visible.
+    vec3 across=cross(eyeUp,eyeAxis);
+    float dx=dot(delta,across), dy=dot(delta,eyeUp);
     float d2=dot(delta,delta);
-    float dy=dot(delta,eyeUp);
-    float halo=.0076+filterArea;
-    float spot=.00119+filterArea;
-    float bloom=exp(-(d2+2.37*dy*dy)/halo)*.0076/halo;
-    float core=exp(-d2/spot)*.00119/spot;
-    float front=smoothstep(.24,.79,dot(eyeAxis,g.viewDir));
-    float glint=mix(.051+.036*front,.134,key)*bloom+(.79*key+.15*front)*core;
+    float filterArea=.25*eyeFootprint*eyeFootprint;
+    float halo=.011+filterArea, spot=.0022+filterArea;
+    float slope=dy+(.104+.649*dot(lamp.direction,across))*dx;
+    float bloom=exp(-(d2+2.61*dy*dy)/halo)*.011/halo;
+    float core=exp(-(d2+.51*slope*slope)/spot)*.0022/spot;
+    float edge=abs(slope+.004+.018*(fringe-.5))+9.45*(dx+.006)*(dx+.006);
+    float panel=1.-smoothstep(.013,.024+.63*eyeFootprint,edge);
+    // A bounce below the lens returns a softer image than the key.
+    // Measure from the sightline so nodding alone cannot turn it off.
+    float lower=1.-smoothstep(-.266,-.037,height-dot(g.viewDir,eyeUp));
+    float glint=(.085+.043*key)*bloom*(1.-.52*lower)
+      +(.416+.371*key)*core*(.07+.93*panel)*(1.-.84*lower);
     sum.directSpecular+=lamp.color*glint*facing*filmExposure;
   }
   #undef RE_Direct
@@ -110,11 +116,11 @@ export class CorneaMaterial extends T.MeshPhysicalMaterial {
         float stretch=eyeFocus.y*(1.-smoothstep(.31,.892,radius));
         // Rotate the two fibre patterns independently while the vessels
         // stay aligned with the corners of the eye.
-        float spin=1.337*side+irisTone.g;
+        float spin=side*(1.337+1.43*irisTone.r)+2.27*irisTone.g+1.62*irisTone.a;
         vec2 sampleAt=mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*vUv;
         vec4 tissue=texture2D(map,.5+sampleAt*(1.+stretch)/vec2(8.,4.));
         vec3 white=texture2D(map,.5+vUv/vec2(8.,4.)).rgb;
-        float limbus=smoothstep(.899,1.125,radius);
+        float limbus=smoothstep(.936,1.073,radius);
         stroma=tissue.a;
         vec3 pigment=tissue.rgb*mix(vec3(1.),(.271+.247*irisTone.r)*irisTone.rgb,stroma);
         white*=mix(vec3(1.),vec3(.979,.923,.859),irisTone.a);
@@ -133,21 +139,25 @@ export class CorneaMaterial extends T.MeshPhysicalMaterial {
         // blink and the reflection slips across it as the viewer moves.
         vec3 reflected=reflect(-normalize(vViewPosition),dome);
         float elevation=dot(reflected,eyeUp);
-        float pitch=above-.013*elevation;
-        float group=x+.21*side*dot(reflected,cross(eyeUp,eyeAxis));
-        float phase=group*89.+side*irisTone.r+1.27*sin(23.*group);
+        float pitch=above-.019*elevation;
+        float lateral=side*dot(reflected,cross(eyeUp,eyeAxis));
+        float group=x+.28*lateral-(.062+.11*x)*elevation;
+        float phase=group*67.+side*irisTone.r+1.64*sin(23.*group);
         float tufts=.5+.29*sin(phase)+.21*cos(1.83*phase-.72);
-        float resolved=1.-smoothstep(.019,.097,eyeFootprint);
-        float fringe=mix(.5,tufts,resolved);
+        float resolved=1.-smoothstep(.013,.066,eyeFootprint);
+        fringe=mix(.5,tufts,resolved);
         float lashes=(fringe-.39)*.0022*(1.-smoothstep(.002,.012,above));
-        float shadow=smoothstep(-.002,.0158,above+lashes);
-        float margin=smoothstep(-.0008,.0048,below);
-        float contact=smoothstep(-.0006,.0038,above+.53*lashes);
-        float opening=(.421+.579*shadow)*(.706+.294*margin)*(.78+.22*contact)*blink;
+        float shadow=smoothstep(-.001,.0186,above+lashes);
+        float margin=smoothstep(-.0004,.0042,below);
+        float contact=smoothstep(-.0004,.0036,above+.53*lashes);
+        float opening=(.365+.635*shadow)*(.593+.407*margin)*(.64+.36*contact)*blink;
         float corner=smoothstep(.382,.956,abs(x));
         float lidScreen=smoothstep(-.0009,.0021,above)*smoothstep(.0001,.0029,below);
-        float canopy=smoothstep(-.0048,.0037,pitch+.004*fringe);
-        filmExposure=lidScreen*(.59+.41*canopy)*(1.-.62*corner)*(1.-.56*limbus)*blink;
+        float canopy=smoothstep(-.0051,.0045,pitch-.004+.006*fringe);
+        float tips=1.-smoothstep(.002,.011,pitch);
+        float bridge=smoothstep(.28,.95,-lateral-.227*x);
+        filmExposure=lidScreen*(.586+.414*canopy)*(1.-.27*fringe*tips)
+          *(1.-.62*corner)*(1.-.56*limbus)*(1.-.46*bridge)*blink;
         // The warm caruncle and the translucent crescent next to it
         // sit on the nasal side, fixed to the lids as the eye turns.
         float offset=aperture.y-.369;
@@ -174,22 +184,22 @@ export class CorneaMaterial extends T.MeshPhysicalMaterial {
           // The lower cornea mirrors the ground. The brow cuts into
           // the reflection of the sky as the upper margin descends.
           float skyBand=smoothstep(-.16,.17,elevation)*(1.-smoothstep(.53,.97,elevation));
-          totalSpecular+=filmExposure*sky*fresnel*(.61+1.53*skyBand+1.26*profile);
+          totalSpecular+=filmExposure*sky*fresnel*(.66+2.17*skyBand+1.26*profile);
           // Moisture climbs a little way up the globe. At a distance
           // filter that narrow reflection over its projected pixel width.
           float seed=irisTone.g*11.+side*1.71;
           float pool=.51+.27*sin(23.*x+seed)+.19*cos(51.*x-2.*seed)+.11*sin(117.*x+seed);
           float water=below-.00042-.00063*pool;
-          float width=.00039+.54*fwidth(below);
-          float rimLight=exp(-(water*water)/(width*width))*.00039/width;
+          float width=.00025+.46*fwidth(below);
+          float rimLight=exp(-(water*water)/(width*width))*.00025/width;
           float fold=offset+.021*sin(61.*x);
           float bead=mound*exp(-713.*fold*fold);
-          float ripple=.11+.82*smoothstep(.24,.93,pool);
-          totalSpecular+=(bead*lidScreen+contact*rimLight*ripple)*(.106*sky+.186*irradiance);
+          float ripple=.056+1.22*smoothstep(.31,.91,pool);
+          totalSpecular+=(bead*lidScreen+contact*rimLight*ripple)*(.162*sky+.247*irradiance);
         #endif
         // Brighten only the translucent fibres beneath the pupil.
         float crescent=stroma*smoothstep(.071,.739,-vUv.y);
-        totalDiffuse+=reflectedLight.indirectDiffuse*crescent*vec3(1.13,.88,.67);
+        totalDiffuse+=reflectedLight.indirectDiffuse*crescent*vec3(1.37,1.11,.9);
         // Compress incident light before the eyelid shadow. Otherwise
         // bright shots flatten the shadow and expose a white cutout.
         totalDiffuse/=1.+(.57+(1.49+1.1*socketShade)*limbus)*max3(totalDiffuse);
@@ -206,6 +216,10 @@ export class CorneaMaterial extends T.MeshPhysicalMaterial {
         vec3 scatter=irradiance*vec3(.054,.024,.017)*blink;
         totalDiffuse+=scatter*(.59*corner+.17*(1.-shadow)+.26*(1.-margin)+.71*tear+.33*ridge);
         float visible=smoothstep(.015,.379,dot(geometry.viewDir,dome));
+        // As the lash shadow crosses the cornea, the near corner
+        // retains a glint after the recessed part loses the source.
+        float lowSun=smoothstep(.035,.104,eyeFootprint)*(1.-shadow);
+        visible*=1.-lowSun*(.24+.47*bridge);
         // When a few pixels cover the whole iris, integrate the warm
         // backscatter beneath the cornea. Limit the small sun image in
         // proportion to the light on the socket so it never reads as an LED.
@@ -214,7 +228,7 @@ export class CorneaMaterial extends T.MeshPhysicalMaterial {
         float dim=unlit*small;
         totalDiffuse+=irradiance*vec3(.048,.027,.012)*stroma*opening*dim;
         totalSpecular*=blink*visible*(.733+.267*opening)*mix(1.,.445,limbus)
-          /(1.+(.81+4.8*dim)*max3(totalSpecular));
+          /(1.+(.92+4.8*dim)*max3(totalSpecular));
         #include <transmission_fragment>
       `);
   }

@@ -1,6 +1,7 @@
 import {pigmentSource} from './faces-likeness.mjs';
 import {eyebrows,browMotion} from './faces-hair-brows.mjs';
 import {groom,growth} from './faces-hair-guides.mjs';
+import {circlet} from './faces-diadem.mjs';
 import {archerLocks,ponytail} from './faces-archers.mjs';
 import {whiskers,braids,mohawk,tonsure} from './faces-beards.mjs';
 import {strands,hairlineY,hairline,roots,stubble,bristle,chinGrowth} from './faces-strands.mjs';
@@ -132,14 +133,14 @@ const falls={
   P16:[-.627,-.367,.548,.129,13.67], P20:[-.72,-.045,.331,.064,9.1],
   P21:[-.779,.022,.34,.031,7.2], P22:[-.671,.068,.36,.049,6.47],
   P24:[-.691,-.062,.418,.043,8.41], P25:[-.731,-.102,.324,.059,7.31],
-  K14:[-.593,.103,.535,.108,13.52], K15:[-.81,-.057,.41,.142,10.97],
-  K16:[-.449,-.172,.439,.104,14.17], K21:[-.547,.038,.41,.067,10.78],
+  K14:[-.593,.103,.535,.108,13.52], K15:[-.81,-.057,.41,.113,9.19],
+  K16:[-.449,-.172,.439,.104,14.17], K21:[-.547,.038,.41,.059,8.77],
   K24:[-.606,.129,.435,.081,10.87]
 };
 function tail(h,tied) {
   const {id,n,mid,high,grid,sweep,hair,hairTone,brow,rand}=h;
   const [bottom,wind,trail,curlSize,pitch]=falls[id];
-  const flowing=curlSize>.09;
+  const flowing=curlSize>.09,silver=hairTone>0x665050;
   const angle=tied?1.69:1.329;
   const layers=n(2,1,1);
   // Fill only the nape. The lower visible silhouette comes from separate
@@ -153,26 +154,27 @@ function tail(h,tied) {
     return [x,y,z,.446-.103*cos(a*16+3*t)];
   },true,true);
   for(let layer=0;layer<layers;layer++) {
-    const count=n(layer?15:17,9,5);
+    const count=n(layer?15:silver?(flowing?20:24):17,9,5);
     for(let j=0;j<count;j++) {
       const t=(j+.39*rand())/(count-.61);
       const a=angle+(tau-2*angle)*t+.041*sin(j*4);
       const phase=t*18.11+layer*2.487+rand()*2.78;
-      const r=layer?.011+.015*rand():n(.053+.023*rand(),.116,.149);
+      const r=layer?.011+.015*rand():n((silver?.036:.053)+.023*rand(),.116,.149);
       const length=bottom+.146*sin(phase*3.11)-.112*layer+.134*rand();
       const spread=(tied?.341:flowing?.432:.373)*brow;
-      const radius=curlSize*(.67+.56*rand());
+      const radius=curlSize*(.61+.54*rand());
       // The lower and upper lengths catch the same gust at different
       // heights. Keep a sheltered layer against the nape beneath it.
       const sail=high?(layer?1:.62)*(flowing?.186:.069):0;
       const path=Array.from({length:17},(_,i)=>{
         const v=i/16,q=sin(v*PI),f=clamp(v*3.02);
-        const arc=a+.186*q*sin(v*6+phase)-.103*v;
-        const lobe=sin((pitch+2.56*cos(a*4.14))*v+phase)+.31*sin(19*v+phase*.68);
+        const arc=a+.164*q*sin(v*6+phase)-.103*v;
+        const lobe=sin((pitch+2.13*cos(a*4.14))*v+phase)+.146*sin(17*v+phase*.68);
         const turn=phase+v*(6.4+1.2*sin(a*3));
         const curl=radius*lobe*(.18+.39*q+.62*v)+sail*v*(.35*sin(2*turn)+.32*sin(a));
-        const x=sin(arc)*(spread*(.6+.4*f)+.072*layer+.017*q+.071*v*flowing)+wind*v*v+curl;
-        const y=.832+v*(length-.832)+(.061+.49*radius)*v*sin(phase+v*10.48)
+        const braid=silver?.041*sin(6.66*v+phase+.46*a)*q:0;
+        const x=sin(arc)*(spread*(.6+.4*f)+.072*layer+.017*q+.071*v*flowing)+wind*v*v+curl+braid;
+        const y=.832+v*(length-.832)+(.041+.34*radius)*v*sin(phase+v*9.38)
           +sail*v*(.43+.52*sin(turn)+.41*cos(phase));
         const z=cos(arc)*(.169+.125*f+.063*layer)-.241-trail*v**1.73+
           radius*(.33+v)*cos(v*pitch+phase*.71)-sail*v*.49*sin(phase);
@@ -185,17 +187,18 @@ function tail(h,tied) {
         path[i][1]-=.219*(1-t);
         path[i][2]*=.71+.29*t;
       }
-      sweep(hair,hairTone,path,[.002,r,r,r*.98,r*.864,r*.66,r*.33,.0001],n(flowing?29:23,8,4),n(6,4,3),.83,true);
+      const phaseWind=sweep(hair,hairTone,path,[.002,r,r,r*.98,r*.864,r*.66,r*.33,.0001],n(flowing?29:25,8,4),n(6,4,3),.83,true);
       if(!high)continue;
-      const wisps=id==='K15'?2:layer?3:2;
+      const wisps=silver||layer?3:2;
       for(let k=0;k<wisps;k++){
-        const d=rand()*.043+.027;
+        const d=rand()*.054+.023;
         const curl=path.map(([x,y,z],i)=>{
           const u=i/16,p=phase+1.72*k;
-          return [x+sin(a)*d+.068*sin(.87*i+p)*u,
-            y+.076*u*cos(.79*i+p)-u*.029,z+cos(a)*d+.071*u*sin(.81*i+p)];
+          const fan=.61*u+.43*sin(u*PI);
+          return [x+sin(a)*d+.073*sin(.71*i+p)*fan,
+            y+.052*u*cos(.69*i+p)-u*.029,z+cos(a)*d+.068*fan*sin(.74*i+p)];
         });
-        h.fiber(curl,.00106+rand()*.00112,flowing?32:22,undefined,.007);
+        h.fiber(curl,.00112+rand()*.00128,flowing?32:26,undefined,.007,k===0?undefined:phaseWind);
       }
     }
   }
@@ -478,7 +481,7 @@ export function locks(h) {
       if((!style||tied||style==='flowing')&&h.id!=='P22')hairline(h);
     }
   }
-  if(h.id==='K18'||style==='cropped'||style==='short')fitCirclet(h);
+  if(h.id==='K18'||style==='cropped'||style==='short'||style==='flowing'||style==='braided')fitCirclet(h);
   // Keep the complete jaw attachment, including stubble, contiguous.
   const start=h.hair.position.length;
   whiskers(h);
@@ -539,18 +542,19 @@ function nape(h) {
 
 // The hair under the beads and low crowns follows the same ellipse as
 // the circlet. Keep a little depth above it where the lengths puff out.
-function fitCirclet({hair,brow,id}){
-  const prayer=id==='K18',royal=id==='K20'||id==='K25';
-  const a=.357*brow+(prayer?.001:royal?.026:0),b=a+.027,p=hair.position;
-  const half=prayer?.043:royal?.109:.074;
-  const center=prayer?.65:.561+half;
+function fitCirclet(h){
+  const {radius:a,height,level}=circlet(h),b=a+.027,p=h.hair.position;
+  const long=h.gear.hair==='flowing'||h.gear.hair==='braided';
+  const half=height*.5+.016,center=level+height*.5;
   for(let j=0;j<p.length;j+=3){
     const x=p[j],y=p[j+1],z=p[j+2]+.049;
     const r=Math.hypot(x/a,z/b);
     if(r<.978)continue;
-    const h=center+.103*z/(b*r);
-    const t=clamp((abs(y-h)-half)/.103);
-    const blend=1-t*t*(3-2*t);
+    const depth=z/(b*r);
+    // Loose lengths fall over the band behind the ears. At the
+    // forehead keep even the fine roots under the gold rim.
+    const t=clamp((abs(y-center-.103*depth)-half)/.087);
+    const blend=(1-t*t*(3-2*t))*(long?clamp((depth+.31)*2.37):1);
     const k=1-(1-.978/r)*blend;
     p[j]=x*k;p[j+2]=z*k-.049;
   }

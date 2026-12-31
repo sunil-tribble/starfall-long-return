@@ -1,4 +1,4 @@
-import { cranium, expression, planes, sitter } from './faces-likeness.mjs';
+import { cranium, expression, lipLine, planes, sitter } from './faces-likeness.mjs';
 import { skinGrain, skinRelief, surveyTile, bindSurvey } from './faces-skin-texture.mjs';
 import { penumbra } from './penumbra.mjs';
 
@@ -80,7 +80,7 @@ const scatter = `
 
 const face = `
   #define SKIN_PORTRAIT
-  vec2 uvSkin=skinWrap*vec2(2.,2.07)*skinProfile.x+offset;
+  vec2 uvSkin=skinWrap.xy*vec2(2.,2.07)*skinProfile.x+offset;
   vec4 grain=texture2D(skinGrain,uvSkin);
   // The second scale supplies only the broader distribution of pigment
   // and sweat. A repeated pore at twice its diameter reads as stubble.
@@ -145,8 +145,11 @@ const face = `
   diffuseColor.rgb=mix(diffuseColor.rgb,templeSkin,.84*temple*lift);
   diffuseColor.rgb*=1.-.21*brow*smoothstep(.028,.086,contour.x);
   mask=max(mask,.91*temple);
-  vec2 lips=vec2(skinRest.x/skinShape.x,(skinRest.y-.181)*37.);
-  float lip=(1.-smoothstep(.45,1.09,dot(lips,lips)))*smoothstep(.26,.33,skinRest.z);
+  float lipRoll=skinWrap.z, lipCorner=abs(skinRest.x)/skinShape.x;
+  float lipBow=exp(-27.*(lipCorner-.235)*(lipCorner-.235));
+  float lipBorder=mix(.030,.022+.005*lipBow,smoothstep(-.006,.006,lipRoll));
+  float lip=(1.-smoothstep(.33,1.02,lipCorner*lipCorner+pow2(lipRoll/lipBorder)))
+           *smoothstep(.26,.33,skinRest.z);
   // Use final displacement because Three can reorder active morph slots.
   // A rising cheek bunches along the nose, fading below the mouth.
   float front=smoothstep(.213,.30,skinRest.z);
@@ -184,16 +187,20 @@ const face = `
   #endif
   // The inner seam faces into the mouth when the lower lip curls. Mask
   // the reflected sky here, preserving the glint along the exposed crest.
-  float innerLip=(1.-smoothstep(.004,.011,abs(skinRest.y-.181)))
-                *(1.-smoothstep(.85,1.,abs(lips.x)))*(1.-smoothstep(.364,.378,skinRest.z));
+  float innerLip=(1.-smoothstep(.00445,.0074,abs(lipRoll)))
+                *(1.-smoothstep(.82,1.,lipCorner))*smoothstep(.226,.298,skinRest.z);
+  // Only the recessed lining stays dark. Fixed occlusion on both
+  // outward-facing pads draws an outline even when the mouth opens.
+  float pocket=innerLip*(1.-smoothstep(.306,.367,skinRest.z));
+  diffuseColor.rgb*=1.-vec3(.119,.18,.147)*pocket;
   float surfaceExposure=1.-max(.959*innerLip,max(.98*cavity,.68*brow*dark));
   // Furrows fan towards the corners. The lower pad traps a narrow
   // strip of moisture, interrupted where a furrow meets the seal.
-  float lipU=skinRest.x*(1.-1.93*(skinRest.y-.181))+.0028*(cells.b-.5);
-  vec4 grooves=texture2D(skinGrain,vec2(lipU*1.36,skinRest.y*.19)+offset);
-  float rib=clamp(1.74*(grooves.r-.51)+.54*(grooves.g-.32),-.31,.18);
-  float crest=lip*(1.-smoothstep(.05,.42,abs(lips.y+.358)))*smoothstep(-.19,.09,rib);
-  surfaceExposure*=1.-.41*lip+(.69+.59*parted)*crest-.138*press;
+  float lipU=skinRest.x*(1.-2.24*lipRoll)+.0017*(cells.b-.5);
+  vec4 grooves=texture2D(skinGrain,vec2(lipU*1.29,lipRoll*.182)+offset);
+  float rib=clamp(1.69*(grooves.r-.51)+.53*(grooves.g-.32),-.36,.17);
+  float crest=lip*(1.-smoothstep(.001,.011,abs(lipRoll+.013)))*smoothstep(-.17,.12,rib);
+  surfaceExposure*=1.-.41*lip+(.664+.59*parted)*crest-.118*press;
   surfaceExposure*=1.-.36*fluting*raised;
   float tension=smoothstep(.404,.558,contour.y);
   float strain=anatomy.r*(.114+.96*skinPigment.w*skinPigment.w+mix(.23,.47,tension)*skinStress.x);
@@ -229,7 +236,7 @@ const face = `
   relief=clamp(relief-.36*measured.r,-.31,.29)*(.38+.33*anatomy.g);
   oil=clamp(oil-.32*measured.g+.37*crest+.19*parted-.12*press,0.,1.);
   // The lower roll exposes lighter tissue as it turns outwards.
-  diffuseColor.rgb*=1.-lip*vec3(.08,.105,.071)*clamp(lips.y*3.,-1.,1.);
+  diffuseColor.rgb*=1.+lip*(vec3(.018,.017,.011)-vec3(.084,.098,.083)*clamp(lipRoll*107.,-1.,1.));
   thin=.59*wing*(1.-cavity)+.39*lip;
   translucency=.16+.76*max(flush,0.)+.21*thin;
 `;
@@ -412,6 +419,7 @@ export class SkinMaterial extends T.MeshStandardMaterial {
     this.profile=original.profile;
     this.shape=original.shape;
     this.tile=original.tile;
+    this.contactLine=original.contactLine;
     return this;
   }
   customProgramCacheKey() { return 'skin/'+this.region; }
@@ -424,10 +432,11 @@ export class SkinMaterial extends T.MeshStandardMaterial {
     shader.uniforms.skinGrain={value:skinGrain()};
     if(portrait) {
       shader.uniforms.skinRelief={value:skinRelief()};
+      shader.uniforms.contactLine={value:this.contactLine};
       bindSurvey(shader.uniforms,this.tile);
     }
     const limb=this.region==='body';
-    const skinVaryings=portrait?varyings+'varying vec3 skinTravel; varying vec2 skinWrap;\n':varyings;
+    const skinVaryings=portrait?varyings+'varying vec3 skinTravel; varying vec3 skinWrap; uniform vec3 contactLine;\n':varyings;
     shader.vertexShader=(limb?'attribute vec3 dermis, dermalAxis;\n':'')+skinVaryings+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       skinUnit=length(modelMatrix[0].xyz);
@@ -451,7 +460,12 @@ export class SkinMaterial extends T.MeshStandardMaterial {
       // The lip lining folds back inside the mouth. Only the original
       // coordinates follow that fold and close the seam behind the ears.
       float outer=max(smoothstep(.119,.2,abs(position.x)),smoothstep(.025,.061,abs(position.y-.181)));
-      skinWrap=mix(uv,arc,outer*smoothstep(-.29,-.12,position.z));
+      skinWrap.xy=mix(uv,arc,outer*smoothstep(-.29,-.12,position.z));
+      // Signed distance to the registered seam stays continuous around
+      // the fold, where resting height doubles back toward the gums.
+      float angle=abs(uv.x-.5)*PI;
+      float line=mix(contactLine.x,contactLine.y,smoothstep(0.,.16,angle));
+      skinWrap.z=uv.y-mix(line,contactLine.z,smoothstep(.207,.384,angle));
     `);
     const define=this.region==='ear'?'#define SKIN_EAR\n':limb?'#define SKIN_BODY\n':'';
     const surface='vec2 offset=vec2(skinStress.y,skinStress.y*.637);\n'+(portrait?face:body)+micro;
@@ -499,7 +513,10 @@ export function complexionMaterial(material,id,region='face') {
   // The third measurement controls the painted brow tail. Bhima and
   // Krishna have long arches, Ghatotkacha has a temple tattoo to retain.
   const portrait=sitter(id);
-  if(region==='face') material.tile=surveyTile(portrait);
+  if(region==='face'){
+    material.tile=surveyTile(portrait);
+    material.contactLine=lipLine[portrait];
+  }
   const tail=portrait==='P19'?0:portrait==='P14'||portrait==='P16'?1:.63;
   // Match the physical bristles in faces-strands. Arjuna has a close
   // shave, while Karna retains a shadow of stubble through the jaw.
