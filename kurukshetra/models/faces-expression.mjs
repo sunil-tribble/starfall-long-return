@@ -218,7 +218,10 @@ export function performance(h,look) {
     // Hit and block share an age. Only a real hit starts the protective
     // blink. Other rigs supply a strength instead of elapsed seconds.
     const struck=contact<1&&shock>0;
-    const reflex=struck?smooth(contact/.049)*(1-smooth((contact-.106)/(.153+.036*fatigue))):
+    // Arjuna looks back into the shot quickly. Karna guards the struck
+    // eye for a beat longer and lets his jaw yield later in the recoil.
+    const guard=solar?.136:focused?.084:.106;
+    const reflex=struck?smooth(contact/.049)*(1-smooth((contact-guard)/(.153+.036*fatigue))):
       max(smooth((hit-.046)/.367),smooth((shock-.053)/.586));
     // Blink on the way back to guard, once the arrow clears the line
     // of sight. An incoming attack immediately takes priority.
@@ -232,10 +235,10 @@ export function performance(h,look) {
       .96*smooth((grin-.43)/.54),saluteBlink,smooth(fall/.231));
     // A beat of compression follows the bowstring. Let the brow
     // release before the lower eyelid relaxes and the gaze settles.
-    const aftershot=cast?bell(loose,.087,.052):0;
+    const aftershot=cast?bell(loose,solar?.073:focused?.044:.087,focused?.031:.052):0;
     const watch=motion?.duel?.071*(1-victory)+.035*notice:0;
     const squint=clamp(.073+watch+braceEye*(.105+(solar?.066:.123)*anchor)+.204*focus+.074*move+.31*shock+.092*brace+.116*fatigue+
-      .047*recovery+.125*aftershot+.028*restAfter+.026*charged*hold-(.231-.135*braceEye)*alert+.019*inhale+tremor+
+      .047*recovery+(focused?.178:.125)*aftershot+.028*restAfter+.026*charged*hold-(.231-.135*braceEye)*alert+.019*inhale+tremor+
       (bhima?.118+.335*grin:solar?.009*anchor:.089*swagger));
     // Arjuna bears down on the line of sight. Karna holds his chin
     // forward with a higher brow and the faint set of one lip corner.
@@ -261,7 +264,7 @@ export function performance(h,look) {
       .116*restAfter+.107*recovery+.083*alert;
     // The masseter resists the initial blow, then the jaw drops as
     // the chest yields. Let it settle after the eyes have reopened.
-    const recoilBreath=struck?hit*smooth((contact-.027)/.091):shock**1.28;
+    const recoilBreath=struck?hit*smooth((contact-(solar?.039:focused?.019:.027))/.091):shock**1.28;
     const action=max(shout*attack,(gaspOut+.044*charged)*release+.081*aftershot,.726*recoilBreath);
     const open=clamp((rest+max(intensity*action,air))*(1-swagger))*(1-fall)+.142*fall;
     const weight=skin.morphTargetInfluences;

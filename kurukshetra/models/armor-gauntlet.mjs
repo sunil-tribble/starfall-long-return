@@ -66,7 +66,7 @@ export function palmShell(parent,open,draw,bare,F,bore=0){
     const x=back+(depth+arch+lift-bed)*square(v);
     // Reach forward only on the outer web. The nock slides past the palm
     // on its inside, leaving the two string fingers free to peel apart.
-    const web=draw?.219*bump(u-.177,.544)*Math.max(0,v)*t**1.89:0;
+    const web=draw?.047*bump(u-.027,.448)*Math.max(0,v)*t**1.89:0;
     const z=(open?-.216:-.268)+(open?.403:draw?.251:.344)*t-.042*edge*t+.013*u*t+web;
     const contact=bore-.004;
     const inner=bore&&Math.abs(z)<contact?Math.sqrt(contact*contact-z*z):x;
@@ -92,43 +92,24 @@ export function palmShell(parent,open,draw,bare,F,bore=0){
   lame(h,point,.003,.482,1.127,F,{metal,rise:.024,broad:true});
   // Each metacarpal has a separate tongue sliding under the wrist plate.
   // The heel of the little finger recedes towards the cuff.
-  const knuckles=draw?[-.986,-.519,.084,.637]:[-.769,-.255,.178,.658];
+  const knuckles=draw?[-.97,-.536,-.151,.458]:[-.769,-.255,.178,.658];
   for(const [i,angle] of knuckles.entries()){
     const width=(knuckles[i+1]??1.266)-(knuckles[i-1]??-1.507);
     const cap=(t,a,lift)=>{
       const pitch=angle+a+.083*(i-1.5)*(t-.71);
       const p=point(t,pitch,lift+.008*bump(t-.71,.166));
-      // Turn the ends over the roots of the fingers.
-      p[2]+=(draw?.014:.028)*bump(t-.919,.169);
-      // Carry the middle tongue over the outer leather web, leaving
-      // the back of the nock clear on the other side.
-      if(draw&&i===2){
-        p[2]+=.084*bump(t-.918,.19);
-        p[0]+=.028*bump(t-.88,.141);
-      }
+      // Turn the ends over the roots except on the drawing hand,
+      // where the moving finger scales must clear the nock.
+      p[2]+=draw?-.014*bump(t-.848,.157):.028*bump(t-.919,.169);
       return p;
     };
-    lame(h,cap,.322,[.891,.928,.931,.899][i],width*.295,F,
+    lame(h,cap,.322,draw?[.851,.915,.913,.907][i]:[.891,.928,.931,.899][i],width*(draw?.269:.295),F,
       {metal,knuckle:true,rise:.013,sweep:(i-1.5)*.031});
   }
   for(const side of [-1,1]){
     const seam=F.range(12,(_,u)=>point(.15+.163*u,side*(.739-.547*u),.027+.009*u-.012*u**8));
     F.thread(h,F.gold,seam,.005,11);
     F.orb(h,F.gold,point(.152,side*.747,.027),.012,.012,.012,8);
-  }
-  if(draw){
-    // The first two fingers close around a folded gusset of hide.
-    // It stops on the back of the hand, short of the moving nock.
-    const paint=[];
-    const gusset=F.range(23,(_,u)=>F.range(11,(_,v)=>{
-      const y=.124*u-.063,arc=.028*(1-(2*u-1)**2);
-      const rib=cos(23*u-2*v)*sin(pi*v),fold=.008*rib;
-      const shade=1.17+.72*rib;
-      paint.push(shade,shade*.85,shade*.68);
-      return [.114+.104*v+fold,y+.019*v,.071+.069*v+arc+fold-.057*(2*v-1)**4];
-    }));
-    const insert=F.strip(h,F.leather,gusset);
-    insert.geometry.setAttribute('color',new globalThis.THREE.Float32BufferAttribute(paint,3));
   }
   if(open)F.seal(group(parent,[0,.104,.012],[-pi/2,0,0]),[0,0,0],.103);
 }
@@ -169,11 +150,13 @@ export function phalanx(node,r,length,k,roll,F,draw=false){
     const p=point(u,a*(wrap+.212*flare),lift+.008*flare);
     // Flare the first lame laterally over the leather web. The underside
     // at the string stays open so the arrow can pass between the pads.
-    if(draw&&!k)p[1]*=1+.131*bump(u-.57,.42);
-    if(draw&&k===1)p[1]*=1+.214*bump(u+.076,.493)*Math.max(0,cos(a));
+    if(draw&&!k)p[1]*=1+.112*bump(u-.57,.42);
+    if(draw&&k===1)p[1]*=1+.063*bump(u+.076,.493)*Math.max(0,cos(a));
     return p;
   };
-  lame(h,shell,k?-.882:-.476,tip?.884:1.023,1.048,F,
+  const start=k?(draw?-.767:-.882):-.476;
+  const end=tip?.884:draw?.969:1.023;
+  lame(h,shell,start,end,draw?.939:1.048,F,
     {metal,pin:k===0,rise:draw?.011:.014,knuckle:k===1,sweep:(1-k)*.043});
   if(!tip){
     // The soft closing side takes the load. Keep the hinge pins off it.

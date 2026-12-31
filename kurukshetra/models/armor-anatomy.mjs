@@ -256,6 +256,9 @@ export function fingers(g,s,open,F){
     const b=group(a,[0,0,spans[0]*length],undefined,true);
     const c=group(b,[0,0,spans[1]*length],undefined,true);
     a.name=['Index','Middle','Ring','Little'][i];
+    // Keep the little finger folded under the ring finger by scaling
+    // the entire chain from its root, including both hinge offsets.
+    if(draw&&i===3)a.scale.set(.793,.918,.865);
     for(const [k,node] of [a,b,c].entries()){
       phalanx(node,r*(1-.061*k),spans[k]*length,k,open?-pi/2:0,F,draw);
     }
@@ -268,7 +271,10 @@ export function fingers(g,s,open,F){
     const hook=[-1.287,-1.176,-1.178,-1.267][i];
     const raise=[-.223,-.151,-.221][i],cant=[-.028,-.148,-.172][i];
     const close=[-2.784,-2.85,-2.268][i],unwind=[.906,1.015,.622][i];
-    const recoil=[.276,.289,.304][i];
+    // The cord clears all three pads in one stroke. The index extends
+    // first while the middle joint stays bent below the departing shaft.
+    const recoil=[.301,.339,.33][i],arc=[-1.017,-1.085,-.831][i],tip=[-.327,-.392,-.226][i];
+    const lag=[-.91,.92,.26][i];
     const pinch=[-.034,.009,.024][i];
     const rollIn=[-.121,.155,.011][i];
     const closeRow=[-.036,.061,.038,.027][i];
@@ -321,10 +327,11 @@ export function fingers(g,s,open,F){
         const L=b.position.z,M=c.position.z;
         const bend=-Math.acos(Math.max(-1,Math.min(1,(dx*dx+dz*dz-L*L-M*M)/(2*L*M))));
         const pivot=Math.atan2(dx,dz)-Math.atan2(M*sin(bend),L+M*cos(bend));
+        bearing+=lag*slipOff*bearing*(1-bearing);
         const blend=(from,to,off=to)=>from+(to+(off-to)*slipOff-from)*bearing;
         a.quaternion.slerp(plane.setFromEuler(palmPlane.set(lift,pivot+(recoil-pivot)*slipOff,tilt,'XZY')),bearing);
-        b.rotation.set(b.rotation.x*(1-bearing),blend(b.rotation.y,bend,-.814+.013*i),0);
-        c.rotation.y=blend(c.rotation.y,Math.min(-.081,angle-pivot-bend),-.128-.041*i);
+        b.rotation.set(b.rotation.x*(1-bearing),blend(b.rotation.y,bend,arc),0);
+        c.rotation.y=blend(c.rotation.y,Math.min(-.081,angle-pivot-bend),tip);
       }else if(open){
         // Reach with the index, then fan out from the palm. The last
         // joint trails the middle joint instead of snapping straight.
