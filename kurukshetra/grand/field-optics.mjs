@@ -13,6 +13,7 @@ export class CinemaLens {
       minFilter: T.LinearMipmapLinearFilter,
       depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
     });
+    this.target.texture.userData.hairTransmission = true;
     // Keep the bright pass small. Its mip chain diffuses the hottest
     // highlights across the silhouette without blurring the actual actor.
     this.halo = new T.WebGLRenderTarget(1, 1, {
@@ -150,7 +151,8 @@ float cavity(float z) {
   return result * .2;
 }
 void main() {
-  vec3 rgb = textureLod(frame, v, 0.).rgb;
+  vec4 pixel = textureLod(frame, v, 0.);
+  vec3 rgb = pixel.rgb;
   // The depth discontinuity at an archer's profile must stay sharp. Reject
   // taps from in front of the focal plane when diffusing the distant army.
   float focus = lens.z;
@@ -180,6 +182,25 @@ void main() {
       weight += alpha;
     }
     rgb = light / weight;
+  }
+  // A fine shaft covers only part of a pixel but writes its full depth.
+  // Refilter the uncovered army through the hair, using only nearby taps
+  // beyond the focal plane. Solid surfaces leave alpha at one.
+  if (pixel.a < .999 && pixel.a > .03 && distanceToLens < 9. && lens.w > .31 && coc < .3) {
+    vec3 back = vec3(0.);
+    float weight = 0.;
+    vec2 d = vec2(.93,.367);
+    for (int i = 0; i < 6; ++i) {
+      vec2 tap = v + d * pitch * (2.4 + float(i)*.88);
+      float farSide = smoothstep(1.28, 2., viewRange(tap) / focus);
+      back += textureLod(frame,tap,2.).rgb * farSide;
+      weight += farSide;
+      d = mat2(-.73737,.67549,-.67549,-.73737) * d;
+    }
+    back /= max(.01,weight);
+    float transmission = pixel.a;
+    vec3 filtered = transmission * back + min(rgb,vec3(.062)) * (1.-transmission);
+    rgb = mix(rgb, filtered, smoothstep(.08,.88,transmission)*smoothstep(0.,1.8,weight));
   }
   if (distanceToLens < 9. && coc < .22) {
     float strength = (1.-smoothstep(4.,9.,distanceToLens))*(1.-smoothstep(.025,.22,coc));

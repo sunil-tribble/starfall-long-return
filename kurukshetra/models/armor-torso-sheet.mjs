@@ -15,11 +15,19 @@ export function plate(g,F,material,at,cols,rows,thickness=.066,bevel=.024){
     return edge.concat(points,edge.map(([x,d,c])=>[1-x,d,c]).reverse());
   }
   const along=samples(cols,bevel),up=samples(rows,min(.13,bevel*cols/rows)),colors=[];
-  const piece=strip(g,material,up.map(([v,y,b])=>along.map(([u,x,a])=>{
+  // Stamp the closest edge into the same exposure byte as a turned
+  // helmet. Both directions matter at the corners of the rolled sheet.
+  const roll=high?[31,86,191,239,154]:[57,175];
+  const exposure=new Uint8Array(up.length*along.length);
+  const piece=strip(g,material,up.map(([v,y,b],j)=>along.map(([u,x,a],i)=>{
+    const edge=min(i,j,along.length-1-i,up.length-1-j);
+    exposure[j*along.length+i]=roll[edge]??114;
     const shade=min(a,b)*(1-.15*swell((1-v)*8));
     colors.push(shade,shade,shade);
     return at(u,v,min(x,y));
   })));
+  piece.userData.band=1;
+  piece.userData.rims=exposure;
   piece.geometry.setAttribute('color',new globalThis.THREE.Float32BufferAttribute(colors,3));
   return piece;
 }
@@ -28,7 +36,9 @@ export function plate(g,F,material,at,cols,rows,thickness=.066,bevel=.024){
 // The return and burnished high edge share vertices all the way around.
 export function border(g,F,m,at,samples,w,d=.021){
   const profile=F.high?[[0,-.007],[.07,.4*d],[.21,.87*d],[.86,d],[.97,.72*d],[1,-.004]]:[[0,0],[.66,d],[1,0]];
-  F.strip(g,m,profile.map(([v,z])=>F.range(samples,(_,u)=>at(u,v*w,z))));
+  const strip=F.strip(g,m,profile.map(([v,z])=>F.range(samples,(_,u)=>at(u,v*w,z))));
+  strip.userData.band=samples;
+  strip.userData.rims=F.high?[54,187,230,161,215,72]:[75,188,84];
 }
 
 const smooth=x=>x<0?0:x>1?1:x*x*(3-2*x);

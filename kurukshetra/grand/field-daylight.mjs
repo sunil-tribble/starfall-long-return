@@ -18,12 +18,13 @@ export const daylight = `
 
 // Bake just once. Preserve the direct sun as a shadow caster and rebuild
 // radiance in the small bright cloud breaks for metals and the wet cornea.
-export function reflections(renderer, uniforms) {
+export function reflections(renderer, uniforms, clay, districts, half) {
   const world = new T.Scene();
   const dome = new T.Mesh(
     new T.SphereGeometry(12, 32, 16),
     new T.ShaderMaterial({
-      uniforms,
+      uniforms: { ...uniforms, clay: { value: clay } },
+      depthWrite: false,
       side: T.BackSide,
       toneMapped: false,
       vertexShader: `varying vec3 ray;
@@ -35,6 +36,7 @@ export function reflections(renderer, uniforms) {
         daylight +
         `
       varying vec3 ray;
+      uniform sampler2D clay;
       void main() {
         vec3 d = normalize(ray);
         vec3 plate = skyLight(d);
@@ -43,18 +45,31 @@ export function reflections(renderer, uniforms) {
         radiance += vec3(.13,.22,.34)*smoothstep(.0,.53,d.y);
         float az = atan(d.x,d.z);
         float peak = .026+.012*sin(az*11.)+.006*cos(az*63.);
-        float relief = sin(az*26.)*.028+cos(az*7.)*.017;
-        vec3 soil = vec3(.133,.091,.063) + vec3(relief);
-        soil *= .42+.58*smoothstep(.0,.18,-d.y);
+        // Project the same clay as the plain from shoulder height. Keep
+        // the oblique horizon finite and mipped for the roughness chain.
+        vec2 patchUV = 1.6*d.xz/max(.035,-d.y);
+        vec3 sand = texture2D(clay,patchUV*.54).rgb;
+        vec3 strata = texture2D(clay,mat2(.8,.6,-.6,.8)*patchUV*.075).rgb;
+        vec3 soil = mix(sand*sand,strata*strata,.42)*vec3(.45,.62,.73);
+        soil *= .34+.66*smoothstep(.0,.21,-d.y);
         gl_FragColor = vec4(mix(soil,radiance,smoothstep(peak,peak+.012,d.y)),1.);
       }`,
     }),
   );
-  world.add(dome);
+  // PMREM r147 captures around (0,0,0). Move the real skyline into that
+  // space once, before the view frustum starts compacting its instances.
+  const ridge = new T.Group();
+  ridge.position.set(-half, -1.6, -half);
+  ridge.add(...districts);
+  dome.renderOrder = -1;
+  world.add(dome, ridge);
   const filter = new T.PMREMGenerator(renderer);
-  const result = filter.fromScene(world, 0, 0.1, 32);
-  filter.dispose();
-  dome.geometry.dispose();
-  dome.material.dispose();
-  return result;
+  try {
+    return filter.fromScene(world, 0, 0.1, half * 3);
+  } finally {
+    ridge.clear();
+    filter.dispose();
+    dome.geometry.dispose();
+    dome.material.dispose();
+  }
 }

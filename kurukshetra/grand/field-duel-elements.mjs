@@ -117,14 +117,17 @@ export function bowPower(f, e, age, alpha) {
     // toward the nock. Keep the string itself legible in silhouette.
     const pull = f.point().lerpVectors(end, nock, 0.81 * smooth(-0.7, -0.19, age));
     f.ray(end, pull, 0.018, c, 0.91 * power, 0.003);
-    f.light(pull, 0.103, c, power);
+    // Tighten the bloom as the travelling charge reaches the cheek.
+    // A limb-sized billboard would paint over hair and the draw hand.
+    const halo = 1 - .69 * smooth(-.56, -.21, age);
+    f.light(pull, .103 * halo, c, power * (.49 + .51 * halo));
     for (let i = 0; i < 3; i++) {
       const k = (4 + clock * 2.61 + i / 3) % 1;
       const knot = f.point().lerpVectors(end, pull, k);
       const tail = f.point().lerpVectors(end, pull, Math.max(0, k - 0.165));
       const pulse = power * sin(PI * k);
       f.ray(tail, knot, 0.004, c, pulse, 0.012);
-      f.light(knot, 0.064, c, 0.88 * pulse);
+      f.light(knot, .064 * (1 - k * (1 - halo)), c, .88 * pulse);
     }
     f.plume(end, hinge, 0.044, color, 0.91 * power, 0.079 * heat, 0, 0, 0, sign);
     f.plume(hinge, q, 0.069 * heat, color, 0.91 * power, 0.022, 0, 0, 0, sign * 3);

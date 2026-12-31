@@ -57,14 +57,17 @@ function build(){
       const edge=clamp((abs(x)-.97)/1.04);
       const wave=sin(7*x)+.278*cos(24*x+4*y)+.162*sin(43*x)+.088*sin(69*x);
       const branch=.134*wave+.18*sin(x*5.73)-.101*y;
-      const capillary=Math.sqrt(edge)*(.64+.26*cos(4*x+6*y))*(bell(y+branch,.007+.009*edge)
-        +.79*bell(y-.329-.41*branch,.013)+.77*bell(y+.346-.17*sin(3*x)-.052*wave,.011)
-        +.57*bell(y+branch+.451*(x-1.648),.009));
+      // The fork loses colour before the main vessel. Vary depth along
+      // each branch to break up its silhouette beneath the conjunctiva.
+      const depth=.57+.19*cos(4*x+6*y)+.094*sin(26*x-19*y);
+      const capillary=Math.sqrt(edge)*depth*(bell(y+branch,.006+.007*edge)
+        +.72*bell(y-.329-.41*branch,.012)+.68*bell(y+.346-.17*sin(3*x)-.052*wave,.01)
+        +.59*bell(y+branch+.451*(x-1.648),.008)*bell(x-1.598,.341));
       const haze=.92*edge+.39*edge*sin(x*5.1+y*8.1)+.113*wave;
       const value=1-.176*edge-.044*abs(y)-.212*bell(r-1.064,.201);
       bytes[k]=199*value-11*capillary;
-      bytes[k+1]=194*value-24*haze-79*capillary;
-      bytes[k+2]=190*value-29*haze-88*capillary;
+      bytes[k+1]=194*value-21*haze-58*capillary;
+      bytes[k+2]=190*value-26*haze-64*capillary;
     }
     if(r<1.16)iris(bytes,k,r,x,y);
   }

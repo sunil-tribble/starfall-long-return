@@ -1,3 +1,4 @@
+import {expression} from './faces-likeness.mjs';
 import {browMotion} from './faces-hair-brows.mjs';
 import {comb,growth,edge} from './faces-hair-guides.mjs';
 import {sides,tau} from './faces-atelier.mjs';
@@ -60,7 +61,24 @@ export function strands(h) {
 
 export const archerPart=id=>id==='K13'?-.107:.012;
 
+// The painted temples end well before the helix. Follow that edge
+// around the sideburn and back up over the ear to the nape. Portrait
+// occlusion and the cropped hair share this root line.
+function crewLine(id,a){
+  const d=abs(a),phase=Number(id.slice(1))+(id[0]==='K'?13:0);
+  const age=expression(id)[6],part=.28*sin(7.2*phase);
+  const peak=.026*Math.exp(-(((a-part)/.207)**2));
+  const recession=(.011+.048*age)*Math.exp(-(((d-.58)/.164)**2));
+  const front=.707+.066*age+.017*cos(8.17*phase)-peak+.012*sin(7*a+phase)+recession;
+  const temple=limit((d-.567)*2.42),ear=limit((d-1.61)*2.47);
+  const sideburn=(.073+.018*sin(phase))*Math.exp(-(((d-1.21)/.127)**2));
+  const mastoid=.056*Math.exp(-(((d-1.58)/.313)**2));
+  return front+(.502-front)*temple*temple*(3-2*temple)-sideburn-mastoid
+    -.266*ear*ear*(3-2*ear)-.059*limit(d-2)+.005*sin(27*a+phase);
+}
+
 export function hairlineY(id,a) {
+  if(Number(id.slice(1))<13)return crewLine(id,a);
   if(id==='P19')return 1.1;
   if(id==='P13'||id==='K13'){
     const sun=id==='K13',d=abs(a),part=archerPart(id);

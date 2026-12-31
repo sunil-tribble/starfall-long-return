@@ -50,14 +50,14 @@ export function forge(id,detail){
     new T.MeshStandardMaterial({color,metalness,roughness,emissive,emissiveIntensity});
   // Ivory ceramic and the lacquer over iron shift differently
   // in the two light rigs. Keep these linearized swatches common to all LODs.
-  const gold=mat(K?0xd49142:0xe5ac55,.84,.286), light=mat(0xffda85,.875,.232),
-    brass=mat(K?0x9c541f:0xa96925,.79,.392), steel=mat(K?0x665145:0xa49b89,.835,.361),
-    iron=mat(K?0x34272a:0x363546,.75,.33), dark=mat(0x14131b,.065,.591),
-    leather=mat(K?0x3c1712:0x33221c,.035,.683), ivory=mat(0xc8b5a5,.318,.42),
+  const gold=mat(K?0xe7aa66:0xeab86e,.917,.258), light=mat(0xffdf99,.943,.216),
+    brass=mat(K?0xa96a39:0xba8547,.85,.387), steel=mat(K?0x817169:0xb1aca3,.904,.306),
+    iron=mat(K?0x423738:0x423f4d,.811,.354), dark=mat(0x14131b,.065,.591),
+    leather=mat(K?0x3c1712:0x33221c,.035,.683), ivory=mat(0xc8b5a5,.421,.378),
     blue=mat(K?(shade?0x542061:0x6f1b28):0x1c3071,.29,.333),
     // Planished solar plate takes broader hammer marks than polished trim.
-    armor=solar?mat(plate,.836,.359):stock==='ivory'?mat(plate,ivory.metalness,ivory.roughness):device?mat(plate,.574,.376):
-      elder?mat(0xd2cac0,.64):shade?(K?mat(0x372937):blue):K?mat(0x79242b,.62,.373):ivory,
+    armor=solar?mat(plate,.925,.331):stock==='ivory'?mat(plate,ivory.metalness,ivory.roughness):device?mat(plate,.67,.351):
+      elder?mat(0xd2cac0,.714):shade?(K?mat(0x372937):blue):K?mat(0x6f222a,.639,.386):ivory,
     accent=solar?mat(enamel,brass.metalness,brass.roughness):elder?steel:shade?(K?blue:ivory):device?mat(enamel,.296,.326):K?iron:blue,
     cloak=mat(K?(shade?0x64206a:0x891926):(shade||id==='P15'?0x1c3075:0xe67d08),.044,.641),
     hem=mat(0xf4b64e,.433,.457),

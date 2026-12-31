@@ -121,7 +121,7 @@ export function skyline(uniforms, half, display) {
           p.y += u*(sin(wave)*1.37+sin(wave*1.62)*.39);
           rock = mix(vec3(.42,.09,.052),vec3(.83,.29,.09),.5+.5*sin(wave));
         }
-        vec3 ray = p-cameraPosition;
+        vec3 ray = p + modelMatrix[3].xyz - cameraPosition;
         float sunward = exp(-4.7*length(normalize(ray)-sun));
         float mist = smoothstep(8.,42.,p.y);
         float distanceFade = smoothstep(90.,790.,length(ray));
@@ -132,7 +132,7 @@ export function skyline(uniforms, half, display) {
         vec3 scatter = haze + vec3(.44,.195,.062)*sunward;
         tone = mix(scatter,rock,min(1.,contrast));
         altitude = vec2(p.y,smoothstep(.7,4.,length(ray)*density));
-        gl_Position = projectionMatrix*viewMatrix*vec4(p,1.);
+        gl_Position = projectionMatrix*modelViewMatrix*vec4(p,1.);
       }
     `,
     fragmentShader: `

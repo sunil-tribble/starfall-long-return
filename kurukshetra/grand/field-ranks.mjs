@@ -2,12 +2,14 @@
 // ranks 3D and the map paints one point per individual at orbital scale.
 import { STATS, DT } from '../src/mission/state.mjs';
 import { jointDepthIndex } from '../src/field/unit-shadows.mjs';
+import { model } from '../models/index.mjs';
 import { portraitTexture } from '../models/faces.mjs';
 import { material, surfaces, batch, contacts, rankRows } from './field-armor.mjs';
 import { troopPace, footfall, scuffLimit } from './field-footfalls.mjs';
 import { clipGeometry, clipRows, rankStyles, poseRow, strideTime } from './field-palette.mjs';
 const T = globalThis.THREE;
 const portraitCount = 3;
+const stance = (id) => (Math.imul(id ^ (id >>> 7), 0x7feb352d) >>> 13) % rankStyles;
 const cutoffs = [10, 20, 44, 96, 188, 286];
 const ease = (x) => x * x * (3 - 2 * x);
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -152,6 +154,13 @@ function bindShadows(scene, shadowMap, batches) {
   };
 }
 
+// Browsers without scheduler.yield still need a task boundary for image
+// requests, worker messages and loading-screen updates between rigs.
+function yieldBetweenRigs() {
+  if (globalThis.scheduler?.yield) return globalThis.scheduler.yield();
+  if (typeof window !== 'undefined') return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 export class Ranks {
   constructor(scene, capacity, effects, renderer) {
     this.effects = effects;
@@ -180,7 +189,7 @@ export class Ranks {
       const id = rig.unit.id;
       if (rig.unit.kind === 0) {
         heroes.prepare(rig);
-        if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
+        await yieldBetweenRigs();
         continue;
       }
       let levels = hardware.get(id);
@@ -191,7 +200,7 @@ export class Ranks {
           cutoffs.at(-1)
         );
         hardware.set(id, levels);
-        if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
+        await yieldBetweenRigs();
       }
       const low = levels[4].userData,
         high = levels.at(-1).userData;
@@ -233,6 +242,27 @@ export class Ranks {
     }
   }
 
+  // Only Grand Battle has a portrait camera. Prepare one complete figure
+  // per role before the hidden warmup draw. Never build a mesh on a cut.
+  async prepareCloseups(rigs) {
+    this.stage = new T.Group();
+    this.scene.add(this.stage);
+    const figures = new Map();
+    for (const rig of rigs) {
+      if (!rig.full?.steps) continue;
+      const id = rig.unit.id;
+      if (!figures.has(id)) {
+        const root = model(id, 2);
+        root.rotation.order = 'YXZ';
+        figures.set(id, root);
+        this.stage.add(root);
+        await yieldBetweenRigs();
+      }
+      rig.closeup = figures.get(id);
+    }
+    this.motion = {};
+  }
+
   begin(focal, distance, light, next, tick = 0, live) {
     this.live = live;
     this.tick = tick;
@@ -271,6 +301,7 @@ export class Ranks {
         id,
         pixels,
         tick,
+        radial: subject ? 0 : radial,
         score: subject ? Infinity : pixels / (0.25 + radial),
       });
       this.close.push(slot);
@@ -308,7 +339,7 @@ export class Ranks {
     const blend = !portrait && !attack && !rig.lift && level >= 3 && speed > 0.02 && speed < 0.98;
     const lane = blend ? Math.floor(speed * 2) * 0.5 : speed;
     // A soldier keeps their stance on promotion to a live portrait.
-    const style = rig.full.steps ? (Math.imul(id ^ (id >>> 7), 0x7feb352d) >>> 13) % rankStyles : 0;
+    const style = rig.full.steps ? stance(id) : 0;
     a[i + 6] = portrait
       ? rig.full.portrait(
           this.n++,
@@ -396,6 +427,33 @@ export class Ranks {
     }
   }
 
+  // The batch has already solved recoil, guard, target facing and attack.
+  // Hand its last row to the articulated model and retire that instance.
+  // Retain the artist's step phase, but let the eyes run on continuous time.
+  showCloseup({ rig, phase, speed, id, x, base, z }) {
+    const { closeup, unit, infantry, full } = rig;
+    const group = rig.ranks.at(-1);
+    const a = group.rows.array, i = --group.count * group.rows.stride;
+    const seed = a[i + 8], row = a[i + 6], motion = this.motion;
+    const guard = infantry && row === full.combat;
+    motion.rankStyle = guard ? 'brace' : stance(id);
+    motion.prepare = infantry && row === full.combat + 1 ? a[i + 7] / .45 : 0;
+    const attack = infantry && row >= full.combat ? Math.max(0, row - full.combat - 1) : a[i + 7];
+    const scale = unit.span * (.956 + .088 * seed);
+    closeup.position.set(x, base, z);
+    closeup.rotation.set(a[i + 4], a[i + 3], a[i + 5]);
+    closeup.scale.setScalar(scale);
+    if (infantry) {
+      closeup.scale.x *= 1 + (.16 * (seed * 9 % 1) - .08) * (1 - a[i + 7]);
+      closeup.userData.animate(this.seconds, speed, attack, seed, 0, motion, phase * 2 * Math.PI);
+      closeup.userData.sockets.head.rotation.y += a[i + 10];
+    } else {
+      closeup.userData.animate(strideTime(phase, speed, full.duration), speed, attack, 0, 0, motion);
+    }
+    this.stage.add(closeup);
+    closeup.updateMatrixWorld(true);
+  }
+
   // Match the YXZ basis and individual scale in field-armor's posture().
   posedBounds({ rows, span, bounds }, i) {
     const { array, stride } = rows;
@@ -464,9 +522,22 @@ export class Ranks {
   finish(shadows, projection) {
     if (projection) this.view.setFromProjectionMatrix(projection);
     this.close.sort((a, b) => b.score - a.score);
+    if (this.stage?.children.length) this.stage.clear();
+    let featured;
     for (const slot of this.close) {
-      this.march(slot.rig, slot, slot.pixels, slot.id, this.n < portraitCount);
+      const portrait = this.n < portraitCount;
+      this.march(slot.rig, slot, slot.pixels, slot.id, portrait);
+      // One readable foreground actor at a time. Separate enter and exit
+      // distances prevent a walking subject from switching every step.
+      if (
+        portrait && !featured && slot.rig.closeup && slot.radial < 0.64 &&
+        slot.pixels >= (slot.id === this.featured ? 336 : 440)
+      ) {
+        this.showCloseup(slot);
+        featured = slot.id;
+      }
     }
+    this.featured = featured;
     if (shadows) {
       // Three updates the frustum at shadow draw time. A camera cut can
       // move the entire light volume before this frame's batch selection.

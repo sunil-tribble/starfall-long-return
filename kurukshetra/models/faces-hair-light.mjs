@@ -25,8 +25,8 @@ function strandMap() {
     const p=(i+w*j)*4;
     // Gaps along the first few millimetres break up the solid edge of
     // the undercoat. Group short follicles under longer combed locks.
-    const threshold=.017+.031*shaft[(x|0)%half]+.014*sin(x*.519)+.009*cos(x*.227);
-    const opacity=clamp((v-threshold)*14);
+    const threshold=.006+.018*shaft[(x|0)%half]+.004*sin(x*.519)+.003*cos(x*.227);
+    const opacity=clamp((v-threshold)*(7.4+7*tilt[(x|0)%half]));
     const rake=tilt[(x|0)%half]*(1-t)+tilt[(x+1|0)%half]*t;
     // A bend exposes a short section of a bundle to the sun. Keep its
     // reflection travelling independently of the dark melanin streaks.
@@ -139,7 +139,9 @@ const sample=`
   vec3 tangent=u.y*dFdx(vViewPosition)-u.x*dFdy(vViewPosition);
   float handedness=u.x*dFdy(vUv.y)-u.y*dFdx(vUv.y);
   vec3 deformed=tangent*(handedness<0.?-1.:1.)*inversesqrt(max(dot(tangent,tangent),1.e-24));
-  strandTangent=mix(vShaft,deformed,.23);
+  // The undercoat is fixed to the head. Screen derivatives there would
+  // break the continuous tangent into flat, polygon-sized highlights.
+  strandTangent=mix(vShaft,deformed,.23*step(.5,vStroke.z));
   strandTangent*=inversesqrt(max(dot(strandTangent,strandTangent),1.e-11));
   float tone=.34+.91*fibers.b*fibers.b+.32*fibers.r;
   diffuseColor.rgb*=tone*mix(vec3(.79,.94,1.05),vec3(1.08,1.13,.87),fibers.b);
@@ -156,6 +158,7 @@ const sample=`
   float polish=fibers.r*fibers.r;
   float exposure=vStroke.w;
   gloss=(.0017+.043*polish)*(.34+.66*resolved)*(.54+.46*exposure);
+  gloss*=mix(.45,1.,step(.5,vStroke.z));
   pigmentScatter=(.006+.031*fibers.b)*(.34+1.1*fibers.r)*(.38+.62*exposure);
   fiberTransmission=(.014+.038*fringe+.019*fringe*vUv.y)*(.137+1.86*polish)*(.057+.99*exposure);
   float margin=.5-abs(vUv.x*2.-1.5);
@@ -217,6 +220,10 @@ class HairMaterial extends T.MeshStandardMaterial {
   }
   onBeforeRender(renderer) {
     renderer.getCurrentViewport(this.viewport);
+    // The cinema lens needs the uncovered fraction of each hair pixel.
+    // Multiply it over successive sheets, preserving normal canvas alpha.
+    this.blendDstAlpha=renderer.getRenderTarget()?.texture.userData.hairTransmission
+      ?T.OneMinusSrcAlphaFactor:T.OneFactor;
   }
   onBeforeCompile(shader) {
     shader.uniforms.hairViewport={value:this.viewport};
@@ -272,8 +279,8 @@ export function hairMaterial(batch,portrait=false){
   if(portrait)m.defines.PORTRAIT_HAIR=1;
   m.map=strandMap();
   m.bumpMap=null;
-  // Shadow maps need only the body of the lock. Fractional coverage
-  // in the color pass preserves the existing opaque depth and alpha.
+  // Shadow maps need only the body of the lock. The colour pass
+  // blends fractional coverage while keeping depth writes enabled.
   m.alphaTest=.37;
   m.blending=T.CustomBlending;
   m.blendSrc=T.SrcAlphaFactor;

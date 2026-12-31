@@ -10,7 +10,7 @@ const restX=-.156,restY=.306;
 // Draw length, natural cant, anchor along the jaw, lift, angle of the
 // ready bow and length of each limb. The bows have different tillers.
 const form={
-  P13:[3.72,-.299,.033,.052,.28,3.81],   K13:[3.79,-.328,.107,.147,.34,3.94],
+  P13:[3.72,-.299,.122,.052,.28,3.81],   K13:[3.79,-.328,.107,.147,.34,3.94],
   K15:[3.53,-.083,.008,.042,-.32,3.89], P18:[3.4,-.302,.096,.076,-.6,3.26],
   P22:[3.75,.474,-.109,.092,-.125,3.65], P24:[3.47,-.183,.07,.133,-.78,3.73],
   K18:[3.65,.046,.011,.11,.16,3.98], K23:[3.52,-.111,.086,.087,-.386,3.61],
@@ -38,7 +38,7 @@ function fold(draw,reach,x,y){
 
 export function bowRig(body,left,right,F,sockets){
   const grip=left.hand,hand=right.hand;
-  const tight=F.type===13;
+  const tight=F.type===13,arjuna=tight&&!F.solar;
   const [length,cant,anchor,lift,carry,reach]=form[F.id]??[3.37,.08,0,.09,.27,3.22];
   const flex=bow(grip,F,reach,sockets);
   const shaft=group(body,undefined,undefined,true);
@@ -160,14 +160,17 @@ export function bowRig(body,left,right,F,sockets){
     const high=F.elder&&!motion?.duel&&motion?.aim==null;
     const pitch=high?.749:Math.min(.45,Math.max(-.25,motion?.aim??.038));
     const wind=sin(13*cast+carry+(motion?.exchange??0)*.786);
-    // Downhill shots bring the bottom limb in toward the chest. Cant
-    // it out past the crest without moving the shaft off the target.
-    const bank=tight?hold*(motion?.duel ? .77*Math.max(0,-pitch) : .142):0;
-    const roll=cant-bank+.19*(1-draw)*wind+rollOff*(F.solar?.253:-.201)
-      +breath*(.089*wind+.018*sin(time*19));
+    // Arjuna brings his jaw over the collar as he rights the bow. Turning
+    // the top limb away from his temple alone drives the lower string
+    // through the breastplate, especially on downhill shots.
+    if(arjuna)head.position.x-=.182*hold;
+    const bank=motion?.duel ? (F.solar?.77:.15)*Math.max(0,-pitch) : .142;
+    const aimRoll=tight?((arjuna?.356:0)-bank)*hold:0;
+    const roll=cant+aimRoll+.19*(1-draw)*wind+rollOff*(F.solar?.253:-.201)
+      +breath*((arjuna?.032:.089)*wind+.018*sin(time*19));
     // Seat against the jaw, away from the cheek. Keep one last inch of
     // expansion while sighting, with a quiet wrist at the moment of release.
-    const x=head.position.x-(F.solar?.592:.524)-.071*Math.abs(cant)+(F.solar?.101:.031)*settle;
+    const x=head.position.x-(F.solar?.592:.524)-.071*Math.abs(cant)+(F.solar?.101:-.009)*settle;
     const expansion=settle*ease(.615,.511,cast);
     nock.set(x,head.position.y+lift-.119*sin(pitch)+.037*settle+.047*breath*wind,
       head.position.z+anchor-.244+.114*settle+.146*expansion);

@@ -3,7 +3,7 @@ import { grandAltitude } from '../src/armada/catalog.mjs';
 import { clearPitch, landscape } from '../src/field/terrain.mjs';
 import { blockSize, rankBlocks, rankPose } from '../src/field/formation-render.mjs';
 import { spec } from './roster.mjs';
-import { preparePortraits } from '../models/faces.mjs';
+import { loadBattlePortraits, preparePortraits } from '../models/faces.mjs';
 import { Ranks } from './field-ranks.mjs';
 import { CinemaLens } from './field-optics.mjs';
 import { horizon } from './field-horizon.mjs';
@@ -14,6 +14,15 @@ import { DivinePowers } from './field-powers.mjs';
 
 const T = globalThis.THREE;
 const clamp = (x, a, b) => Math.max(a, Math.min(x, b));
+
+async function terrainTexture(file) {
+  try {
+    return await new T.TextureLoader().loadAsync(new URL(file, import.meta.url).href);
+  } catch (cause) {
+    // Three rejects a failed image with a DOM event, which has no message.
+    throw new Error('Could not load ' + file + '.', { cause });
+  }
+}
 
 export class GrandField {
   constructor(canvas, s) {
@@ -77,8 +86,8 @@ export class GrandField {
     const { scene, renderer, size } = this;
     const [key, sky, clay] = await Promise.all([
       landscape(scene, renderer, size, { grand: true, tiles: [] }),
-      new T.TextureLoader().loadAsync(new URL('./monsoon.webp', import.meta.url).href),
-      new T.TextureLoader().loadAsync(new URL('./plain.webp', import.meta.url).href),
+      terrainTexture('monsoon.webp'),
+      terrainTexture('plain.webp'),
     ]);
     this.key = key;
     scene.background.set(0xd99566);
@@ -96,8 +105,20 @@ export class GrandField {
     this.effects = new BattleEffects(scene);
     this.powers = new DivinePowers(scene);
     this.ranks = new Ranks(scene, this.capacity, this.effects, renderer);
-    await this.ranks.prepare(this.rigs.filter(Boolean), this.heroes);
-    await Promise.all([preparePortraits(renderer), prepareMetalwork(renderer)]);
+    // Ranks.prepare yields between rigs. Its continuations inherit this
+    // priority so image callbacks can refill the queue before the last rig.
+    const { scheduler } = globalThis;
+    const build = async () => {
+      const rigs = this.rigs.filter(Boolean);
+      await this.ranks.prepare(rigs, this.heroes);
+      await this.ranks.prepareCloseups(rigs);
+    };
+    await Promise.all([
+      prepareMetalwork(renderer),
+      loadBattlePortraits(),
+      scheduler?.postTask ? scheduler.postTask(build, { priority: 'background' }) : build(),
+    ]);
+    await preparePortraits(renderer);
     const horse = this.rigs.find((r) => r?.unit.id === 'K04')?.ranks[4].body;
     this.heroEffects = new HeroEffects(scene, horse, this.sky.noiseMap);
     this.ranks.dust = this.heroEffects;

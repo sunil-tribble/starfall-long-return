@@ -225,10 +225,10 @@ export function horizon(scene, size, renderer, monsoon, clay) {
     haze: { value: scene.fog.color.clone().convertLinearToSRGB() },
   };
   dressPlain(scene, clay, uniforms);
-  const reflection = reflections(renderer, uniforms);
+  const city = skyline(uniforms, half, display);
+  const reflection = reflections(renderer, uniforms, clay, city.meshes, half);
   scene.environment = reflection.texture;
   const sky = sunset(uniforms);
-  const city = skyline(uniforms, half, display);
   const veils = dust(uniforms, size);
   scene.add(sky, veils, ...city.meshes);
   return {

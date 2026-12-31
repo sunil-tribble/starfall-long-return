@@ -194,15 +194,19 @@ function gust(h){
         [.301+.121*q,crest-.036,.219-.067*q],
         [.387+.082*q,height+.023,.151-.068*q],
       ];
-      const reach=(side>0?1.059:.78)+.16*sin(phase*.91);
-      const roll=phase*.741,fall=(side>0?.015:-.186)-.193*q+.061*cos(phase);
+      // A sheet of wind lifts the wave. Let lighter groups turn
+      // independently, separating into shorter curls on the return.
+      const reach=(side>0?1.029:.79)+.198*sin(phase+.72);
+      const roll=phase*.741,fall=(side>0?.028:-.186)-.182*q+.079*cos(phase);
+      const pitch=9.65+2.37*sin(phase*.74);
       for(let j=1;j<=14;j++){
-        const v=j/14,t=roll+(10.412+1.17*sin(phase))*v;
-        const r=(.078+.017*sin(1.7*phase))*(.39+.647*sin(PI*v)+.56*v);
-        path.push([.412+.073*q+(side>0?.415:.18)*v+.42*r*cos(t),
-          height+fall*v+r*sin(t),.138-.064*q-reach*v+.19*r*cos(t)]);
+        const v=j/14,t=roll+pitch*v+.62*sin(6*v+roll);
+        const r=(.081+.031*sin(1.7*phase))*(.39+.647*sin(PI*v)+.56*v);
+        path.push([.412+.073*q+(side>0?.415:.18)*v+.54*r*cos(t),
+          height+fall*v+r*sin(t)+.046*v*v*cos(roll+13*v),.138-.064*q-reach*v+.23*r*cos(t)]);
       }
-      curl(h,path.map(([x,y,z])=>[side*x,y,z]),.008+.009*h.rand(),51,5,.052,true);
+      const w=(i%3===1?.032:.012)+.014*h.rand();
+      curl(h,path.map(([x,y,z])=>[side*x,y,z]),w,51,5,.045,true);
     }
   }
 }
@@ -341,15 +345,18 @@ export function ponytail(h){
   const n=h.n(16,7,4);
   for(let i=0;i<n;i++){
     const a=tau*i/n,phase=i*2.399;
-    const reach=1.03+.219*sin(1.33*phase);
+    // Neighbouring curls share the bulk of their arc. The fine ends
+    // roll off at staggered heights, staying gathered in the gust.
+    const reach=1.012+.147*sin(3*a)+.056*cos(phase);
     const path=Array.from({length:15},(_,j)=>{
       const t=j/14;
-      const w=phase+(7.2+1.24*sin(a*3))*t;
-      const s=sin(PI*t),r=.071+.15*s+.142*t*t;
-      const x=r*sin(a+1.33*t)-.155*s-.31*t*t+.093*t*cos(w);
-      const y=1.084+.221*s-.638*t*t+r*.66*cos(a+.93*t)+.124*t*sin(w);
-      return [x,y,-.367-reach*t*(.72+.28*t)+.059*s*cos(w)];
+      const w=phase+(9.2+1.46*sin(a*3))*t;
+      const s=sin(PI*t),r=.067+.118*s+.086*t*t;
+      const turn=(.033+.051*t)*t;
+      const x=r*sin(a+1.33*t)-.155*s-.29*t*t+turn*cos(w);
+      const y=1.084+.221*s-.593*t*t+r*.68*cos(a+.93*t)+turn*sin(w);
+      return [x,y,-.367-reach*t*(.72+.28*t)+.046*s*cos(w)+.067*t*t*sin(w)];
     });
-    curl(h,path,h.n(.046+.015*h.rand(),.063,.084),31,4,.069,true);
+    curl(h,path,h.n(.053+.014*h.rand(),.063,.084),36,4,.046,i%4===1);
   }
 }

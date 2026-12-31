@@ -51,11 +51,11 @@ function cap(h) {
     const ripple=.65*sin(23*a+2*v)+.35*sin(13*a-3*v);
     const edge=(.0043*sin(41*a)+.0057*sin(17*a+.2))*(1-t);
     const y=base+(1-base)*t+edge;
-    const [x,,z]=surface(b,y);
+    const [x,,z]=surface(Math.atan2(sin(b),cos(b)),y);
     const pressure=h.high?short?.049:loose?.031:.036:.055;
     const depth=q*(pressure+.007*ripple)+(h.high?-.004:.014)*(1-v);
     const shade=.43+.11*ripple+.103*sin(3*v+a*13);
-    return [x+sin(b)*depth,y+.047*t+.009*q*ripple,z+cos(b)*depth,shade];
+    return [x+sin(b)*depth,y+.047*t+.009*q*ripple,z+cos(b)*depth,shade,h.high?abs((u*12)%2-1):u,v];
   });
   if(id==='P13'||id==='K13')return;
   if(!h.mid||id==='P22'||h.gear&&h.gear.hair!=='knot'&&h.gear.hair!=='flowing')return;
@@ -582,25 +582,82 @@ function shortCrown(h){
   }
 }
 
-// Upper lip span, whisker and chin length, pigment and fraction grey.
-// The visor covers the scalp. Reserve the visible hair for the twelve
-// faces painted separately, with family cuts for auxiliary crew.
+// A flattened crop fits under the liner. Sample the dense undercoat,
+// the overlapping locks and the fine ends from one comb field so the
+// roots stay on the scalp even where the hairline crosses the temple.
+function crewCrop(h,tone,grey,loft,part){
+  const {id,hair,surface,rand,grid}=h;
+  const phase=rand()*tau;
+  hair.material.hairSheen=-.44;
+  function sample(a,v,extra=0,lean=0){
+    const foot=hairlineY(id,a);
+    const front=clamp(.5+cos(a));
+    const t=1-(1-v)**(1.62+.46*front);
+    const rake=.86*sin(a)+part*front+.115*sin(5*a+phase);
+    const b=a+v*(.83-.21*v)*rake+sin(PI*v)*(.081*sin(8*a+v*4)+lean);
+    const y=foot+(1-foot)*t;
+    const [x,,z]=surface(Math.atan2(sin(b),cos(b)),y);
+    const grain=.7*sin(13*a+v*4)+.3*sin(7*a-v*6+phase);
+    const lift=.019+loft*(.31+.69*front);
+    const back=(1-front)*(.012+.025*Math.exp(-(((y-.357)/.111)**2)));
+    const depth=(.002+back+(.008+.74*lift+.006*grain)*sin(PI*v)+extra)*(1-v**5);
+    const up=t**2*(.014+.71*lift+.015*grain*sin(PI*v)+extra);
+    return [x+depth*sin(b),y+up,z+depth*cos(b),.77+.19*grain];
+  }
+  grid(hair,tone,48,10,(u,v,j)=>{
+    const [x,y,z,shade]=sample(tau*(u-.5),v);
+    // Mirror adjacent strips, keeping the grain continuous through
+    // the texture seam without stretching one tile over the whole head.
+    return [x,y,z,shade*(.72+.39*sin(v*PI)),abs(j%8-4)/4,v+.44*v*(1-v)];
+  });
+  const fiber=strands(h);
+  for(const side of sides){
+    for(let i=0;i<12;i++){
+      const a=side*((i+rand()*.54)/12)**1.21*2.11;
+      const height=.46+.45*rand(),width=.079+.046*rand();
+      const lean=.28*(rand()-.5),lift=.008+.019*rand();
+      const color=grey>.1&&i>5?0x3a3432:i%3?tone:0x30231f;
+      grid(hair,color,1,7,(u,v)=>{
+        const t=height*v,arc=sin(PI*v);
+        const b=a+(2*u-1)*width*(.65+.35*arc)+.072*arc*sin(6*v+i);
+        const [x,y,z,s]=sample(b,t,.001+lift*arc,lean);
+        return [x,y-.009*(1-v)**4,z,s,-.017-.966*u,v];
+      },false);
+    }
+    for(let j=0;j<31;j++){
+      const a=side*((j+rand())/31)*1.41;
+      const span=.052+.14*rand();
+      const bend=.39*(rand()-.5),lift=.009+.013*rand();
+      const path=Array.from({length:4},(_,i)=>{
+        const v=i/3;
+        const [x,y,z]=sample(a+side*.031*sin(4*v+j),v*span,lift*sin(PI*v)-.008*(1-v),bend);
+        return [x,y-(.028+.019*sin(2*j))*(1-v)**2,z];
+      });
+      fiber(path,.00061+.00119*rand(),3,rand()<grey?0x998f86:tone,.002);
+    }
+  }
+}
+
+// Upper lip span, whisker and chin length, pigment, fraction grey,
+// height of growth under the helmet and direction of the part.
 const cuts={
-  P02:[.401,.029,.023,0x241718,0], P03:[.376,.009,.007,0x4e3227,0],
-  P04:[.415,.012,.011,0x372621,.04], P05:[.311,.005,.004,0x694637,0],
-  P08:[.383,.023,.014,0x2d1b1a,.16], P09:[.449,.032,.019,0x4c3833,.37],
-  K02:[.445,.029,.027,0x20161a,.05], K03:[.394,.035,.044,0x2a1918,0],
-  K04:[.424,.025,.021,0x25191a,.03], K05:[.406,.031,.037,0x301d19,0],
-  K08:[.361,.024,.009,0x56423a,.28], K09:[.458,.037,.042,0x362621,.17],
+  P02:[.401,.029,.023,0x241718,0,.027,-.47], P03:[.376,.009,.007,0x4e3227,0,.036,.67],
+  P04:[.415,.012,.011,0x372621,.04,.012,.21], P05:[.311,.005,.004,0x694637,0,.034,-.33],
+  P08:[.383,.023,.014,0x2d1b1a,.16,.019,.4], P09:[.449,.032,.019,0x4c3833,.37,.011,-.32],
+  K02:[.445,.029,.027,0x20161a,.05,.018,-.26], K03:[.394,.035,.044,0x2a1918,0,.029,.54],
+  K04:[.424,.025,.021,0x25191a,.03,.012,.34], K05:[.406,.031,.037,0x301d19,0,.022,-.57],
+  K08:[.361,.024,.009,0x56423a,.28,.027,.35], K09:[.458,.037,.042,0x362621,.17,.013,-.44],
 };
 
 export function crewGroom(h){
   const {rand,id}=h;
-  const [reach,lip,length,shade,grey]=cuts[id]??cuts[pigmentSource(id)];
+  const [reach,lip,length,shade,grey,loft,part]=cuts[id]??cuts[pigmentSource(id)];
   const clean=lip<.013;
   const hair=h.hair=h.finish('hair',0,.785);
   const finish=groom(h);
-  const count=clean?86:136;
+  crewCrop(h,grey>.1?0x30292a:clean?0x281c1a:shade,grey,loft,part);
+  const start=hair.position.length;
+  const count=clean?70:60;
   for(const side of sides){
     for(let j=0;j<count;j++){
       const u=(j+rand())/count;
@@ -619,8 +676,8 @@ export function crewGroom(h){
         .0016+.399*cut,(clean?.00031:length>.03?.00077:.00058)*(.51+.81*rand()));
     }
   }
-  chinGrowth(h,clean?21:49,length*.91,clean?.00031:.00069);
-  h.beard=[0,hair.position.length];
+  chinGrowth(h,clean?21:28,length*.91,clean?.00031:.00069);
+  h.beard=[start,hair.position.length];
   eyebrows(h);
   finish();
   hair.shaft=growth(hair);

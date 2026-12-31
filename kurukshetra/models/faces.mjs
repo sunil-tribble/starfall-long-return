@@ -14,6 +14,17 @@ import {angles,levels,swatches} from './faces-swatches.mjs';
 const T=globalThis.THREE;
 const {sin,cos,PI,abs,min,max,pow}=Math;
 const textures=new Map();
+
+// Only Grand Battle uses the whole cast. Keep four downloads ahead of
+// the sculptor so terrain, material maps and workers can also make progress.
+export function loadBattlePortraits() {
+  const portraits = Object.keys(planes).values();
+  async function load() {
+    for (const id of portraits) await portraitEntry(id)?.loaded;
+  }
+  return Promise.all(Array.from({ length: 4 }, load));
+}
+
 // A portrait can finish downloading after its rig is built. Move the
 // upload and mip generation ahead of the first reverse angle in Cinema.
 export async function preparePortraits(renderer) {
@@ -280,7 +291,7 @@ function ears(h) {
     },true,true);
   }
 }
-export function portraitTexture(painting) {
+function portraitEntry(painting) {
   if(!textures.has(painting)&&typeof document!=='undefined') {
     const url=new URL('../art/faces/'+painting+'.jpg',import.meta.url).href;
     let texture;
@@ -291,8 +302,9 @@ export function portraitTexture(painting) {
     texture.anisotropy=4;
     textures.set(painting,{texture,loaded});
   }
-  return textures.get(painting)?.texture;
+  return textures.get(painting);
 }
+export const portraitTexture = painting => portraitEntry(painting)?.texture;
 
 function portrait(h) {
   const {id,n,grid,surface,finish}=h;
@@ -437,7 +449,7 @@ function head(id,detail,soldier) {
     eyes(h);
     details(h);
   }
-  // The visor reveals only the brows and whiskers on a crew member.
+  // Crew cuts fit under the helmet liner. Champions wear their own regalia.
   if(!soldier){
     h.hair=h.finish('hair',0,.785,h.mid?fibers():null);
     if(h.high) {
