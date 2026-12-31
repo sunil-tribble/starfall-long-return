@@ -45,8 +45,10 @@ export function strands(h) {
         across.crossVectors(tangent,normal).normalize();
       }
       v=t;
-      const taper=(.128+1.035*sin(PI*v))*(1-v*v);
-      const signed=(u*2-1)*radius*max(.016,taper)*.78,w=.018*signed;
+      // A twisted fiber presents a changing width to the camera.
+      // Vary its taper along the guide, so it never pulses with wind.
+      const taper=(.128+1.035*sin(PI*v))*(1-v*v)*(.487+.112*sin(18*v+shift*tau));
+      const signed=(u*2-1)*radius*max(.01,taper),w=.018*signed;
       const wrinkle=.55*arc*sin(v*12+shift*tau)*sin(PI*v);
       return [p.x+w*across.x+normal.x*wrinkle,p.y+w*across.y+normal.y*wrinkle,
         p.z+w*across.z+normal.z*wrinkle,variation*(.64+.47*sin(PI*v)),edge(signed),v];

@@ -16,16 +16,20 @@ function release(h,path,width,count,span=1){
     const taper=.46+.21*sin(29*path[2][1]+15*path[3][0]);
     sweep(hair,hairTone,path,[.001,.74*width,width,taper*width,.32*taper*width,.035*width,.0001],40,5,.68,true);
   }
+  // Short forelocks stay together until they reach the cheek.
+  // Stagger the ends so the separate hairs taper at different heights.
+  const close=span<1,group=count-(close?1:2);
   for(let i=0;i<count;i++){
     const twist=rand()*2*PI,pitch=5.2+rand()*5.8;
-    const spread=span*((i<count-2?.014:.033)+rand()*.021);
+    const spread=span*((i<group?.014:.033)+rand()*.021);
+    const trim=close?.059*sin(i*2.4):0;
     const shift=span*(rand()-.5)*.104;
     const strand=path.map(([x,y,z],j)=>{
       const v=j/(path.length-1),a=twist+pitch*v;
       const r=spread*sin(2.21*v)*(1+.39*sin(9.1*v+twist));
-      return [x+r*cos(a)+shift*v*v,y+r*sin(a)+shift*v*v*.57,z+r*cos(a*.84)+.012*sin(PI*v)];
+      return [x+r*cos(a)+shift*v*v,y+r*sin(a)+shift*v*v*.57+trim*v**3,z+r*cos(a*.84)+.012*sin(PI*v)];
     });
-    const w=(span>=1?.00047:.00121)+rand()*.00117;
+    const w=(close&&i===0?.00161:.00057)+rand()*.00121;
     fiber(strand,w,path.length>14?48:38,i%3?undefined:hairTone,.006);
   }
 }
@@ -212,8 +216,8 @@ export function archerLocks(h) {
         [-.406,.608+.152*q,.061],[-.487,.53+r+.18*q,-.083],[-.62+r,.634+.162*q,-.278],
         [-.613,.828-.308*q,-.411],[-.498,.822-.544*q,-.657],[-.442,.569-.417*q,-.902]],.012+.012*q,5);
     }
-    release(h,[[-.124,.738,.274],[-.186,.849,.365],[-.268,.743,.331],[-.246,.625,.312],
-      [-.302,.554,.288],[-.347,.47,.218],[-.314,.387,.274],[-.288,.327,.264]],.012,5,.55);
+    release(h,[[-.124,.738,.274],[-.186,.829,.341],[-.243,.743,.291],[-.232,.625,.259],
+      [-.259,.554,.24],[-.303,.47,.223],[-.291,.387,.243],[-.269,.327,.259]],.0056,5,.47);
   }else{
     for(const side of sides)for(let i=0;i<5;i++){
       const v=i/4,r=.064*sin(i*2.47+side);
@@ -239,12 +243,12 @@ export function archerLocks(h) {
     }
     // A broken tendril over the cheek, with two distinct lengths. Keep
     // the short curl outside the eye even at the peak of release.
-    release(h,[[-.112,.735,.269],[-.196,.812,.363],[-.217,.718,.335],[-.181,.61,.331],
-      [-.214,.522,.369],[-.279,.478,.315],[-.274,.405,.312],[-.236,.318,.361],
-      [-.23,.257,.373],[-.292,.209,.312]],.006,3,.34);
-    release(h,[[-.126,.73,.27],[-.174,.8,.352],[-.186,.688,.35],[-.176,.566,.351],
-      [-.244,.495,.341],[-.251,.438,.325],[-.174,.377,.381],[-.116,.36,.423],
-      [-.133,.293,.425]],.003,2,.21);
+    release(h,[[-.112,.735,.269],[-.196,.812,.348],[-.206,.718,.327],[-.182,.61,.324],
+      [-.21,.51,.348],[-.276,.467,.3],[-.242,.405,.32],[-.193,.337,.359],
+      [-.22,.24,.356],[-.292,.209,.312]],.006,3,.24);
+    release(h,[[-.126,.73,.27],[-.192,.8,.348],[-.198,.688,.325],[-.181,.566,.335],
+      [-.233,.494,.318],[-.275,.45,.303],[-.192,.397,.35],[-.122,.381,.398],
+      [-.145,.299,.391]],.003,2,.15);
     release(h,[[.112,.735,.269],[.193,.811,.361],[.239,.721,.312],[.21,.639,.329],
       [.24,.551,.314],[.263,.435,.289],[.242,.379,.319]],.007,4,.46);
   }

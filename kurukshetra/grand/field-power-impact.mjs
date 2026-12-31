@@ -47,15 +47,19 @@ function front(p, mark, live, field) {
   return center;
 }
 
-function low(mark, yaw, elapsed, lift = 0.58, pull = 1) {
+function low(mark, yaw, elapsed, lift = 0.58, pull, reserves) {
   const t = smooth(-0.24, 2.16, elapsed);
+  // The reserves fight underneath the air squadrons. Open wide enough
+  // to hold the blast above the wings, then push in to the same ground
+  // close-up as the opening volleys.
+  const wide = reserves ? 1 - t : 0;
   return {
     ...offset(mark.x, mark.z, yaw, 0.84 * t, (1.92 * t - 0.19) * pull),
     lift: lift + 0.063 * sin(t * PI),
-    pitch: 0.074 - 0.125 * t,
+    pitch: 0.074 - 0.125 * t + wide * (0.14 - 0.12 * lift),
     yaw: yaw - 0.28 * t * pull,
-    d: 5.37 - 2.33 * t,
-    fov: 44 + 4 * t,
+    d: 5.37 - 2.33 * t - wide,
+    fov: 44 + 4 * t + 13 * wide * (1 + t),
   };
 }
 
@@ -80,7 +84,7 @@ function fly(p, bearing, u, range, arc, side) {
 export function impact(p, bearing, t, after, live, field) {
   const { kind, radius: r } = p;
   const hand = p.side ? -1 : 1;
-  const ranks = (mark, yaw, age, lift) => low(front(p, mark, live, field), yaw, age, lift, hand);
+  const ranks = (mark, yaw, age, lift) => low(front(p, mark, live, field), yaw, age, lift, hand, p.slot >= 4);
   const range = Math.hypot(p.x - p.fromX, p.z - p.fromZ);
   const along = (at, w) => offset(p.fromX, p.fromZ, bearing, range * at, w);
   const rim = (a, ratio) => offset(p.x, p.z, a, r * ratio);

@@ -12,8 +12,10 @@ export function articulate(h,skin){
   const {morph,jaw,wince,lift}=skin;
   const solar=h.id==='K13',focused=h.id==='P13',archer=shoots(h.id);
   const bhima=h.id==='P14',king=h.id==='K14';
-  const support=archer?(solar?.276:focused?.251:.264):bhima?.039:.124;
+  const duelist=solar||focused;
+  const support=archer?(solar?.284:focused?.275:.264):bhima?.039:.124;
   const cheekBias=solar?1:focused?-1:-skew*138;
+  const brace=duelist?.39:.25;
   return ([x,y,z],v,front)=>{
     const k=jaw.length-3;
     // The contracting masseter runs over the angle of the mandible,
@@ -38,7 +40,9 @@ export function articulate(h,skin){
     // keeping the return to the gum clear of the incisal edge.
     const seal=(h.high?lipDepth(q):smooth((1-q)/.45))*
       (h.high?smooth((abs(v-.181)-.0016)/.0018):.664);
-    const close=seal*bell(v,.181,.037)*support*angle*(1+.25*q*q);
+    // The mouth opens first at the midline. Carry the lateral thirds
+    // with the upper lip until the lining turns into the cheek.
+    const close=seal*bell(v,.181,.037)*support*angle*(1+brace*q*q);
     // As the jaw drops, let the central lip roll up over the incisors.
     // The compensation fades toward the sides with the lip seal.
     jaw[k+1]+=close*(lower-(archer?.103:.224));
@@ -57,7 +61,10 @@ export function articulate(h,skin){
     jaw[k]-=.041*x*lip;
     jaw[k+1]-=.0027*corner;
     jaw[k+2]+=.0034*lip;
-    wince[k+1]+=seal*bell(v,.181,.029)*(.003+.002*side-.0095*lower)*(1-.67*q*q)
+    // At impact the archers lift both lip rolls together before the
+    // jaw gives way. Separating them here would cause an early gasp.
+    const part=duelist?.0056+.001*side-.005*lower:.003+.002*side-.0095*lower;
+    wince[k+1]+=seal*bell(v,.181,.029)*part*(1-.67*q*q)
       +.0025*bow-(.004-.002*side)*corner;
     lift[k+1]+=(.002-.0012*side)*corner;
     const shadow=1-.106*corner-.059*bell(y,.134,.018)*bell(q,0,.681)-.39*lip*bell(v,.181,.0057);
@@ -76,18 +83,22 @@ export function articulate(h,skin){
       const wing=bell(q,.436,.337)*bell(v,.202,.032);
       const stretch=bell(q,.86,.694)*bell(v,.191,.055);
       const pull=.86+.22*bias;
-      morph[k]+=(focused?.089:solar?.011:.052)*x*stretch;
-      morph[k+1]+=pull*(.011*cheek+.0014*wing)+.0024*smooth((.177-v)/.014)*lip
-        +(solar?.001+.0045*bias:-.0045-.0026*bias)*corner+.003*pad;
-      morph[k+2]+=pull*(.006*cheek-.003*fold)-.004*buccal
+      // The zygomatic pad compresses against the cheekbone. Its inner
+      // edge rolls over a narrow fold while the outer cheek draws in.
+      const malar=duelist?.68*cheek+.14*bell(u,.126+.74*(y-.268),.055)*bell(y,.309,.074):cheek;
+      const crease=duelist?.67*fold-.41*bell(u,.107+.44*(.284-y),.024)*bell(y,.263,.053):fold;
+      morph[k]+=(focused?.069:solar?.017:.052)*x*stretch;
+      morph[k+1]+=pull*(.011*malar+.0014*wing)+.0024*smooth((.177-v)/.014)*lip
+        +(solar?.001+.003*bias:focused?-.0007-.0012*bias:-.0045-.0026*bias)*corner+.003*pad;
+      morph[k+2]+=pull*(.006*malar-.003*crease)-.004*buccal
         +(solar?.001:-.0034)*lip+(solar?.008:.003)*pad;
       // The lip uncurls and the cheek bunches before the jaw yields.
       // The alar attachment and the outer lip lift as one oblique band.
       const band=bell(u,.063+.26*(.289-v),.041)*bell(v,.241,.067);
-      wince[k+1]+=pull*(.011*cheek+.006*band+.003*wing)
-        +(.004*bias-.002)*corner+.005*rim*(1-lower)-.002*wing*lower;
-      wince[k+2]+=pull*(.007*cheek-.004*fold+.003*band)+.003*wing;
-      jaw[k+1]-=(solar?.003:.005)*corner;
+      wince[k+1]+=pull*(.011*malar+.006*band+.003*wing)
+        +(.004*bias-.002)*corner+(duelist?.001*rim:.005*rim*(1-lower)-.002*wing*lower);
+      wince[k+2]+=pull*(.007*malar-.004*crease+.003*band)+.003*wing;
+      jaw[k+1]-=(duelist?.0008:.005)*corner;
       jaw[k+2]+=(solar?.006:.002)*rim;
       lift[k+1]+=(.003-.003*bias)*corner-.003*cheek;
       lift[k+2]+=.003*rim;

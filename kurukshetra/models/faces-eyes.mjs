@@ -29,23 +29,33 @@ export function eyes(h) {
   const lowerSpan=below+.0047*narrow+(archer?.0006:.0007);
   // Arjuna sights under his brow. Karna lifts his chin and looks over
   // the lower lid. Preserve this difference even during a held draw.
-  const irisY=.462+rise+(arjuna?.0038:karna?.0019:laughing?-.0039:.0003);
-  const diameter=archer?.055:.0505;
+  const irisY=.462+rise+(arjuna?.0062:karna?.0049:laughing?-.0039:.0003);
+  const diameter=karna?.052:.0505;
   const water=h.water=[],rimCoords=h.rimCoords=[],orbital=h.orbital=[],tarsus=h.tarsus=[];
   // The sun crosses the line of sight at full draw. Keep a small
   // corneal reflection so the iris remains legible at that angle.
   const white=finish('eyes',0,.591,texture,CorneaMaterial);
   white.morph=[];
+  // The optical pole turns with the iris, while the eyeball pivots around
+  // its seat between the lids. Express that displacement in iris radii.
+  const inward=.0032,center=.4627;
+  white.material.pole.set(-2*inward/diameter,2*(irisY-center)/diameter);
   white.material.pigment.set(
     ((pigment>>16)/128)**1.48,((pigment>>8&255)/75)**1.48,((pigment&255)/37)**1.17,
     age
   );
+  // The two archers have different brow overhangs. Arjuna's narrow,
+  // downturned sightline already screens most of the visible sclera.
+  white.material.socketShade=arjuna?.035:karna?1:.56;
   white.material.specularIntensity=.063;
   white.material.envMapIntensity=.564;
   white.material.emissive.setHex(0xffdfc0);
   white.material.emissiveIntensity=.025;
   const lids=finish('eyelids',0,.86,h.portrait,h.portrait?LidMaterial:undefined);
   lids.material.lids=white.material.lids;
+  // During closure an upper lash turns its underside to the viewer.
+  // Render both sides without cancelling the vertex normals of each strand.
+  lids.material.side=T.DoubleSide;
   if(h.portrait)h.lidStress=complexionMaterial(lids.material,id);
   lids.morph=[];
   lids.wince=[];
@@ -58,31 +68,34 @@ export function eyes(h) {
       // inner third of each margin opens onto the lacrimal lake.
       const r=sign*sin((u-.5)*PI);
       const x=stretch+(archer?.958:.91)*width*r;
-      const arch=max(0,1-r*r)**.669;
+      const arch=max(0,1-r*r)**(archer?.513:.631);
       const corner=bell(r+.868,.138);
-      const peak=bell(r+.238,.405);
-      const base=.4627+tilt*r*(.66+.34*r*r)-.00214*corner+
+      const peak=bell(r+.115,.435);
+      const base=center+tilt*r*(.85+.15*r*r)-.00214*corner+
         (laughing?.0066*arch-.0029:0)+sign*.00083*arch;
       // The highest point of the upper margin sits just nasal to the
       // pupil. The low point of the lower margin lies on its other side.
       const hood=.093*age+.049*sin(307*width+13*sign);
-      const top=base+upperSpan*arch*((arjuna?.954:karna?.999:.976)+.082*peak-.143*r+.013*sign
-        -hood*bell(r-.52,.497)-(arjuna?.156:.092)*bell(r+.526,.432))+.00131*corner*arch;
-      const bottom=base-lowerSpan*arch*((archer?1.17:1.044)+.203*r-.221*r*r)-.00119*sin(PI*r)
-        +.00176*arch*bell(r+.674,.168)-.00089*corner*arch;
+      const top=base+upperSpan*arch*((arjuna?.954:karna?.999:.976)+.082*peak-(arjuna?.058:.176)*r+.013*sign
+        -hood*bell(r-.52,.497)-(arjuna?.257:.116)*bell(r+.526,.432))+.00131*corner*arch;
+      const bottom=base-lowerSpan*arch*((archer?1.17:1.044)+.188*r-.201*r*r)-.00064*sin(PI*r)
+        +.00117*arch*bell(r+.674,.195)-.00089*corner*arch;
       const a=sign*Math.asin(x/.312);
       function point(y,lift=0,blend=1){
         const [xx,,z]=h.surface(a,y);
-        // The globe sits on the orbital floor. Keep its central cap
-        // almost square to the gaze axis as the temporal corner retreats.
-        const bulge=.0107*arch*arch*bell(y-.464,.048)+
-          .00589*bell(r+.059,.426)*bell(y-.464,.032);
+        // The anterior cornea curves more tightly than the sclera.
+        // Both lids follow this cap as the temporal corner retreats.
+        const bulge=.0144*arch*bell(y-.465,.036)
+          +.0091*bell(r-.029,.431)*bell(y-.465,.024);
         return [xx,y,z+blend*(bulge+lift)-.00132*(1-blend)];
       }
       // An archer braces from below while tracking. Keep the upper lid
       // above the pupil until the independent reflex blink takes over.
       const rimTop=top-.00113,rimBase=bottom+.00057;
-      return {r,x,base,arch,top,bottom,point,a,rimTop,rimBase,
+      // The temple turns away from the observer before the canthus.
+      // Carry the rim and the lash bed around that corner together.
+      const thickness=.0014+.0054*arch+.0072*smooth((r-.19)/.634)*(1-abs(r)**8);
+      return {r,x,base,arch,top,bottom,point,a,rimTop,rimBase,thickness,
         squintTop:mix(rimTop,base-.001,arjuna?.258:karna?.214:.482),squintBase:mix(rimBase,base+.001,archer?.443:.676)};
     }
     grid(white,0xffffff,n,h.soldier?14:18,(u,v)=>{
@@ -92,7 +105,7 @@ export function eyes(h) {
       const span=max(.002,top-bottom);
       rimCoords.push(r,v,clamp((top-squintTop)/span),clamp((squintBase-bottom)/span));
       const y=mix(bottom,top,v);
-      const shade=.184+.645*arch;
+      const shade=.177+.794*arch;
       // Recess the cornea slightly beneath the folded lid and in
       // both canthi, including on a full blink in a large aperture.
       const recess=min(.00354*smooth((v-.614)/.363),.00314*arch+.004*bell(r,.531))
@@ -102,7 +115,7 @@ export function eyes(h) {
       // Orbicularis pressure retracts the globe a fraction of a
       // millimetre. Keep it seated behind the closed temporal corner.
       white.morph.push(p[0],y,p[2]-.00366);
-      return [...p,shade,.5+sign*(x-stretch+.0032)/(4*diameter),.5+(y-irisY)/(2*diameter)];
+      return [...p,shade,.5+sign*(x-stretch+inward)/(4*diameter),.5+(y-irisY)/(2*diameter)];
     },false);
     // Roll the upper lid over the cornea. The lower waterline rises a
     // little to meet it. Narrow dark rows form the roots of the lashes.
@@ -117,18 +130,18 @@ export function eyes(h) {
         const {r,arch,top,bottom,base,point,a}=section;
         const [f,tone]=band[upper?i:band.length-1-i];
         const rim=upper?section.rimTop:section.rimBase;
-        const outer=base+(upper?1:-1)*(.0068+(upper?(laughing?.024:arjuna?.036:.039):.038)*arch);
-        const bead=.614+.182*sin(12*r+sign)+.067*sin(32*r+2.4*sign)+.201*bell(r+.68,.152);
-        const film=upper?.051*bell(f,.04):bell(f-.045,.073)*bead*arch**.388;
+        const outer=base+(upper?1:-1)*(.0068+(upper?(laughing?.024:arjuna?.041:.042):.038)*arch);
+        const bead=.492+.204*sin(12*r+sign)+.128*sin(32*r+2.4*sign)+.253*bell(r+.68,.152);
+        const film=upper?.051*bell(f,.04):bell(f-.034,.062)*bead*arch**.71;
         water.push(film);
         tarsus.push(r,upper?-f:f);
         // A sliver of inner wall faces the eyeball. The skin thickens
         // toward the lash roots and rolls back into the lid crease.
         const lip=bell(f,.049);
-        const roll=.00313*bell(f-.266,.254)-.0037*bell(f-.652,.122)-.00148*lip;
-        const meniscus=.00193*bell(f-.094,.076)-.00116*lip-.00071*bell(f-.267,.093)+.00133*bell(f-.499,.197);
+        const roll=.00247*bell(f-.286,.199)-.00253*bell(f-.543,.139)-.00112*lip;
+        const meniscus=.00103*bell(f-.079,.079)-.00084*lip-.00052*bell(f-.219,.087)+.00151*bell(f-.442,.271);
         const lift=upper?roll:meniscus*(.893+.117*sin(12*r+sign)+.085*sin(33*r+2.4*sign));
-        const height=(.00215+.00321*arch+.0027*smooth((r-.21)/.68))*(1-.236*abs(r)**8)+lift*arch;
+        const height=section.thickness+(upper?.0039:0)*arch+lift*arch;
         // The rolling plate must still cover the cornea at its top
         // edge in a blink. Delay the crease as the margin descends,
         // then bury the stationary seam beyond the brow's full travel.
@@ -137,6 +150,7 @@ export function eyes(h) {
           const fold=upper?mix(f,(v-rim)/(outer-rim),.285):f;
           const blend=1-smooth((fold-(upper?.162:.094))/(upper?.641:.906));
           const p=point(v,height+bulge*(1-f)*(.17+.83*arch)-.00012*abs(r)**6,blend);
+          p[2]-=.0094*smooth((abs(r)-.882)/.118)*smooth(f/.407);
           p[2]-=(upper?.008:.004)*smooth((fold-(upper?.596:.778))/(upper?.25:.222));
           return p;
         };
@@ -146,49 +160,52 @@ export function eyes(h) {
         lids.wince.push(...at(upper?section.squintTop:section.squintBase,.0011));
         // The cheek supplies unpainted skin for the rolling lid. Keep
         // the whole upper fold clear of the fixed iris in the portrait.
-        const layer=upper?.428+tilt*r-.019*f:mix(rim,outer,f)-.024*arch*(1-smooth(f/.643));
-        orbital.push([water.length-1,a,upper?smooth((f-.362)/.278):smooth((f-.094)/.301)]);
+        const layer=upper?.397+tilt*r+.029*f:mix(rim-.011*arch,outer,f);
+        orbital.push([water.length-1,a,upper?smooth((f-.311)/.267):smooth((f-.062)/.297)]);
         // Only the narrow strip underneath the lashes casts a black
         // seam. Let the lid regain its own skin tone at the periphery.
         const crease=tone*(.663+.337*arch);
         const temple=smooth((r-.212)/.726);
-        const edge=smooth((f-.446)/.242)+temple*.231;
-        const tint=upper?mix(crease*(laughing?.673:arjuna?.461:.525),(archer?.156:.136)+.37*temple,clamp(edge))
-          :mix(.56*crease+.297,1,smooth((f-.114)/.561));
+        const edge=smooth((f-.427)/.252);
+        const tint=upper?mix(crease*(laughing?.566:arjuna?.274:.382),.234+.259*temple,edge)
+          :mix(.475*crease+.168,.781,smooth((f-.089)/.579));
         return [...at(rim),tint,.5+h.eyeAngle(a,layer)/PI,layer];
       },false);
     }
     // Shorter, sparser lower lashes reveal the wet margin. Every root
     // rides the same section as its lid at rest and in both end poses.
     for(const upper of [true,false]){
-      const count=upper?(h.soldier?29:62):(h.soldier?12:31);
+      const count=upper?(h.soldier?29:73):(h.soldier?12:39);
       for(let j=0;j<count;j++){
         // Neighbouring lashes clump at the tips and diverge at the roots.
         const tuft=sin(1.677*j+2.67*sign);
         const w=(j+.35*sin(37*j+sign)+.182*cos(17*j))/count;
-        const u=.264+.556*w;
+        const u=.255+.607*w;
         const section=orbit(sign>0?u:1-u);
         const {top,bottom,arch,point,r,a}=section;
-        const length=(.011+.012*arch+.0025*sin(21*w))*(.901+.207*cos(41*j+sign))*(upper?.902:.416);
-        const sweep=sign*(.124+.649*w+.203*cos(42*j+sign)+.14*sin(32*w)-.158*tuft);
-        const height=(.00178+(upper?.00467:.00439)*arch)*(1-.43*abs(r)**8);
-        grid(lids,upper?0x46302b:0x886653,1,upper?4:3,(u,v)=>{
+        const length=(.009+.017*arch+.0022*sin(21*w))*(.946+.249*cos(41*j+sign))*(upper?.827:.409);
+        const sweep=sign*(-.186+.91*w+.089*cos(42*j+sign)+.097*sin(32*w)-.137*tuft);
+        const height=section.thickness+(upper?.0044:.00018)*arch;
+        grid(lids,upper?0x745949:0x956d5a,1,upper?4:3,(u,v)=>{
           water.push(0);
           tarsus.push(r,1);
           // Reverse the lower ribbon so its lit face follows the cheek.
-          const taper=(u-.5)*(.00139-.00134*v)*(.93+.14*tuft);
-          const dx=taper*(upper?1:-.572)+length*v*(sweep*(1.26-.26*v)+.192*sin(79*j)*v);
+          const taper=(u-.5)*(.00097-.000925*v)*(.98+.16*tuft);
+          const dx=taper*(upper?1:-.731)+length*v*(sweep*(1.26-.26*v)+.192*sin(79*j)*v);
           const place=(y,bulge,angle)=>{
             const pos=point(y,height+bulge*arch);
             pos[0]+=dx;
-            pos[1]+=length*v*(upper?angle+(.646+.234*cos(j*3.79))*v:-1.16+.508*v)+(upper?.00101:-.00154)*arch;
-            pos[2]+=length*v*(upper?1.11-.457*v:.84-.199*v);
+            pos[1]+=length*v*(upper?angle+(.558+.156*cos(j*3.79))*v:-1.09+.394*v)+(upper?.00136:-.00274)*arch;
+            // Cant the fine ribbons across the lid instead of showing
+            // a zero-width edge to the camera in a profile view.
+            pos[1]+=taper*(.37+.32*tuft);
+            pos[2]+=length*v*(upper?1.11-.457*v:.84-.199*v)-taper*sign*(.51+.21*tuft);
             return pos;
           };
           const rim=upper?section.rimTop:section.rimBase;
-          lids.morph.push(...place(mix(top,bottom,.771)+(upper?-.001:.001),upper?.0021:.0011,-.956));
+          lids.morph.push(...place(mix(top,bottom,.771)+(upper?-.001:.001),upper?.0021:.0011,-1.173));
           lids.wince.push(...place(upper?section.squintTop:section.squintBase,.0011,-.419));
-          return [...place(rim,0,-.197),upper?.254:.541,.5+h.eyeAngle(a,.429)/PI,.429];
+          return [...place(rim,0,-.197),upper?.389:.562,.5+h.eyeAngle(a,.429)/PI,.429];
         },false);
       }
     }
@@ -252,6 +269,7 @@ export function eyeAnimation(h){
   h.lids.mesh.geometry.setAttribute('water',new T.Float32BufferAttribute(h.water,1));
   h.lids.mesh.geometry.setAttribute('tarsus',new T.Float32BufferAttribute(h.tarsus,2));
   h.eye.mesh.geometry.setAttribute('rim',new T.Float32BufferAttribute(h.rimCoords,4));
+  const travel=h.id==='P13'?.152:.125;
   const dominant=sin(3.91*Number(h.id.slice(1))+(h.id[0]==='K'?1.603:0))<0?-1:1;
   return (t,focus,blink,squint,wince,age,motion,alert,release,recovery,fatigue,pride=0)=>{
     const pitch=(motion?.gazeY??.236*(motion?.aim??0))-.144*pride;
@@ -296,8 +314,10 @@ export function eyeAnimation(h){
     // responds to the same impulse on either side of a replay cut.
     iris.set(near,.079*focus+3.72*near+.066*age-.139*alert-.104*release-.097*recovery+
       .019*sin(1.75*t)+.011*cos(3.86*t));
-    const correction=reaction*(.011+.004*fatigue)*(1-.72*focus);
-    texture.offset.set(x+drift*sin(13.27*t)-.152*Math.tanh(bearing*1.832)+correction,
+    // A flinch is already present in the head tracking solution. Let
+    // the eyes regain fixation before that yaw fully unwinds.
+    const correction=reaction*(.008+.003*fatigue)*(1-.72*focus);
+    texture.offset.set(x+drift*sin(13.27*t)-travel*Math.tanh(bearing*1.89)+correction,
       y+drift*cos(8.43*t)-.068*Math.tanh(pitch*5.14)+.006*wince+.005*fatigue+.015*blink-.032*impact*blink);
   };
 }

@@ -27,17 +27,17 @@ function iris(bytes,i,r,x,y){
   // margins have flecks of warm pigment, most visible opposite the key.
   const tissue=sin(18*x+3*cos(12*y))+.69*sin(32*y-2*cos(42*x))+.54*sin(79*x+57*y);
   const pocket=smooth((tissue-1.24)*1.56)*smooth((d-.41)*13);
-  const stroma=.653+.88*spoke+.222*collar-.33*crypt+.157*fleck-.24*pocket+.063*tissue
+  const stroma=.568+.65*spoke+.154*collar-.27*crypt+.168*fleck-.23*pocket+.058*tissue
     -rings*smooth(.53+.77*cos(6*a+.41))+.064*sin(a*3);
-  const limbus=1-.646*smooth((d-.791)/.168);
-  const pigment=stroma*limbus*(.561+.386*smooth((r-.435)/.314));
+  const limbus=1-.639*smooth((d-.802)/.182);
+  const pigment=stroma*limbus*(.714+.254*smooth((r-.415)/.273));
   const gold=.398*collar+.242*fleck+.128*(1-outer)+.125*smooth(tissue-.51);
-  const blend=smooth((r-.949+.006*cos(21*a)+.006*sin(37*a))/.145);
-  const pupil=smooth((r-.389-.003*sin(36*a)-.005*cos(11*a))/.052);
+  const blend=smooth((r-.924+.008*cos(21*a)+.009*sin(37*a))/.169);
+  const pupil=smooth((r-.368-.004*sin(36*a)-.006*cos(11*a))/.065);
   const fibers=pupil*(1-blend);
-  bytes[i]=bytes[i]*blend+5*(1-blend)+fibers*(106*pigment+10+25*gold);
-  bytes[i+1]=bytes[i+1]*blend+4*(1-blend)+fibers*(58*pigment+11+22*gold);
-  bytes[i+2]=bytes[i+2]*blend+5*(1-blend)+fibers*(33*pigment+11+8*gold);
+  bytes[i]=bytes[i]*blend+5*(1-blend)+fibers*(97*pigment+10+25*gold);
+  bytes[i+1]=bytes[i+1]*blend+4*(1-blend)+fibers*(58*pigment+11+19*gold);
+  bytes[i+2]=bytes[i+2]*blend+5*(1-blend)+fibers*(26*pigment+10+8*gold);
 }
 
 function build(){
@@ -47,18 +47,18 @@ function build(){
     const k=(j*width+i)*4,r=hypot(x,y);
     // A few tapering branches approach the limbus from the canthi.
     // The red tint between them diffuses more widely than the vessels.
-    if(r>.931){
-      const edge=clamp((abs(x)-.97)/1.48);
+    if(r>.901){
+      const edge=clamp((abs(x)-.97)/1.04);
       const wave=sin(7*x)+.278*cos(24*x+4*y)+.162*sin(43*x)+.088*sin(69*x);
       const branch=.134*wave+.18*sin(x*5.73)-.101*y;
-      const capillary=edge*(.53+.26*cos(4*x+6*y))*(bell(y+branch,.007+.009*edge)
+      const capillary=Math.sqrt(edge)*(.64+.26*cos(4*x+6*y))*(bell(y+branch,.007+.009*edge)
         +.79*bell(y-.329-.41*branch,.013)+.77*bell(y+.346-.17*sin(3*x)-.052*wave,.011)
         +.57*bell(y+branch+.451*(x-1.648),.009));
       const haze=.86*edge+.37*edge*sin(x*5.1+y*8.1)+.11*wave;
-      const value=1-.187*edge-.053*abs(y)-.129*bell(r-1.054,.122);
-      bytes[k]=177*value-5*capillary;
-      bytes[k+1]=171*value-16*haze-51*capillary;
-      bytes[k+2]=168*value-21*haze-54*capillary;
+      const value=1-.143*edge-.043*abs(y)-.114*bell(r-1.054,.122);
+      bytes[k]=193*value-14*capillary;
+      bytes[k+1]=187*value-19*haze-66*capillary;
+      bytes[k+2]=181*value-24*haze-72*capillary;
     }
     if(r<1.12)iris(bytes,k,r,x,y);
     bytes[k+3]=255;

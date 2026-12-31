@@ -339,10 +339,7 @@ export function surfaces(geo, full, closeCutoff) {
   return levels;
 }
 
-export function batch(scene, source, capacity, { plate, cast, metal }, close = false) {
-  const geo = new T.InstancedBufferGeometry();
-  geo.index = source.index;
-  geo.attributes = { ...source.attributes };
+export function rankRows(geo, capacity) {
   const rankStride = geo.attributes.flex ? 12 : 10;
   const rows = new T.InstancedInterleavedBuffer(new Float32Array(rankStride * capacity), rankStride).setUsage(
     T.DynamicDrawUsage
@@ -350,6 +347,14 @@ export function batch(scene, source, capacity, { plate, cast, metal }, close = f
   geo.setAttribute('home', new T.InterleavedBufferAttribute(rows, 4, 0));
   geo.setAttribute('motion', new T.InterleavedBufferAttribute(rows, 4, 4));
   geo.setAttribute('variant', new T.InterleavedBufferAttribute(rows, rankStride - 8, 8));
+  return rows;
+}
+
+export function batch(scene, source, capacity, { plate, cast, metal }, close = false) {
+  const geo = new T.InstancedBufferGeometry();
+  geo.index = source.index;
+  geo.attributes = { ...source.attributes };
+  const rows = rankRows(geo, capacity);
   const body = new T.Mesh(geo, close ? metal : plate);
   body.receiveShadow = close;
   body.customDepthMaterial = cast;

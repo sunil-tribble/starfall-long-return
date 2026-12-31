@@ -1,8 +1,9 @@
 // Full rigs animate in close portraits. Contracted armor keeps the moving
 // ranks 3D and the map paints one point per individual at orbital scale.
 import { STATS, DT } from '../src/mission/state.mjs';
+import { jointDepthIndex } from '../src/field/unit-shadows.mjs';
 import { portraitTexture } from '../models/faces.mjs';
-import { material, surfaces, batch, contacts } from './field-armor.mjs';
+import { material, surfaces, batch, contacts, rankRows } from './field-armor.mjs';
 import { troopPace, footfall, scuffLimit } from './field-footfalls.mjs';
 import { clipGeometry, clipRows, rankStyles, poseRow, strideTime } from './field-palette.mjs';
 const T = globalThis.THREE;
@@ -104,6 +105,21 @@ function submit({ body, rows, count }, stride) {
   else body.geometry.instanceCount = count;
 }
 
+// Three r147 has no per-object shadow callback. Only the sun pass uses
+// the welded index and compact rows. Preserve the camera's draw order.
+function bindShadows(scene, shadowMap, batches) {
+  const render = shadowMap.render;
+  shadowMap.render = function (lights, target) {
+    if (target !== scene || !lights.length) return render.apply(this, arguments);
+    for (const b of batches) if (b.body.castShadow) b.body.geometry = b.depth;
+    try {
+      return render.apply(this, arguments);
+    } finally {
+      for (const b of batches) if (b.body.castShadow) b.body.geometry = b.color;
+    }
+  };
+}
+
 export class Ranks {
   constructor(scene, capacity, effects, renderer) {
     this.effects = effects;
@@ -113,6 +129,7 @@ export class Ranks {
     this.map = overview(scene, capacity, this.air);
     this.contacts = contacts(scene, capacity, this.air);
     this.batches = [];
+    if (renderer?.shadowMap) bindShadows(scene, renderer.shadowMap, this.batches);
     this.envelope = new T.Sphere();
     this.close = [];
     this.portraits = [];
@@ -121,6 +138,7 @@ export class Ranks {
   async prepare(rigs, heroes) {
     this.heroes = heroes;
     const hardware = new Map();
+    const indices = new Map();
     for (const rig of rigs) {
       const id = rig.unit.id;
       if (rig.unit.kind === 0) {
@@ -165,7 +183,16 @@ export class Ranks {
       rig.full = high;
       // The rig is normalized to one longest axis. Leave a second span
       // for the weapon, gait and cloth outside its rest pose.
-      for (const group of rig.ranks) group.radius = 2 * rig.unit.span;
+      for (const group of rig.ranks) {
+        group.radius = 2 * rig.unit.span;
+        if (!this.renderer?.shadowMap) continue;
+        const color = (group.color = group.body.geometry);
+        const depth = (group.depth = new T.InstancedBufferGeometry());
+        if (!indices.has(color.index)) indices.set(color.index, jointDepthIndex(color));
+        depth.index = indices.get(color.index);
+        depth.attributes = { ...color.attributes };
+        depth.instanceCount = 0;
+      }
       this.batches.push(...rig.ranks);
     }
   }
@@ -334,15 +361,32 @@ export class Ranks {
   }
 
   casts(group) {
-    const { array, stride } = group.rows;
+    const { rows, count, depth } = group;
+    const { array, stride } = rows;
     const volume = this.light.shadow.getFrustum();
     const sphere = this.envelope;
     sphere.radius = group.radius;
-    for (let i = 0; i < group.count * stride; i += stride) {
-      sphere.center.fromArray(array, i);
-      if (volume.intersectsSphere(sphere)) return true;
+    let kept = 0;
+    for (let i = 0; i < count; i++) {
+      sphere.center.fromArray(array, i * stride);
+      if (!volume.intersectsSphere(sphere)) continue;
+      if (!depth) return true;
+      // Until a hole opens in the caster list, the color stream already
+      // contains the correct prefix. Allocate a separate stream only then.
+      if (!group.casters && kept !== i) {
+        group.casters = rankRows(depth, rows.count);
+        if (kept) group.casters.array.set(array.subarray(0, kept * stride));
+      }
+      if (group.casters) group.casters.copyAt(kept, rows, i);
+      kept++;
     }
-    return false;
+    if (!kept) return false;
+    depth.instanceCount = kept;
+    if (group.casters) {
+      group.casters.updateRange.count = kept * stride;
+      group.casters.needsUpdate = true;
+    }
+    return true;
   }
 
   // Keep the live rows unique across roles sharing an airframe. Assign

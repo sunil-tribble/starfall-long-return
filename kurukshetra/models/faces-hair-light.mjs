@@ -151,13 +151,13 @@ const sample=`
   float resolved=single ? smoothstep(.11,.77,vStroke.y) : smoothstep(.53,21.,cardWidth);
   // Broaden the cuticle reflection before its footprint disappears.
   // Calculate the lobe properties once for all lights in the shot.
-  tilt=(.20+.27*resolved)*(fibers.g-.5);
-  sharpness=27.+49.*resolved;
+  tilt=(.23+.33*resolved)*(fibers.g-.5);
+  sharpness=29.+52.*resolved;
   float polish=fibers.r*fibers.r;
   float exposure=vStroke.w;
-  gloss=(.0034+.074*polish)*(.49+.51*resolved)*(.51+.49*exposure);
-  pigmentScatter=(.012+.054*fibers.b)*(.43+1.08*fibers.r)*(.41+.59*exposure);
-  fiberTransmission=(.018+.054*fringe+.037*fringe*vUv.y)*(.15+2.33*polish)*(.057+1.18*exposure);
+  gloss=(.0026+.053*polish)*(.49+.51*resolved)*(.51+.49*exposure);
+  pigmentScatter=(.009+.043*fibers.b)*(.43+1.08*fibers.r)*(.41+.59*exposure);
+  fiberTransmission=(.018+.054*fringe+.037*fringe*vUv.y)*(.14+1.91*polish)*(.057+1.18*exposure);
   float margin=.5-abs(vUv.x*2.-1.5);
   float body=smoothstep(.063,.813,shafts.a);
   if(vStroke.z>.5){

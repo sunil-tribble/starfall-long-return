@@ -380,15 +380,13 @@ async function start() {
     if (openingDuel) stream.order(s, [], { type: 'duel', slot: 0, rival: 0 });
     ui.charge();
     cinema(true);
-    await stream.ready();
-    // The opening duel introduces posed archers on the second snapshot.
-    // Bind its real geometry and light passes under the loading screen,
-    // before the playback clock starts or the announcer enters.
-    if (openingDuel) {
-      frame(0, true);
-      if (failed) return;
-      await field.finishOpeningDraw();
-    }
+    // The panorama can upload the deployment while the worker prepares
+    // the charge. The duel needs the second snapshot's posed archers.
+    const formation = stream.ready();
+    if (openingDuel) await formation;
+    frame(0, true);
+    if (failed) return;
+    await Promise.all([formation, field.finishOpeningDraw()]);
   }
   $('load').value = 4;
   // Use the browser's animation clock from the first presentation. An

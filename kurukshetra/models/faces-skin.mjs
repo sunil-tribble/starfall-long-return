@@ -32,7 +32,7 @@ const scatter = `
     // The PCF coverage gives both a soft edge and the light intercepted
     // by the tissue. Only very thin parts transmit into full shadow.
     vec3 transport=mix(vec3(.21,.36,.72),vec3(.85,.39,.16),skinStress.z);
-    penumbra=source*transport*(sqrt(visibility)-visibility)*(1.14+translucency);
+    penumbra=source*transport*(sqrt(visibility)-visibility)*(1.27+translucency);
     // A distant bow or helmet is opaque. For a close occluder estimate
     // path length through the folded ear or nasal wing in millimetres.
     float thickness=max(1.,skinPath);
@@ -42,7 +42,7 @@ const scatter = `
     transmitted=source*filterK*filterK*(blocked*thin);
     // A nearby brow or gorget screens part of the broad sky as well.
     // Leave the thin backlit rim open to the surrounding environment.
-    contact=blocked*(1.-thin);
+    contact=blocked*(1.-thin)/(1.+.115*thickness);
     skinPath=1000.;
     return visibility;
   }
@@ -81,14 +81,13 @@ const scatter = `
 `;
 
 const face = `
-  // Portrait UVs compress the painted nostrils onto the sides of the
-  // bridge. Project the pores on the resting cartilage instead, so they
-  // keep their pitch as the nose turns into profile.
   float nasal=smoothstep(.344,.397,skinRest.z)*smoothstep(.218,.263,skinRest.y);
-  vec2 cartilage=vec2(.5+1.32*skinRest.x,skinRest.y+.43*(skinRest.z-.408));
-  vec2 uvSkin=mix(vUv,cartilage,nasal)*vec2(2.07,2.17)*skinProfile.x+offset;
+  vec2 uvSkin=skinWrap*vec2(2.,2.07)*skinProfile.x+offset;
   vec4 grain=texture2D(skinGrain,uvSkin);
   vec4 cells=texture2D(skinGrain,uvSkin.yx*vec2(.62,-.578)+offset.yx);
+  // A raised droplet in the coarse repeat would paint a second, much
+  // larger glint. Only the fine sample carries the convex cap.
+  cells.rg=min(cells.rg,vec2(.598,.57));
   vec4 anatomy=texture2D(skinRelief,vUv+(cells.ba-.5)*.011);
   vec2 contour=vec2(abs(vUv.x-.5),vUv.y);
 
@@ -98,7 +97,10 @@ const face = `
   vec3 delta=diffuseColor.rgb-local;
   float relief=dot(delta,skinWeights)/(.026+dot(local,skinWeights));
   float jaw=1.-smoothstep(.212,.344,contour.y+.076*sin(9.7*contour.x)-.13*contour.x);
-  float fineWeight=1.-(.44+.11*jaw)*anatomy.a;
+  // Texture stipple and the micro-normal both contribute to contrast.
+  // Keep high-frequency pigment on the beard and scar boundaries while
+  // allowing softer diffusion over the cheek and forehead.
+  float fineWeight=1.-(.694-.183*jaw)*anatomy.a;
   vec3 original=local+delta*mix(fineWeight,1.,smoothstep(.14,.48,abs(relief)));
   float expected=dot(skinPigment.rgb,skinWeights);
   // Below the lip some portrait paintings run out of detail. Blend the
@@ -120,8 +122,8 @@ const face = `
   float value=dot(original,skinWeights);
   float relative=value/expected;
   float mask=anatomy.a*smoothstep(.067,.37,relative);
-  float gain=clamp(pow((expected+.014)/(avg+.014),.78-.31*jaw),.30,1.65);
-  vec3 tone=mix(original,skinPigment.rgb*relative,.294*mask);
+  float gain=clamp(pow((expected+.014)/(avg+.014),.66-.31*jaw),.30,1.65);
+  vec3 tone=mix(original,skinPigment.rgb*relative,.25*mask);
   diffuseColor.rgb=tone*mix(1.,gain,mask);
   // Under the epidermis the longer wavelengths mix with more neighbouring
   // pigment. Use the portrait mips as the distant side of those paths.
@@ -170,8 +172,12 @@ const face = `
   float parted=lip*saturate(-skinTravel.y*56.);
   float shave=skinShape.w*(1.-smoothstep(.176,.364,skinRest.y-.117*contour.x))*(1.-wing);
   vec3 base=mix(skinPigment.rgb,broad*gain,.38);
-  base*=mix(vec3(.811,.893,.979),vec3(.45,.376,.536),lip);
-  diffuseColor.rgb=mix(diffuseColor.rgb,base,shave);
+  base*=mix(vec3(.794,.856,.936),vec3(.5,.455,.614),lip);
+  // The dark roots remain in the surface when the groom is cut short.
+  // Preserve them while suppressing the painting's broad moustache.
+  float rootBand=shave*mask*(1.-lip);
+  diffuseColor.rgb=mix(diffuseColor.rgb,base,shave)
+                   *(1.+.79*rootBand*clamp(relief,-.49,.18));
   // The compressed pad loses colour. The everted lower lip exposes
   // a wetter, darker inside edge on the breath after release.
   diffuseColor.rgb*=1.+press*vec3(.024,.104,.092)-parted*vec3(.01,.102,.063)
@@ -200,7 +206,7 @@ const face = `
   surfaceExposure*=1.-.41*lip+(.69+.59*parted)*crest-.138*press;
   surfaceExposure*=1.-.36*fluting*raised;
   float tension=smoothstep(.404,.558,contour.y);
-  float strain=anatomy.r*(.095+.96*skinPigment.w*skinPigment.w+mix(.23,.47,tension)*skinStress.x);
+  float strain=anatomy.r*(.114+.96*skinPigment.w*skinPigment.w+mix(.23,.47,tension)*skinStress.x);
   // The survey's three channels encode local curvature, roughness and
   // pigment contrast. Keep the high-frequency creases in the moving normal
   // instead of darkening the same lines twice in the front-lit portrait.
@@ -210,34 +216,42 @@ const face = `
   // Local roughness distinguishes clean skin from whiskers in the
   // portrait. Cool the pigment under the roots and break up the shine.
   float whiskers=jaw*(1.-lip)*skinStress.z*(1.-.54*skinPigment.w)*(1.-skinShape.w);
-  float roots=1.-smoothstep(.193,.444,mix(cells.r,grain.r,.26));
-  float stubble=whiskers*(.51+.49*smoothstep(-.011,.251,measured.g));
-  float follicles=stubble*(.088+.34*roots);
-  diffuseColor.rgb*=1.-stubble*vec3(.168,.097,.05);
-  surfaceExposure*=1.-.39*stubble-.18*socket;
+  float roots=1.-smoothstep(.193,.444,mix(cells.r,grain.r,.36));
+  float stubble=whiskers*(.59+.48*smoothstep(-.011,.251,measured.g));
+  float follicles=stubble*(.042+.34*roots);
+  diffuseColor.rgb*=1.-stubble*vec3(.242,.117,.038);
+  // Thin tissue below the lower lid reveals the cooler orbital hollow.
+  // Follow the orbit as it rises at both corners.
+  float orbitSide=contour.x-.131;
+  float trough=contour.y-.425-1.85*orbitSide*orbitSide;
+  float orbital=exp(-99.*orbitSide*orbitSide-469.*trough*trough);
+  diffuseColor.rgb*=1.-orbital*vec3(.167,.172,.107);
+  surfaceExposure*=1.-.27*stubble-.31*socket;
   // At portrait distances several pores share one pixel. Their pooled
   // reflection varies with the exposed area, even after the slopes fade.
-  float exposed=1.57*(grain.r-.51)+.79*(cells.r-.51)+.63*(cells.g-.34)+2.07*relief;
-  surfaceExposure*=clamp(.81+exposed*mask,.14,1.53);
+  float exposed=1.13*min(.08,grain.r-.51)+.89*(cells.r-.51)+.39*(cells.g-.34)+1.46*relief;
+  surfaceExposure*=clamp(.81+exposed*mask,.19,1.23);
   // Suppress the broad reflection on the brow. Perspiration collects
   // in small islands first, then spreads as the expression tightens.
   float damp=smoothstep(.32,.53,.61*cells.g+.39*grain.g+.073*skinStress.x);
-  float oil=anatomy.g*(.26+1.45*damp)*(1.-.49*stubble)+.19*nasal;
-  float flush=anatomy.b-.45+.10*skinStress.x*anatomy.g-.21*socket;
+  float oil=anatomy.g*(.44+.91*damp)*(1.-.56*stubble)+.28*nasal;
+  float flush=anatomy.b-.47+.11*skinStress.x*anatomy.g-.15*socket;
   // The lower eyelid presses against the cheekbone in a flinch.
   float dxEye=abs(skinRest.x)-.134;
   float lower=skinRest.y-.346-.123*abs(skinRest.x)-1.46*dxEye*dxEye;
   float malar=smoothstep(.061,.131,abs(skinRest.x))*(1.-smoothstep(.203,.252,abs(skinRest.x)));
-  float crease=cheek*malar*(1.-smoothstep(.001,.012,abs(lower)));
-  strain+=.185*raised*fluting+.121*crease;
+  float crease=(.29+cheek)*malar*(1.-smoothstep(.001,.012,abs(lower)));
+  strain+=(.137*span+.235*raised)*fluting+.213*crease;
   flush+=.17*raised*cheekRoll+.13*cheek*malar;
   strain+=max(0.,measured.r)*(.13+.10*skinStress.x);
   relief-=.43*measured.r;
   oil=clamp(oil-.37*measured.g-.23*measured.r+.14*strain+.46*crest+.214*parted-.112*press,0.,1.);
   // Where the painted nostril runs out of texels, the pore field
   // also supplies the small pigment changes on the alar rim.
-  diffuseColor.rgb*=1.+.059*measured.r-measured.b*vec3(.128,.174,.187)
+  diffuseColor.rgb*=1.+.048*measured.r-measured.b*vec3(.194,.226,.239)
                     +nasal*(.49*(grain.r-.51)+.24*(cells.a-.5));
+  // The lower roll exposes lighter tissue as it turns outwards.
+  diffuseColor.rgb*=1.-lip*vec3(.08,.105,.071)*clamp(lips.y*3.,-1.,1.);
   thin=.81*wing*(1.-cavity)+.39*lip;
   translucency=.16+.76*max(flush,0.)+.21*thin;
 `;
@@ -258,11 +272,13 @@ const body = `
     // The concha is backed by the skull. The helix and outer rim
     // transmit light but remain drier and rougher than the cheek.
     float rimSkin=smoothstep(.306,.377,abs(skinRest.x));
-    float flush=.31+.24*rimSkin;
+    // Keep the finer veins and pigment visible against the smooth rim.
+    float flush=.19+.26*rimSkin+.44*(cells.a-.5);
+    diffuseColor.rgb*=1.-.45*(cells.b-.49)+.26*(grain.r-.51);
     translucency=.36+.47*rimSkin;
-    oil=.067;
+    oil=.121;
     thin=.24+.56*rimSkin;
-    surfaceExposure=.57+.11*cells.g;
+    surfaceExposure=.664+.19*cells.g;
   #else
     // Wrap the broader pigment around the muscle so the outer arm
     // never stretches a freckle into a streak. Two repeats close the seam.
@@ -316,35 +332,37 @@ const micro = `
   float footprint=length(fwidth(skinRest));
   float resolution=1.-smoothstep(.0022,.023,footprint);
   float fineDetail=1.-smoothstep(.0014,.0068,footprint);
-  float wet=smoothstep(.704,.962,grain.g)*resolution*mask;
+  // A bead's shoulder reflects only the light at its own angle. Keep
+  // its extra energy out of the underlying broad specular lobe.
+  float wet=smoothstep(.621,.95,grain.g)*resolution*mask;
   // Keep broader blotches and fine pigment on different length scales.
   // The former stay visible in a two-shot as the pores mip away.
-  float pigment=skinProfile.w*(.49*(grain.b-.49)+.72*(cells.b-.49));
+  float pigment=skinProfile.w*(.32*(grain.b-.49)+.61*(cells.b-.49));
   float colour=skinProfile.z*(flush+.62*(grain.a-.5)+.82*(cells.a-.5));
-  float spots=smoothstep(.714,.984,cells.b)*(.066+.19*skinPigment.w);
-  float height=grain.r-.51+.39*(cells.r-.51);
-  vec3 blood=mix(vec3(.084,.054,.19),vec3(.137,-.175,-.19),skinStress.z);
+  float spots=smoothstep(.714,.984,cells.b)*(.052+.13*skinPigment.w);
+  float height=min(.08,grain.r-.51)+.39*(cells.r-.51);
+  vec3 blood=mix(vec3(.084,.054,.19),vec3(.145,-.172,-.214),skinStress.z);
   vec3 undertone=vec3(1.)+blood*colour-pigment*vec3(.431,.568,.614);
   undertone-=follicles*vec3(1.04,.86,.79);
-  undertone+=resolution*(height*.144-spots-.29*strain);
+  undertone+=resolution*(height*.32-spots-.38*strain);
   diffuseColor.rgb*=mix(vec3(1.),max(undertone,vec3(.24)),mask);
   diffuseColor.rgb*=1.+lip*(resolution*rib*.79-.084);
   float desaturate=skinStress.z*(.119+.018*skinPigment.w+.073*lip);
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,skinWeights)),desaturate);
-  diffuseColor.rgb*=mix(vec3(.97,1.,1.),vec3(.584,.66,.641),skinStress.z);
+  diffuseColor.rgb*=mix(vec3(.97,1.,1.),vec3(.5,.55,.532),skinStress.z);
   // The hydrated patches collect into a narrower, brighter reflection
   // on the nose, cheekbone and brow. Keep the dry jaw diffusely lit.
   float film=skinProfile.y*(.92+.24*skinStress.x)*(.16+oil)*mask;
-  float roughnessFactor=clamp(roughness+.042-.121*film-.143*(grain.g-.33)-.176*(cells.g-.33)
-                         +.054*strain-.157*wet+.106*(1.-mask)-.072*lip,.354,.79);
+  float roughnessFactor=clamp(roughness+.032-.096*film-.107*min(.23,grain.g-.33)-.128*(cells.g-.33)
+                         +.054*strain+.106*(1.-mask)-.072*lip,.354,.79);
   // The wide reflection follows wrinkles and lip folds. An oil film
   // bridges the smaller depressions without filling those deep folds.
   float foldHeight=(.00082*(cells.r-.51)+clamp(relief,-.28,.28)*.00078*mask
                    -strain*.00183+lip*rib*.00227)*resolution;
-  float poreHeight=((grain.r-.51)*.00193+wet*.00165)*resolution;
-  float slick=saturate(film*.77+wet*.42);
-  moisture=resolution*(.121*film*(.037+2.12*cells.g)+.31*wet+.027*lip);
-  oilWidth=mix(.022,.004,slick)+.016*(1.-fineDetail);
+  float poreHeight=((grain.r-.51)*.00184+wet*.00274)*resolution;
+  float slick=saturate(film*.75);
+  moisture=resolution*(.144*film*(.196+1.57*cells.g)+.152*wet+.077*lip);
+  oilWidth=mix(.022,.006,saturate(slick+.64*wet))+.009*(1.-fineDetail);
   float fuzzDensity=(1.-slick)*(1.-lip)*mask*(.31+cells.g);
 `;
 
@@ -356,14 +374,14 @@ const contours = `
   vec3 poresG=(dFdx(poreHeight)*tx+dFdy(poreHeight)*ty)*skinUnit;
   // Derivatives span a 2x2 quad. Reduce their contribution when a
   // quad spans a whole pore, or a glancing light reveals square facets.
-  float slope=1.-.71*smoothstep(.00061,.0021,footprint);
+  float slope=1.-.79*smoothstep(.00066,.00213,footprint);
   float invArea=slope*sign(area)/max(1.e-12,abs(area)+1.34*(length(foldsG)+length(poresG)));
   vec3 folded=normal-invArea*foldsG;
   normal=normalize(folded-invArea*poresG*.37);
   poreNormal=normalize(folded-invArea*poresG*(1.37-.53*slick));
   softNormal=normalize(mix(geometryNormal,folded,.29));
   float edgeView=1.-saturate(dot(softNormal,normalize(vViewPosition)));
-  fuzz=.083*fuzzDensity*edgeView*edgeView;
+  fuzz=.121*fuzzDensity*edgeView*edgeView;
   // Estimate local radius from the *smooth* surface, before pore relief.
   // A millimetre of scatter wraps farther around a nostril than a cheek.
   float bend=length(fwidth(geometryNormal))*skinUnit/max(.0001,length(dx)+length(dy));
@@ -410,7 +428,7 @@ export class SkinMaterial extends T.MeshStandardMaterial {
       bindSurvey(shader.uniforms,this.tile);
     }
     const limb=this.region==='body';
-    const skinVaryings=portrait?varyings+'varying vec3 skinTravel;\n':varyings;
+    const skinVaryings=portrait?varyings+'varying vec3 skinTravel; varying vec2 skinWrap;\n':varyings;
     shader.vertexShader=(limb?'attribute vec3 dermis;\n':'')+skinVaryings+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       skinUnit=length(modelMatrix[0].xyz);
@@ -426,6 +444,15 @@ export class SkinMaterial extends T.MeshStandardMaterial {
     if(portrait)shader.vertexShader=shader.vertexShader.replace('#include <morphtarget_vertex>',`
       #include <morphtarget_vertex>
       skinTravel=transformed-position;
+      // Fitting the painted eye and nostril pinches the UVs. Wrap the
+      // pores on the resting head with more arc length over the bridge.
+      float azimuth=.355*atan(position.x,position.z);
+      float bridge=.31*position.x*smoothstep(.271,.378,position.z);
+      vec2 arc=vec2(.5+azimuth+bridge,position.y+.18*max(0.,position.z-.337));
+      // The lip lining folds back inside the mouth. Only the original
+      // coordinates follow that fold and close the seam behind the ears.
+      float outer=max(smoothstep(.119,.2,abs(position.x)),smoothstep(.025,.061,abs(position.y-.181)));
+      skinWrap=mix(uv,arc,outer*smoothstep(-.29,-.12,position.z));
     `);
     const define=this.region==='ear'?'#define SKIN_EAR\n':'';
     const surface='vec2 offset=vec2(skinStress.y,skinStress.y*.637);\n'+(portrait?face:body)+micro;
@@ -437,8 +464,8 @@ export class SkinMaterial extends T.MeshStandardMaterial {
       .replace('#include <normal_fragment_maps>',contours)
       .replace('#include <lights_physical_fragment>',`
         #include <lights_physical_fragment>
-        material.specularColor=vec3(.009+.007*mask+.004*film+.009*wet+.005*lip);
-        material.specularF90=.46+.29*wet;
+        material.specularColor=vec3(.009+.006*mask+.004*film+.005*lip);
+        material.specularF90=.43;
       `)
       .replace('#include <transmission_fragment>',`
         // Balance broad sky fill against sunlight before adding the film.
@@ -447,12 +474,12 @@ export class SkinMaterial extends T.MeshStandardMaterial {
         float shade=1.-smoothstep(.026,.15,level);
         vec3 bounce=mix(vec3(.34,.42,.49),vec3(.61,.51,.428),skinStress.z);
         totalDiffuse+=reflectedLight.indirectDiffuse*
-          (bounce*shade*(.84-.24*skinPigment.w)-.39*contact);
-        surfaceExposure*=1.-.29*contact;
+          (bounce*shade*(.67-.21*skinPigment.w)-.31*contact);
+        surfaceExposure*=1.-.24*contact;
         float shoulder=max(0.,max3(totalDiffuse)-.49);
-        totalDiffuse/=1.+(.168+.137*mask)*smoothstep(.112,.62,level)+.36*shoulder;
+        totalDiffuse/=1.+(.18+.154*mask)*smoothstep(.082,.59,level)+.36*shoulder;
         float shine=max3(totalSpecular);
-        float headroom=.128+.29*level+.146*wet;
+        float headroom=.105+.28*level+.076*wet;
         totalSpecular*=surfaceExposure/(1.+.78*shine+2.47*max(0.,shine-headroom));
         #include <transmission_fragment>
       `);

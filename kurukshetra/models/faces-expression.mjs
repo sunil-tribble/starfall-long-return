@@ -150,12 +150,13 @@ export function performance(h,look) {
   const solar=id==='K13',focused=id==='P13',heavy=weapon==='mace';
   const bhima=id==='P14',king=id==='K14';
   const shout=(archer?.493:heavy?.754:.639)+.059*sin(seedOffset);
-  const gaspOut=solar?.412:focused?.596:heavy?.766:.603;
-  const pressure=focused?.112:solar?-.067:.014;
-  // Arjuna regains sight first. Karna guards the struck eye for
-  // another frame at 60 Hz and lets his jaw yield later in recoil.
-  const guard=solar?.078:focused?.061:.096;
-  const reopenTime=(solar||focused)?.098:.113;
+  const duelist=solar||focused;
+  const gaspOut=solar?.414:focused?.532:heavy?.766:.603;
+  const pressure=focused?.112:solar?.026:.014;
+  // Both lids stay sealed through the initial head whip. Karna holds
+  // the blink a fraction longer, then catches up as his jaw yields.
+  const guard=solar?.112:focused?.101:.096;
+  const reopenTime=solar?.066:focused?.074:.113;
   const high=h.high;
   const hairTargets=hair?.morphTargetDictionary;
   return (time,move=0,attack=0,seed=0,cast=0,motion,gestureWeight)=>{
@@ -175,7 +176,7 @@ export function performance(h,look) {
       :bell(loose,heavy?-.014:.018,heavy?.099:.073);
     // The eyes stay on the flight line for a beat after the string
     // clears. The hand has already relaxed by the time the brow eases.
-    const follow=(solar||focused)?smooth(loose/.052)*(1-smooth((loose-.071)/.093)):0;
+    const follow=duelist?smooth(loose/.036)*(1-smooth((loose-.074)/.109)):0;
     const prepare=motion?.prepare??0;
     // A sampled duel already supplies the physical draw and release.
     // Keep the cast envelope for standalone invocations and mounted crews.
@@ -195,14 +196,16 @@ export function performance(h,look) {
     const windup=max(motion?.anticipation??0,4*prepare*(1-prepare)),tracking=motion?.watch??0;
     const notice=max(windup,tracking);
     const startle=smooth(tracking/.46)*(1-smooth((tracking-.544)/.456));
-    // The brow rises on first sight. Keep the lower lid braced through
-    // the draw and let the cheek rise as the string comes free.
-    const aim=motion?.duel&&(solar||focused)?1-victory:0;
+    // Keep the eyes on the arrow while the drawing hand lets go. A
+    // simultaneous incoming shot must not startle the eyes off target.
+    const sightline=anchor+(1-anchor)*follow;
+    const aim=motion?.duel&&duelist?1-victory:0;
     const braceEye=aim*(1-shock);
-    const alert=max(startle,smooth(windup/.78))*(1-.85*strain)*(1-shock);
-    const restAfter=cast?bell(loose,.165,.074)*(1-shock):0;
+    const alert=max(startle,smooth(windup/.78))*(1-.85*(duelist?sightline:strain))*(1-shock);
+    const restAfter=cast?(1-shock)*(duelist?
+      bell(loose,.129,.091)*smooth(loose/.058):bell(loose,.165,.074)):0;
     const tremor=hold?hold*(.011+.012*charged+.021*fatigue)*sin(t*33.19+.56*sin(t*17.1)):0;
-    const focus=clamp(max(.935*strain,.738*follow)+.769*brace+.513*dodge+.809*attack);
+    const focus=clamp(.935*strain+.738*(1-strain)*follow+.769*brace+.513*dodge+.809*attack);
     // Follow the neck's inspiratory rise. The cheeks relax a fraction
     // later as air passes the teeth. Keep each soldier on his own clock.
     const chest=(time+seed*6.089)*2.29+cast;
@@ -233,30 +236,34 @@ export function performance(h,look) {
       .96*smooth((grin-.43)/.54),saluteBlink,smooth(fall/.231));
     // A beat of compression follows the bowstring. Let the brow
     // release before the lower eyelid relaxes and the gaze settles.
-    const aftershot=cast?bell(loose,solar?.073:focused?.044:.087,focused?.031:.052):0;
+    const aftershot=duelist?release:cast?bell(loose,.087,.052):0;
     const watch=motion?.duel?.071*(1-victory)+.035*notice:0;
     // Regain sight while the chin is still falling. A lingering wince
     // would otherwise narrow both eyes again just as the blink ends.
     const sight=struck?reopening*(1-smooth((contact-.246)/.229)):0;
-    const squint=clamp(.073+watch+braceEye*(.105+(solar?.066:.123)*anchor)+.204*focus+.074*move+
-      .31*shock-(solar?.217:.152)*sight+.092*brace+.116*fatigue+
-      .047*recovery+(focused?.178:.125)*aftershot+.028*restAfter+.026*charged*hold-(.231-.135*braceEye)*alert+.019*inhale+tremor+
+    // Fatigue narrows a resting eye. While sighting, that same lower
+    // lid is already raised and still needs travel for the release.
+    const strainEye=braceEye*(.238+(solar?.062:.125)*sightline);
+    const tiredEye=.116*fatigue*(1-.78*aim*sightline);
+    const squint=clamp(.073+watch+strainEye+.204*max(focus,.935*follow)+.074*move+
+      .31*shock-(duelist?.111:.152)*sight+.092*brace+tiredEye+
+      .047*recovery+.125*aftershot+.028*restAfter+.026*charged*hold-(.231-.135*braceEye)*alert+.019*inhale+tremor+
       (bhima?.118+.335*grin:solar?.009*anchor:.089*swagger));
     // Arjuna bears down on the line of sight. Karna holds his chin
     // forward with a higher brow and the faint set of one lip corner.
     const tighten=bell(tic,second+.064,.11)*(1-focus);
     const settle=hold*bell(cast,solar?.515:.559,.037);
     const calm=.054+.074*inhale+.119*move+.041*notice+.094*tighten+.073*settle;
-    const set=pressure*anchor+.061*charged*hold+.522*swagger-.126*grin;
+    const set=pressure*sightline+.205*braceEye*(1-sightline)+.061*charged*hold+.522*swagger-.126*grin;
     const effort=clamp(calm+.775*focus+set+.903*shock-.118*exhale-.043*fatigue-.166*alert+
-      .059*release+.068*aftershot+tremor)*(1-fall);
+      .059*release+.068*aftershot+.034*follow+tremor)*(1-fall);
     const recoil=(motion?.recoil??0)*(1-follow);
     const flinch=struck?shock*(1-.63*smooth((contact-.091)/.22)):shock;
-    const wince=clamp(intensity*((heavy?.295:.174)*attack+(solar?.218:focused?.324:archer?.28:.366)*release+
+    const wince=clamp(intensity*((heavy?.295:.174)*attack+(solar?.185:focused?.215:archer?.28:.366)*release+
       .80*flinch+.195*brace+.191*recoil+.136*dodge+.087*recovery+.087*fatigue*hold+.034*inhale*(1-anchor)))*(1-fall);
     const lift=clamp((.064+.041*sin(t*1.13)+.131*shock+.2*victory+.069*closed)*(1-.84*focus)+
-      .455*alert+.148*recovery+.066*restAfter+.736*grin+.523*swagger+(solar?.084*anchor:0)+
-      exhale*(.579-.268*release)*(1-.732*focus))*(1-fall);
+      .455*alert+.148*recovery+.066*restAfter+.736*grin+.523*swagger+(solar?.037*anchor:0)+
+      exhale*(.579-.268*release)*(1-.732*focus)*(1-.65*follow))*(1-fall);
     // Let the jaw release before the long exhalation. A tired fighter
     // needs more air and takes longer to regain a resting mouth.
     const gasp=vent**4,unclench=(1-focus)*(1-anchor);
@@ -266,10 +273,13 @@ export function performance(h,look) {
       .116*restAfter+.107*recovery+(archer?.083+.086*windup:.083)*alert;
     // The masseter resists the initial blow, then the jaw drops as
     // the chest yields. Let it settle after the eyes have reopened.
-    const recoilBreath=struck?hit*smooth((contact-(solar?.039:focused?.019:.027))/.091):shock**1.28;
-    const action=max(shout*attack,(gaspOut+.044*charged)*release+.081*aftershot,
-      (solar?.926:focused?.824:.766)*recoilBreath);
-    const open=clamp((rest+max(intensity*action,air))*(1-swagger))*(1-fall)+.142*fall;
+    const recoilBreath=struck?hit*smooth((contact-(solar?.041:focused?.029:.027))/.091):shock**1.28;
+    const action=max(shout*attack,(solar?.823:focused?.784:.766)*recoilBreath);
+    // The short release flows into the longer exhalation. Switching to
+    // the stronger of the two makes the chin drop a second time.
+    const out=intensity*((gaspOut+.044*charged)*release+.081*aftershot);
+    const airflow=duelist?out+(1-release)*air:max(out,air);
+    const open=clamp((rest+max(intensity*action,airflow))*(1-swagger))*(1-fall)+.142*fall;
     const weight=skin.morphTargetInfluences;
     weight[0]=effort;
     weight[1]=open;
@@ -282,7 +292,10 @@ export function performance(h,look) {
       features.morphTargetInfluences[0]=open;
       // The archers breathe through a narrow slit. Even a rim light
       // reaches very little enamel until the lips part on a gasp.
-      if(!bhima)features.material.color.setScalar(.058+(archer?.54:.76)*smooth(open*1.25));
+      if(!bhima){
+        const exposure=duelist?(.64*open+.36*wince-.36)/.49:open*1.25;
+        features.material.color.setScalar(.058+(archer?.54:.76)*smooth(exposure));
+      }
     }
     if(look)look(t,focus,closed,squint,wince,age,motion,alert,release,recovery,fatigue,swagger);
     swing?.(phase,move,attack,cast,release,shock,recovery);
