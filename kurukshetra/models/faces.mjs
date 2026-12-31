@@ -120,7 +120,7 @@ function headSurface(id,high) {
   const length=bridge*reach;
   const arjuna=id==='P13',karna=id==='K13';
   const advance=karna?.016:arjuna?.014:.006;
-  const angle=arjuna?.008:.006;
+  const angle=arjuna?.012:karna?.014:.006;
   const vault=karna?.025:arjuna?.023:.022;
   const smile=id==='P14';
   // The soft cheek bridges a narrower jaw to the zygoma. Scaling all
@@ -311,6 +311,13 @@ function headSurface(id,high) {
       // behind the tip even as the nostril flares under tension.
       z-=.016*bell(abs(x),width,.026)*bell(y,.303,.024);
       z+=.009*bell(abs(x),width+.009,.019)*bell(y,.286,.023);
+      if(arjuna||karna){
+        // Wrap the cartilage around the tip. Leave the floor of the
+        // nostril and the inner eye corners in their registered positions.
+        const tip=bell(y,.319,.033)*smooth((f-.6)/.27);
+        z+=tip*(arjuna?.008:.005)*bell(abs(x),.033,.024);
+        x+=tip*(arjuna?.006:.003)*Math.tanh(x*55)*bell(abs(x),.044,.021);
+      }
       const root=bell(x,0,.042)*smooth((f-.6)/.24);
       z+=root*((arjuna?.002:karna?-.007:0)*bell(y,.392,.045)
          -(karna?.001:arjuna?.002:0)*bell(y,.322,.03)

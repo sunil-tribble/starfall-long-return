@@ -113,6 +113,7 @@ export class Ranks {
     this.map = overview(scene, capacity, this.air);
     this.contacts = contacts(scene, capacity, this.air);
     this.batches = [];
+    this.envelope = new T.Sphere();
     this.close = [];
     this.portraits = [];
   }
@@ -162,6 +163,9 @@ export class Ranks {
       if (rig.infantry && rig.unit.kind) rig.interval = STATS[rig.unit.kind].period / DT;
       rig.drives = low.drives;
       rig.full = high;
+      // The rig is normalized to one longest axis. Leave a second span
+      // for the weapon, gait and cloth outside its rest pose.
+      for (const group of rig.ranks) group.radius = 2 * rig.unit.span;
       this.batches.push(...rig.ranks);
     }
   }
@@ -175,6 +179,7 @@ export class Ranks {
     this.air.sun.value.subVectors(light.position, light.target.position).normalize();
     this.air.density.value = this.scene.fog.density;
     this.haze = focal * this.scene.fog.density;
+    this.light = light;
     this.shadowLimit = focal / (3.2 * distance + 6);
     this.scuffs = this.map.count = this.contacts.count = this.n = this.close.length = 0;
     for (const b of this.batches) {
@@ -328,6 +333,18 @@ export class Ranks {
     }
   }
 
+  casts(group) {
+    const { array, stride } = group.rows;
+    const volume = this.light.shadow.getFrustum();
+    const sphere = this.envelope;
+    sphere.radius = group.radius;
+    for (let i = 0; i < group.count * stride; i += stride) {
+      sphere.center.fromArray(array, i);
+      if (volume.intersectsSphere(sphere)) return true;
+    }
+    return false;
+  }
+
   // Keep the live rows unique across roles sharing an airframe. Assign
   // them first to the subject and then the largest figures near center.
   finish(shadows) {
@@ -335,11 +352,19 @@ export class Ranks {
     for (const slot of this.close) {
       this.march(slot.rig, slot, slot.pixels, slot.id, this.n < portraitCount);
     }
+    if (shadows) {
+      // Three updates the frustum at shadow draw time. A camera cut can
+      // move the entire light volume before this frame's batch selection.
+      const light = this.light;
+      light.updateMatrixWorld();
+      light.target.updateMatrixWorld();
+      light.shadow.updateMatrices(light);
+    }
     submit(this.map, 4);
     submit(this.contacts, 4);
     for (const b of this.batches) {
       submit(b, b.rows.stride);
-      b.body.castShadow = shadows && b.near;
+      b.body.castShadow = shadows && b.near && this.casts(b);
     }
   }
 }

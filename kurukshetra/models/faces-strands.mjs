@@ -254,7 +254,7 @@ export function wind(h) {
       if(tied){
         // Carry the impulse from the tie to the end in quadrature.
         // At release the outer plume still trails the bend above it.
-        const a=4.7*v,tip=.245*max(0,v-.09)**1.49;
+        const a=4.7*v,tip=.259*max(0,v-.09)**1.49;
         flutter[j+1]+=tip*cos(a);
         wave[j+1]+=tip*sin(a);
         flutter[j]-=tip*.66*sin(a);
@@ -272,11 +272,18 @@ export function wind(h) {
         if(run<=0)continue;
         const turn=.139*Math.tanh(run/.139),along=run-turn;
         if(tied){
-          // Turn the plume across the shafts. Rotate the section too
-          // so strands keep their twist and depth through the bend.
-          const roll=Math.tanh(4*along);
-          pose[j+2]=-back-turn-.043*along-.38*roll*pose[j];
-          pose[j]=pose[j]*(1-.33*roll)-.473*along;
+          // The arrow tips sweep a sloped plane across the upper back.
+          // Carry the lengths over that plane, then let the ends descend
+          // behind the fletching. Project each wind pose before blending.
+          const depth=-pose[j+2],over=limit((depth-.399)/.196);
+          const rise=over*over*(3-2*over);
+          const exit=max(0,depth-1.27);
+          const x=pose[j]-.36*along;
+          y+=.136*sin(2.42*along)+.133*along;
+          const floor=1.35-.72*exit-1.04*exit*exit;
+          const bend=max(0,floor+.616*x-y)*rise;
+          pose[j]=x-1.13*bend;
+          pose[j+1]=y+.32*bend;
         }else{
           pose[j]+=sweep*along*(sweep>0?.5:.32);
           const clear=limit((sweep*pose[j]-.765-max(0,.69-y)*.71)*3.4);

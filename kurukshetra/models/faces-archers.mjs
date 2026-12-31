@@ -275,7 +275,7 @@ export function ponytail(h){
       const wave=(high?.093:.075)*sin(wind+a)*t;
       const spread=.059+(high?.086:.121)*sin(PI*t)+.128*t;
       const x=spread*sin(a+.74*t)-.235*t*t+wave;
-      const y=1.055+.162*sin(PI*t)-.579*t*t+spread*cos(a)*.794+(high?.121:.117)*t*cos(wind);
+      const y=1.055+.148*sin(PI*t)-.55*t*t+spread*cos(a)*.794+(high?.173:.117)*t*cos(wind);
       const z=-.386-length*t+.023*cos(a*4+t*7);
       return [x,y,z];
     });

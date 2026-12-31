@@ -79,9 +79,11 @@ export function eyes(h) {
           .00589*bell(r+.059,.426)*bell(y-.464,.032);
         return [xx,y,z+blend*(bulge+lift)-.00132*(1-blend)];
       }
+      // An archer braces from below while tracking. Keep the upper lid
+      // above the pupil until the independent reflex blink takes over.
       const rimTop=top-.00113,rimBase=bottom+.00057;
       return {r,x,base,arch,top,bottom,point,a,rimTop,rimBase,
-        squintTop:mix(rimTop,base-.001,archer?.609:.482),squintBase:mix(rimBase,base+.001,.676)};
+        squintTop:mix(rimTop,base-.001,arjuna?.258:karna?.214:.482),squintBase:mix(rimBase,base+.001,archer?.443:.676)};
     }
     grid(white,0xffffff,n,h.soldier?14:18,(u,v)=>{
       const {r,x,arch,top,bottom,point,squintTop,squintBase}=orbit(u);
@@ -144,7 +146,7 @@ export function eyes(h) {
         lids.wince.push(...at(upper?section.squintTop:section.squintBase,.0011));
         // The cheek supplies unpainted skin for the rolling lid. Keep
         // the whole upper fold clear of the fixed iris in the portrait.
-        const layer=upper?.428+tilt*r-.019*f:mix(rim,outer,f)-.016*arch*(1-smooth(f/.522));
+        const layer=upper?.428+tilt*r-.019*f:mix(rim,outer,f)-.024*arch*(1-smooth(f/.643));
         orbital.push([water.length-1,a,upper?smooth((f-.362)/.278):smooth((f-.094)/.301)]);
         // Only the narrow strip underneath the lashes casts a black
         // seam. Let the lid regain its own skin tone at the periphery.
@@ -152,7 +154,7 @@ export function eyes(h) {
         const temple=smooth((r-.212)/.726);
         const edge=smooth((f-.446)/.242)+temple*.231;
         const tint=upper?mix(crease*(laughing?.673:arjuna?.461:.525),(archer?.156:.136)+.37*temple,clamp(edge))
-          :mix(.87*crease,archer?.87:1,smooth((f-.186)/.53));
+          :mix(.56*crease+.297,1,smooth((f-.114)/.561));
         return [...at(rim),tint,.5+h.eyeAngle(a,layer)/PI,layer];
       },false);
     }
