@@ -65,6 +65,13 @@ export class GrandField {
       this.actors[u.id] = rig;
       rig.count++;
     }
+    // Actors sharing a rig have the same projection width and nominal
+    // torso height. Actual elevation follows the pose after clipping.
+    for (const rig of this.rigs) {
+      if (!rig) continue;
+      rig.span = rig.unit.span;
+      rig.centerHeight = 0.2 + rig.lift + rig.unit.high * 0.62;
+    }
     this.cull = rankBlocks(s.units.length, 6);
     this.cursor = {};
     this.picks = new Array(s.nextId);
@@ -212,19 +219,22 @@ export class GrandField {
     if (portrait && distance < 5.5) {
       const u = Math.min(1, (5.5 - distance) / 3.4);
       const t = u * u * (3 - 2 * u), sun = actor.side;
-      mark.set(sun ? .73 : -.65, sun ? .56 : .36, -.87).normalize().applyQuaternion(camera.quaternion);
+      // Rake the hair from behind. Keep the coloured edge on the
+      // outside of the reverse so it separates strands from the sky.
+      mark.set(sun ? .96 : -.89, sun ? .41 : .37, -.77).normalize().applyQuaternion(camera.quaternion);
       rim.position.lerp(mark, t);
-      rim.color.setRGB(.39 + (sun ? .61 : .39) * t, .63 + (sun ? .014 : .25) * t, sun ? 1 - .62 * t : 1);
-      rim.intensity += t * (sun ? 1.22 : 1.3);
-      // A low bounce clears the brow when the chin drops into the
-      // draw. Retain a little side incidence to model the cheek.
-      // Lower the bounce for the final exchange as Karna bows his
-      // head. The upper lid would otherwise mask the sky entirely.
-      const insert = sun ? clamp((9 - camera.fov) / 5, 0, 1) : 0;
-      fill.position.lerp(mark.set(sun ? -.69 + .29 * insert : .78, sun ? .22 - .501 * insert : .32, .94), t);
-      fill.color.g += ((sun ? .825 : .84) - fill.color.g) * t;
-      fill.color.b += ((sun ? .633 : .69) - fill.color.b) * t;
-      fill.intensity += ((sun ? 1.86 : .84) - fill.intensity) * t;
+      rim.color.setRGB(.39 + (sun ? .61 : .18) * t, .63 + (sun ? -.17 : .14) * t, sun ? 1 - .795 * t : 1);
+      rim.intensity += t * (sun ? 1.9 : 1.49);
+      // The return comes from the dust below Karna and the open sky
+      // beside Arjuna. Slide it around the cheek as the lens tightens,
+      // leaving room for the sun's catchlight at the centre of the eye.
+      const insert = clamp((12 - camera.fov) / 8, 0, 1);
+      fill.position.lerp(mark.set(sun ? -.92 + .27 * insert : .89 + .22 * insert,
+        sun ? .29 - .55 * insert : .37, .89), t);
+      fill.color.r += ((sun ? 1 : .89 - .10 * insert) - fill.color.r) * t;
+      fill.color.g += ((sun ? .73 : .86 + .048 * insert) - fill.color.g) * t;
+      fill.color.b += ((sun ? .49 : .99) - fill.color.b) * t;
+      fill.intensity += ((sun ? 1.98 : .77) - fill.intensity) * t;
     }
     fill.position.applyQuaternion(camera.quaternion).add(center);
     // A close lens must still resolve the legions beyond the two fighters.
@@ -267,7 +277,8 @@ export class GrandField {
     const { live } = a,
       from = a.endpoints,
       to = b.endpoints;
-    const focal = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
+    const projectionScale = camera.projectionMatrix.elements[5];
+    const focal = renderer.domElement.height * projectionScale * 0.5;
     this.heroes.begin(a, b, tick, focal, this, feed);
     const subject = actors[this.focalActor];
     // The camera cuts on simulation events. Only after posing can it track
@@ -318,6 +329,7 @@ export class GrandField {
         }
       }
     }
+    const { details, size } = live;
     const blocks = this.cull(live.coords, p);
     const far = 2.6 / scene.fog.density;
     this.frame++;
@@ -325,27 +337,27 @@ export class GrandField {
     this.effects.begin(feed, tick, actors);
     // The culler marks whole blocks. Visit each surviving block in roster
     // order and stop at the live count, even after losses split the last one.
-    for (let start = 0; start < live.size; start += blockSize) {
+    for (let start = 0; start < size; start += blockSize) {
       if (!blocks[start / blockSize]) continue;
-      const end = Math.min(start + blockSize, live.size);
+      const end = Math.min(start + blockSize, size);
       for (let i = start; i < end; i++) {
-        const id = live.details[4 * i],
+        const id = details[4 * i],
           rig = actors[id],
           k = id * 12;
         const f = to[k + 9] < 0 ? 0 : alpha;
         const x = from[k] + f * (to[k] - from[k]),
           z = from[k + 1] + f * (to[k + 1] - from[k + 1]);
-        const { span, high } = rig.unit,
-          y = 0.2 + rig.lift + high * 0.62;
+        const { span, centerHeight: y } = rig;
         const d = p[3] * x + p[7] * y + p[11] * z + p[15];
-        const margin = camera.projectionMatrix.elements[5] * span;
+        const margin = projectionScale * span;
         if (d <= 0 || d > far) continue;
         // Don't allow an aircraft passing through a low tracking shot to
         // eclipse the entire caster. Keep everything beyond the lens clear.
         if (d < nearLens && id !== this.focalActor && id !== this.focalTarget) continue;
         const dx = p[0] * x + p[4] * y + p[8] * z + p[12];
+        if (Math.abs(dx) > d + margin) continue;
         const dy = p[1] * x + p[5] * y + p[9] * z + p[13];
-        if (Math.abs(dx) > d + margin || Math.abs(dy) > d + margin) continue;
+        if (Math.abs(dy) > d + margin) continue;
         // Leave a clear corridor to both fighters even for a reverse angle.
         if (spectator && d < clearDepth + span * 0.6 && id !== duel.ids[0] && id !== duel.ids[1]) continue;
         if (

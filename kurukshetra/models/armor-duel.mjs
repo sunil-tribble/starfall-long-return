@@ -1,4 +1,4 @@
-import {sin,cos} from './armor-forge.mjs';
+const {sin,cos}=Math;
 
 export function ease(a,b,x){
   const f=Math.max(0,Math.min(1,(x-a)/(b-a)));
@@ -149,6 +149,15 @@ export function ready(F,R,L,rest,sway,attack){
   L.rotation.set(-.127,.462,-.329);
 }
 
+const archeryAnchor=u=>ease(.301,.537,u)*ease(.79,.651,u);
+
+// Both the ribcage and the delayed facial solve sample this same breath.
+// Sampling the seeded pose clock keeps a seek or a reused rig stateless.
+export function archerBreath(sun,time,u){
+  const pulse=time*(sun?2.23:2.01);
+  return (.67*sin(pulse)+.33*sin(1.83*pulse+.7))*(1-.87*archeryAnchor(u));
+}
+
 // The duel clock runs in simulation ticks. Each arc starts and ends at
 // the neutral stance so a new exchange may begin without a pose reset.
 function duelArchery(F,time,u,m,body,hip,chest,head,R,L){
@@ -156,15 +165,14 @@ function duelArchery(F,time,u,m,body,hip,chest,head,R,L){
   const fatigue=m.fatigue??0,charged=m.charged?1:0;
   const high=ease(.066,.204,u)*ease(.398,.239,u);
   const draw=ease(.168,.39,u)*ease(.566,.402,u);
-  const anchor=ease(.301,.537,u)*ease(.79,.651,u);
+  const anchor=archeryAnchor(u);
   const release=ease(.619,.667,u)*ease(.792,.686,u);
   const settle=ease(.649,.731,u)*ease(.981,.842,u);
   const slip=m.hitSide??1;
   const hit=m.hit??0,shock=m.shock??0,recover=m.recover??0;
   const unhurt=1-.84*hit;
   const watch=m.watch??0;
-  const pulse=time*(sun?2.23:2.01);
-  const breath=(.67*sin(pulse)+.33*sin(1.83*pulse+.7))*(1-.87*anchor);
+  const breath=archerBreath(sun,time,u);
   const variation=sin((m.exchange??0)*2.32+.37*sign);
   const strain=anchor*(.57+fatigue*.43);
   const lift=high*(sun?1:-1)*(.74+.231*variation+.184*charged);

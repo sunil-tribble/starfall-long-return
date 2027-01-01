@@ -67,7 +67,10 @@ export function articulate(h,skin){
     wince[k+1]+=seal*bell(v,.181,.029)*part*(1-.67*q*q)
       +.0025*bow-(.004-.002*side)*corner;
     lift[k+1]+=(.002-.0012*side)*corner;
-    const shadow=1-.106*corner-.059*bell(y,.134,.018)*bell(q,0,.681)-.39*lip*bell(v,.181,.0057);
+    // Keep the dark recess on the lining. The exposed rolls retain
+    // reflected light as the archers breathe through a narrow opening.
+    const shadow=1-.106*corner-.059*bell(y,.134,.018)*bell(q,0,.681)
+      -(duelist?.243:.39)*lip*bell(v,.181,.0057);
     // Opening the jaw lengthens the lower cheek and draws in the
     // buccal pad. Keep the skin fixed where it meets the lower lid.
     const buccal=bell(u,.17+.42*(y-.251),.055)*bell(y,.241,.078)*smooth((.414-v)/.067);
@@ -89,19 +92,45 @@ export function articulate(h,skin){
       const crease=duelist?.94*fold-.49*bell(u,.107+.44*(.284-y),.024)*bell(y,.263,.053):fold;
       morph[k]+=(focused?.088:solar?.009:.052)*x*stretch;
       morph[k+1]+=pull*(.012*malar+.0014*wing)+.0024*smooth((.177-v)/.014)*lip
-        +(solar?.001+.006*bias:focused?-.002-.002*bias:-.0045-.0026*bias)*corner+.003*pad;
+        +(solar?.0004+.005*bias:focused?-.0022-.0049*bias:-.0045-.0026*bias)*corner+.003*pad;
       morph[k+2]+=pull*(.006*malar-.0035*crease)-.004*buccal
         +(solar?.001:-.0034)*lip+(solar?.008:.003)*pad;
       // The lip uncurls and the cheek bunches before the jaw yields.
       // The alar attachment and the outer lip lift as one oblique band.
       const band=bell(u,.063+.26*(.289-v),.041)*bell(v,.241,.067);
       wince[k+1]+=pull*(.011*malar+.006*band+.003*wing)
-        +(.004*bias-.002)*corner+(duelist?.001*rim:.005*rim*(1-lower)-.002*wing*lower);
+        +((solar?-.0007:.004)*bias-.002)*corner+(duelist?.001*rim:.005*rim*(1-lower)-.002*wing*lower);
       wince[k+2]+=pull*(.007*malar-.004*crease+.003*band)+.003*wing;
       jaw[k+1]-=(duelist?.0008:.005)*corner;
       jaw[k+2]+=(solar?.006:.002)*rim;
       lift[k+1]+=(.003-.003*bias)*corner-.003*cheek;
       lift[k+2]+=.003*rim;
+      if(duelist){
+        // The cheek bunches obliquely on impact, then draws inward
+        // from the jaw angle as the chin drops away from the cheekbone.
+        const sling=bell(u,.143+.59*(y-.249),.042)*bell(y,.249,.061);
+        const hollow=bell(u,.176+.32*(y-.224),.052)*bell(y,.224,.069);
+        wince[k]+=side*.0048*sling;
+        wince[k+1]+=.0057*sling;
+        wince[k+2]+=.0051*sling-.0023*crease;
+        jaw[k]-=side*.0053*hollow;
+        jaw[k+1]-=.0061*hollow;
+        jaw[k+2]-=.0037*hollow;
+        // The lip rolls over the teeth on the drawing side. Carry the
+        // closed seam with it, indenting the cheek just past the corner.
+        const edge=bell(q,.61,.29)*bell(v,.181,.028);
+        const dimple=bell(q,1.021,.177)*bell(v,.175-.052*(q-1),.017);
+        const roll=(.68+.32*bias)*edge;
+        morph[k+1]+=(solar?.0024:-.0027)*roll+.0041*pad;
+        morph[k+2]-=.0038*roll+(.0027+.0014*bias)*dimple;
+        // Let the air escape off center. The top of the lower lip rolls
+        // out while the upper lifts, without pulling the corners open.
+        const breath=seal*bell(v,.181,.024)*bell(q,.18,.424)*(1+.31*bias);
+        lift[k+1]+=(solar?.0028:.0038)*breath*(.34-lower)-.0028*pad;
+        lift[k+2]+=.0043*breath*lower-.003*edge;
+        jaw[k+1]+=.0026*bias*edge-.003*roll*lower*seal;
+        jaw[k+2]+=.0062*lower*lip*seal-.003*roll;
+      }
       return shadow;
     }
     const dimple=bell(q,.972,.3)*bell(v,.174,.034);
@@ -191,7 +220,7 @@ export class OralMaterial extends globalThis.THREE.MeshStandardMaterial {
 // Height above the incisal edge, transverse scale and labial depth.
 // Several short sections round off the edge where the enamel thins.
 const crown=[
-  [0,.793,.31],[.024,.929,.54],[.066,.979,.79],[.167,1,.922],
+  [0,.84,.27],[.024,.953,.56],[.066,.989,.79],[.167,1,.922],
   [.42,1,1],[.75,.942,.93],[1,.752,.68],
 ];
 const upperArch=[.281,.221,.194,.166],lowerArch=[.203,.211,.207,.182];
@@ -211,7 +240,7 @@ function teeth(h,lower,setback){
       // A small cant and a shorter lateral incisor interrupt the line of
       // the central pair. The lower arch nests inside the upper.
       const cant=sin(61*center+skew*167+side*1.36);
-      const edge=(lower?.1745:exposed?.1706:.1751)+(i===1?.0014:canine?-.0013:0)*direction+.00071*cant;
+      const edge=(lower?.1745:exposed?.1706:.1764)+(i===1?.0016:canine?-.0013:0)*direction+.00084*cant;
       const face=setback-(lower?.019:0)+.0012*cant;
       const brightness=(lower?.279:exposed?.686:.451)*(1-.151*age)*(1-(exposed?.204:.229)*i)*(1+.074*cant);
       grid(features,color,h.soldier?12:18,crown.length-1,(u,v,j,row)=>{
@@ -219,15 +248,16 @@ function teeth(h,lower,setback){
         const s=sin(tau*u),c=cos(tau*u);
         const l=sign(s)*abs(s)**.674;
         const x=side*(center+.013*rise*(i+.35))+.502*widths[i]*l*scale;
-        const cusp=(canine?.0048:.0016)*abs(l)**(canine?1.6:4.2)+.00032*cos(9*l)*(1-age);
-        const y=edge+(lower?-.016:.004)*x*x+.00086*l*cant+direction*(.036*rise+cusp*(1-rise));
-        const z=face-.071*x*x+.0092*c*depth+.0014*(1-l*l)+.0016*rise*cant;
-        // The lip overhang shades the crown. Only the laughing mouth
-        // uncovers the full arch. Keep the incisal edges in the same
-        // soft shade or two bright incisors appear to float at a gasp.
+        // The outside corner of an incisor rounds off sooner than
+        // the side meeting its neighbour at the centre of the mouth.
+        const cusp=(canine?.0048:.0031+.0008*side*l)*abs(l)**(canine?1.6:2.53)+.00032*cos(9*l)*(1-age);
+        const y=edge+(lower?-.016:.004)*x*x+.0011*l*cant+direction*(.036*rise+cusp*(1-rise));
+        const z=face-.071*x*x+.0092*c*depth+.0018*(1-l*l)+.0016*rise*cant;
+        // The lip shades the crown. The thin, translucent cutting edge
+        // catches less light than the enamel backed by dentine.
         const shade=exposed?(1-.58*smooth((rise-.16)/.56))*(1-.18*l*l):
-          (.692-.51*smooth((rise-.087)/.425))*(1-.40*l*l);
-        const tone=brightness*(.28+.72*smooth((c+.12)/.94))*
+          (.499-.362*smooth((rise-.064)/.41))*(1-.18*l*l)*(.44+.56*smooth(rise/.215));
+        const tone=brightness*(.37+.63*smooth((c+.274)/1.014))*
           (.71+.29*bell(rise,.26,.299))*shade;
         return [x*width,y,z,tone];
       },true,true);

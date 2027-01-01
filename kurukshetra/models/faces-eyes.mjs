@@ -29,7 +29,7 @@ export function eyes(h) {
   const lowerSpan=below+.0047*narrow+(archer?.0006:.0007);
   // Wider apertures expose more sclera around a slightly larger iris.
   const breadth=clamp((width-.062)/.016);
-  const diameter=karna?.0515:arjuna?.0503:.0493+.0038*breadth;
+  const diameter=karna?.0499:arjuna?.0468:.0493+.0038*breadth;
   const curve=archer?.659:.563+.222*breadth+.091*age;
   const nasal=arjuna?.332:karna?.217:.142+min(.148,tilt*13);
   const water=h.water=[],rimCoords=h.rimCoords=[],orbital=h.orbital=[],tarsus=h.tarsus=[];
@@ -73,9 +73,10 @@ export function eyes(h) {
     // face so the iris stays round even where the cheek changes pitch.
     const pole=h.surface(sign*Math.asin(stretch/.312),center)[0];
     h.eyeSpacing+=sign*pole;
-    // Carry the sitter's asymmetry through the orbit. Older faces
-    // have a deeper fold at the outer corner even with open eyes.
-    const bias=sign*(archer?.00083:asymmetry*.263);
+    // Set each archer's upper lid over the iris, preserving asymmetry.
+    // Move both margins so the pupil stays visible on a downward glance.
+    const bias=sign*(archer?.00083:asymmetry*.263)-(arjuna?.00159:karna?.00102:0);
+    // Older faces have a deeper fold at the outer corner.
     const hood=.09*age+.139*age*age+.039*sin(307*width+13*sign);
     function orbit(u){
       // Pack samples into the two rounded corners. A small notch in the
@@ -136,8 +137,8 @@ export function eyes(h) {
       // above the pupil until the independent reflex blink takes over.
       const overhang=h.soldier?0:arch*(.00058+.00215*bell(r-.542,.361)+.00038*age);
       const rimTop=top-.00137-overhang;
-      const rimBase=bottom+.00072+(h.soldier?0:arch*(.00019+.00028*bell(r-.34,.38)
-        +.00017*sin(10*r+sign)+.00009*sin(21*r-sign)));
+      const rimBase=bottom+.00072+(h.soldier?0:arch*(.00019+.00038*bell(r-.34,.38)
+        +.00023*sin(10*r+sign)+.00014*sin(21*r-sign)));
       // The temple turns away from the observer before the canthus.
       // Carry the rim and the lash bed around that corner together.
       const thickness=.00108+.00337*arch+.00077*bell(r-.659,.218)+.0016*temporal;
@@ -145,9 +146,12 @@ export function eyes(h) {
       // Closure progresses furthest over the pupil. The two ends of
       // the seal stay higher and the lower tarsus rolls in to meet it.
       const seal=mix(top,bottom,.79+.077*bell(r-.146,.61));
+      // At anchor the cheek presses on either side of the globe. Let the
+      // plate cup the lower iris so the upward sightline stays legible.
+      const cradle=arjuna?.00441*arch*bell(r-.043*sign,.523):0;
       return {r,base,arch,top,bottom,point,a,rimTop,rimBase,thickness,seal,temporal,
-        squintTop:mix(rimTop,base-.001,(arjuna?.349:karna?.278:.548)-.17*squeeze),
-        squintBase:mix(rimBase,base+.001-.87*cup,(archer?.292:.515)+.216*squeeze)};
+        squintTop:mix(rimTop,base-.001,(arjuna?.349:karna?.278:.548)-.17*squeeze)-.16*cradle,
+        squintBase:mix(rimBase,base+.001-.87*cup,(archer?.292:.515)+.216*squeeze)-cradle};
     }
     const columns=Array.from({length:n+1},(_,j)=>orbit(j/n));
     grid(white,0xffffff,n,h.soldier?14:18,(u,v,j)=>{

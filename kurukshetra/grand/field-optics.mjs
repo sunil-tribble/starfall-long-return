@@ -2,6 +2,19 @@ import { titles } from './field-titles.mjs';
 
 const T = globalThis.THREE;
 
+function setLensTarget(renderer, target, maxLevel) {
+  renderer.setRenderTarget(target);
+  // r147 creates a new texture and properties on resize or context restore.
+  // Limit generateMipmap once per allocation, using Three's binding cache.
+  const texture = renderer.properties.get(target.texture);
+  if (texture.lensMaxLevel === maxLevel) return;
+  const gl = renderer.getContext();
+  renderer.state.bindTexture(gl.TEXTURE_2D, texture.__webglTexture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, maxLevel);
+  renderer.state.unbindTexture();
+  texture.lensMaxLevel = maxLevel;
+}
+
 // ACES is applied by the scene materials. Composite in linear light before the
 // single conversion to the display's sRGB colour space.
 export class CinemaLens {
@@ -60,7 +73,7 @@ export class CinemaLens {
     // Allocate the multisample attachments and link both fullscreen programs
     // during scene warmup, before the audio and camera clocks start.
     this.resize(renderer);
-    renderer.setRenderTarget(this.target);
+    setLensTarget(renderer, this.target, 2);
     renderer.clear();
     this.present(renderer);
   }
@@ -85,10 +98,9 @@ export class CinemaLens {
       title?.row ?? 0,
       title?.alpha ?? 0,
     );
-    renderer.setRenderTarget(this.target);
-    // r147 allocates the complete chain on bind and refreshes it at
-    // the end of render. Below the .31 blur threshold, with near blur
-    // off, the lens only samples level zero. The halo keeps its own chain.
+    // Defocus and hair transmission sample at most level two. Below the
+    // .31 blur threshold with near blur off, both use only level zero.
+    setLensTarget(renderer, this.target, 2);
     this.target.texture.generateMipmaps = this.uniforms.lens.value.w > .30 || focus < 2.5;
     renderer.render(scene, camera);
     this.target.texture.generateMipmaps = true;
@@ -96,7 +108,9 @@ export class CinemaLens {
   }
   present(renderer) {
     this.screen.material = this.glow;
-    renderer.setRenderTarget(this.halo);
+    // Quarter-size glow plus the 2.7 bias samples LOD .7. Allow the full
+    // bias on tiny canvases where rounding can dominate the size ratio.
+    setLensTarget(renderer, this.halo, Math.min(this.halo.width, this.halo.height) >= 8 ? 1 : 3);
     renderer.render(this.screen, this.camera);
     this.screen.material = this.composite;
     renderer.setRenderTarget(null);

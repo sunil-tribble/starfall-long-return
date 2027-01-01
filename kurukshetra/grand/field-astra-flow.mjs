@@ -63,6 +63,12 @@ export const sparksVertex = `
     float k=randomness.w;
     float age=(params.x-phase*.099)/(.53+.46*k);
     float u=clamp(age,0.,1.);
+    // All four corners share the lifetime fade. Clip only its zero
+    // endpoints, before head and tail take different ballistic paths.
+    if(u==0.||u==1.){
+      gl_Position=vec4(0.,0.,2.,1.);
+      return;
+    }
     vec3 bias=randomness.xyz;
     float s=sin(params.z),c=cos(params.z);
     bias.xz=mat2(c,s,-s,c)*bias.xz;

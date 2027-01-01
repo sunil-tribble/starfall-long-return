@@ -88,7 +88,7 @@ function layer(h,tone,points,angle,spread,depth,twist,flatten,phase,core=false){
   const offset=.5+.5*cos(phase*4.752);
   const light=(core?.57:.74)+.426*offset;
   const start=h.hair.position.length;
-  let a,b,margin,acrossShift,shade;
+  let a,b,margin,acrossShift,shade,peel,split;
   h.grid(h.hair,tone,1,rows,(u,_,j,i)=>{
     const {x,y,z,across,normal,r,t:v}=points[i];
     if(!j) {
@@ -98,15 +98,19 @@ function layer(h,tone,points,angle,spread,depth,twist,flatten,phase,core=false){
       const ripple=sin(arc*1.87+phase)+.416*sin(arc*3.36-phase);
       acrossShift=(core?.098:.343)*ripple*f;
       margin=depth*(.803+.241*f+.29*cos(arc*1.19+phase)+.173*sin(arc*2.02-phase));
+      // Taper each layer around its own centre. Collapsing them onto
+      // one vanishing point turns the airborne ends into spikes.
+      peel=core?0:points.fray*v*v;
+      split=.62*sin(arc*1.34+phase)+.29*cos(arc*2.17-phase);
       shade=light*(.61+.39*min(1,v*4.8))*(.916+.084*cos(phase+v*8));
     }
     const q=u*2-1;
     const envelope=(.916+.124*sin(10*v+phase)+.092*cos(17*v-phase))*(1-.27*v*v*offset);
-    const du=q*spread*envelope+acrossShift,dv=margin;
-    const dx=r*(a*du-b*dv),dy=flatten*r*(b*du+a*dv);
+    const du=r*(q*spread*envelope+acrossShift)+peel*split,dv=r*margin+peel*depth;
+    const dx=a*du-b*dv,dy=flatten*(b*du+a*dv);
     const s=offset<.5?u:1-u;
     // Negative U goes to the perforated half of the atlas at bake time.
-    const uv=core?-.091-.243*offset-.61*s:-.009-.982*s;
+    const uv=core?-.091-.243*offset-.61*s:-.009-.107*offset-(.754+.113*sin(phase))*s;
     // Stagger the visible ends without shortening the shared
     // spline. A card and its crossing layer separate in the last bend.
     const travel=v*(.937+.063*offset)+.052*(1-offset)*(1-v)
@@ -142,6 +146,9 @@ function lock(h,tone,path,scale,segments,flatten){
   const at=sections(path,steps,scale);
   const turn=(h.rand()-.5)*1.97,phase=h.rand()*tau;
   at.phase=phase;
+  const end=at[steps];
+  const fall=end.z>.15?.19*(.49-end.y):0;
+  at.fray=(h.id==='P13'||h.id==='K13')?width*limit(max(-end.z-.46,abs(end.x)-.36,fall)*3.6):0;
   const spread=.93+.19*h.rand(),depth=.67+.27*flatten;
   if(thick){
     layer(h,tone,at,.1,1.09,0,turn*.38,depth,phase,true);
@@ -243,9 +250,18 @@ export function growth({position:p,index:ix,uv}) {
   // The two vertices of a card row share its actual span. Encode it
   // in the tangent length so the material can undo the triangle seam
   // in the interpolated grain when a lock tapers or turns.
+  let lane=0;
   for(let i=0;i<shaft.length;i+=3){
     const u=uv[i/3*2];
-    if(u>.5&&u<1){
+    if(u>1){
+      // A single shaft has no sheet width. Give each new root a
+      // different lane in the dense atlas and retain it through the tip.
+      if(uv[i/3*2+1]===0)lane=(lane+.381966)%1;
+      const grain=.045+.41*lane;
+      orient(i,grain);
+      i+=3;
+      orient(i,grain);
+    }else if(u>.5){
       const span=max(.0001,Math.hypot(p[i+3]-p[i],p[i+4]-p[i+1],p[i+5]-p[i+2]));
       orient(i,span);
       i+=3;

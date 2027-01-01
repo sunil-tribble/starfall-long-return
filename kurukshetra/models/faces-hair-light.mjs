@@ -171,12 +171,14 @@ const sample=`
   gloss*=mix(.45,1.,step(.5,vStroke.z));
   pigmentScatter=(.006+.031*fibers.b)*(.33+1.91*polish)*(.38+.62*exposure);
   fiberTransmission=(.014+.038*fringe+.019*fringe*vUv.y)*(.078+2.24*polish)*(.057+.99*exposure);
-  float margin=.5-abs(lane*2.-1.5);
   float body=smoothstep(.108,.785,shafts.a);
-  if(vStroke.z>.5){
+  if(vStroke.z>.5&&!single){
+    // A lock can use a different slice of the atlas on each sheet.
+    // Feather at the physical edge, even when that slice cuts a fiber.
+    float margin=.5-abs(vStroke.x/max(vStroke.y,1.e-5));
     float span=smoothstep(0.,1.2,margin*cardWidth);
-    float tip=1.-smoothstep(.723,.994,vUv.y);
-    body*=span*tip*(1.-.24*vUv.y);
+    float tip=1.-smoothstep(.723+.08*max(hairSheen,0.),.994,vUv.y);
+    body*=span*tip*(1.-(.24-.19*max(hairSheen,0.))*vUv.y);
   }
   // Avoid a comb of ink-black cut ends at the forehead. Above the root
   // the same strand regains its full pigment before it catches the rim.
@@ -203,10 +205,9 @@ const widen=`
   if(uv.x>1.){
     float side=sign(uv.x-1.5);
     float radius=(abs(uv.x-1.5)-.001)*.03125;
-    // Individual strands have no transverse atlas coordinate. Trace a
-    // lane through the dense fibers in rest space so wind and camera
-    // movement cannot drag a highlight across the surface.
-    vUv.x=.193+dot(position,vec3(.041,.022,-.018))+.18*color.r/max(.0001,color.r+color.g+color.b);
+    // Neighbours must not catch identical glints, even where they
+    // cross. The rest tangent length carries the root's atlas lane.
+    vUv.x=length(shaft);
     float scale=length(modelViewMatrix[1].xyz)*projectionMatrix[1][1]/gl_Position.w;
     // Feather the widest flyaways without thinning the short stubble.
     float projected=min(radius,.00041+.39*radius)*scale*.5*hairViewport.w;
@@ -217,6 +218,7 @@ const widen=`
     vStroke=vec4(reach,projected,2.,exposure);
   }else if(uv.x>.5){
     vStroke.y=length(shaft);
+    vStroke.x=(step(.75,uv.x)-.5)*vStroke.y;
     vUv.x*=vStroke.y;
   }
 `;
@@ -273,10 +275,15 @@ class HairMaterial extends T.MeshStandardMaterial {
           // full coverage. Dyed horsehair keeps its original opacity.
           if(vStroke.z>.5)diffuseColor.a*=1.-grey*exposure*(single ? .32 : .17);
         #endif
-        // Only isolated fibers carry the full glint in a dense wave.
+        // Skin and close-packed roots block the grazing reflection.
+        // Leave a broad brown return there. A loose curl can catch a
+        // much brighter rim as it clears the head.
+        float loose=max(hairSheen,0.);
+        float lightAccess=exposure*exposure;
         gloss*=1.+(single ? .18 : -.14)*hairSheen;
-        pigmentScatter*=1.+.68*hairSheen;
-        fiberTransmission*=1.+.98*hairSheen;
+        gloss*=mix(1.,single ? .13+.56*lightAccess : .48+.59*exposure,loose);
+        pigmentScatter*=1.+hairSheen*(.68+loose*(1.29*exposure-.52));
+        fiberTransmission*=1.+hairSheen*(.98+loose*(.73*exposure-.36));
         tint=sqrt(max(diffuseColor.rgb,vec3(.00001)))*
           mix(mix(vec3(1.31,1.02,.94),vec3(1.84,.99,.53),hairSheen),vec3(.74,.83,.94),grey);
         // Light crossing pigmented hair loses more blue than light

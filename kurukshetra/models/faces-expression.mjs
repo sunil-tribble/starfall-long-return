@@ -1,4 +1,5 @@
 import {byId} from '../grand/champions.mjs';
+import {archerBreath} from './armor-duel.mjs';
 import {mandible} from './faces-mandible.mjs';
 import {expression,planes,sitter} from './faces-likeness.mjs';
 import {updateHair} from './faces-strands.mjs';
@@ -225,7 +226,7 @@ export function performance(h,look) {
   // under his brow, while Karna keeps his chin firm and eyes level.
   const poise=focused?.46:solar?.26:king?.115:clamp(.127-13*turn-.062*age);
   const ease=solar?.103:king?.208:clamp(turn*13);
-  const gaspOut=solar?.414:focused?.532:heavy?.766:.603;
+  const gaspOut=solar?.414:focused?.463:heavy?.766:.603;
   const pressure=focused?.112:solar?.026:.014;
   // Both lids stay sealed through the initial head whip. Karna holds
   // the blink a fraction longer, then catches up as his jaw yields.
@@ -282,8 +283,13 @@ export function performance(h,look) {
     const focus=clamp(.935*strain+.738*(1-strain)*follow+.769*brace+.513*dodge+.809*attack);
     // Follow the neck's inspiratory rise. The cheeks relax a fraction
     // later as air passes the teeth. Keep each soldier on his own clock.
-    const chest=(time+seed*6.089)*2.29+cast;
-    const inhale=.5+.5*sin(chest),vent=.5+.5*sin(chest-.48);
+    const bodyTime=time+seed*6.089,chest=bodyTime*2.29+cast;
+    let inhale=.5+.5*sin(chest),vent=.5+.5*sin(chest-.48);
+    if(aim){
+      const blend=aim*(1-fall);
+      inhale+=blend*(.5+.5*archerBreath(solar,bodyTime,cast)-inhale);
+      vent+=blend*(.5+.5*archerBreath(solar,bodyTime-.18,cast)-vent);
+    }
     const quiet=1-smooth(max(focus,aim,move,notice,victory,gesture,shock,recovery,release,exhale));
     const restingTension=poise*quiet*(.63+.37*inhale);
     const beat=Math.floor(t/cycle),tic=t-cycle*beat;
@@ -355,17 +361,22 @@ export function performance(h,look) {
     const smile=bhima?(.16+.123*vent-.067*focus+.568*grin-laugh)*(1-.92*shock):0;
     const rest=(.0003+.014*gasp+(bhima?0:.106*quiet*vent**3)+
       (.046+.067*inhale)*move+(.049+.121*gasp)*fatigue)*unclench+smile;
+    // Take air before the draw, narrowing to a seal as the arm loads.
+    const intake=duelist&&motion?.duel
+      ?(.072+(solar?.219:.193)*windup)*alert*(1-anchor)*(1-exhale)
+      :(archer?.083+.086*windup:.083)*alert;
     const air=((solar?.245:focused?.22:bhima?.132:.241)+.084*fatigue)*smooth((exhale-.23)/.77)+.057*breath+
-      .116*restAfter+.107*recovery+(archer?.083+.086*windup:.083)*alert;
+      .116*restAfter+.107*recovery+intake;
     // The masseter resists the initial blow, then the jaw drops as
     // the chest yields. Let it settle after the eyes have reopened.
     const recoilBreath=struck?hit*smooth((contact-(solar?.029:focused?.021:.019))/.084):shock**1.28;
-    const action=max(shout*attack,(solar?.823:focused?.784:.766)*recoilBreath);
-    // The short release flows into the longer exhalation. Switching to
-    // the stronger of the two makes the chin drop a second time.
+    const reflexOpen=intensity*(solar?.823:focused?.784:.766);
+    // The next draw can start mid-gasp. Ease through the release and
+    // the gasp in turn, or the jaw dips twice as one overtakes the other.
     const out=intensity*((gaspOut+.044*charged)*release+.081*aftershot);
     const airflow=duelist?out+(1-release)*air:max(out,air);
-    const open=clamp((rest+max(intensity*action,airflow))*(1-swagger))*(1-fall)+.142*fall;
+    const response=duelist?airflow+(reflexOpen-airflow)*recoilBreath:max(reflexOpen*recoilBreath,airflow);
+    const open=clamp((rest+max(intensity*shout*attack,response))*(1-swagger))*(1-fall)+.142*fall;
     const weight=skin.morphTargetInfluences;
     weight[0]=effort;
     weight[1]=open;
@@ -393,7 +404,7 @@ export function performance(h,look) {
       if(hairTargets.morph!==undefined)wind[hairTargets.morph]=clamp(.27+.24*sin(phase*2.4)+.14*move+.27*attack+
         .084*focus+.47*release+.31*hit+.53*dodge);
       if(hairTargets.jaw!==undefined)wind[hairTargets.jaw]=open;
-      updateHair(wind,hairTargets,t,seed,move,attack,cast,effort,lift,wince,hit);
+      updateHair(wind,hairTargets,t,seed,move,attack,cast,effort,lift,wince,hit,h.group.parent?.rotation);
     }
   };
 }

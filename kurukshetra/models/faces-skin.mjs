@@ -118,7 +118,7 @@ const face = `
   vec3 spread=mix(vec3(.17,.28,.41),vec3(.41,.28,.17),skinStress.z);
   vec3 tissue=mix(local,broad,spread);
   float whiskerInk=jaw*(1.-skinShape.w);
-  tissue+=clamp(paint-local,-.62*local,.29*local)*(.446+.80*whiskerInk);
+  tissue+=clamp(paint-local,-.62*local,.29*local)*(.596+1.037*whiskerInk);
   vec3 tone=mix(tissue,skinPigment.rgb*value/expected,.19);
   diffuseColor.rgb=mix(paint,tone*gain,mask);
   // Fade the stretched border under the ear and chin into the neck.
@@ -192,15 +192,21 @@ const face = `
   // Only the recessed lining stays dark. Fixed occlusion on both
   // outward-facing pads draws an outline even when the mouth opens.
   float pocket=innerLip*(1.-smoothstep(.306,.367,skinRest.z));
-  diffuseColor.rgb*=1.-vec3(.119,.18,.147)*pocket;
-  float surfaceExposure=1.-max(.959*innerLip,max(.98*cavity,.68*brow*dark));
+  // Near the seal, the portrait already carries a dark stripe. Light
+  // scattered through the adjacent cushion reaches the outward roll.
+  // Keep the return behind the teeth occluded even during a gasp.
+  float cushion=innerLip*smoothstep(.298,.36,skinRest.z);
+  diffuseColor.rgb+=max(vec3(0.),local*gain-diffuseColor.rgb)*(.71*cushion)
+                   +skinPigment.rgb*vec3(.066,.028,.021)*cushion;
+  diffuseColor.rgb*=1.-vec3(.106,.16,.139)*pocket;
+  float surfaceExposure=1.-max(.959*innerLip-.29*cushion,max(.98*cavity,.68*brow*dark));
   // Furrows fan towards the corners. The lower pad traps a narrow
   // strip of moisture, interrupted where a furrow meets the seal.
   float lipU=skinRest.x*(1.-2.24*lipRoll)+.0017*(cells.b-.5);
   vec4 grooves=texture2D(skinGrain,vec2(lipU*1.29,lipRoll*.182)+offset);
   float rib=clamp(1.69*(grooves.r-.51)+.53*(grooves.g-.32),-.36,.17);
   float crest=lip*(1.-smoothstep(.001,.011,abs(lipRoll+.013)))*smoothstep(-.17,.12,rib);
-  surfaceExposure*=1.-.41*lip+(.664+.59*parted)*crest-.118*press;
+  surfaceExposure*=1.-.41*lip+(.45+.45*parted)*crest-.118*press;
   surfaceExposure*=1.-.36*fluting*raised;
   float tension=smoothstep(.404,.558,contour.y);
   float strain=anatomy.r*(.114+.96*skinPigment.w*skinPigment.w+mix(.23,.47,tension)*skinStress.x);
@@ -224,14 +230,36 @@ const face = `
   surfaceExposure*=1.-.49*stubble-.43*socket;
   float damp=smoothstep(.298,.49,cells.g+.069*skinStress.x);
   float oil=anatomy.g*(.47+.74*damp)*(1.-.66*stubble)+.36*nasal;
+  // Preserve the broad irregularities of the sitter between close-up
+  // and medium shot. The low-frequency field survives once individual
+  // pores blur away. Keep specular breakup on the finer survey instead.
+  float cheekSkin=mask*front*(1.-lip)*(1.-nasal)*(1.-socket)*
+                  smoothstep(.217,.315,skinRest.y)*(1.-smoothstep(.416,.457,skinRest.y));
+  float mottling=dot(local-broad,skinWeights)/(.052+avg);
+  diffuseColor.rgb*=1.+cheekSkin*clamp(.376*mottling+.161*(cells.r-.51),-.21,.16);
+  oil*=1.-cheekSkin*clamp(1.34*measured.g,-.23,.32);
   float flush=anatomy.b-.47+.17*skinStress.x*anatomy.g-.23*socket;
   // The lower eyelid presses against the cheekbone in a flinch.
   float dxEye=abs(skinRest.x)-.134;
-  float lower=skinRest.y-.346-.123*abs(skinRest.x)-1.46*dxEye*dxEye;
-  float malar=smoothstep(.061,.131,abs(skinRest.x))*(1.-smoothstep(.203,.252,abs(skinRest.x)));
-  float crease=(.29+cheek)*malar*(1.-smoothstep(.001,.012,abs(lower)));
-  strain+=(.137*span+.235*raised)*fluting+.213*crease;
-  flush+=.17*raised*cheekRoll+.13*cheek*malar;
+  // Follow the sculpted trough under the lid. At rest the roll is
+  // broad. When the cheek rises it pinches a fine crease into the pad.
+  float lower=skinRest.y-.422+.017*exp(-198.*dxEye*dxEye)+.003*(cells.a-.5);
+  float malar=smoothstep(.061,.131,abs(skinRest.x))*(1.-smoothstep(.203,.252,abs(skinRest.x)))*front;
+  float pinch=malar*saturate(cheek+.34*skinStress.x);
+  float crease=(.173*malar+.94*pinch)*(1.-smoothstep(.001,.012-.005*pinch,abs(lower)));
+  float pad=pinch*(1.-smoothstep(.002,.021,abs(lower+.013)));
+  strain+=(.137*span+.235*raised)*fluting+.29*crease;
+  relief+=.11*pad-.19*crease;
+  flush+=.17*raised*cheekRoll+.22*pad;
+  // The mouth corner rolls inward under pull. Its surroundings stay
+  // matte while the lip turning out into the light picks up a wet edge.
+  float knot=1.-smoothstep(.04,.25,abs(lipCorner-.98));
+  float dimple=knot*front*(1.-smoothstep(.004,.029,abs(lipRoll)))*
+              saturate(-132.*skinTravel.z+45.*abs(skinTravel.x));
+  float roll=lip*saturate(112.*skinTravel.z-54.*skinTravel.y);
+  surfaceExposure*=(1.-.53*dimple)*(1.+.21*roll);
+  diffuseColor.rgb*=1.-.22*dimple+roll*vec3(.062,-.036,-.064);
+  relief-=.13*dimple;
 
   relief=clamp(relief-.36*measured.r,-.31,.29)*(.38+.33*anatomy.g);
   oil=clamp(oil-.32*measured.g+.37*crest+.19*parted-.12*press,0.,1.);
@@ -342,7 +370,7 @@ const micro = `
   // on the nose, cheekbone and brow. Keep the dry jaw diffusely lit.
   float film=skinProfile.y*(.84+.29*skinStress.x)*(.09+oil)*mask;
   float roughnessFactor=clamp(roughness+.048-.114*film-.09*(cells.g-.33)
-                         +.054*strain+.091*(1.-mask)-.083*lip,.362,.79);
+                         +.054*strain+.091*(1.-mask)-.062*lip,.362,.79);
   // Give the two reflections independent slopes. The broad lobe rests
   // on the ridges between folds. Moisture rounds over the finer pits.
   float foldHeight=(relief*.00073*mask-strain*.002+lip*rib*.0025)*resolution;
@@ -367,7 +395,7 @@ const micro = `
   float slick=saturate(film*.75);
   float ridgeTop=smoothstep(.27,.557,grain.r);
   surfaceExposure*=.72+.26*ridgeTop;
-  moisture=resolution*(.46*film*(.19+.74*ridgeTop)+.24*wet+.19*lip);
+  moisture=resolution*(.46*film*(.19+.74*ridgeTop)+.24*wet+.105*lip);
   oilWidth=mix(.384,.251,saturate(slick+.58*wet))+.063*(1.-fineDetail);
   float fuzzDensity=(1.-slick)*(1.-lip)*mask*(.31+cells.g);
 `;

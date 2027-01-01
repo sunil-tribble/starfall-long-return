@@ -24,7 +24,7 @@ function iris(bytes,i,r,x,y){
   const knot=sin(23*a+4*r)+.78*cos(41*angle-.6)+.57*sin(17*a-14*r);
   const crypt=bell(ridge-.076,.076)*smooth((knot-.37)*1.24);
   const fleck=bell(ridge-.041,.107)*smooth(2.13*cos(16*angle)+cos(9*angle)-1.78);
-  const rings=.142*bell(d-.732,.014)+.137*bell(d-.811,.016)+.13*bell(d-.866,.018);
+  const rings=.108*bell(d-.732,.014)+.093*bell(d-.811,.016)+.071*bell(d-.866,.018);
   const collar=bell(ridge+.008*knot,.022)*(.64+.36*cos(74*angle));
   const filament=cos(164*angle+1.69*sin(a*22)+3*outer-5*r)*cos(36*angle-4*r)
     +.67*sin(109*a+.56*cos(5*a)+r*28)+.39*cos(297*a-17*r);
@@ -39,11 +39,13 @@ function iris(bytes,i,r,x,y){
     -rings*smooth(.43+.79*cos(6*a+.41)+.27*knot)+.027*sin(a*3)+.069*fan+.086*filament;
   // The outer fibres terminate at uneven depths in a dark limbal ring.
   // Keep a broken edge even after the fine filaments have mipped away.
-  const limbus=1-.708*smooth((d-.738+.026*fan)/.236);
+  const limbus=1-.546*smooth((d-.727+.049*fan)/.259);
   const pigment=max(0,stroma)*limbus*(.45+.55*smooth((r-.337)/.224));
   const gold=.483*collar+.295*fleck+.121*(1-outer)+.156*smooth(tissue-.51);
-  const blend=smooth((r-.943+.007*cos(21*a)+.005*sin(37*a)+.006*fan)/.138);
-  const pupil=smooth((r-.303-.004*sin(36*a)-.006*cos(11*a))/.052);
+  // The translucent edge feathers over the sclera. Follow the broad
+  // bundles here so the outer ring survives without a hard circular cut.
+  const blend=smooth((r-.887+.009*cos(21*a)+.006*sin(37*a)+.018*fan)/.243);
+  const pupil=smooth((r-.301-.005*sin(36*a)-.008*cos(11*a))/.076);
   const fibers=pupil*(1-blend);
   bytes[i]=bytes[i]*blend+6*(1-blend)+fibers*(108*pigment+11+29*gold);
   bytes[i+1]=bytes[i+1]*blend+4*(1-blend)+fibers*(63*pigment+11+24*gold);

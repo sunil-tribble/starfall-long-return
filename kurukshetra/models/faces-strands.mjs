@@ -36,6 +36,8 @@ export function strands(h) {
     const shift=rand(),variation=.77+rand()*.37;
     // Strays along the crown silhouette need more samples than stubble.
     const crown=controls[0][1]>.693 && steps>14;
+    const tip=controls.at(-1);
+    const cheek=(h.id==='P13'||h.id==='K13')&&crown&&tip[2]>.19&&tip[1]<.53;
     const sections=steps>6?max(controls.length,Math.ceil((crown?1:.71)*steps)):steps;
     const path=comb(controls,sections);
     let t;
@@ -49,13 +51,17 @@ export function strands(h) {
       // A twisted fiber presents a changing width to the camera.
       // Vary its taper along the guide, so it never pulses with wind.
       const taper=(.118+1.065*sin(PI*v))*(1-v*v)*(.481+.105*sin(18*v+shift*tau));
-      const signed=(u*2-1)*radius*max(.01,taper),w=.018*signed;
+      const signed=(u*2-1)*radius*max(.01,taper)*(cheek?.88:1);
+      // Across the cheek the fine ends part and cross, including on
+      // the return where the underlying lock narrows almost to a point.
+      const slip=cheek?arc*v*(2.83-1.99*v)*(sin(11.7*v+shift*tau)+.51*cos(21.1*v-shift*tau)):0;
+      const w=.018*signed+slip;
       const wrinkle=.55*arc*sin(v*12+shift*tau)*sin(PI*v);
       return [p.x+w*across.x+normal.x*wrinkle,p.y+w*across.y+normal.y*wrinkle,
         p.z+w*across.z+normal.z*wrinkle,variation*(.64+.47*sin(PI*v)),edge(signed),v];
     },false);
     if(steps>8){
-      const clock=phase===undefined?shift*tau:phase+.29*(shift-.5);
+      const clock=phase===undefined?shift*tau:phase+(cheek?3.68:1.43)*(shift-.5);
       h.streams.push([start,hair.position.length,clock,phase===undefined?1.31:1.08,6]);
     }
   }
@@ -223,7 +229,8 @@ export function wind(h) {
   const [tie,ends]=h.plume||[-1,-1];
   const [braid,cuff]=h.plaits||[-1,-1];
   const quiver=h.id==='P13';
-  const poses=[p,shape,flutter,wave];
+  const turn=quiver||h.id==='K13'?Float32Array.from(p):null;
+  const poses=[p,shape,flutter,wave,turn];
   // Ease in and out of the wind shadow. Adjacent regions overlap at
   // the ear and cheek, where a hard switch creates a corner in a curl.
   const exposed=t=>{const v=limit(t);return v*v*(3-2*v);};
@@ -235,12 +242,16 @@ export function wind(h) {
     if(first>=braid&&first<cuff)continue;
     const jaw=first>=start&&first<end;
     const tied=first>=tie&&first<ends;
+    // The core leads each gust. The less tightly held outer layers
+    // trail it by different amounts but keep a common phase at the root.
     const clock=guide?.phase??offset,lag=.98*sin(clock)+.16*flex*sin(offset);
+    const delay=guide?.fray?flex*(.31+.24*sin(offset*2.77)):0;
     // Once clear of the head, a curled tip carries its whole length
     // with it. Sampling exposure at every bend would fold the hair on
     // itself where a loop turns back toward the ear.
     const tip=guide?.at(-1);
     const tx=tip?.x??p[last-3],ty=tip?.y??p[last-2],tz=tip?.z??p[last-1];
+    const forelock=turn&&!jaw&&tz>.19&&ty<.53&&p[first+1]>.66;
     const free=jaw?0:limit((-tz-.46)*3.8);
     const roll=4.1*ty+2.9*tx+1.8*tz;
     // Propagate by distance travelled, preserving the differing lag
@@ -260,7 +271,9 @@ export function wind(h) {
       const flight=exposed((abs(x)-.37)*2.86)*exposed((.22-z)*3.7);
       const trail=max(plume,flight,exposed((-z-.375)*1.56)*exposed((.75-y)*2.23));
       const side=exposed((abs(x)-.326)*4.87)*exposed((.896-y)*2.29);
-      const cheek=exposed((abs(x)-.129)*9)*exposed((.724-y)*3.11)*exposed((z-.133)*9);
+      // A fork can cross back under the eye. Carry its exposure from
+      // the outer cheek through the return instead of pinning that tip.
+      const cheek=exposed((abs(x)-.077)*8.1)*exposed((.724-y)*3.11)*exposed((z-.133)*9);
       const lift=exposed((y-.931)*4.47)*exposed((-z+.29)*4.1);
       const crest=h.gear?.hair==='crest'||first>=h.eyebrows[1]?exposed((y-1)*3.12)*.71:0;
       const temple=exposed((abs(x)-.232)*6)*exposed((.479-y)*4)*exposed((z-.061)*7);
@@ -279,7 +292,7 @@ export function wind(h) {
       // cheek. Pushing it through skin makes the tip reappear detached.
       const clearance=1-.93*cheek;
       const dz=-sway*(.121+.033*cos(7*height-5*cross)-.028*flex*curl)*clearance;
-      const phase=drift-1.51*v-1.31*distance+(.37+.58*free)*lag;
+      const phase=drift-(1.51+delay)*v-1.31*distance+(.37+.58*free)*lag;
       const phase2=phase-2.13*distance-.724*v+clock+.51*v*flex*sin(offset);
       const loose=sway*(.774+.38*flex)*(1-.18*free);
       const c=cos(phase),s=sin(phase),e=cos(phase2),f=sin(phase2);
@@ -291,12 +304,26 @@ export function wind(h) {
       const fx=loose*(.077*c+.02*f)-.66*out,wx=loose*(.077*s-.02*e)+.66*up;
       const fy=loose*(.061*s-.03*e)+up,wy=out-loose*(.061*c+.03*f);
       const fz=loose*(.042*c+.024*e)*clearance,wz=loose*(.042*s+.024*f)*clearance;
+      // Hanging hair swings across the cheek when the head turns.
+      // Bow the middle of the lock away from the eye and ease the
+      // free end into the wind shadow at the side of the nose.
+      const swing=forelock?exposed((v-.12)*1.51)*exposed((abs(x)-.079)*8.04):0;
+      const bend=swing*(.025+.006*sin(8.1*v+clock)+.005*flex*cos(offset));
+      // The outer fork sweeps across the projecting cheekbone at
+      // full roll. Keep that arc clear in the rest and all wind poses.
+      const drape=forelock&&quiver&&tx<0?exposed((v-.28)*3.5)*max(0,.347-z)*.91:0;
       for(let k=j;k<j+stride;k+=3){
         // A gust moves the whole cross-section. Unequal offsets on
         // its edges would stretch it into a flat ribbon at a tight bend.
         shape[k]+=dx;shape[k+1]+=dy;shape[k+2]+=dz;
         flutter[k]+=fx;flutter[k+1]+=fy;flutter[k+2]+=fz;
         wave[k]+=wx;wave[k+1]+=wy;wave[k+2]+=wz;
+        if(drape)for(const pose of poses)pose[k+2]+=drape;
+        if(swing){
+          turn[k]+=bend;
+          turn[k+1]+=swing*(.014*cos(6.4*v+clock)-.006);
+          turn[k+2]+=.003*swing;
+        }
         if(quiver&&!jaw&&p[k+2]<-.08)steer(poses,k,v,tied);
       }
     }
@@ -306,6 +333,7 @@ export function wind(h) {
   h.hair.morph=shape;
   h.hair.flutter=flutter;
   h.hair.wave=wave;
+  if(turn)h.hair.lift=turn;
   browMotion(h);
 }
 
@@ -374,7 +402,7 @@ export function roots(h) {
 
 // Evaluate both quadratures from the same animation clock. A replay
 // can change direction without leaving the tips in a future pose.
-export function updateHair(wind,targets,t,seed,move,attack,cast,effort,lift,wince,hit) {
+export function updateHair(wind,targets,t,seed,move,attack,cast,effort,lift,wince,hit,head) {
   if(targets.brow!==undefined)wind[targets.brow]=effort-.76*lift-.24*wince;
   if(targets.flutter===undefined)return;
   const phase=3.68*t+.618*sin(1.77*t+seed)+.44*sin(.713*t+.91*seed)+.34*seed;
@@ -382,6 +410,12 @@ export function updateHair(wind,targets,t,seed,move,attack,cast,effort,lift,winc
   const surge=Math.exp(-(((cast-.753)/.087)**2));
   const recoil=Math.exp(-(((cast-.89)/.071)**2));
   const force=gust+.173*move+.234*attack+.165*hit;
+  if(targets.lift!==undefined){
+    // Resolve gravity in the current head frame. An unmounted portrait
+    // has neutral rotation. No previous frame is needed when seeking.
+    const tilt=head?-4.6*head.z-2.8*head.y+1.52*head.x:0;
+    wind[targets.lift]=Math.tanh(tilt+.43*sin(1.56*phase)+.37*surge-.33*recoil);
+  }
   // Release pushes loose lengths back and lets them overshoot once.
   // An analytic impulse also stays deterministic on frame seeks.
   wind[targets.flutter]=sin(phase)*force+.084*sin(6.96*t+seed)-.23*hit+.34*surge-.12*recoil;
