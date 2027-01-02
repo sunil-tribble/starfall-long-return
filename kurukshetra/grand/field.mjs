@@ -11,6 +11,7 @@ import { HeroEffects } from './field-hero-effects.mjs';
 import { HeroRigs } from './field-hero-rig.mjs';
 import { BattleEffects } from './field-effects.mjs';
 import { DivinePowers } from './field-powers.mjs';
+import { bounce, preload } from '../models/cast.mjs';
 
 const T = globalThis.THREE;
 const clamp = (x, a, b) => Math.max(a, Math.min(x, b));
@@ -95,6 +96,8 @@ export class GrandField {
       landscape(scene, renderer, size, { grand: true, tiles: [] }),
       terrainTexture('monsoon.webp'),
       terrainTexture('plain.webp'),
+      // The two manifestations are built before anyone calls for them.
+      preload(['P17', 'K17']),
     ]);
     this.key = key;
     scene.background.set(0xd99566);
@@ -105,10 +108,11 @@ export class GrandField {
     const ambient = scene.children.find(o => o.isHemisphereLight);
     ambient.groundColor.setRGB(.58,.36,.23);
     ambient.intensity = .39;
+    bounce.value.setRGB(.42,.27,.17);
     this.sky = horizon(scene, size, renderer, sky, clay);
     this.fill = new T.DirectionalLight(0xd3e2ff, 0);
     scene.add(this.fill, this.fill.target);
-    this.heroes = new HeroRigs(scene, cinema);
+    this.heroes = new HeroRigs(scene, cinema, renderer);
     this.effects = new BattleEffects(scene);
     this.powers = new DivinePowers(scene);
     this.ranks = new Ranks(scene, this.capacity, this.effects, renderer);
@@ -118,15 +122,20 @@ export class GrandField {
     const build = async () => {
       const rigs = this.rigs.filter(Boolean);
       await this.ranks.prepare(rigs, this.heroes);
+      await this.heroes.rehearse();
       await this.ranks.prepareCloseups(rigs);
     };
     await Promise.all([
       prepareMetalwork(renderer),
-      loadBattlePortraits(),
+      // Castings bring their own faces. The paintings are for the sculpted
+      // heads of a browser that cannot unpack a casting.
+      globalThis.DecompressionStream ? undefined : loadBattlePortraits(),
       scheduler?.postTask ? scheduler.postTask(build, { priority: 'background' }) : build(),
     ]);
     await preparePortraits(renderer);
-    const horse = this.rigs.find((r) => r?.unit.id === 'K04')?.ranks[4].body;
+    // Summoned cavalry rides in the sharpest coat its casting has.
+    const cavalry = this.rigs.find((r) => r?.unit.id === 'K04')?.ranks;
+    const horse = cavalry?.[cavalry.at(-1).body.material.map ? cavalry.length - 1 : 4].body;
     this.heroEffects = new HeroEffects(scene, horse, this.sky.noiseMap);
     this.ranks.dust = this.heroEffects;
     // Three r147 skips GPU draws at zero instances. Issue a single instance

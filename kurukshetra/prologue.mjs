@@ -2,6 +2,7 @@ import {create, spawn, step, DT} from './sim.mjs';
 import {light} from './light.mjs';
 import {ground} from './ground.mjs';
 import {model} from './models/index.mjs';
+import {preload} from './models/cast.mjs';
 import {Ranks} from './grand/field-ranks.mjs';
 import {effects} from './fx.mjs';
 import {particles} from './src/field/particles.mjs';
@@ -94,6 +95,8 @@ function advance({s,actors},t,fx,camera){
 
 async function army(scene,actors){
   const ranks=new Ranks(scene,actors.size), groups=new Map(), heroes={};
+  const leads=[...actors.values()].filter(({u})=>u.hero).map(({u})=>u.code);
+  await preload([...leads,'P17'],'near');
   function cast(code,height){
     const m=model(code,2);
     m.scale.setScalar(height/m.userData.size.y);

@@ -3,6 +3,7 @@ import {byId} from '../grand/champions.mjs';
 import {complexion} from './faces.mjs';
 import {bodySkin} from './faces-skin.mjs';
 import {finishes,burnish} from './armor-patina.mjs';
+import {portraitTone} from './cast.mjs';
 const T = globalThis.THREE;
 
 // Shoulder width, plate, enamel, inlay, gem, guard shape and optional ceramic stock.
@@ -67,6 +68,17 @@ export function forge(id,detail){
   // Tiny pieces such as knuckles stay in the armor batch. Neck and
   // upper arms keep a dedicated skin shader on the close rig.
   const skinDetail=high?bodySkin(id,complexion(id),true):skin;
+  // Bare hands match a cast portrait.
+  const tone=portraitTone(id);
+  if(tone){
+    skin.color.setRGB(...tone);
+    if(skinDetail!==skin){
+      // Its creases and pores absorb about half the light.
+      skinDetail.color.setRGB(...tone).multiplyScalar(1.9);
+      const {r,g,b}=skinDetail.color;
+      skinDetail.pigment.set(r,g,b,skinDetail.pigment.w);
+    }
+  }
   if(device){
     gold.color.set(inlay);
     lens.color.set(jewel);lens.emissive.set(jewel);

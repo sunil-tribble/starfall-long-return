@@ -2,6 +2,7 @@ import { detailLevels, orbitalSurface } from '../src/field/lod.mjs';
 
 import { skinShader, stride } from './field-palette.mjs';
 import { finish } from '../models/index.mjs';
+import { bounce, finishFor } from '../models/cast.mjs';
 import { skinGrain, skinRelief } from '../models/faces-skin-texture.mjs';
 
 const T = globalThis.THREE;
@@ -100,7 +101,12 @@ const pose =
         else blend=1.-smoothstep(0.,.45,motion.w);
       }
     #endif
-    if(joint==fixedJoint && blend==0.){
+    #ifdef CAST_BLEND
+      bool fixedPart=false;
+    #else
+      bool fixedPart=joint==fixedJoint;
+    #endif
+    if(fixedPart && blend==0.){
       posedNormal=normalize(posedNormal);
     }else{
       vec3 next=p, otherNormal=posedNormal;
@@ -174,7 +180,7 @@ const scatter = `
   #define RE_Direct illuminateRank
 `;
 
-export function material(rig, air, haze, palette, faces) {
+export function material(rig, air, haze, palette, faces, textures, arms) {
   const uniforms = {
     ...air,
     palette: { value: palette },
@@ -205,7 +211,8 @@ export function material(rig, air, haze, palette, faces) {
         vec3 warm = vec3(1.,.84,.58);
         vec3 pigment = weathered(color,position.y);
         vec3 glint = mix(vec3(.24),pigment,surface.x);
-        vec3 lit = pigment*(mix(vec3(.18,.12,.11),vec3(.58,.68,.88),sky) + warm*diffuse*1.71);
+        vec3 lit = pigment*(mix(vec3(.18,.12,.11),vec3(.58,.68,.88),sky) + warm*diffuse*1.71
+          + vec3(.42,.27,.17)*max(0.,-n.y));
         lit += glint*(specular*warm*3.8 + rim*vec3(.22,.38,.64));
         lit += lamp*surface.z*(1.+motion.w);
         vec4 clip = projectionMatrix*viewMatrix*vec4(world,1.);
@@ -230,8 +237,10 @@ export function material(rig, air, haze, palette, faces) {
   // In close views sample the same environment probe and per-panel PBR
   // finish as the articulated models. This keeps joints, unselected peers
   // and the focal subject under one light rig.
-  const metal = finish();
+  const metal = textures ? finishFor(textures, arms, '', palette.userData.veil) : finish();
+  if (textures) metal.defines = { ...metal.defines, CAST_FIELD: 1 };
   metal.userData.palette = uniforms.palette;
+  metal.customProgramCacheKey = () => (textures ? 'cast rank' : 'rank') + !!palette.userData.portraits;
   const prepare = metal.onBeforeCompile;
   metal.onBeforeCompile = (shader) => {
     prepare(shader);
@@ -239,7 +248,12 @@ export function material(rig, air, haze, palette, faces) {
     shader.vertexShader =
       pose +
       shader.vertexShader
-        .replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb=weathered(vColor.rgb,position.y);')
+        .replace('#include <color_vertex>', textures
+          ? `#include <color_vertex>
+            // Two samples recover the actor's own tint and the dust.
+            vDust=weathered(vec3(0.),position.y);
+            vTint=weathered(vec3(1.),position.y)-vDust;`
+          : '#include <color_vertex>\nvColor.rgb=weathered(vColor.rgb,position.y);')
         .replace(
           '#include <beginnormal_vertex>',
           `
@@ -249,6 +263,20 @@ export function material(rig, air, haze, palette, faces) {
       `
         )
         .replace('#include <begin_vertex>', 'vec3 transformed=world;');
+    if (!textures) {
+      shader.uniforms.castBounce = bounce;
+      shader.fragmentShader = 'uniform vec3 castBounce;\n' + shader.fragmentShader.replace('#include <aomap_fragment>', `
+        #include <aomap_fragment>
+        reflectedLight.indirectDiffuse+=material.diffuseColor*castBounce
+          *max(0.,-inverseTransformDirection(normal,viewMatrix).y);`);
+    }
+    if (textures) {
+      shader.vertexShader = 'varying vec3 vTint,vDust;\n' + shader.vertexShader;
+      shader.fragmentShader = 'varying vec3 vTint,vDust;\n' + shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        'diffuseColor.rgb=diffuseColor.rgb*vTint+vDust;'
+      );
+    }
     if (palette.userData.portraits) {
       shader.vertexShader = shader.vertexShader.replace(
         '#include <morphtarget_vertex>',
@@ -310,7 +338,8 @@ export function material(rig, air, haze, palette, faces) {
     uniforms.rankSkin = { value: skinGrain() };
     uniforms.rankRelief = { value: skinRelief() };
   }
-  const { landmarks } = palette.userData;
+  const { landmarks, blended } = palette.userData;
+  if (blended) for (const m of [plate, cast, metal]) m.defines = { ...m.defines, CAST_BLEND: 1 };
   if (landmarks) {
     for (const [name, value] of Object.entries(landmarks)) uniforms[name] = { value };
     for (const m of [plate, cast, metal]) m.defines = { ...m.defines, FOOT_SOLDIER: 1 };

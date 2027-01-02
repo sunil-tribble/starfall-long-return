@@ -1,21 +1,28 @@
 import {ready,reaction,fallPose,recover,sightline} from './armor-duel.mjs';
 import {heroHead,soldierHead} from './faces.mjs';
+import {castHead} from './cast-heads.mjs';
 import {maceGesture} from './faces-expression.mjs';
 import {bowRig} from './armor-archery.mjs';
 import {ease,performanceFor} from './armor-casts.mjs';
 import {forge,group,sides,vec,pi,sin,cos} from './armor-forge.mjs';
 import {helmet} from './armor-helmets.mjs';
 import {cuirass,pauldron,backRig} from './armor-body.mjs';
-import {regalia} from './armor-drapery.mjs';
+import {banners,regalia} from './armor-drapery.mjs';
+import {burden} from './armor-burdens.mjs';
 import {arm,leg} from './armor-limbs.mjs';
 import {carry,clavicle,alignHead} from './armor-motion.mjs';
 import {troopMotion} from './troop-motion.mjs';
 import {blade as talwar,buckler,sceptre} from './armor-arsenal.mjs';
-import {crossbow,gada,mystic,shield,spear,sword} from './armor-weapons.mjs';
+import {crossbow,gada,mystic,quiver,shield,spear,sword} from './armor-weapons.mjs';
 
 const T=globalThis.THREE;
-export function build(id,detail=2){
+// A casting supplies its own body. Then only the pivots, the weapons, the
+// hands around them and a champion's head are built here. In the ranks a
+// casting keeps its own hands too.
+const still=()=>{};
+export function build(id,detail=2,bare=false){
   const F=forge(id,detail);
+  F.bare=bare;
   const {hero,type,K,shade,heavy,archer,n,weapon,bulk}=F;
   const staff=id==='K21',pole=weapon==='spear'||staff,blade=weapon==='sword';
   const guard=id==='P20'||id==='K22'||id==='P25'||id==='K20';
@@ -27,23 +34,29 @@ export function build(id,detail=2){
   const head=joint(body,[0,2.806,.112]);
   const trunk=group(chest);
   trunk.scale.set(bulk,1,bulk);
-  const fitBody=cuirass(trunk,F);
-  if(type===5||id==='K16')backRig(trunk,F);
-  const face=hero?heroHead(id,detail):soldierHead(id,detail);
+  const fitBody=bare?null:cuirass(trunk,F);
+  if(bare&&id==='P13')quiver(group(trunk,[0,.06,-.16]),F);
+  if(!bare&&(type===5||id==='K16'))backRig(trunk,F);
+  const face=hero?castHead(id,detail)??heroHead(id,detail):bare?new T.Group():soldierHead(id,detail);
   head.add(face);
-  const crest=hero?null:helmet(head,F);
-  const silks=regalia(hip,chest,F);
+  if(face.userData.wear){
+    face.userData.wear(chest,[0,2.781,.154]);
+    root.userData.portrait=face;
+  }
+  const crest=hero||bare?null:helmet(head,F);
+  const silks=!bare?regalia(hip,chest,F):hero?burden(chest,F)||still:banners(hip,chest,F);
   const legs=sides.map(s=>leg(root,s,F));
   const arms=sides.map(s=>{
     const open=conjurer||(s===1&&(staff||id==='P23'));
     const handRig=arm(body,s,open,F);
     const shoulder=joint(body);
-    const articulate=pauldron(shoulder,s,F);
+    const articulate=bare?null:pauldron(shoulder,s,F);
     const socket=vec([1.082*bulk*s,2.326,0]);
     const guide=vec([s,-1,-.6]);
     return {...handRig,shoulder,socket,guide,articulate,s};
   });
   const [right,left]=arms;
+  if(bare)root.userData.hands=arms.map(a=>a.grip);
   const R=right.hand,L=left.hand;
   const wheels=[];
   const castPose=hero?performanceFor(F):null;
@@ -55,6 +68,10 @@ export function build(id,detail=2){
   sockets.leftShoulder=left.upper;
   sockets.leftElbow=left.lower;
   root.userData.sockets=sockets;
+  root.userData.frame={hip,chest,head,
+    armR:right.upper,foreR:right.lower,handR:R,thighR:legs[0].thigh,shinR:legs[0].shin,footR:legs[0].foot,
+    armL:left.upper,foreL:left.lower,handL:L,thighL:legs[1].thigh,shinL:legs[1].shin,footL:legs[1].foot,
+    padR:right.shoulder,padL:left.shoulder};
   if(!hero){
     chest.userData.rankRole='chest';
     head.userData.rankRole='head';

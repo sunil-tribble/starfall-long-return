@@ -2,15 +2,19 @@ import { rankPose } from '../src/field/formation-render.mjs';
 import { DT } from '../src/mission/state.mjs';
 import { release, strikeWeight } from '../models/armor-casts.mjs';
 import { sightline } from '../models/armor-duel.mjs';
+import { understudy } from '../models/cast-heads.mjs';
 import { strideLength } from '../models/footwork.mjs';
 import { model } from '../models/index.mjs';
 import { departure, heroBearing } from './field-heroes.mjs';
 import { duelPose, celebration } from './field-duel-rig.mjs';
-import { powerState } from './power-rules.mjs';
+import { powerSpec, powerState } from './power-rules.mjs';
+import { Closeups } from './field-closeups.mjs';
 import { impact, pressureTicks, recoil } from './field-astra-recoil.mjs';
 
 const T = globalThis.THREE;
 const recovery = 0.7 / DT;
+// Seconds in which a champion gets ready for the camera.
+const notice = 4.5;
 
 function figure(unit, detail) {
   const root = model(unit.id, detail);
@@ -42,8 +46,9 @@ export function sequence(cast, tick) {
 }
 
 export class HeroRigs {
-  constructor(scene, cinema = false) {
+  constructor(scene, cinema = false, renderer) {
     this.cinema = cinema;
+    this.closeups = new Closeups(renderer);
     this.stage = new T.Group();
     scene.add(this.stage);
     this.floor = scene.userData.surfaceHeight;
@@ -75,6 +80,20 @@ export class HeroRigs {
       rig.full.visible = true;
       this.stage.add(rig.full);
     }
+  }
+
+  // The film opens on the two archers. In command nobody knows who will
+  // come close first, so a blank face stands in for him.
+  async rehearse() {
+    if (this.cinema) await this.closeups.rehearse(this.heroes.filter(({ unit }) => unit.slot === 0));
+    else this.stage.add(understudy());
+  }
+
+  // In Cinema every divine power has its appointed second.
+  expects(a, side, slot, tick) {
+    if (!this.cinema || powerState(a, side, slot)) return false;
+    const due = powerSpec(side, slot).at - (tick - (a.duelDelay || 0)) * DT;
+    return due > 0 && due < notice;
   }
 
   // Rank visibility is resolved after targeting. A caster off camera still
@@ -124,7 +143,10 @@ export class HeroRigs {
         sockets.center.set(pose.x, pose.base + 0.5 * unit.high, pose.z)
       );
       const subject = field.focalActor === id || field.focalTarget === id;
-      rig.hero = rig.duelist || (subject && d < 30) || (unit.high * focal) / d > 116 ? rig.full : rig.distant;
+      const tall = (unit.high * focal) / d;
+      rig.hero = rig.duelist || (subject && d < 30) || tall > 116 ? rig.full : rig.distant;
+      if (rig.duelist || (subject && d < 30) || tall > 300 || this.expects(a, side, unit.slot, tick))
+        this.closeups.ask(rig);
       if (rig.cast) {
         pose.yaw = heroBearing(rig.cast, rig);
         if (tick < rig.cast.root) pose.speed = 0;
@@ -132,6 +154,7 @@ export class HeroRigs {
       if (field.filming && field.focalActor === id && Number.isFinite(field.heroYaw))
         pose.yaw = field.heroYaw;
     }
+    this.closeups.step();
     // Both head matrices must describe this tick before either face acts.
     // Leaving the victory and collapse poses unpaired preserves their eyelines.
     const paired = duel && !duel.end && duel.ids.every(id => field.actors[id].duelist);

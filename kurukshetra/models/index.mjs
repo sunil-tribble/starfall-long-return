@@ -9,6 +9,7 @@ import { build as beasts } from "./beasts.mjs";
 import { build as fleet } from "./fleet.mjs";
 import { build as machines } from "./machines.mjs";
 import { build as palaces } from "./palaces.mjs";
+import { castFor, castModel, dress } from "./cast.mjs";
 const T = globalThis.THREE;
 T.ColorManagement.legacyMode = false;
 const builders = {
@@ -27,9 +28,22 @@ const builders = {
   17: divine,
 };
 
-function sculpt(id, detail, side) {
-  const factory = byId[id] ? armor : builders[+id.slice(1)];
-  const raw = factory ? factory(id, detail) : palaces(id, side, detail);
+const factoryOf = (id) => (byId[id] ? armor : builders[+id.slice(1)]);
+
+// A figure is the meta record of a painted casting that wears this rig. The
+// recorded bounds of the full sculpt keep its scale and its stride.
+function sculpt(id, detail, side, figure) {
+  const factory = factoryOf(id);
+  const raw = figure?.box ? armor(id, detail, castFor(id).near && detail > 1 ? "near" : "rank") : factory ? factory(id, detail) : palaces(id, side, detail);
+  // Painted castings bring their own shading. The volume bake would clone
+  // their materials and lose the shader that reads their sheets.
+  const { portrait, casting } = raw.userData;
+  const castings = portrait ? [portrait] : [];
+  raw.traverse((o) => {
+    if (o.isSkinnedMesh) castings.push(o);
+  });
+  const apart = castings.map((o) => [o, o.parent]);
+  for (const [o] of apart) o.removeFromParent();
   if (detail === 2) {
     // Starfall's volume bake shades the seams under armor. Preserve pigments
     // already painted by the sculptor and keep shared source geometry clean.
@@ -50,7 +64,10 @@ function sculpt(id, detail, side) {
       }
     }
   }
-  const box = new T.Box3().setFromObject(raw),
+  for (const [o, parent] of apart) parent.add(o);
+  const box = figure?.box
+      ? new T.Box3(new T.Vector3(...figure.box[0]), new T.Vector3(...figure.box[1]))
+      : new T.Box3().setFromObject(raw),
     c = box.getCenter(new T.Vector3()),
     size = box.getSize(new T.Vector3());
   const k = 1 / Math.max(size.x, size.y, size.z),
@@ -63,6 +80,9 @@ function sculpt(id, detail, side) {
   pivot.add(raw);
   root.userData.animate = raw.userData.animate ?? (() => {});
   if (raw.userData.sockets) root.userData.sockets = raw.userData.sockets;
+  if (raw.userData.hands) root.userData.hands = raw.userData.hands;
+  root.userData.portrait = portrait;
+  root.userData.casting = casting;
   root.userData.size = size.multiplyScalar(k);
   root.updateMatrixWorld(true);
   return root;
@@ -114,14 +134,14 @@ function batch(parent, meshes, detailed = false) {
           : (a.color ?? { r: 1, g: 1, b: 1 }),
       e = a.emissive;
     const intensity = e ? Math.max(e.r, e.g, e.b) * (a.emissiveIntensity ?? 1) : 0;
-    const { rims, band, temper, course } = obj.userData;
+    const { rims, band, temper, course, heat } = obj.userData;
     for (let j = 0; j < position.count; j++) {
       if (inlay) {
         const i = v * 4;
         inlay[i] = a.userData.craft ?? 0;
         inlay[i + 1] = rims ? rims[course ? j % course : Math.floor(j / band)] : 114;
         inlay[i + 2] = temper ?? 0;
-        inlay[i + 3] = color ? 255 * Math.min(1, color.getX(j)) : 255;
+        inlay[i + 3] = color && !heat ? 255 * Math.min(1, color.getX(j)) : 255;
       }
       const o = v++ * 3;
       p.fromBufferAttribute(position, j).applyMatrix4(mat).toArray(pos, o);
@@ -131,7 +151,7 @@ function batch(parent, meshes, detailed = false) {
       col[o + 2] = tint.b * (color ? color.getZ(j) : 1);
       surface[o] = a.metalness ?? 0.2;
       surface[o + 1] = a.roughness ?? 0.5;
-      surface[o + 2] = intensity;
+      surface[o + 2] = heat ? intensity * heat[j] : intensity;
     }
   }
   const geom = new T.BufferGeometry();
@@ -159,7 +179,9 @@ chased.onBeforeCompile = (shader) => {
 };
 chased.defines = { ...chased.defines, ASTRA_CHASED: 1 };
 export function model(id, detail = 1, side = 0) {
-  const root = sculpt(id, detail, side),
+  const figure = castFor(id)?.meta;
+  if (figure && !figure.box && factoryOf(id) !== divine) return castModel(id);
+  const root = sculpt(id, detail, side, figure),
     groups = new Map();
   // Keep the actual pivots referenced by animation closures. Static trim between
   // two pivots is welded in the upper pivot's rest space.
@@ -191,10 +213,22 @@ export function model(id, detail = 1, side = 0) {
     for (const o of meshes) o.removeFromParent();
     joint.add(mesh);
   }
+  if (figure?.box) dress(root, id);
+  // A champion on the field trades the surface of the ranks for the
+  // Armory's while the camera is on him. Nothing else is rebuilt.
+  const { casting, portrait } = root.userData;
+  const wear = root.userData.wear ?? casting?.userData.refine, shed = root.userData.shed ?? casting?.userData.shed;
+  if (wear || portrait) {
+    root.userData.refine = (tier) => {
+      const body = wear ? wear(tier) : true;
+      return (portrait?.userData.refine(tier) ?? true) && body;
+    };
+    root.userData.shed = (tier) => { shed?.(tier); portrait?.userData.shed(tier); };
+  }
   return root;
 }
-export function modelGeometry(id, detail = 0, side = 0, capture) {
-  const root = sculpt(id, detail, side),
+export function modelGeometry(id, detail = 0, side = 0, capture, figure) {
+  const root = sculpt(id, detail, side, figure),
     meshes = [];
   root.traverse((o) => {
     if (o.isMesh) meshes.push(o);

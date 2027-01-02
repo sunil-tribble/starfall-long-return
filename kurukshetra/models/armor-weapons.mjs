@@ -11,7 +11,8 @@ export function shield(g,F){
   const {id,n,high,mid,blue,ivory,gold,light,brass,leather,energy,hem,
     ring,orb,stud,shell,leaf,lotus,thread,rod,seal}=F;
   const royal=id==='P15';
-  const d=group(g,[0,0,.371]);
+  // A casting's own fist reaches further into the bowl.
+  const d=group(g,[0,0,F.bare==='rank'?.53:.371]);
   if(!royal)d.userData.rankShield=true;
   const bowl=group(d,[0,0,0],[pi/2,0,0]);
   shell(bowl,brass,[[-.16,1.428],[-.151,1.485],[-.095,1.527],[.099,1.527],[.137,1.47],[.108,1.294]],n(64,28,12));

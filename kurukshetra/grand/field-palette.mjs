@@ -70,7 +70,7 @@ function driveSockets(root) {
 // Retain the moving regions on the flattened infantry model. The first
 // byte selects legs, torso, head, crest, streamer, hem or grip. The second is
 // distance from the fabric pin. The last two identify gear and livery.
-function infantryRegions(geo, root, meshes, id) {
+export function infantryRegions(geo, root, meshes, id) {
   const head = root.userData.sockets?.head;
   if (head?.userData.rankRole !== 'head') return;
   const guard = id.endsWith('02');
@@ -152,8 +152,8 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0, ranks = fa
   geo.userData.drives = driveSockets(root);
   geo.userData.strideLength = strideLength(id, root.children[0].scale.x);
   const landmarks = infantryRegions(geo, root, meshes, id);
-  const horse = id.endsWith('04');
-  const styles = ranks && (landmarks || horse || id.endsWith('09')) ? rankStyles : 1;
+  const mounted = id.endsWith('04') || id.endsWith('09');
+  const styles = ranks && (landmarks || mounted) ? rankStyles : 1;
   // The batch's concatenation order is also the joint stream ordering. Keep
   // one transform per animated ancestor, regardless of the number of rivets.
   const joint = new Float32Array(geo.attributes.position.count),
@@ -199,14 +199,36 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0, ranks = fa
   // Rigid parts stay inside the union of their posed boxes, even between
   // palette rows. Infantry also deform in the shader and need a wider bound.
   const boxes = ranks && !landmarks && joints.map(() => new T.Box3());
-  const bounds = boxes && new T.Box3();
-  const box = boxes && new T.Box3();
   if (boxes) {
     const point = new T.Vector3();
     for (let i = 0; i < joint.length; i++) {
       boxes[joint[i]].expandByPoint(point.fromBufferAttribute(geo.attributes.position, i));
     }
   }
+  // The batch owns the vertices. Retain just the animation pivots for
+  // live Cinema shots, avoiding another full model per portrait.
+  for (const mesh of meshes) if (!mesh.userData.joint && !mesh.children.length) mesh.removeFromParent();
+  const palette = track(geo.userData, { id, root, joints, landmarks, styles, boxes, liveSlots, ranks, renderer });
+  // The normalized root never moves. Its hull panels have no animated
+  // ancestor and every row, including live portraits, is the identity.
+  palette.userData.fixedJoint = slots.get(root) ?? -1;
+  if (inlay) {
+    geo.setAttribute('inlay', inlay);
+    geo.userData.portraits = palette.userData.portraits = portraits;
+  }
+  geo.addEventListener('dispose', () => palette.dispose());
+  return geo;
+}
+
+// Sample every looping motion of one set of pivots into a float texture.
+// The inverse takes each joint's vertices out of the stance they rest in.
+export function track(record, {
+  id, root, joints, landmarks, styles, boxes, liveSlots, ranks, renderer,
+  inverse = joints.map((node) => node.matrixWorld.clone().invert()),
+}) {
+  const horse = id.endsWith('04');
+  const bounds = boxes && new T.Box3();
+  const box = boxes && new T.Box3();
   // Read planted boot centers once in normalized model space. Weapons
   // change the center of the hull, particularly on wide bow silhouettes.
   let soles;
@@ -214,12 +236,14 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0, ranks = fa
     soles = landmarks
       ? joints.filter((node) => node.userData.sole).sort((a, b) => b.position.x - a.position.x)
       : [
-          root.getObjectByName('Hind right sole'),
-          root.getObjectByName(horse ? 'Fore left sole' : 'Hind left sole'),
+          root.getObjectByName('Hind right sole') ?? root.getObjectByName('footBL'),
+          root.getObjectByName(horse ? 'Fore left sole' : 'Hind left sole') ??
+            root.getObjectByName(horse ? 'footFR' : 'footBR'),
         ];
-    geo.userData.steps = new Float32Array(12 * styles);
+    // A casting without named feet simply raises no dust.
+    if (!soles.every(Boolean)) soles = undefined;
+    if (soles) record.steps = new Float32Array(12 * styles);
   }
-  const inverse = joints.map((node) => node.matrixWorld.clone().invert());
   // Share the defensive and loading poses across whole ranks. These
   // live after the portrait slots, outside the looping motion tracks.
   const combat = ranks && landmarks ? clipRows * styles + liveSlots : 0;
@@ -227,9 +251,6 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0, ranks = fa
     height = clipRows * styles + liveSlots + (combat ? 3 : 0);
   const data = new Float32Array(width * height * 4);
   const delta = new T.Matrix4();
-  // The batch owns the vertices. Retain just the animation pivots for
-  // live Cinema shots, avoiding another full model per portrait.
-  for (const mesh of meshes) if (!mesh.userData.joint && !mesh.children.length) mesh.removeFromParent();
   const choices = Array.from({ length: styles }, (_, rankStyle) => ({ rankStyle }));
   function sample(
     row,
@@ -257,7 +278,7 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0, ranks = fa
     }
   }
   const duration = period(id);
-  geo.userData.duration = duration;
+  record.duration = duration;
   for (let style = styles - 1; style >= 0; style--)
     for (let lane = 0; lane < 4; lane++) {
       for (let frame = 0; frame <= frames; frame++) {
@@ -274,8 +295,8 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0, ranks = fa
           const leg = frame < frames / 2 ? 0 : 1;
           const anchor = soles[leg].matrixWorld.elements;
           const k = style * 12 + lane * 4 + leg * 2;
-          geo.userData.steps[k] = anchor[12];
-          geo.userData.steps[k + 1] = anchor[14];
+          record.steps[k] = anchor[12];
+          record.steps[k + 1] = anchor[14];
         }
       }
     }
@@ -283,41 +304,34 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0, ranks = fa
   // before a live portrait overwrites the bone transforms.
   if (id.endsWith('03')) {
     const { muzzle, bowGrip } = root.userData.sockets;
-    geo.userData.muzzle = new T.Vector3(0, muzzle ? 0 : 0.306, 0).applyMatrix4(
+    record.muzzle = new T.Vector3(0, muzzle ? 0 : 0.306, 0).applyMatrix4(
       (muzzle ?? bowGrip).matrixWorld
     );
   }
   if (combat) {
-    if (geo.userData.blade) {
+    if (record.blade) {
       const matrix = root.userData.sockets.right.matrixWorld;
-      geo.userData.muzzle = geo.userData.blade.applyMatrix4(matrix);
-      geo.userData.grip = new T.Vector3().setFromMatrixPosition(matrix);
+      record.muzzle = record.blade.applyMatrix4(matrix);
+      record.grip = new T.Vector3().setFromMatrixPosition(matrix);
     }
-    geo.userData.combat = combat;
+    record.combat = combat;
     // Adjacent prepare and release rows let the worker's final sub-tick
     // drive a forward stroke without replaying the recovery backwards.
     sample(combat, 0, 0, 0, 0, 0, { rankStyle: 'brace' });
     // The shield boss and the crossing point of both cleavers face
     // incoming blows. Follow the actual wrist from the bracing pose.
     const { left, right } = root.userData.sockets;
-    if (id === 'P02') geo.userData.stop = new T.Vector3(0, 0, 0.976).applyMatrix4(left.matrixWorld);
-    if (id === 'K02') geo.userData.stop = new T.Vector3(0, 1.56, 0).applyMatrix4(right.matrixWorld);
+    if (id === 'P02') record.stop = new T.Vector3(0, 0, 0.976).applyMatrix4(left.matrixWorld);
+    if (id === 'K02') record.stop = new T.Vector3(0, 1.56, 0).applyMatrix4(right.matrixWorld);
     sample(combat + 1, 0, 0, 0, 0, 0, { prepare: 1 });
     const release = (clipRows - 1) * 4 * width;
     data.copyWithin((combat + 2) * 4 * width, release, release + 4 * width);
   }
   const palette = new T.DataTexture(data, width, height, T.RGBAFormat, T.FloatType);
-  // The normalized root never moves. Its hull panels have no animated
-  // ancestor and every row, including live portraits, is the identity.
-  palette.userData.fixedJoint = slots.get(root) ?? -1;
-  if (bounds) geo.userData.bounds = bounds;
+  if (bounds) record.bounds = bounds;
   if (landmarks) palette.userData.landmarks = landmarks;
-  if (inlay) {
-    geo.setAttribute('inlay', inlay);
-    geo.userData.portraits = palette.userData.portraits = portraits;
-  }
   palette.needsUpdate = true;
-  geo.userData.palette = palette;
+  record.palette = palette;
   if (liveSlots) {
     // Three r147 uploads the entire palette on needsUpdate. Keep one
     // view per live row and send it before either the shadow or color pass.
@@ -328,7 +342,7 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0, ranks = fa
       const offset = new T.Vector2(0, row);
       return () => renderer.copyTextureToTexture(offset, source, palette);
     });
-    geo.userData.portrait = (slot, time, move, attack, seed, style = 0) => {
+    record.portrait = (slot, time, move, attack, seed, style = 0) => {
       const row = clipRows * styles + slot;
       sample(row, time, move, attack, seed, style);
       if (uploads) uploads[slot]();
@@ -336,12 +350,15 @@ export function clipGeometry(id, detail = 0, side = 0, liveSlots = 0, ranks = fa
       return row;
     };
   }
-  geo.addEventListener('dispose', () => palette.dispose());
-  return geo;
+  return palette;
 }
 
 export const skinShader = `
-  attribute float joint;
+  #ifdef CAST_BLEND
+    attribute vec4 joint;
+  #else
+    attribute float joint;
+  #endif
   uniform highp sampler2D palette;
   vec4 jointRow(int x,int y,float f) {
     vec4 a=texelFetch(palette,ivec2(x,y),0);
@@ -350,9 +367,24 @@ export const skinShader = `
     return mix(a,b,f);
   }
   void skin(float row,inout vec3 vertex,inout vec3 n) {
-    int x=3*int(joint),y=int(row);
+    int y=int(row);
     float f=fract(row);
+    #ifdef CAST_BLEND
+      int x=3*int(joint.x);
+    #else
+      int x=3*int(joint);
+    #endif
     vec4 a=jointRow(x,y,f), b=jointRow(x+1,y,f), c=jointRow(x+2,y,f);
+    #ifdef CAST_BLEND
+      if(joint.z<255.){
+        // Bellows, cloth and hide stretch between two pivots.
+        float k=joint.z/255.;
+        x=3*int(joint.y);
+        a=mix(jointRow(x,y,f),a,k);
+        b=mix(jointRow(x+1,y,f),b,k);
+        c=mix(jointRow(x+2,y,f),c,k);
+      }
+    #endif
     mat3 axes=mat3(a.xyz,b.xyz,c.xyz);
     vertex=vertex*axes+vec3(a.w,b.w,c.w);
     n=normalize(n*axes);

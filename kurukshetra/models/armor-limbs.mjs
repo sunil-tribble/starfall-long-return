@@ -45,12 +45,14 @@ export function leg(root,s,F){
   const {upper,lower,pose,guard}=chain(root,1.84,1.826,mid&&'Knee guard');
   const foot=group(root,undefined,undefined,true);
   foot.userData.sole=true;
+  let instep;
   const thigh=group(upper,[0,0,0],[0,s*.093,0]);
   const greave=group(lower,[0,0,0],[0,s*.043,0]);
   const fitted=high||F.type===13;
   const thick=fitted?.875*F.bulk:F.device?1+.91*(F.bulk-1):heavy?1.197:shade?.902:1.044;
   thigh.scale.x=thigh.scale.z=greave.scale.x=greave.scale.z=thick;
-  if(high)cuisse(thigh,s,F);
+  if(F.bare){}
+  else if(high)cuisse(thigh,s,F);
   else{
     shell(thigh,dark,[[-1.843,.248,.237],[-1.382,.315,.341],[-.942,.397,.42,-.043],
       [-.516,.447,.472,-.041],[-.211,.442,.411],[.059,.366,.34]],mid?10:6,([x,y,z],u,v)=>{
@@ -61,14 +63,16 @@ export function leg(root,s,F){
     shell(thigh,F.armor,[[-1.54,.321,.35,0,0,.113],[-1.131,.386,.418,-.041],[-.517,.466,.491,-.047]]);
     if(mid)shell(thigh,F.accent,[[-1.447,.354,.393,0,0,.121],[-1.334,.372,.402,0,0,.113]]);
   }
-  if(!F.hero)legPlates(thigh,greave,foot,s,F);
-  else hipGuard(thigh,F,s);
-  if(guard)guard.scale.x=guard.scale.z=thick;
-  shinPlates(greave,s,F,guard);
-  if(fitted)foot.scale.x=.863*(F.type===13?1:1+.62*(F.bulk-1));
-  const instep=boot(foot,s,F);
+  if(!F.bare){
+    if(!F.hero)legPlates(thigh,greave,foot,s,F);
+    else hipGuard(thigh,F,s);
+    if(guard)guard.scale.x=guard.scale.z=thick;
+    shinPlates(greave,s,F,guard);
+    if(fitted)foot.scale.x=.863*(F.type===13?1:1+.62*(F.bulk-1));
+    instep=boot(foot,s,F);
+  }
   const hip=vec([s*(heavy?.504:.453),0,0]), front=vec([s*(F.archer?.83:.594),0,1]);
-  return (height,phase,move,attack,offset=null,step=0,fall=0,cast=0,motion)=>{
+  const solve=(height,phase,move,attack,offset=null,step=0,fall=0,cast=0,motion)=>{
     hip.y=height;
     hip.x=s*(heavy?.504:.453)+(offset?.x??0);
     hip.z=offset?.z??0;
@@ -89,6 +93,7 @@ export function leg(root,s,F){
     pose(hip,foot.position,front);
     instep?.(lower);
   };
+  return Object.assign(solve,{thigh:upper,shin:lower,foot});
 }
 
 function glove(g,s,open,F){
@@ -134,7 +139,11 @@ export function arm(body,s,open,F){
   const {id,type,high,heavy,shade}=F;
   const {upper,lower,pose,guard}=chain(body,1.312,1.346,F.mid&&'Elbow guard');
   const hand=group(body,undefined,undefined,true);
-  const flex=high?fingers(hand,s,open,F):glove(hand,s,open,F);
+  // A casting in the ranks keeps its own hands. A champion's sculpted pair
+  // stays at the ready for his close shots.
+  const grip=F.bare?group(hand,undefined,undefined,true):hand;
+  const flex=F.bare==='rank'&&!(F.hero&&high)?null:high?fingers(grip,s,open,F):glove(grip,s,open,F);
+  if(F.bare==='rank')grip.visible=false;
   const simpleSleeve=!high&&!F.hero&&(id==='K02'||type===3||shade);
   const bare=heavy||type===13||['spokes','beads','tiger','fire','star','bull','arrow','wolf'].includes(F.device);
   const girth=armSize(F);
@@ -143,6 +152,7 @@ export function arm(body,s,open,F){
   biceps.scale.x=biceps.scale.z=girth;
   // The close upper arms share the shoulder mesh. Rigid far rigs
   // join beneath the edge of the pauldron.
+  if(F.bare)return {hand,grip,pose,vambrace:biceps,biceps,flex,upper,lower};
   if(high){
     if(bare)armlet(upper,s,F);
   }else if(type===13){

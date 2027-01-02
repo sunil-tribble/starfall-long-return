@@ -3,10 +3,12 @@
 import { STATS, DT } from '../src/mission/state.mjs';
 import { jointDepthIndex } from '../src/field/unit-shadows.mjs';
 import { model } from '../models/index.mjs';
+import { preload } from '../models/cast.mjs';
 import { portraitTexture } from '../models/faces.mjs';
 import { material, surfaces, batch, contacts, rankRows } from './field-armor.mjs';
 import { troopPace, footfall, scuffLimit } from './field-footfalls.mjs';
 import { clipGeometry, clipRows, rankStyles, poseRow, strideTime } from './field-palette.mjs';
+import { castClips } from './field-castings.mjs';
 const T = globalThis.THREE;
 const portraitCount = 3;
 const stance = (id) => (Math.imul(id ^ (id >>> 7), 0x7feb352d) >>> 13) % rankStyles;
@@ -123,8 +125,8 @@ function submit({ body, rows, count }, stride) {
 function rankIndices(surface) {
   const depth = jointDepthIndex(surface);
   const index = surface.index.array;
-  const { normal, color, surface: finish, inlay } = surface.attributes;
-  const paint = [normal, color, finish, inlay].filter(Boolean);
+  const { normal, color, surface: finish, inlay, uv } = surface.attributes;
+  const paint = [normal, color, finish, inlay, uv].filter(Boolean);
   const next = new Uint32Array(normal.count);
   function matches(a, b) {
     for (const { array, itemSize } of paint) {
@@ -190,6 +192,7 @@ export class Ranks {
 
   async prepare(rigs, heroes) {
     this.heroes = heroes;
+    await preload(rigs.map((rig) => rig.unit.id));
     const hardware = new Map();
     const indices = new Map();
     for (const rig of rigs) {
@@ -199,16 +202,19 @@ export class Ranks {
         await yieldBetweenRigs();
         continue;
       }
-      let levels = hardware.get(id);
-      if (!levels) {
-        levels = surfaces(
-          clipGeometry(id, 0, rig.side, 0, true),
-          clipGeometry(id, 1, rig.side, portraitCount, true, this.renderer),
-          cutoffs.at(-1)
-        );
-        hardware.set(id, levels);
+      let hull = hardware.get(id);
+      if (!hull) {
+        hull = castClips(id, portraitCount, true, this.renderer) ?? {
+          levels: surfaces(
+            clipGeometry(id, 0, rig.side, 0, true),
+            clipGeometry(id, 1, rig.side, portraitCount, true, this.renderer),
+            cutoffs.at(-1)
+          ),
+        };
+        hardware.set(id, hull);
         await yieldBetweenRigs();
       }
+      const { levels, textures, mid, arms } = hull;
       const low = levels[4].userData,
         high = levels.at(-1).userData;
       let faces = high.portraits;
@@ -221,9 +227,12 @@ export class Ranks {
         while (faces.length < 4) faces.push(faces[0]);
       }
       const paint = material(rig, this.air, haze, low.palette);
-      const full = material(rig, this.air, haze, high.palette, faces);
+      const full = material(rig, this.air, haze, high.palette, faces, textures, arms);
+      // A casting brings texture coordinates for its nearest levels only.
+      const fine = textures ? 6 : 5;
+      const coats = mid && [low, high].map(({ palette }) => material(rig, this.air, haze, palette, null, mid, arms));
       rig.ranks = levels.map((surface, i) =>
-        batch(this.scene, surface, rig.count, i >= 5 ? full : paint, i >= 4)
+        batch(this.scene, surface, rig.count, i >= fine ? full : (i >= 4 && coats?.[i - 4]) || paint, i >= 4)
       );
       rig.infantry = Boolean(low.palette.userData.landmarks);
       // Prologue actors have no simulation chassis or combat dust.

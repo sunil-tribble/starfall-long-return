@@ -11,7 +11,7 @@ export function light(canvas, studio = false) {
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.outputEncoding = T.sRGBEncoding;
   renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = studio ? .94 : 0.93;
+  renderer.toneMappingExposure = studio ? .9 : 0.93;
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(studio ? 32 : 39, 1, studio ? 0.008 : 0.18, studio ? 55 : 240);
   const resize = () => {
@@ -33,7 +33,7 @@ export function light(canvas, studio = false) {
   scene.environment = studio ? portraitProbe(renderer).texture : skyProbe(renderer);
   scene.background = new T.Color(studio ? 0x151922 : 0xf6d3a5);
   scene.fog = new T.FogExp2(studio ? 0x1a1d22 : 0xdeb688, studio ? 0.116 : 0.012);
-  const sun = new T.DirectionalLight(studio ? 0xffebd7 : 0xffe0ae, studio ? 2.17 : 2.1);
+  const sun = new T.DirectionalLight(studio ? 0xffebd7 : 0xffe0ae, studio ? 1.6 : 2.1);
   sun.castShadow = true;
   sun.target.position.setScalar(0);
   const span = studio ? .92 : 18;

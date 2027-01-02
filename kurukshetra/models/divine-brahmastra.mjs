@@ -3,6 +3,7 @@
 import { forge, group, sin, cos, pi, tau, sides } from './armor-forge.mjs';
 import { zero, flat, stock, joint, race, setting, rib, fillet } from './divine-metal.mjs';
 import { furnace, radiance } from './divine-light.mjs';
+import { castModel } from './cast.mjs';
 
 const T = globalThis.THREE;
 
@@ -197,11 +198,57 @@ function armillary(body, f) {
   };
 }
 
+// The painted form. The shaft was cast from its painting, the rings beside it
+// are true circles with the engraving that runs along them in the same picture.
+// Both are stored at the height of the shaft.
+const stature=9.2;
+function descended(shaft,rings,f) {
+  const root=new T.Group();
+  const body=joint(root,'Brahmastra · shaft'), orbit=joint(root,'Brahmastra · rings');
+  for(const [node,part] of [[body,shaft],[orbit,rings]]){
+    part.scale.setScalar(stature);
+    node.add(part);
+  }
+  const [,lower,outer,hoop]=rings.userData.nodes;
+  const {furnace:seat,tip:point}=shaft.userData.sockets;
+  const mount=(name,at)=>{
+    const node=joint(at,name);
+    node.scale.setScalar(1/stature);
+    return node;
+  };
+  const core=mount('Brahmastra · furnace',seat), bake=plasma(core,f);
+  const tip=radiance(mount('Brahmastra · point',point),f,1.079,0xff6314,1.136,.057);
+  // Shaft and rings put on their sharper sheets together.
+  const painted=[shaft,rings];
+  root.userData.casting={userData:{
+    refine:tier=>painted.map(part=>part.userData.refine(tier)).every(Boolean),
+    shed:tier=>painted.forEach(part=>part.userData.shed(tier)),
+  }};
+  root.userData.animate=(t,move=0,power=0)=>{
+    const spin=4*t*t/(4+Math.abs(t)), charge=move+.36*power;
+    body.rotation.y=.231*t+.014*spin;
+    core.rotation.set(.34*t,-.27*t-.087*spin,.249*t);
+    core.scale.setScalar((.94+.022*sin(t*9.633)+.05*move+.07*power)/stature);
+    // The arms of the lower ring are fixed to the shaft. The others float
+    // free of it, level as they are painted, and run against its turn.
+    lower.rotation.y=body.rotation.y;
+    outer.rotation.set(.045*sin(t*.635),-.172*t-.043*spin,.04*cos(t*.773));
+    hoop.rotation.set(.07*sin(t*.822+1),.43*t+.054*spin,.06*cos(t*1.136));
+    outer.position.y=outer.userData.rest.y+(.05*sin(t*1.587)+.2*charge)/stature;
+    hoop.position.y=hoop.userData.rest.y+(.06*cos(t*1.31)+.3*charge)/stature;
+    if(tip)tip.value=.862+.217*sin(t*11.744)+1.123*move+1.392*power;
+    bake?.(t,power+.44*move);
+  };
+  return root;
+}
+
 export function brahmastra(detail) {
   const f=forge('K16',detail);
   f.garnet=stock(f.blue,0x722016);
   f.hot=stock(f.energy,0xff3905,1.51);
   f.coals=stock(f.energy,0xffbd4d,3.72);
+  const shaft=castModel('K17'), rings=shaft&&castModel('K17R');
+  if(rings)return descended(shaft,rings,f);
   const root=new T.Group();
   const body=joint(root,'Brahmastra · shaft');
   lancet(body,f);

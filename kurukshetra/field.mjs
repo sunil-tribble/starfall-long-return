@@ -1,5 +1,7 @@
 import { catalog } from "./data.mjs";
 import { clipGeometry, skinShader, poseRow } from "./grand/field-palette.mjs";
+import { castClips } from "./grand/field-castings.mjs";
+import { arrived, finishFor, preload } from "./models/cast.mjs";
 import { finish, model } from "./models/index.mjs";
 import { strikeWeight } from "./models/armor-casts.mjs";
 import { strideLength } from "./models/footwork.mjs";
@@ -31,13 +33,19 @@ const color = ["#7eeaff", "#ff6146"];
 // Each unit has its own continuous phase in one palette. Both passes sample
 // the same pose, so feet and weapons stay attached to their shadows.
 function rig(id, lod, side, scene) {
-  const geo = clipGeometry(id, lod, side, buildings[id] ? 1 : 0),
+  const casting = castClips(id),
+    // The small body has a sheet of its own, or colors in its corners.
+    textures = lod ? casting?.textures : casting?.mid,
+    geo = casting?.levels[lod ? 6 : 4] ?? clipGeometry(id, lod, side, buildings[id] ? 1 : 0),
     rows = new T.InstancedBufferAttribute(new Float32Array(256), 1);
   geo.setAttribute("row", rows);
-  const m = finish(),
+  const m = textures ? finishFor(textures, casting.arms, "", geo.userData.palette.userData.veil) : finish(),
     depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking });
   for (const mat of [m, depth]) {
     const prepare = mat.onBeforeCompile;
+    if (casting) mat.defines = { ...mat.defines, CAST_BLEND: 1 };
+    if (textures) mat.defines.CAST_FIELD = 1;
+    mat.customProgramCacheKey = () => "skirmish" + !!textures;
     mat.onBeforeCompile = (shader, renderer) => {
       prepare.call(mat, shader, renderer);
       shader.uniforms.palette = { value: geo.userData.palette };
@@ -75,6 +83,7 @@ export function battlefield(s, canvas, overlay) {
   const look = { x: 13, z: 51, distance: 22, yaw: 0, tilt: 0.91 };
   const brush = overlay.getContext("2d"),
     banks = new Map(),
+    requested = new Set(),
     figures = new Map(),
     records = new Map(),
     shown = [],
@@ -313,10 +322,16 @@ export function battlefield(s, canvas, overlay) {
       const growth = u.building?.seconds
         ? clamp(1 - u.building.remaining / u.building.seconds)
         : 1;
+      // Fight on with the sculpt until the unit's casting has arrived.
+      if (!requested.has(code)) {
+        requested.add(code);
+        preload([code]);
+      }
+      const pieces = arrived(code), cast = pieces ? `cast${pieces}` : "";
       // Unique champions keep their painted faces and individual articulation.
       if (u.hero) {
         const level = extent > 175 || u.form ? 2 : 1;
-        const key = code + level;
+        const key = code + level + cast;
         if (!figures.has(key)) {
           const actor = model(code, level);
           figures.set(key, actor);
@@ -332,7 +347,7 @@ export function battlefield(s, canvas, overlay) {
         actor.userData.animate(t, rec.move, strikeWeight(elapsed / DT), seed, 0, undefined, gait, false, elapsed);
       } else {
         const detail = extent > 98 || u.code === "Citadel" ? 1 : 0;
-        const key = code + detail + (u.structure ? u.side : "");
+        const key = code + detail + (u.structure ? u.side : cast);
         if (!banks.has(key)) banks.set(key, rig(code, detail, u.side, scene));
         const { mesh, rows } = banks.get(key);
         temp.position.set(x, y, z);

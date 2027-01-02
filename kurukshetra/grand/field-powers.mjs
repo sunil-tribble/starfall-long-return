@@ -27,7 +27,8 @@ class Manifestation {
       wave: { value: 0 },
       inner: { value: 0 },
     });
-    this.avatar = model(code, 2);
+    this.avatar = this.full = model(code, 2);
+    this.unit = { id: code };
     this.glory = corona(u);
     this.beam = shaft(u);
     this.shock = shockwave(u);
@@ -100,6 +101,11 @@ export class DivinePowers {
     this.red = new Manifestation(scene, 'K17');
   }
   draw(a, b, tick, focal, field) {
+    // The sharpest sheets for the figure that fills the sky.
+    const { heroes } = field;
+    [this.blue, this.red].forEach((form, side) => {
+      if (form.root.visible || heroes.expects(a, side, 3, tick)) heroes.closeups.ask(form);
+    });
     const blue = this.blue.draw(a.powers?.[0], b.powers?.[0], tick, focal, field);
     this.red.draw(a.powers?.[1], b.powers?.[1], tick, focal, field);
     return blue;

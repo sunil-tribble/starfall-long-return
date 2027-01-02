@@ -4,6 +4,7 @@ import { armoryFloor, portraitHall } from "./models/studio.mjs";
 import { CinemaLens } from "./grand/field-optics.mjs";
 import { powerSpec } from "./grand/power-rules.mjs";
 import { model } from "./models/index.mjs";
+import { preload, ready, release } from "./models/cast.mjs";
 import { ease } from "./models/armor-casts.mjs";
 import { light } from "./light.mjs";
 const T = THREE,
@@ -85,6 +86,7 @@ function describe(u) {
 }
 
 function frame() {
+  if (!current) return;
   pressed($("portrait"), closeup === 1);
   $("portrait").textContent = closeup ? "Full view" : "Portrait";
   $("eyes").hidden = !closeup || !byId[unit.id];
@@ -130,14 +132,26 @@ function frame() {
   const search = "?unit=" + unit.id + (grand ? "&roster=grand" : "") + (closeup ? "&portrait=" + closeup : "");
   if (location.search !== search) history.replaceState(null, "", search);
 }
-function inspect(index) {
-  choices[mode()] = index;
-  unit = roster()[index];
+// The last few castings stay in video memory. The one on show is newest.
+const recent = [];
+function retain(id) {
+  const at = recent.indexOf(id);
+  if (at >= 0) recent.splice(at, 1);
+  recent.push(id);
+  if (recent.length > 5) release(recent.shift(), "near", recent);
+}
+function present() {
+  retain(unit.id);
   if (current?.name !== unit.id) {
     if (current) {
       scene.remove(current);
       current.traverse((o) => {
-        if (o.isMesh) o.geometry.dispose();
+        if (!o.isMesh) return;
+        o.geometry.dispose();
+        // A living face has finishes of its own. The others are shared.
+        if (!o.userData.lively) return;
+        o.material.dispose();
+        o.customDepthMaterial?.dispose();
       });
     }
     air = unit.base?.air || unit.id === "K17" ? .24 : 0;
@@ -156,10 +170,20 @@ function inspect(index) {
   $("cast").hidden = !hero;
   $("portrait").hidden = !portrait;
   perform(pose === 3 && !hero ? 0 : pose);
-  describe(unit);
   frame();
-  for (const node of portraits.children) pressed(node, node.dataset.id === unit.id);
+}
+function inspect(index) {
+  choices[mode()] = index;
+  unit = roster()[index];
+  const { id } = unit;
+  describe(unit);
+  for (const node of portraits.children) pressed(node, node.dataset.id === id);
   portraits.children[index].scrollIntoView({ block: "nearest", inline: "nearest" });
+  if (ready(id, "near")) return present();
+  // The last figure keeps its place until the next one has decoded.
+  preload([id], "near").then(() => {
+    if (unit.id === id) present();
+  });
 }
 function list() {
   armies.forEach((node, i) => pressed(node, i === side));
@@ -240,6 +264,7 @@ window.addEventListener("resize", () => {
   frame();
 });
 renderer.setAnimationLoop((ms) => {
+  if (!current) return;
   const t = ms / 1000;
   if (auto) ang += Math.min(.06, t - prev) * .13;
   prev = t;

@@ -773,7 +773,11 @@ const riderVertex =
   `
   attribute vec4 origin,colorFade,params;
   varying vec4 paint;
-  attribute vec3 color, surface;
+  #ifdef CAST_BLEND
+    varying vec4 coat;
+  #else
+    attribute vec3 color, surface;
+  #endif
   void main(){
     vec3 p=position,n=normal;
     skin(params.y,p,n);
@@ -789,16 +793,34 @@ const riderVertex =
     // Keep the lacquer, leather and metal from the cavalry mesh visible
     // within the hot edge light of the summoned cohort.
     float warmth=clamp(.031+.27*sun+.61*rim,0.,1.);
-    vec3 base=color*(.47+1.12*max(0.,sun)+.24*rim);
-    vec3 rgb=base+colorFade.rgb*(warmth+.41*surface.z);
-    float gloss=mix(.066,.96,surface.x);
-    paint=vec4(rgb+vec3(1.,.76,.28)*(gloss*glint+.34*rim+.061*band),colorFade.a);
+    float shade=.47+1.12*max(0.,sun)+.24*rim;
+    vec3 rgb=colorFade.rgb*warmth+vec3(1.,.76,.28)*(.34*rim+.061*band);
+    #ifdef CAST_BLEND
+      coat=vec4(uv,shade,glint);
+    #else
+      float gloss=mix(.066,.96,surface.x);
+      rgb+=color*shade+colorFade.rgb*.41*surface.z+vec3(1.,.76,.28)*gloss*glint;
+    #endif
+    paint=vec4(rgb,colorFade.a);
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
   }
 `;
+// A painted casting keeps its pigment, metal and lamps on three sheets.
 const riderFragment = `
   varying vec4 paint;
-  void main(){gl_FragColor=paint;}
+  #ifdef CAST_BLEND
+    uniform sampler2D coatColor,coatFinish,coatRelief;
+    varying vec4 coat;
+  #endif
+  void main(){
+    gl_FragColor=paint;
+    #ifdef CAST_BLEND
+      vec3 pigment=texture2D(coatColor,coat.xy).rgb;
+      float gloss=mix(.066,.96,texture2D(coatFinish,coat.xy).b);
+      float lamp=texture2D(coatRelief,coat.xy).b;
+      gl_FragColor.rgb+=pigment*(coat.z+3.4*lamp*lamp)+vec3(1.,.76,.28)*gloss*coat.w;
+    #endif
+  }
 `;
 
 export class AstraBatches {
@@ -956,6 +978,16 @@ export class AstraBatches {
     this.riders.mesh.material.depthWrite = true;
     const palette = cavalry?.material.userData.palette ?? { value: mount.userData.palette };
     this.riders.mesh.material.uniforms = { ...this.uniforms, palette };
+    // A painted casting blends two joints per vertex.
+    if (mount.attributes.joint.itemSize === 4) {
+      const { map, roughnessMap, normalMap } = cavalry.material;
+      this.riders.mesh.material.defines = { CAST_BLEND: 1 };
+      Object.assign(this.riders.mesh.material.uniforms, {
+        coatColor: { value: map },
+        coatFinish: { value: roughnessMap },
+        coatRelief: { value: normalMap },
+      });
+    }
     if (!cavalry) this.riders.mesh.geometry.addEventListener('dispose', () => mount.dispose());
     this.dice.mesh.material.side = this.riders.mesh.material.side = T.FrontSide;
     this.dice.mesh.material.depthWrite = this.crags.mesh.material.depthWrite = true;
